@@ -230,7 +230,7 @@ The smallest version you can use daily instead of Joplin. Build login, tree, edi
 
 | Run | Delivers | Model |
 | --- | --- | --- |
-| 2.1 | Invite users; shared workspaces with owner, editor and viewer roles | S·high |
+| 2.1 | Invite users; shared workspaces with owner, editor and viewer roles. The card is [`docs/runs/2.1.md`](runs/2.1.md) (three PRs) | S·high |
 | 2.2 | Permission resolution as designed: one function, one recursive query, per-request cache, table-driven test of every combination. Also (review of 2026-11-11): the sync hub reads a role once, when a page is subscribed, so a change of role or a removed member must reach the sockets that are open (re-check the subscriptions of that user, as logout closes their sockets) | O·high → S·high |
 | 2.3 | User shares: share dialog on any notebook or note in two clicks, "Shared with me" section in the sidebar, share entries in the audit log | S·high |
 | 2.4 | Share links for people without an account: view-only or edit, optional expiry and password, revocable | O·high → S·high |
