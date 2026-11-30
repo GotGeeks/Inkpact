@@ -182,7 +182,7 @@ jobs:
       - name: Upload the findings
         if: always() && hashFiles('trivy-image.sarif') != ''
         continue-on-error: true # a token without security-events (a fork, Dependabot) may not upload
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
@@ -405,7 +405,7 @@ jobs:
           output: trivy-${{ matrix.tag }}.sarif
       - name: Upload the findings
         if: always() && steps.exists.outputs.exists == 'true' && hashFiles(format('trivy-{0}.sarif', matrix.tag)) != ''
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-${{ matrix.tag }}.sarif
           category: trivy-${{ matrix.tag }}
