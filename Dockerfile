@@ -53,7 +53,7 @@ RUN case "$INKPACT_VERSION" in *[!0-9A-Za-z.+-]*|'') echo "INKPACT_VERSION is no
  && dotnet publish server/src/Inkpact.Api/Inkpact.Api.csproj -c Release -o /out --no-restore \
       "-p:Version=${INKPACT_VERSION%%[-+]*}" "-p:InformationalVersion=$INKPACT_VERSION"
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute@sha256:bc0d6653979efba491ab3d6f589d691f96c309c3c3ef81325efa6978e7b7f242 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute@sha256:ca396ece3f2a2e62c7a03f1d7d710b8bc7e8c9dea5597d091178d9f5bfca13f0 AS final
 
 # pg_dump 18: a migration backs the database up first and refuses to run without it, and a dump of a Postgres 18
 # server needs a client of the same major version, which the distribution does not have. curl is for the health check, libatomic1 for the Node binary.
