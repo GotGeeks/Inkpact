@@ -5,10 +5,13 @@ name: Auto-merge Dependabot
 # .github/scripts/automerge.mjs and is tested there. Everything else (runtime dependencies, NuGet, Playwright, GitHub
 # Actions, the Yjs group, majors) waits for the maintainer. Auto-merge still waits for every required check.
 #
-# pull_request_target runs with write access, so this workflow never checks out or runs the pull request's code: it
-# reads the metadata GitHub and Dependabot provide and runs the script from the default branch.
+# pull_request, not pull_request_target: Dependabot's pull requests come from this repository's own branches, and their
+# runs get the write permissions the job asks for below. GitHub blocks pull_request_target on public repositories unless
+# an Actions policy allows it (since 2 December 2026), and every pull request then got a "startup failure" from this
+# workflow. The job still never checks out or runs the pull request's code: it reads the metadata GitHub and Dependabot
+# provide and runs the script from the default branch.
 on:
-  pull_request_target:
+  pull_request:
 
 permissions: {}
 
