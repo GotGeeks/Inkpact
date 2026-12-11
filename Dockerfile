@@ -34,7 +34,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
  && pnpm --filter sidecar deploy --prod /out
 
 # The server. The SDK tag is the one in global.json (rollForward is disabled there).
-FROM mcr.microsoft.com/dotnet/sdk:11.0.100@sha256:65f3c7c6a25a239ab3e6719f2896147e7b68242ff2d8818dd70498bde6ef8bea AS server
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS server
 WORKDIR /src
 COPY global.json ./
 COPY server/Directory.Build.props server/Directory.Packages.props server/
