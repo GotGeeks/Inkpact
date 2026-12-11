@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/GotGeeks/Inkpact/compare/v0.3.3...v0.3.4) (2026-12-11)
+
+
+### Fixes
+
+* **deps:** minimatch 11.0.12, for GHSA-3924-r96c-gp9w ([#217](https://github.com/GotGeeks/Inkpact/issues/217)) ([be90cf7](https://github.com/GotGeeks/Inkpact/commit/be90cf7261918af2141679b3de786926b4e3bb49))
+
 ## [0.3.3](https://github.com/GotGeeks/Inkpact/compare/v0.3.2...v0.3.3) (2026-12-11)
 
 
