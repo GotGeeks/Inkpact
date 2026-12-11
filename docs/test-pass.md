@@ -145,3 +145,8 @@ Runs B.7 and B.8 add their checks here.
 ## Phase 2
 
 Runs 2.1 to 2.10 add their checks here.
+
+### 2.1: several workspaces, invites and members
+
+- **Workspaces on a phone:** open the drawer, make a workspace from the switcher at its top, and switch back and forth. Each shows its own pages; the phone opens the last one chosen after a reload, and the laptop keeps its own choice.
+- **A page link of the other workspace:** with one workspace open, open a link to a page of the other (copied from the address bar). The page opens and the switcher shows its workspace.

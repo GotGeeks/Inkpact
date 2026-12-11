@@ -5,7 +5,18 @@ import type { VersionInfo } from '../stores/version'
 import type { TagPagesResponse, TagRef, WorkspaceTag } from '../tags/types'
 import type { PageChange, PageNode, WorkspaceSummary } from '../tree/types'
 
-export const workspace: WorkspaceSummary = { id: 'w1', name: 'Private', role: 'owner' }
+export const workspace: WorkspaceSummary = {
+  id: 'w1',
+  name: 'Private',
+  role: 'owner',
+  createdAt: '2026-01-01T00:00:00Z',
+}
+
+/** Another workspace the person is in, with its own pages (run 2.1). */
+export interface OtherWorkspace {
+  summary: WorkspaceSummary
+  pages?: PageNode[]
+}
 
 /** Builds pages from an outline, two spaces of indent per level, in tree order. Ids are the titles. */
 export function outline(lines: string[]): PageNode[] {
@@ -85,6 +96,8 @@ export function fakeTree(
     isAdmin?: boolean
     /** What `/api/version` answers; version 0.1.0 without an update without it. */
     version?: VersionInfo
+    /** The person's other workspaces, after `workspace` in the list; none without it. */
+    otherWorkspaces?: OtherWorkspace[]
   } = {},
 ): FakeTree {
   let pages = initial.pages ?? []
@@ -98,6 +111,13 @@ export function fakeTree(
     Object.entries(initial.backlinks ?? {}),
   )
   const backlinkReads: string[] = []
+  const others = new Map<string, { summary: WorkspaceSummary; pages: PageNode[] }>(
+    (initial.otherWorkspaces ?? []).map((other) => [
+      other.summary.id,
+      { summary: other.summary, pages: other.pages ?? [] },
+    ]),
+  )
+  let nextWorkspace = 1
 
   // Tags: who has which (by id), and every tag's current name, so a rename or a reused name agrees everywhere.
   const tagsByPage = new Map<string, Set<string>>(
@@ -137,7 +157,17 @@ export function fakeTree(
         })
       }
       if (path === '/api/workspaces')
-        return jsonResponse(200, [{ ...workspace, role: initial.role ?? 'owner' }])
+        return jsonResponse(200, [
+          { ...workspace, role: initial.role ?? 'owner' },
+          ...[...others.values()].map((other) => other.summary),
+        ])
+      const ofOther = /^\/api\/workspaces\/([^/]+)\/(pages|trash|favorites|recent|tags)$/.exec(path)
+      const other = ofOther ? others.get(ofOther[1]!) : undefined
+      if (ofOther && other) {
+        return ofOther[2] === 'pages'
+          ? jsonResponse(200, { treeVersion: 1, pages: other.pages })
+          : jsonResponse(200, [])
+      }
       if (path === '/api/version')
         return jsonResponse(
           200,
@@ -164,6 +194,15 @@ export function fakeTree(
       }
       const single = /^\/api\/pages\/(.+)$/.exec(path)
       if (single) {
+        const elsewhere = [...others.values()].find((o) => o.pages.some((p) => p.id === single[1]))
+        if (elsewhere) {
+          return jsonResponse(200, {
+            page: elsewhere.pages.find((p) => p.id === single[1]),
+            inTrash: false,
+            workspaceId: elsewhere.summary.id,
+            tags: [],
+          })
+        }
         const page = [...pages, ...trash].find((p) => p.id === single[1])
         return page
           ? jsonResponse(200, {
@@ -214,6 +253,27 @@ export function fakeTree(
       const { status, code } = failure
       failure = null
       return jsonResponse(status, { code })
+    }
+
+    if (path === '/api/workspaces' && method === 'POST') {
+      const summary: WorkspaceSummary = {
+        id: `new-w${nextWorkspace++}`,
+        name: String(body.name ?? '').trim(),
+        role: 'owner',
+        createdAt: '2026-12-01T00:00:00Z',
+      }
+      others.set(summary.id, { summary, pages: [] })
+      return jsonResponse(201, summary)
+    }
+    const renamed = /^\/api\/workspaces\/([^/]+)$/.exec(path)
+    if (renamed && method === 'PATCH') {
+      const id = decodeURIComponent(renamed[1]!)
+      const name = String(body.name ?? '').trim()
+      if (id === workspace.id) return jsonResponse(200, { ...workspace, name })
+      const known = others.get(id)
+      if (!known) return jsonResponse(404, { code: 'not_found' })
+      known.summary = { ...known.summary, name }
+      return jsonResponse(200, known.summary)
     }
 
     const favoriteOf = /^\/api\/pages\/([^/]+)\/favorite$/.exec(path)

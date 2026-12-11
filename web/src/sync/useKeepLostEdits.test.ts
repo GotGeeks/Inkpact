@@ -10,7 +10,7 @@ import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
 import { FakeSyncHub } from '../testing/fakeSyncHub'
 import { jsonResponse } from '../testing/helpers'
-import { fakeTree, outline, type FakeTree } from '../testing/treeFixtures'
+import { fakeTree, outline, type FakeTree, type OtherWorkspace } from '../testing/treeFixtures'
 import { useKeepLostEdits } from './useKeepLostEdits'
 
 let hub: FakeSyncHub
@@ -55,11 +55,16 @@ const texts = (doc: Y.Doc) =>
  * The app with the page "Plan" open, its connection lost while the person typed into its paragraph, and an import that
  * replaced the page meanwhile; then the connection comes back.
  */
-async function typedOfflineIntoAReplacedPage(locale: Locale = 'en', title = 'Plan') {
+async function typedOfflineIntoAReplacedPage(
+  locale: Locale = 'en',
+  title = 'Plan',
+  otherWorkspaces: OtherWorkspace[] = [],
+) {
   server = fakeTree({
     pages: outline(['Work', '  Plan']).map((page) =>
       page.id === 'Plan' ? { ...page, title } : page,
     ),
+    otherWorkspaces,
   })
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -236,6 +241,26 @@ describe('useKeepLostEdits', () => {
 
     await vi.waitFor(() => expect(posts()).toHaveLength(1))
     expect(posts()[0]!.path).toBe('/api/workspaces/w2/pages')
+  })
+
+  it('keeps the copy of a page that is gone in the person’s own workspace, not a shared one that is open', async () => {
+    await typedOfflineIntoAReplacedPage('en', 'Plan', [
+      {
+        summary: { id: 'w2', name: 'Club', role: 'editor', createdAt: '2026-03-01T00:00:00Z' },
+      },
+    ])
+    await useTreeStore().select('w2')
+    const answer = server.fetch.getMockImplementation()!
+    server.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === '/api/pages/Plan' && (init?.method ?? 'GET') === 'GET'
+        ? jsonResponse(404, { code: 'not_found' })
+        : answer(input, init),
+    )
+
+    await reconnect()
+
+    await vi.waitFor(() => expect(posts()).toHaveLength(1))
+    expect(posts()[0]!.path).toBe('/api/workspaces/w1/pages')
   })
 
   it('forgets what waited to be kept when the person leaves, so nobody who signs in next gets it', async () => {

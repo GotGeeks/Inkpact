@@ -60,6 +60,13 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = AuthTestExtensions.Password, newPassword = Marker })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = AuthTestExtensions.Password, newPassword = $"{Marker}-new passphrase" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
+        // A workspace (run 2.1): made, renamed, and a name that is refused.
+        var made = await owner.PostJsonAsync("/api/workspaces", new { name = $"{Marker} workspace" });
+        made.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var madeId = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await owner.PatchJsonAsync($"/api/workspaces/{madeId}", new { name = $"{Marker} renamed workspace" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await owner.PostJsonAsync("/api/workspaces", new { name = $"{Marker}{new string('x', 300)}" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
         // A page: made, renamed, tagged, searched for.
         var created = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title = $"{Marker} title" });
         created.StatusCode.ShouldBe(HttpStatusCode.Created);

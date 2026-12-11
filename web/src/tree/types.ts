@@ -40,6 +40,8 @@ export interface WorkspaceSummary {
   id: string
   name: string
   role: 'owner' | 'editor' | 'viewer'
+  /** When it was made (ISO 8601): the oldest one a person owns opens when they chose none. */
+  createdAt: string
 }
 
 export interface PageDetail {

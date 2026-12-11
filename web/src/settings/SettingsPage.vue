@@ -9,6 +9,7 @@ import { formatFileSize } from '../fileSize'
 import { useTreeStore } from '../stores/tree'
 import AboutSection from './AboutSection.vue'
 import AccountSection from './AccountSection.vue'
+import WorkspaceSection from './WorkspaceSection.vue'
 import {
   MAXIMUM_CAP_MIB,
   policyProblem,
@@ -19,8 +20,8 @@ import {
 } from './historyPolicy'
 
 /**
- * The settings (review finding 5.6): the person's own account (run B.9); the workspace's history, which every member can
- * read and only the owner can change (run B.5b); and which Inkpact runs (run B.8).
+ * The settings (review finding 5.6): the person's own account (run B.9); the open workspace's name (run 2.1); its
+ * history, which every member can read and only the owner can change (run B.5b); and which Inkpact runs (run B.8).
  */
 const { t, locale } = useI18n()
 const message = useErrorMessage()
@@ -187,6 +188,8 @@ const field =
     <h1 class="text-headline-xl-mobile md:text-headline-xl">{{ t('settings.title') }}</h1>
 
     <AccountSection />
+
+    <WorkspaceSection />
 
     <section
       v-if="!noWorkspace"

@@ -8,6 +8,7 @@ import { useTreeStore } from '../stores/tree'
 import SidebarTree from '../tree/SidebarTree.vue'
 import FavoritesList from './FavoritesList.vue'
 import UserMenu from './UserMenu.vue'
+import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
 
 defineProps<{ selectedId: string | null }>()
 const emit = defineEmits<{ open: [id: string]; created: [id: string]; navigate: [] }>()
@@ -29,11 +30,9 @@ async function openSearch() {
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-space-md bg-surface-panel py-space-md">
-    <div class="px-space-md">
-      <p class="text-label-xs text-on-surface-variant">{{ t('app.name') }}</p>
-      <p class="truncate text-headline-sm" data-testid="workspace-name">
-        {{ tree.workspace?.name }}
-      </p>
+    <div class="px-space-xs">
+      <p class="px-space-md text-label-xs text-on-surface-variant">{{ t('app.name') }}</p>
+      <WorkspaceSwitcher @navigate="emit('navigate')" />
     </div>
 
     <div class="px-space-xs">

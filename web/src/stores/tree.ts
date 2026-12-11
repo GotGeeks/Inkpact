@@ -10,7 +10,48 @@ import type {
   TreeResponse,
   WorkspaceSummary,
 } from '../tree/types'
+import { useAuthStore } from './auth'
 import { useNotificationsStore } from './notifications'
+
+const chosenKey = (userId: string) => `inkpact.workspace.${userId}`
+
+/** The workspace this account last chose on this device, or null. */
+function readChosen(userId: string | null): string | null {
+  if (!userId) return null
+  try {
+    return localStorage.getItem(chosenKey(userId))
+  } catch {
+    // Storage can be blocked: the person's own workspace opens.
+    return null
+  }
+}
+
+function rememberChosen(userId: string | null, workspaceId: string) {
+  if (!userId) return
+  try {
+    localStorage.setItem(chosenKey(userId), workspaceId)
+  } catch {
+    // Not remembered, which is fine.
+  }
+}
+
+/** How many workspaces one person can own: the server's `WorkspaceEndpoints.MaxOwned`, for its message. */
+export const MAX_OWNED_WORKSPACES = 50
+
+/** As times, not as text: the server leaves out a fraction of zero, so the strings do not sort. */
+const byAge = (a: WorkspaceSummary, b: WorkspaceSummary) =>
+  Date.parse(a.createdAt) - Date.parse(b.createdAt)
+
+/** The person's own workspace: the oldest one they own (setup's, or the one made with their account), else the first. */
+export function ownWorkspace(list: WorkspaceSummary[]): WorkspaceSummary | null {
+  const owned = list.filter((item) => item.role === 'owner').sort(byAge)
+  return owned[0] ?? list[0] ?? null
+}
+
+/** The list as the switcher shows it: by name, then the oldest first. */
+function sorted(list: WorkspaceSummary[]): WorkspaceSummary[] {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name) || byAge(a, b))
+}
 
 const expandedKey = (workspaceId: string) => `inkpact.tree.expanded.${workspaceId}`
 
@@ -27,12 +68,16 @@ function readExpanded(workspaceId: string): Set<string> {
 }
 
 /**
+ * The workspaces the person is in, and the page tree of the one that is open (run 2.1: one at a time; the choice is
+ * remembered per account on this device). Every store that reads `workspace` reads again when it changes.
+ *
  * The page tree of the workspace the person is in. Every change goes to the server and the tree is read again
  * afterwards, so what is on screen is always what the server decided, also when two people (or two tabs) change
  * things at once. Errors are posted as notices, never thrown into the components.
  */
 export const useTreeStore = defineStore('tree', () => {
   const workspace = ref<WorkspaceSummary | null>(null)
+  const workspaces = ref<WorkspaceSummary[]>([])
   const pages = ref<PageNode[]>([])
   const trash = ref<PageNode[]>([])
   const treeVersion = ref(0)
@@ -40,22 +85,115 @@ export const useTreeStore = defineStore('tree', () => {
   const expanded = ref<Set<string>>(new Set())
   const notifications = useNotificationsStore()
   let loadGeneration = 0
+  /** Raised by every workspace made or renamed here, so a list read before it cannot undo it. */
+  let listChanges = 0
 
   const canEdit = computed(
     () => workspace.value?.role === 'owner' || workspace.value?.role === 'editor',
   )
   const byId = computed(() => new Map(pages.value.map((page) => [page.id, page])))
 
-  /** Finds the workspace and reads its tree. Safe to call again; only the first call does anything. */
+  const userId = () => {
+    const auth = useAuthStore()
+    return auth.user?.id ?? auth.offlineUserId ?? null
+  }
+
+  /**
+   * Finds the workspaces, opens the one chosen last on this device (or the person's own) and reads its tree. Safe to
+   * call again; only the first call does anything.
+   */
   async function init() {
     if (loaded.value) return
-    const workspaces = await api<WorkspaceSummary[]>('GET', '/api/workspaces')
-    // Several workspaces arrive with sharing, in phase 2. Until then a person has one.
-    workspace.value = workspaces[0] ?? null
-    if (!workspace.value) return
-    expanded.value = readExpanded(workspace.value.id)
+    const list = sorted(await api<WorkspaceSummary[]>('GET', '/api/workspaces'))
+    workspaces.value = list
+    const chosen = readChosen(userId())
+    const first = list.find((item) => item.id === chosen) ?? ownWorkspace(list)
+    if (!first) return
+    show(first)
     await load()
     loaded.value = true
+  }
+
+  /** Puts a workspace on screen with an empty tree; its own is read next. */
+  function show(next: WorkspaceSummary) {
+    loadGeneration++
+    workspace.value = next
+    pages.value = []
+    trash.value = []
+    treeVersion.value = 0
+    expanded.value = readExpanded(next.id)
+  }
+
+  /**
+   * Opens another workspace the person is in, remembers the choice, and reads its tree. False when the person is not in
+   * it (also after reading the list again: they may have joined it since).
+   */
+  async function select(id: string): Promise<boolean> {
+    if (workspace.value?.id === id) return true
+    let next = workspaces.value.find((item) => item.id === id)
+    if (!next) {
+      // A list that cannot be read now opens nothing: the caller goes on in the workspace that is open.
+      if (
+        !(await refreshWorkspaces().then(
+          () => true,
+          () => false,
+        ))
+      )
+        return false
+      next = workspaces.value.find((item) => item.id === id)
+    }
+    if (!next) return false
+    show(next)
+    rememberChosen(userId(), id)
+    loaded.value = true
+    // The workspace is open either way; a tree that cannot be read now is read again by the next change or reload.
+    await load().catch((error: unknown) => {
+      notifications.post({
+        type: 'error',
+        code: error instanceof ApiError ? error.code : 'unknown',
+      })
+    })
+    return true
+  }
+
+  /** The list version a read of the workspaces starts at, for `updateWorkspaces`. */
+  const listVersion = () => listChanges
+
+  /**
+   * Takes a fresh list of the person's workspaces, and the open one's name and role from it. A list read before a workspace
+   * was made or renamed here (`readAt`, from `listVersion`) would undo that: only the open one's role is taken from it.
+   */
+  function updateWorkspaces(list: WorkspaceSummary[], readAt = listChanges) {
+    const current = list.find((item) => item.id === workspace.value?.id)
+    if (readAt !== listChanges) {
+      if (current && workspace.value) workspace.value = { ...workspace.value, role: current.role }
+      return
+    }
+    workspaces.value = sorted(list)
+    if (current) workspace.value = current
+  }
+
+  async function refreshWorkspaces() {
+    const readAt = listChanges
+    updateWorkspaces(await api<WorkspaceSummary[]>('GET', '/api/workspaces'), readAt)
+  }
+
+  /** Makes a workspace, which the person owns, and lists it; `select` opens it. Throws the server's refusal for the form. */
+  async function createWorkspace(name: string): Promise<WorkspaceSummary> {
+    const created = await api<WorkspaceSummary>('POST', '/api/workspaces', { name })
+    listChanges++
+    workspaces.value = sorted([...workspaces.value, created])
+    return created
+  }
+
+  /** Renames the open workspace (its owner only). Throws the server's refusal for the form to show. */
+  async function renameWorkspace(name: string): Promise<WorkspaceSummary | null> {
+    const id = workspace.value?.id
+    if (!id) return null
+    const renamed = await api<WorkspaceSummary>('PATCH', `/api/workspaces/${id}`, { name })
+    listChanges++
+    updateWorkspaces(workspaces.value.map((item) => (item.id === id ? renamed : item)))
+    return renamed
   }
 
   async function load(): Promise<boolean> {
@@ -209,6 +347,7 @@ export const useTreeStore = defineStore('tree', () => {
   function reset() {
     loadGeneration++
     workspace.value = null
+    workspaces.value = []
     pages.value = []
     trash.value = []
     treeVersion.value = 0
@@ -218,6 +357,7 @@ export const useTreeStore = defineStore('tree', () => {
 
   return {
     workspace,
+    workspaces,
     pages,
     trash,
     treeVersion,
@@ -228,6 +368,12 @@ export const useTreeStore = defineStore('tree', () => {
     init,
     load,
     reset,
+    select,
+    listVersion,
+    updateWorkspaces,
+    refreshWorkspaces,
+    createWorkspace,
+    renameWorkspace,
     setExpanded,
     reveal,
     create,

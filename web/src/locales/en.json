@@ -123,7 +123,8 @@
     "import_failed": "The import stopped because something went wrong on the server.",
     "interrupted": "The import was interrupted, because the server restarted.",
     "workspace_missing": "The workspace this import was for no longer exists.",
-    "too_many_favorites": "You can have at most 200 favorites in a workspace. Remove one first."
+    "too_many_favorites": "You can have at most 200 favorites in a workspace. Remove one first.",
+    "too_many_workspaces": "You can own at most {max} workspaces."
   },
   "shell": {
     "sidebar": "Navigation",
@@ -786,6 +787,30 @@
       "newTab": "(opens in a new tab)",
       "howUnraid": "On Unraid: in the Docker tab, choose Check for updates, then Apply update.",
       "howCompose": "With Docker Compose, in the folder of its compose file:"
+    },
+    "workspace": {
+      "title": "This workspace",
+      "name": "Name",
+      "nameHint": "Everyone in the workspace sees this name.",
+      "editor": "You can read and change the pages here. Only the owner can rename the workspace.",
+      "viewer": "You can read the pages here. Only the owner can rename the workspace."
+    }
+  },
+  "workspaces": {
+    "label": "Workspace",
+    "heading": "Workspaces",
+    "new": "New workspace",
+    "role": {
+      "owner": "Owner",
+      "editor": "Editor",
+      "viewer": "Viewer"
+    },
+    "newDialog": {
+      "title": "New workspace",
+      "description": "A separate place for pages, for a household, a club or a project. You are its owner.",
+      "name": "Name",
+      "create": "Create workspace",
+      "cancel": "Cancel"
     }
   }
 }

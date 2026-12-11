@@ -50,4 +50,7 @@ public static class AuditEventTypes
 
     /// <summary>Someone took the export of a workspace: all of its pages and files.</summary>
     public const string WorkspaceExported = "workspace_exported";
+
+    /// <summary>A person made a workspace, which they own (run 2.1).</summary>
+    public const string WorkspaceCreated = "workspace_created";
 }

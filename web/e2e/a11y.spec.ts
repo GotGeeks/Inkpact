@@ -8,6 +8,7 @@ import {
   openUserMenu,
   pageIdOf,
   rowFor,
+  sharedWorkspaceId,
 } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex, generateLinkedJex } from './jex'
@@ -191,11 +192,9 @@ test('the sidebar with favorites, and the start page with recently opened pages'
   // The visit is recorded when the page opens; the start page lists it once the server has it.
   await expect
     .poll(async () => {
-      const workspaces = (await (await page.request.get('/api/workspaces')).json()) as {
-        id: string
-      }[]
+      const workspaceId = await sharedWorkspaceId(page.request)
       const recent = (await (
-        await page.request.get(`/api/workspaces/${workspaces[0]!.id}/recent`)
+        await page.request.get(`/api/workspaces/${workspaceId}/recent`)
       ).json()) as { pageId: string }[]
       return recent.some((r) => r.pageId === id)
     })
@@ -222,11 +221,11 @@ test('a deep branch of the tree keeps room for its titles, on every screen', asy
 }, testInfo) => {
   // Made through the API, as tree.spec does: five levels under a page of this test's own.
   const state = (await (await page.request.get('/api/auth/state')).json()) as { csrfToken: string }
-  const workspaces = (await (await page.request.get('/api/workspaces')).json()) as { id: string }[]
+  const workspaceId = await sharedWorkspaceId(page.request)
   let parentId: string | null = null
   let deepest = ''
   for (let level = 1; level <= 5; level++) {
-    const response = await page.request.post(`/api/workspaces/${workspaces[0]!.id}/pages`, {
+    const response = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
       headers: { 'X-CSRF-Token': state.csrfToken },
       data: { title: unique(testInfo, `Level ${level}`), parentId },
     })
@@ -742,6 +741,29 @@ test('the account menu and the import page', async ({ page }, testInfo) => {
   await page.getByRole('menuitem', { name: 'Import from Joplin', exact: true }).click()
   await expect(page.getByTestId('import-choose')).toBeVisible()
   await scan(page, testInfo, 'import page')
+})
+
+test('the workspace switcher, its menu and the dialog for a new workspace', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/')
+  await openSidebar(page)
+  await page.getByTestId('workspace-switcher').click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await scan(page, testInfo, 'workspace menu')
+
+  await page.getByRole('menuitem', { name: 'New workspace' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New workspace' })
+  await expect(dialog).toBeVisible()
+  await scan(page, testInfo, 'new workspace dialog')
+
+  // An empty name is refused by the server and said under the field; nothing is made. From the keyboard, as the
+  // settings test saves: a pointer left on the button would be scanned in its hover state.
+  await dialog.getByLabel('Name').press('Enter')
+  await expect(dialog.getByText('Enter a name for the workspace')).toBeVisible()
+  await scan(page, testInfo, 'new workspace dialog with an error')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
 })
 
 test('a page with the pages that link to it, and a link to a page in the trash', async ({
