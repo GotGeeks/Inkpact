@@ -124,7 +124,7 @@
     "interrupted": "The import was interrupted, because the server restarted.",
     "workspace_missing": "The workspace this import was for no longer exists.",
     "too_many_favorites": "You can have at most 200 favorites in a workspace. Remove one first.",
-    "too_many_workspaces": "You can own at most 50 workspaces."
+    "too_many_workspaces": "You can own at most {max} workspaces."
   },
   "shell": {
     "sidebar": "Navigation",

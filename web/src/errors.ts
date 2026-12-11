@@ -1,4 +1,5 @@
 import { useI18n } from 'vue-i18n'
+import { MAX_OWNED_WORKSPACES } from './stores/tree'
 
 /** "in 45 seconds", "in 15 minutes": the wait, in the language of the page. */
 export function formatWait(seconds: number, locale: string): string {
@@ -35,7 +36,9 @@ export function useErrorMessage() {
       case 'workspace_name_invalid':
         return t('errors.workspace_name_invalid')
       case 'too_many_workspaces':
-        return t('errors.too_many_workspaces')
+        return t('errors.too_many_workspaces', {
+          max: new Intl.NumberFormat(locale.value).format(MAX_OWNED_WORKSPACES),
+        })
       case 'password_too_short':
         return t('errors.password_too_short')
       case 'password_too_long':

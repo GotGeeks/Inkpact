@@ -23,11 +23,18 @@ const error = ref<string | null>(null)
 const savedName = ref<string | null>(null)
 const saved = computed(() => savedName.value !== null && name.value === savedName.value)
 
-// The workspace can be read after this opened (the settings opened from their address), or be renamed elsewhere.
+// The workspace can be read after this opened (the settings opened from their address), or be renamed elsewhere. The
+// field follows unless the person is typing in it: it still holds what was there, or what was saved last.
+let shown = name.value
 watch(
   () => tree.workspace?.name,
   (current) => {
-    if (!saving.value && current !== undefined && savedName.value === null) name.value = current
+    if (saving.value || current === undefined) return
+    if (name.value === shown || name.value === savedName.value) {
+      name.value = current
+      savedName.value = null
+    }
+    shown = current
   },
 )
 
@@ -52,6 +59,7 @@ async function save() {
     if (renamed) {
       name.value = renamed.name
       savedName.value = renamed.name
+      shown = renamed.name
     }
   } catch (failure) {
     error.value = message(failure instanceof ApiError ? failure.code : 'unknown')

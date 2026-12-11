@@ -60,6 +60,21 @@ describe('WorkspaceSection', () => {
     expect(wrapper!.find('[role="status"]').exists()).toBe(false)
   })
 
+  it('follows a rename made elsewhere, also after a save, but not over what the person is typing', async () => {
+    await section()
+    await rename('Home')
+    const tree = useTreeStore()
+
+    tree.updateWorkspaces([{ ...tree.workspace!, name: 'House' }])
+    await flushPromises()
+    expect((wrapper!.get('#workspace-name').element as HTMLInputElement).value).toBe('House')
+
+    await wrapper!.get('#workspace-name').setValue('Typing')
+    tree.updateWorkspaces([{ ...tree.workspace!, name: 'Cottage' }])
+    await flushPromises()
+    expect((wrapper!.get('#workspace-name').element as HTMLInputElement).value).toBe('Typing')
+  })
+
   it('says why a name is refused, under the field', async () => {
     const { server } = await section()
     server.failNext(400, 'workspace_name_invalid')

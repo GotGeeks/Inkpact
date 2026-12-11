@@ -107,6 +107,25 @@ describe('WorkspaceSwitcher', () => {
     expect(useTreeStore().workspace?.id).toBe('w2')
   })
 
+  it('leaves the import screen first, whatever it shows', async () => {
+    const { router } = await shell('/import/joplin')
+
+    await choose('Club')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    expect(useTreeStore().workspace?.id).toBe('w2')
+  })
+
+  it('switches nothing when the screen may not be left (an upload that asked, and the person stayed)', async () => {
+    const { router } = await shell('/p/Notes')
+    router.beforeEach(() => false)
+
+    await choose('Club')
+
+    expect(router.currentRoute.value.name).toBe('page')
+    expect(useTreeStore().workspace?.id).toBe('w1')
+  })
+
   it('stays on a screen that belongs to no page, which reads the new workspace', async () => {
     const { router, server } = await shell('/settings')
     await vi.waitFor(() =>

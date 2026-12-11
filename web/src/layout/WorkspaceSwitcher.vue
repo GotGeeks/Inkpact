@@ -18,14 +18,13 @@ import {
 } from 'reka-ui'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { isNavigationFailure, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
-import { useNotificationsStore } from '../stores/notifications'
 import { useTreeStore } from '../stores/tree'
 import type { WorkspaceSummary } from '../tree/types'
 
@@ -38,7 +37,6 @@ const emit = defineEmits<{ navigate: [] }>()
 const { t } = useI18n()
 const message = useErrorMessage()
 const tree = useTreeStore()
-const notifications = useNotificationsStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -59,35 +57,27 @@ function roleName(role: WorkspaceSummary['role']): string {
   }
 }
 
-/** The routes that show something of one workspace by its id. */
+/**
+ * The routes that show something of one workspace: a page, a tag, and the import (its upload asks before it is left, and
+ * a finished import belongs to the workspace it went into).
+ */
 function showsSomethingOfTheWorkspace(): boolean {
-  return (
-    route.name === 'page' ||
-    route.name === 'tag' ||
-    (route.name === 'import' && !!route.params.importId)
-  )
+  return route.name === 'page' || route.name === 'tag' || route.name === 'import'
 }
 
 /**
- * Leaves a page or a tag first: an open page would otherwise follow itself back into its own workspace (a page link
- * does that on purpose, see the page view).
+ * Leaves a page, a tag or the import first: an open page would otherwise follow itself back into its own workspace (a
+ * page link does that on purpose, see the page view). False when the person chose to stay (an upload is running).
  */
-async function leaveWhatBelongsToTheWorkspace() {
-  if (showsSomethingOfTheWorkspace()) await router.push({ name: 'home' })
+async function leaveWhatBelongsToTheWorkspace(): Promise<boolean> {
+  if (!showsSomethingOfTheWorkspace()) return true
+  return !isNavigationFailure(await router.push({ name: 'home' }))
 }
 
 async function choose(id: unknown) {
   if (typeof id !== 'string' || id === tree.workspace?.id) return
   emit('navigate')
-  try {
-    await leaveWhatBelongsToTheWorkspace()
-    await tree.select(id)
-  } catch (failure) {
-    notifications.post({
-      type: 'error',
-      code: failure instanceof ApiError ? failure.code : 'unknown',
-    })
-  }
+  if (await leaveWhatBelongsToTheWorkspace()) await tree.select(id)
 }
 
 function startCreating() {
@@ -96,21 +86,24 @@ function startCreating() {
   creating.value = true
 }
 
+/** Makes the workspace, and only then leaves the screen: a refused name keeps the person where they were. */
 async function create() {
   if (busy.value) return
   busy.value = true
   error.value = null
+  let created: WorkspaceSummary
   try {
-    const created = await tree.createWorkspace(name.value)
-    creating.value = false
-    emit('navigate')
-    await leaveWhatBelongsToTheWorkspace()
-    await tree.select(created.id)
+    created = await tree.createWorkspace(name.value)
   } catch (failure) {
     error.value = failure instanceof ApiError ? failure.code : 'unknown'
+    return
   } finally {
     busy.value = false
   }
+  creating.value = false
+  emit('navigate')
+  // Kept from opening by an upload that asked: the new workspace is in the list.
+  if (await leaveWhatBelongsToTheWorkspace()) await tree.select(created.id)
 }
 
 const item =

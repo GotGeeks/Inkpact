@@ -124,7 +124,7 @@
     "interrupted": "De import is onderbroken, omdat de server opnieuw is gestart.",
     "workspace_missing": "De werkruimte waarvoor deze import bedoeld was bestaat niet meer.",
     "too_many_favorites": "Je kunt maximaal 200 favorieten in een werkruimte hebben. Verwijder er eerst een.",
-    "too_many_workspaces": "Je kunt hooguit 50 werkruimtes bezitten."
+    "too_many_workspaces": "Je kunt hooguit {max} werkruimtes bezitten."
   },
   "shell": {
     "sidebar": "Navigatie",

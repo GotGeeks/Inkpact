@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiError, api } from '../api'
 import { useNotificationsStore } from '../stores/notifications'
 import { useSyncStore, type LostEdits } from '../stores/sync'
-import { useTreeStore } from '../stores/tree'
+import { ownWorkspace, useTreeStore } from '../stores/tree'
 import type { PageChange, PageDetail } from '../tree/types'
 import { copyUpdate, toBase64 } from './pageCopy'
 
@@ -97,8 +97,13 @@ export function useKeepLostEdits() {
     let title = t('tree.untitled')
     try {
       const original = await pageOf(lost)
-      // A page that is gone has no workspace to ask about: its copy goes to the one on screen, the person's own.
-      const workspaceId = original?.workspaceId ?? lost.workspaceId ?? tree.workspace?.id
+      // A page that is gone has no workspace to ask about: its copy goes to the person's own (run 2.1: not the one that
+      // happens to be open, which can be shared).
+      const workspaceId =
+        original?.workspaceId ??
+        lost.workspaceId ??
+        ownWorkspace(tree.workspaces)?.id ??
+        tree.workspace?.id
       if (!workspaceId) return
       title = original?.page.title || title
 

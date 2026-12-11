@@ -35,19 +35,22 @@ function rememberChosen(userId: string | null, workspaceId: string) {
   }
 }
 
+/** How many workspaces one person can own: the server's `WorkspaceEndpoints.MaxOwned`, for its message. */
+export const MAX_OWNED_WORKSPACES = 50
+
+/** As times, not as text: the server leaves out a fraction of zero, so the strings do not sort. */
+const byAge = (a: WorkspaceSummary, b: WorkspaceSummary) =>
+  Date.parse(a.createdAt) - Date.parse(b.createdAt)
+
 /** The person's own workspace: the oldest one they own (setup's, or the one made with their account), else the first. */
 export function ownWorkspace(list: WorkspaceSummary[]): WorkspaceSummary | null {
-  const owned = list
-    .filter((item) => item.role === 'owner')
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const owned = list.filter((item) => item.role === 'owner').sort(byAge)
   return owned[0] ?? list[0] ?? null
 }
 
 /** The list as the switcher shows it: by name, then the oldest first. */
 function sorted(list: WorkspaceSummary[]): WorkspaceSummary[] {
-  return [...list].sort(
-    (a, b) => a.name.localeCompare(b.name) || a.createdAt.localeCompare(b.createdAt),
-  )
+  return [...list].sort((a, b) => a.name.localeCompare(b.name) || byAge(a, b))
 }
 
 const expandedKey = (workspaceId: string) => `inkpact.tree.expanded.${workspaceId}`
@@ -82,6 +85,8 @@ export const useTreeStore = defineStore('tree', () => {
   const expanded = ref<Set<string>>(new Set())
   const notifications = useNotificationsStore()
   let loadGeneration = 0
+  /** Raised by every workspace made or renamed here, so a list read before it cannot undo it. */
+  let listChanges = 0
 
   const canEdit = computed(
     () => workspace.value?.role === 'owner' || workspace.value?.role === 'editor',
@@ -127,7 +132,14 @@ export const useTreeStore = defineStore('tree', () => {
     if (workspace.value?.id === id) return true
     let next = workspaces.value.find((item) => item.id === id)
     if (!next) {
-      await refreshWorkspaces()
+      // A list that cannot be read now opens nothing: the caller goes on in the workspace that is open.
+      if (
+        !(await refreshWorkspaces().then(
+          () => true,
+          () => false,
+        ))
+      )
+        return false
       next = workspaces.value.find((item) => item.id === id)
     }
     if (!next) return false
@@ -144,20 +156,32 @@ export const useTreeStore = defineStore('tree', () => {
     return true
   }
 
-  /** Takes a fresh list of the person's workspaces, and the open one's name and role from it. */
-  function updateWorkspaces(list: WorkspaceSummary[]) {
-    workspaces.value = sorted(list)
+  /** The list version a read of the workspaces starts at, for `updateWorkspaces`. */
+  const listVersion = () => listChanges
+
+  /**
+   * Takes a fresh list of the person's workspaces, and the open one's name and role from it. A list read before a workspace
+   * was made or renamed here (`readAt`, from `listVersion`) would undo that: only the open one's role is taken from it.
+   */
+  function updateWorkspaces(list: WorkspaceSummary[], readAt = listChanges) {
     const current = list.find((item) => item.id === workspace.value?.id)
+    if (readAt !== listChanges) {
+      if (current && workspace.value) workspace.value = { ...workspace.value, role: current.role }
+      return
+    }
+    workspaces.value = sorted(list)
     if (current) workspace.value = current
   }
 
   async function refreshWorkspaces() {
-    updateWorkspaces(await api<WorkspaceSummary[]>('GET', '/api/workspaces'))
+    const readAt = listChanges
+    updateWorkspaces(await api<WorkspaceSummary[]>('GET', '/api/workspaces'), readAt)
   }
 
   /** Makes a workspace, which the person owns, and lists it; `select` opens it. Throws the server's refusal for the form. */
   async function createWorkspace(name: string): Promise<WorkspaceSummary> {
     const created = await api<WorkspaceSummary>('POST', '/api/workspaces', { name })
+    listChanges++
     workspaces.value = sorted([...workspaces.value, created])
     return created
   }
@@ -167,6 +191,7 @@ export const useTreeStore = defineStore('tree', () => {
     const id = workspace.value?.id
     if (!id) return null
     const renamed = await api<WorkspaceSummary>('PATCH', `/api/workspaces/${id}`, { name })
+    listChanges++
     updateWorkspaces(workspaces.value.map((item) => (item.id === id ? renamed : item)))
     return renamed
   }
@@ -344,6 +369,7 @@ export const useTreeStore = defineStore('tree', () => {
     load,
     reset,
     select,
+    listVersion,
     updateWorkspaces,
     refreshWorkspaces,
     createWorkspace,

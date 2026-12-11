@@ -541,6 +541,56 @@ describe('tree store: several workspaces (run 2.1)', () => {
     expect(tree.canEdit).toBe(false)
   })
 
+  it('opens nothing, and does not throw, when the list cannot be read for an unknown workspace', async () => {
+    const server = fakeTree({ pages })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    server.fetch.mockImplementationOnce(async () => jsonResponse(503, { code: 'unavailable' }))
+
+    expect(await tree.select('somewhere')).toBe(false)
+
+    expect(tree.workspace?.id).toBe(workspace.id)
+  })
+
+  it('takes only the role from a list read before a workspace was made or renamed here', async () => {
+    fakeTree({ pages })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    const readAt = tree.listVersion()
+    const before = [{ ...workspace, role: 'editor' as const }]
+
+    await tree.createWorkspace('Household')
+    await tree.renameWorkspace('Home')
+    tree.updateWorkspaces(before, readAt)
+
+    expect(tree.workspaces.map((w) => w.name)).toEqual(['Home', 'Household'])
+    expect(tree.workspace).toMatchObject({ name: 'Home', role: 'editor' })
+  })
+
+  it('opens the oldest owned workspace by time, also when one time has a fraction and the other not', async () => {
+    fakeTree({
+      pages,
+      otherWorkspaces: [
+        {
+          summary: {
+            id: 'later',
+            name: 'Later',
+            role: 'owner',
+            createdAt: '2026-01-01T00:00:00.5+00:00',
+          },
+        },
+      ],
+    })
+    await signedIn()
+    const tree = useTreeStore()
+
+    await tree.init()
+
+    expect(tree.workspace?.id).toBe(workspace.id)
+  })
+
   it('forgets the list on reset', async () => {
     fakeTree({ pages, otherWorkspaces: [club] })
     const tree = useTreeStore()

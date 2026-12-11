@@ -164,9 +164,18 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /** The pages checked after one reconnect (the open one, others still sending) share one read of the workspaces. */
-  let workspacesRead: { expected: string; request: Promise<WorkspaceSummary[]> } | null = null
-  function readWorkspaces(expected: string): Promise<WorkspaceSummary[]> {
-    if (workspacesRead?.expected === expected) return workspacesRead.request
+  let workspacesRead: {
+    expected: string
+    request: Promise<WorkspaceSummary[]>
+    /** The tree store's list version when the read started: an answer older than a change made here is not the list. */
+    since: number
+  } | null = null
+  function readWorkspaces(expected: string): {
+    request: Promise<WorkspaceSummary[]>
+    since: number
+  } {
+    if (workspacesRead?.expected === expected) return workspacesRead
+    const since = tree.listVersion()
     const request = api<WorkspaceSummary[]>(
       'GET',
       '/api/workspaces',
@@ -176,8 +185,8 @@ export const useSyncStore = defineStore('sync', () => {
     ).finally(() => {
       if (workspacesRead?.request === request) workspacesRead = null
     })
-    workspacesRead = { expected, request }
-    return request
+    workspacesRead = { expected, request, since }
+    return workspacesRead
   }
 
   async function authorizePage(
@@ -186,6 +195,7 @@ export const useSyncStore = defineStore('sync', () => {
     pageId: string,
   ): Promise<'edit' | 'read' | 'blocked' | 'missing' | 'retry' | 'stop'> {
     try {
+      const read = readWorkspaces(expected)
       const [detail, workspaces] = await Promise.all([
         api<PageDetail>(
           'GET',
@@ -194,12 +204,12 @@ export const useSyncStore = defineStore('sync', () => {
           undefined,
           expected,
         ),
-        readWorkspaces(expected),
+        read.request,
       ])
       if (mine !== generation || accountChanged.value) return 'stop'
       const workspace = workspaces.find((item) => item.id === detail.workspaceId)
       if (!workspace) return 'missing'
-      tree.updateWorkspaces(workspaces)
+      tree.updateWorkspaces(workspaces, read.since)
       const document = documents.value.get(pageId)
       const canEdit = workspace.role === 'owner' || workspace.role === 'editor'
       document?.refreshMetadata({
