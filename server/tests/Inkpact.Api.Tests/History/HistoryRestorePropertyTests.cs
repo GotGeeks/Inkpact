@@ -35,7 +35,7 @@ namespace Inkpact.Api.Tests.History;
 public class HistoryRestorePropertyTests(PostgresFixture postgres, ITestOutputHelper output) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
     private const int PerStep = 3;
-    private static readonly DateTimeOffset Start = new(2026, 11, 13, 9, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Start = MutableTimeProvider.Today(9);
     private static readonly byte[] EmptyDocument = """{"type":"doc"}"""u8.ToArray();
 
     private static int Runs =>

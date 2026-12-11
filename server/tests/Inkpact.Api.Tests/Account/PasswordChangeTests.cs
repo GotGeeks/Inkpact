@@ -19,7 +19,7 @@ public class PasswordChangeTests(PostgresFixture postgres) : IClassFixture<Postg
 {
     private const string NewPassword = "a whole new passphrase";
 
-    private readonly MutableTimeProvider _clock = new(new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero));
+    private readonly MutableTimeProvider _clock = new(MutableTimeProvider.Today(12));
     private InkpactFactory _factory = null!;
     private HttpClient _jos = null!;
 
