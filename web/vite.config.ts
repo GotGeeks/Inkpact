@@ -21,6 +21,10 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Each spec file still gets its own context, but shares the worker's jsdom setup instead of building one per file:
+    // building them was 56% of the run. A spec never replaces `window` or `location`, which a vm context refuses; code
+    // that navigates the whole page takes the navigation as a parameter (openLinkIn) so a test can pass its own.
+    pool: 'vmThreads',
     // The first test to import a page pays for transforming it, and several files do that at once.
     testTimeout: 20_000,
     exclude: ['e2e/**', 'node_modules/**'],

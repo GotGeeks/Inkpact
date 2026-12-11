@@ -64,8 +64,12 @@ function protocolOf(href: string): string | null {
 /**
  * What opening a link does here: a page of this app goes through the router in the same tab (or opens in a new one when
  * asked), a mail address goes to the mail program, anything else opens in a new tab without a way back to this one.
+ * `assign` is the browser's navigation; a test passes its own, as jsdom's `location` cannot be replaced or spied on.
  */
-export function openLinkIn(router: Pick<Router, 'push' | 'resolve'>) {
+export function openLinkIn(
+  router: Pick<Router, 'push' | 'resolve'>,
+  assign: (href: string) => void = (href) => window.location.assign(href),
+) {
   return (href: string, newTab: boolean) => {
     const pageId = pageIdOfLink(href)
     if (pageId) {
@@ -73,7 +77,7 @@ export function openLinkIn(router: Pick<Router, 'push' | 'resolve'>) {
       if (newTab) window.open(router.resolve(route).href, '_blank', 'noopener,noreferrer')
       else void router.push(route)
     } else if (protocolOf(href) === 'mailto:') {
-      window.location.assign(href)
+      assign(href)
     } else {
       window.open(href, '_blank', 'noopener,noreferrer')
     }
