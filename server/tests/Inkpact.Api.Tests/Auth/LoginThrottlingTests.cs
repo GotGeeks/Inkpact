@@ -13,7 +13,7 @@ public class LoginThrottlingTests(PostgresFixture postgres) : IClassFixture<Post
     private readonly MutableTimeProvider _clock = new(DateTimeOffset.UtcNow);
     private InkpactFactory _factory = null!;
 
-    public async Task InitializeAsync() => _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: _clock);
+    public async Task InitializeAsync() => _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: _clock);
 
     public async Task DisposeAsync() => await _factory.DisposeAsync();
 
@@ -268,7 +268,7 @@ public class AddressRateLimitTests(PostgresFixture postgres) : IClassFixture<Pos
         var settings = forwardLimit is { } limit
             ? new Dictionary<string, string> { ["Network:ForwardLimit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture) }
             : null;
-        var factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), remoteIp: "10.1.2.3", perAddressPerMinute: perMinute, settings: settings);
+        var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), remoteIp: "10.1.2.3", perAddressPerMinute: perMinute, settings: settings);
         return (factory, factory.CreateClient());
     }
 
@@ -301,7 +301,7 @@ public class AddressRateLimitTests(PostgresFixture postgres) : IClassFixture<Pos
     [Fact]
     public async Task A_forward_limit_below_one_stops_the_app_at_start_up()
     {
-        var (factory, _) = (new InkpactFactory(await postgres.CreateDatabaseAsync(), settings: new Dictionary<string, string> { ["Network:ForwardLimit"] = "0" }), 0);
+        var (factory, _) = (new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), settings: new Dictionary<string, string> { ["Network:ForwardLimit"] = "0" }), 0);
         await using var disposeFactory = factory;
 
         Should.Throw<InvalidOperationException>(() => factory.CreateClient()).Message.ShouldContain("Network:ForwardLimit");

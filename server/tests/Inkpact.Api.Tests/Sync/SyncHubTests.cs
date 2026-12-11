@@ -43,7 +43,7 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
     private async Task StartAsync(Dictionary<string, string>? settings = null)
     {
         _factory?.Dispose();
-        _connectionString = await postgres.CreateDatabaseAsync();
+        _connectionString = await postgres.CreateMigratedDatabaseAsync();
         _factory = new InkpactFactory(_connectionString, settings: settings);
         _jos = await SyncUser.SetUpAdministratorAsync(_factory);
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());

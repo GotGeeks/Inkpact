@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Inkpact.Api.Tests.Testing;
 
 /// <summary>
-/// Base class for integration tests that need the real schema: a fresh, fully migrated database per test.
+/// Base class for integration tests that need the real schema: a fresh, fully migrated database per test (a copy of a
+/// template migrated once).
 /// </summary>
 public abstract class DatabaseTestBase(PostgresFixture postgres) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
@@ -13,12 +14,7 @@ public abstract class DatabaseTestBase(PostgresFixture postgres) : IClassFixture
 
     protected string ConnectionString { get; private set; } = "";
 
-    public virtual async Task InitializeAsync()
-    {
-        ConnectionString = await Postgres.CreateDatabaseAsync();
-        await using var db = CreateContext();
-        await db.Database.MigrateAsync();
-    }
+    public virtual async Task InitializeAsync() => ConnectionString = await Postgres.CreateMigratedDatabaseAsync();
 
     public virtual Task DisposeAsync() => Task.CompletedTask;
 

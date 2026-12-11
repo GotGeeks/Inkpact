@@ -29,7 +29,7 @@ public class VersionEndpointTests(PostgresFixture postgres) : IClassFixture<Post
     {
         // The worker waits a day before it asks: the test asks itself, once.
         _factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(),
+            await postgres.CreateMigratedDatabaseAsync(),
             settings: new Dictionary<string, string> { ["UpdateCheck:FirstCheckAfter"] = "1.00:00:00" });
         _app = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {

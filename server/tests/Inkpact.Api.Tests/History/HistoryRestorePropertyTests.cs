@@ -50,7 +50,7 @@ public class HistoryRestorePropertyTests(PostgresFixture postgres, ITestOutputHe
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: _clock, sidecar: true);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: _clock, sidecar: true);
         _owner = await SyncUser.SetUpAdministratorAsync(_factory);
         await Service<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
         _firstParagraph = await Service<IYjsCodec>().BuildAsync(EmptyDocument, default);

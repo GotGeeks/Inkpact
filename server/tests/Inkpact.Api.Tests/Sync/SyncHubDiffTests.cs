@@ -48,7 +48,7 @@ public class SyncHubDiffTests(PostgresFixture postgres) : IClassFixture<Postgres
         bool sidecar = true, IYjsCodec? codec = null, Dictionary<string, string>? settings = null, ICompactionHooks? compactionHooks = null)
     {
         _factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(), settings: settings, sidecar: sidecar, codec: codec, compactionHooks: compactionHooks);
+            await postgres.CreateMigratedDatabaseAsync(), settings: settings, sidecar: sidecar, codec: codec, compactionHooks: compactionHooks);
         _jos = await SyncUser.SetUpAdministratorAsync(_factory);
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
         if (sidecar && settings?.ContainsKey("Sidecar:NodePath") != true && settings?.ContainsKey("Sidecar:ScriptPath") != true)

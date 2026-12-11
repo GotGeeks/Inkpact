@@ -20,7 +20,7 @@ public class AuditRetentionTests(PostgresFixture postgres) : IClassFixture<Postg
             all[key] = value;
         }
 
-        var factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: clock, settings: all);
+        var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: clock, settings: all);
         factory.CreateClient().Dispose();
         return factory;
     }

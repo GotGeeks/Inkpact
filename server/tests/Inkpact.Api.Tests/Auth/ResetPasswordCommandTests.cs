@@ -19,7 +19,7 @@ public class ResetPasswordCommandTests(PostgresFixture postgres) : IClassFixture
 
     public async Task InitializeAsync()
     {
-        _connectionString = await postgres.CreateDatabaseAsync();
+        _connectionString = await postgres.CreateMigratedDatabaseAsync();
         _factory = new InkpactFactory(_connectionString);
         using var client = _factory.CreateClient();
         (await client.SetupAsync()).EnsureSuccessStatusCode();

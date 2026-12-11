@@ -344,7 +344,7 @@ public sealed class ImportSizeTests : ReimportHarness
     public async Task The_server_starts_with_a_limit_of_at_most_half_the_sync_queue_and_refuses_one_above_it(string setting, long value, bool starts)
     {
         await using var factory = new InkpactFactory(
-            await _postgres.CreateDatabaseAsync(), settings: new Dictionary<string, string> { [setting] = value.ToString() });
+            await _postgres.CreateMigratedDatabaseAsync(), settings: new Dictionary<string, string> { [setting] = value.ToString() });
 
         if (starts)
         {
@@ -361,7 +361,7 @@ public sealed class ImportSizeTests : ReimportHarness
     public async Task A_smaller_sync_queue_lowers_the_ceiling_with_it()
     {
         await using var factory = new InkpactFactory(
-            await _postgres.CreateDatabaseAsync(), settings: new Dictionary<string, string> { ["Sync:MaxQueuedBytes"] = (4L * 1024 * 1024).ToString() });
+            await _postgres.CreateMigratedDatabaseAsync(), settings: new Dictionary<string, string> { ["Sync:MaxQueuedBytes"] = (4L * 1024 * 1024).ToString() });
 
         // The defaults, 8,000,000 bytes of text and 8 MiB of update, are above half of the queue now.
         Flatten(Should.Throw<Exception>(() => _ = factory.Services)).ShouldContain("Import:MaxNoteTextBytes");

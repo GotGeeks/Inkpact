@@ -49,7 +49,7 @@ public class SyncBehindProxyTests(PostgresFixture postgres) : IClassFixture<Post
     [Fact]
     public async Task Behind_a_trusted_proxy_the_https_origin_is_the_apps_own()
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), trustedProxies: ["10.0.0.0/8"], remoteIp: "10.0.0.2");
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), trustedProxies: ["10.0.0.0/8"], remoteIp: "10.0.0.2");
         var jos = await SyncUser.SetUpAdministratorAsync(factory, "https://localhost");
 
         var socketClient = factory.Server.CreateWebSocketClient();
@@ -78,7 +78,7 @@ public class SyncBehindTraefikTests(PostgresFixture postgres) : IClassFixture<Po
     [InlineData("ws", "http://localhost")]
     public async Task A_websocket_forwarded_as_ws_or_wss_is_the_http_or_https_page_it_came_from(string forwardedProto, string pageOrigin)
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), trustedProxies: ["10.0.0.0/8"], remoteIp: "10.0.0.2");
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), trustedProxies: ["10.0.0.0/8"], remoteIp: "10.0.0.2");
         // Signed in through the proxy, as https or http: the cookie the browser holds is the one for that scheme.
         var jos = await SyncUser.SetUpAdministratorAsync(factory, pageOrigin);
 

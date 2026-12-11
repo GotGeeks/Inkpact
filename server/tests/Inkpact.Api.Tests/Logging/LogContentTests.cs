@@ -32,7 +32,7 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
     public async Task No_log_entry_holds_what_a_person_wrote_or_typed()
     {
         await using var factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(pooled: true),
+            await postgres.CreateMigratedDatabaseAsync(pooled: true),
             sidecar: true,
             // Everything the app can log, not only what the shipped levels let through.
             settings: new Dictionary<string, string> { ["Logging:LogLevel:Default"] = "Debug", ["Logging:LogLevel:Inkpact"] = "Trace" });
@@ -153,7 +153,7 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
     [Fact]
     public async Task The_log_is_one_line_per_entry_in_utc_without_colour_codes_by_default()
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync());
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
 
         factory.Services.GetRequiredService<IOptions<ConsoleLoggerOptions>>().Value.FormatterName.ShouldBe(ConsoleFormatterNames.Simple);
         var simple = factory.Services.GetRequiredService<IOptions<SimpleConsoleFormatterOptions>>().Value;
@@ -167,7 +167,7 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
     public async Task One_setting_makes_the_log_json_with_scopes_and_utc_times()
     {
         await using var factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(),
+            await postgres.CreateMigratedDatabaseAsync(),
             settings: new Dictionary<string, string> { ["Logging:Console:FormatterName"] = "json" });
 
         factory.Services.GetRequiredService<IOptions<ConsoleLoggerOptions>>().Value.FormatterName.ShouldBe(ConsoleFormatterNames.Json);

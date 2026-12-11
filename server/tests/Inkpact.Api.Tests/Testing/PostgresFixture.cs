@@ -1,3 +1,5 @@
+using Inkpact.Data;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -25,17 +27,38 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// Creates an empty database with a random name and returns its connection string. Its connections are pooled: with
     /// classes running side by side, a new connection for every call runs the machine out of ports. An idle one is closed
     /// after two seconds, so the databases of finished tests do not keep connections open on the shared server.
+    /// For a test of the migrations themselves; any other test wants <see cref="CreateMigratedDatabaseAsync"/>.
     /// </summary>
     /// <param name="pooled">A larger pool, for a test that makes thousands of calls from many tasks (an import).</param>
-    public async Task<string> CreateDatabaseAsync(bool pooled = false)
+    public Task<string> CreateDatabaseAsync(bool pooled = false) => CreateAsync(template: null, pooled);
+
+    /// <summary>
+    /// Like <see cref="CreateDatabaseAsync"/>, but with every migration applied, as the app leaves a new database. A copy
+    /// of a template migrated once per test run: running the migrations took half a second a test, a copy takes 30 ms.
+    /// </summary>
+    /// <param name="pooled">A larger pool, for a test that makes thousands of calls from many tasks (an import).</param>
+    public async Task<string> CreateMigratedDatabaseAsync(bool pooled = false) =>
+        await CreateAsync(await MigratedTemplate.Value, pooled);
+
+    private static readonly Lazy<Task<string>> MigratedTemplate = new(CreateMigratedTemplateAsync, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static async Task<string> CreateMigratedTemplateAsync()
+    {
+        var container = await Shared.Value;
+        const string name = "template_migrated";
+        await CreateDatabaseAsync(container, name, template: null);
+
+        // Not pooled: Postgres copies a database only while nobody is connected to it.
+        var connectionString = new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = name, Pooling = false }.ConnectionString;
+        await using var db = new InkpactDbContext(new DbContextOptionsBuilder<InkpactDbContext>().UseNpgsql(connectionString).Options);
+        await db.Database.MigrateAsync();
+        return name;
+    }
+
+    private async Task<string> CreateAsync(string? template, bool pooled)
     {
         var name = $"test_{Guid.NewGuid():N}";
-        await using (var admin = new NpgsqlConnection(Container.GetConnectionString()))
-        {
-            await admin.OpenAsync();
-            await using var command = new NpgsqlCommand($"CREATE DATABASE {name}", admin);
-            await command.ExecuteNonQueryAsync();
-        }
+        await CreateDatabaseAsync(Container, name, template);
 
         return new NpgsqlConnectionStringBuilder(Container.GetConnectionString())
         {
@@ -45,6 +68,15 @@ public sealed class PostgresFixture : IAsyncLifetime
             ConnectionIdleLifetime = 2,
             ConnectionPruningInterval = 1,
         }.ConnectionString;
+    }
+
+    private static async Task CreateDatabaseAsync(PostgreSqlContainer container, string name, string? template)
+    {
+        await using var admin = new NpgsqlConnection(container.GetConnectionString());
+        await admin.OpenAsync();
+        var sql = template is null ? $"CREATE DATABASE {name}" : $"CREATE DATABASE {name} TEMPLATE {template}";
+        await using var command = new NpgsqlCommand(sql, admin);
+        await command.ExecuteNonQueryAsync();
     }
 
     private static async Task<PostgreSqlContainer> StartAsync()

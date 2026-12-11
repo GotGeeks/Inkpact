@@ -62,7 +62,7 @@ public sealed class ReimportContentTests(PostgresFixture postgres) : IClassFixtu
             codec = wrapCodec(_sidecar);
         }
 
-        _connectionString = await postgres.CreateDatabaseAsync(pooled: true);
+        _connectionString = await postgres.CreateMigratedDatabaseAsync(pooled: true);
         _factory = new InkpactFactory(_connectionString, settings: settings, sidecar: codec is null, codec: codec);
         _jos = await SyncUser.SetUpAdministratorAsync(_factory);
         if (codec is null)

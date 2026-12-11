@@ -32,7 +32,7 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: new MutableTimeProvider(Now), sidecar: true);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: new MutableTimeProvider(Now), sidecar: true);
         _owner = await _factory.SignedInClientAsync();
         await _factory.Services.GetRequiredService<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
         (_workspaceId, _ownerId) = await UseDbAsync(async db =>
@@ -273,7 +273,7 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
     public async Task One_version_is_read_at_a_time_and_a_request_that_waits_too_long_is_told_to_come_back()
     {
         await using var factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(),
+            await postgres.CreateMigratedDatabaseAsync(),
             sidecar: true,
             settings: new Dictionary<string, string> { ["History:PreviewWait"] = "00:00:00.200" });
         using var owner = await factory.SignedInClientAsync();
@@ -372,7 +372,7 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
     [Fact]
     public async Task Without_the_sidecar_the_list_still_answers_and_a_version_says_history_is_unavailable()
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: new MutableTimeProvider(Now));
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: new MutableTimeProvider(Now));
         using var owner = await factory.SignedInClientAsync();
         Guid pageId;
         var version = default(PageVersion)!;
@@ -480,7 +480,7 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
     public async Task A_page_edited_over_the_socket_and_renamed_gets_its_versions_from_the_worker()
     {
         await using var factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(),
+            await postgres.CreateMigratedDatabaseAsync(),
             sidecar: true,
             settings: new Dictionary<string, string>
             {

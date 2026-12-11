@@ -30,7 +30,7 @@ public class AttachmentEndpointTests(PostgresFixture postgres) : IClassFixture<P
 
     private async Task StartAsync(IReadOnlyDictionary<string, string>? settings = null)
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), settings: settings);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), settings: settings);
         _owner = await _factory.SignedInClientAsync();
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
         _pageId = await CreatePageAsync("Page");

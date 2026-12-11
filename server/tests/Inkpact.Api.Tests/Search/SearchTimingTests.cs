@@ -31,7 +31,7 @@ public sealed class SearchTimingTests(PostgresFixture postgres, ITestOutputHelpe
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(pooled: true));
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(pooled: true));
         _client = await _factory.SignedInClientAsync();
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
     }

@@ -78,7 +78,7 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
     [Fact]
     public async Task Every_endpoint_of_the_app_names_a_policy_or_is_reviewed_as_anonymous()
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync());
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
         _ = factory.CreateClient(); // starts the app
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
 
@@ -90,7 +90,7 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
     [Fact]
     public async Task Every_anonymous_entry_on_the_reviewed_list_still_exists()
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync());
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
         _ = factory.CreateClient();
         var described = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().Select(Describe).ToList();
 
@@ -101,7 +101,7 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
     [Fact]
     public async Task The_list_of_policies_is_complete()
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync());
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
         _ = factory.CreateClient();
         var provider = factory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
 

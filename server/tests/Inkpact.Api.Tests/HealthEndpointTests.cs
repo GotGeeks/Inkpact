@@ -16,7 +16,7 @@ public class HealthEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync());
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
         _client = _factory.CreateClient();
     }
 
@@ -52,7 +52,7 @@ public class HealthEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
     [Fact]
     public async Task Ready_with_the_database_and_the_sidecar_is_ok()
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), sidecar: true);
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), sidecar: true);
         using var client = factory.CreateClient();
         await factory.Services.GetRequiredService<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
 
@@ -71,7 +71,7 @@ public class HealthEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
     public async Task Ready_is_unhealthy_once_the_database_is_gone_but_only_after_the_cached_answer_has_aged(bool noConnectionKept)
     {
         var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
-        var connectionString = await postgres.CreateDatabaseAsync();
+        var connectionString = await postgres.CreateMigratedDatabaseAsync();
         await using var factory = new InkpactFactory(connectionString, time: clock);
         using var client = factory.CreateClient();
         (await client.GetAsync("/api/health/ready")).StatusCode.ShouldBe(HttpStatusCode.OK);
