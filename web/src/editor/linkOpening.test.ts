@@ -152,14 +152,12 @@ describe('openLinkIn', () => {
 
   it('hands a mail address to the mail program in any case, without a new tab', () => {
     const assign = vi.fn()
-    vi.stubGlobal('location', { ...window.location, origin: window.location.origin, assign })
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
 
-    openLinkIn(router() as never)('MAILTO:someone@example.com', false)
+    openLinkIn(router() as never, assign)('MAILTO:someone@example.com', false)
 
     expect(assign).toHaveBeenCalledWith('MAILTO:someone@example.com')
     expect(open).not.toHaveBeenCalled()
     open.mockRestore()
-    vi.unstubAllGlobals()
   })
 })
