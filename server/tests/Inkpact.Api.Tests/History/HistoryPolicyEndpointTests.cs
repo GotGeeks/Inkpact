@@ -13,7 +13,7 @@ namespace Inkpact.Api.Tests.History;
 
 public class HistoryPolicyEndpointTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
-    private static readonly DateTimeOffset Now = new(2026, 11, 10, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = MutableTimeProvider.Today(12);
     private static readonly HistoryPolicyDto Default = new(true, 24, 30, 365, null);
     private InkpactFactory _factory = null!;
     private HttpClient _owner = null!;

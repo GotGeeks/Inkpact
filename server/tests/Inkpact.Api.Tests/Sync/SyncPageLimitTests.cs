@@ -26,7 +26,7 @@ public class SyncPageLimitTests(PostgresFixture postgres) : IClassFixture<Postgr
 
     private static readonly SyncOptions Limits = new() { MaxQueuedBytes = Queue };
 
-    private readonly MutableTimeProvider _clock = new(new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero));
+    private readonly MutableTimeProvider _clock = new(MutableTimeProvider.Today(12));
     private readonly List<IAsyncDisposable> _sockets = [];
     private InkpactFactory _factory = null!;
     private SyncUser _jos = null!;

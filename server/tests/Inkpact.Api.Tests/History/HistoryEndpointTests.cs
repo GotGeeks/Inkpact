@@ -20,7 +20,7 @@ namespace Inkpact.Api.Tests.History;
 /// </summary>
 public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
-    private static readonly DateTimeOffset Now = new(2026, 11, 12, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = MutableTimeProvider.Today(12);
     private static readonly byte[] Document =
         """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"What the version says"}]}]}"""u8.ToArray();
 

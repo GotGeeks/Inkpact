@@ -26,7 +26,7 @@ namespace Inkpact.Api.Tests.History;
 /// </summary>
 public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
-    private static readonly DateTimeOffset Start = new(2026, 11, 13, 9, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Start = MutableTimeProvider.Today(9);
     private static readonly byte[] EmptyDocument = """{"type":"doc"}"""u8.ToArray();
 
     private readonly MutableTimeProvider _clock = new(Start);
