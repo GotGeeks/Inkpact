@@ -217,6 +217,12 @@ watch(
       return
     }
     if (mine !== loadGeneration) return
+    // A link to a page of another workspace the person is in opens that workspace (run 2.1), so the role is known. Only
+    // for a page that is opening: one that is open stays put when the person switches. When the switch changes the tree
+    // version this watches, a newer run has started and this one stops.
+    if (found && loadedId !== id && found.workspaceId !== tree.workspace?.id)
+      await tree.select(found.workspaceId)
+    if (mine !== loadGeneration) return
     missing.value = found === null
     if (!found || !userId) return
     storageFailed.value = false

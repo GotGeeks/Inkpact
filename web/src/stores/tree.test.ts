@@ -340,3 +340,215 @@ describe('tree store: changing', () => {
     expect(server.writes()).toEqual([])
   })
 })
+
+describe('tree store: several workspaces (run 2.1)', () => {
+  const club = {
+    summary: { id: 'w2', name: 'Club', role: 'editor', createdAt: '2026-03-01T00:00:00Z' },
+    pages: outline(['Agenda']),
+  } as const
+  const older = {
+    summary: { id: 'w0', name: 'Archive', role: 'owner', createdAt: '2025-06-01T00:00:00Z' },
+  } as const
+  const signedIn = async () => {
+    const { useAuthStore } = await import('./auth')
+    await useAuthStore().load()
+  }
+
+  it('lists them by name and opens the oldest one the person owns when nothing was chosen', async () => {
+    fakeTree({ pages, otherWorkspaces: [{ ...club, summary: { ...club.summary } }, older] })
+    await signedIn()
+    const tree = useTreeStore()
+
+    await tree.init()
+
+    expect(tree.workspaces.map((w) => w.name)).toEqual(['Archive', 'Club', 'Private'])
+    expect(tree.workspace?.id).toBe('w0')
+  })
+
+  it('opens the first in the list when the person owns none', async () => {
+    fakeTree({ pages, role: 'viewer', otherWorkspaces: [club] })
+    await signedIn()
+    const tree = useTreeStore()
+
+    await tree.init()
+
+    expect(tree.workspace?.id).toBe('w2')
+    expect(tree.pages.map((p) => p.id)).toEqual(['Agenda'])
+  })
+
+  it('opens the one chosen last on this device, per account', async () => {
+    fakeTree({ pages, otherWorkspaces: [club] })
+    await signedIn()
+    localStorage.setItem('inkpact.workspace.u1', 'w2')
+    localStorage.setItem('inkpact.workspace.someone-else', workspace.id)
+    const tree = useTreeStore()
+
+    await tree.init()
+
+    expect(tree.workspace?.id).toBe('w2')
+    expect(tree.pages.map((p) => p.id)).toEqual(['Agenda'])
+    expect(tree.canEdit).toBe(true)
+  })
+
+  it('falls back to the own workspace when the remembered one is no longer in the list', async () => {
+    fakeTree({ pages, otherWorkspaces: [club] })
+    await signedIn()
+    localStorage.setItem('inkpact.workspace.u1', 'gone')
+    const tree = useTreeStore()
+
+    await tree.init()
+
+    expect(tree.workspace?.id).toBe(workspace.id)
+  })
+
+  it('still opens one when the storage cannot be read or written', async () => {
+    fakeTree({ pages, otherWorkspaces: [club] })
+    await signedIn()
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const tree = useTreeStore()
+
+    try {
+      await tree.init()
+      expect(tree.workspace?.id).toBe(workspace.id)
+      expect(await tree.select('w2')).toBe(true)
+      expect(tree.workspace?.id).toBe('w2')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('switches: the other tree and trash, its open branches, and the choice remembered', async () => {
+    fakeTree({ pages, trash: outline(['Gone']), otherWorkspaces: [club] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    tree.setExpanded('A', true)
+    localStorage.setItem('inkpact.tree.expanded.w2', JSON.stringify(['Agenda']))
+
+    expect(await tree.select('w2')).toBe(true)
+
+    expect(tree.workspace).toMatchObject({ id: 'w2', role: 'editor' })
+    expect(tree.pages.map((p) => p.id)).toEqual(['Agenda'])
+    expect(tree.trash).toEqual([])
+    expect([...tree.expanded]).toEqual(['Agenda'])
+    expect(localStorage.getItem('inkpact.workspace.u1')).toBe('w2')
+
+    await tree.select(workspace.id)
+    expect([...tree.expanded]).toEqual(['A'])
+    expect(tree.trash.map((p) => p.id)).toEqual(['Gone'])
+  })
+
+  it('reads the list again for a workspace it does not know, and opens nothing the person is not in', async () => {
+    const server = fakeTree({ pages })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    const reads = () =>
+      server.fetch.mock.calls.filter(([path]) => path === '/api/workspaces').length
+    const before = reads()
+
+    expect(await tree.select('somebody-elses')).toBe(false)
+
+    expect(reads()).toBe(before + 1)
+    expect(tree.workspace?.id).toBe(workspace.id)
+    expect(tree.pages.map((p) => p.id)).toEqual(['A', 'A1', 'A1a', 'B'])
+  })
+
+  it('stays in the workspace it switched to when its tree cannot be read, and says so', async () => {
+    const server = fakeTree({ pages, otherWorkspaces: [club] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    const notices = useNotificationsStore()
+    const passThrough = server.fetch.getMockImplementation()!
+    server.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === '/api/workspaces/w2/pages'
+        ? jsonResponse(500, { code: 'server_error' })
+        : passThrough(input, init),
+    )
+
+    expect(await tree.select('w2')).toBe(true)
+
+    expect(tree.workspace?.id).toBe('w2')
+    expect(tree.pages).toEqual([])
+    expect(notices.notices.at(-1)).toMatchObject({ type: 'error', code: 'server_error' })
+  })
+
+  it('makes a workspace and lists it, and it opens like any other', async () => {
+    const server = fakeTree({ pages })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+
+    const created = await tree.createWorkspace('Household')
+
+    expect(server.writes()).toEqual([
+      { method: 'POST', path: '/api/workspaces', body: { name: 'Household' } },
+    ])
+    expect(tree.workspaces.map((w) => w.name)).toEqual(['Household', 'Private'])
+    expect(tree.workspace?.id).toBe(workspace.id)
+
+    expect(await tree.select(created.id)).toBe(true)
+    expect(tree.workspace).toEqual(created)
+    expect(tree.pages).toEqual([])
+    expect(localStorage.getItem('inkpact.workspace.u1')).toBe(created.id)
+  })
+
+  it('passes a refused workspace on to the form, and stays where it was', async () => {
+    const server = fakeTree({ pages })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    server.failNext(409, 'too_many_workspaces')
+
+    await expect(tree.createWorkspace('One more')).rejects.toMatchObject({
+      code: 'too_many_workspaces',
+    })
+
+    expect(tree.workspaces).toHaveLength(1)
+    expect(tree.workspace?.id).toBe(workspace.id)
+  })
+
+  it('renames the open workspace, in the list too', async () => {
+    const server = fakeTree({ pages, otherWorkspaces: [club] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+
+    await tree.renameWorkspace('Home')
+
+    expect(server.writes()).toEqual([
+      { method: 'PATCH', path: `/api/workspaces/${workspace.id}`, body: { name: 'Home' } },
+    ])
+    expect(tree.workspace?.name).toBe('Home')
+    expect(tree.workspaces.map((w) => w.name)).toEqual(['Club', 'Home'])
+  })
+
+  it('takes a fresh list with the open workspace’s new role', async () => {
+    fakeTree({ pages, otherWorkspaces: [club] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+
+    tree.updateWorkspaces([{ ...workspace, role: 'viewer' }])
+
+    expect(tree.workspaces).toHaveLength(1)
+    expect(tree.canEdit).toBe(false)
+  })
+
+  it('forgets the list on reset', async () => {
+    fakeTree({ pages, otherWorkspaces: [club] })
+    const tree = useTreeStore()
+    await tree.init()
+
+    tree.reset()
+
+    expect(tree.workspaces).toEqual([])
+    expect(tree.workspace).toBeNull()
+  })
+})

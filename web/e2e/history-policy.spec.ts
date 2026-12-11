@@ -1,6 +1,7 @@
 import { request as playwrightRequest } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test } from './fixtures'
+import { sharedWorkspaceId } from './helpers'
 
 interface HistoryPolicy {
   enabled: boolean
@@ -19,11 +20,7 @@ test('history policy guards work and the owner can save settings on desktop', as
   const state = (await stateResponse.json()) as { csrfToken: string }
   const headers = { 'X-CSRF-Token': state.csrfToken }
 
-  const workspacesResponse = await request.get('/api/workspaces')
-  expect(workspacesResponse.status()).toBe(200)
-  const workspaces = (await workspacesResponse.json()) as { id: string }[]
-  expect(workspaces).toHaveLength(1)
-  const path = `/api/workspaces/${workspaces[0]!.id}/history-policy`
+  const path = `/api/workspaces/${await sharedWorkspaceId(request)}/history-policy`
 
   const response = await request.get(path)
   expect(response.status()).toBe(200)

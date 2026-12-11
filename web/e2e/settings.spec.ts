@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { closeDrawer, openUserMenu } from './helpers'
+import { closeDrawer, openUserMenu, sharedWorkspaceId } from './helpers'
 
 /**
  * The settings screen (run B.5b): reached from the account menu, it shows the workspace's history policy as the server
@@ -16,9 +16,9 @@ test('the settings are reached from the account menu and show the history policy
   await closeDrawer(page)
 
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-  const workspaces = (await (await page.request.get('/api/workspaces')).json()) as { id: string }[]
+  const workspaceId = await sharedWorkspaceId(page.request)
   const policy = (await (
-    await page.request.get(`/api/workspaces/${workspaces[0]!.id}/history-policy`)
+    await page.request.get(`/api/workspaces/${workspaceId}/history-policy`)
   ).json()) as { granularHours: number; dailyDays: number; expiryDays: number }
   await expect(page.getByLabel('Every version, for (hours)')).toHaveValue(
     String(policy.granularHours),

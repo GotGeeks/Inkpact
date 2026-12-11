@@ -174,6 +174,29 @@ watch(
   },
 )
 
+// Another workspace (run 2.1): what was read for the last one goes. The views read theirs again because they are made
+// anew (see `viewKey`); the favorites live in the sidebar, so they are read here.
+watch(
+  () => tree.workspace?.id,
+  (id, previous) => {
+    if (!id || !previous || id === previous) return
+    search.reset()
+    tags.reset()
+    recent.reset()
+    favorites.reset()
+    favorites.watchFocus()
+    void favorites.load()
+  },
+)
+
+/**
+ * The routed view is made anew in another workspace, so each one reads what it shows for the workspace that is open.
+ * Not the page view: it follows its page into that page's workspace itself, and is kept while it does.
+ */
+function viewKey(name: unknown): string {
+  return name === 'page' ? 'page' : `workspace:${tree.workspace?.id ?? ''}`
+}
+
 // A page is only found in the tree when the branches above it are open.
 watch([selectedId, () => tree.loaded], ([id, loaded]) => {
   if (id && loaded) tree.reveal(id)
@@ -448,7 +471,9 @@ function retryOfflineStorage() {
             </AppButton>
           </template>
         </AppNotice>
-        <RouterView v-else-if="routeReady" />
+        <RouterView v-else-if="routeReady" v-slot="{ Component, route: shown }">
+          <component :is="Component" :key="viewKey(shown.name)" />
+        </RouterView>
       </main>
     </div>
 

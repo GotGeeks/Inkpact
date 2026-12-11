@@ -1,6 +1,6 @@
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, openSidebar, pageIdOf } from './helpers'
+import { closeDrawer, createPageNamed, openSidebar, pageIdOf, sharedWorkspaceId } from './helpers'
 
 // Every project runs these at the same moment in the same workspace, so each test works with pages of its own, found by a
 // title no other test uses.
@@ -15,8 +15,7 @@ async function chooseAction(page: Page, row: Locator, action: string) {
 const favoritesNav = (page: Page) => page.getByRole('navigation', { name: 'Favorites' })
 
 async function workspaceId(page: Page) {
-  const workspaces = (await (await page.request.get('/api/workspaces')).json()) as { id: string }[]
-  return workspaces[0]!.id
+  return sharedWorkspaceId(page.request)
 }
 
 /** What the server lists, read the way the app reads it. */

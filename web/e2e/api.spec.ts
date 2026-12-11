@@ -124,14 +124,22 @@ test.describe('as a stranger', () => {
   })
 })
 
-test('the signed-in user sees their own workspace, and only that', async ({ request }) => {
+test('the signed-in user sees their own workspaces, and only those', async ({ request }) => {
   const list = await request.get('/api/workspaces')
   expect(list.status()).toBe(200)
+  // workspaces.spec.ts makes more in this account (run 2.1): each is its own, and setup's is among them.
   const workspaces = (await list.json()) as { id: string; name: string; role: string }[]
-  expect(workspaces).toEqual([{ id: expect.any(String), name: 'E2E workspace', role: 'owner' }])
+  expect(workspaces.every((item) => item.role === 'owner')).toBe(true)
+  const shared = workspaces.find((item) => item.name === 'E2E workspace')
+  expect(shared).toEqual({
+    id: expect.any(String),
+    name: 'E2E workspace',
+    role: 'owner',
+    createdAt: expect.any(String),
+  })
 
-  const one = await request.get(`/api/workspaces/${workspaces[0]!.id}`)
-  expect(await one.json()).toEqual(workspaces[0])
+  const one = await request.get(`/api/workspaces/${shared!.id}`)
+  expect(await one.json()).toEqual(shared)
 
   // A workspace that is not theirs looks exactly like one that does not exist.
   const other = await request.get('/api/workspaces/11111111-1111-1111-1111-111111111111')

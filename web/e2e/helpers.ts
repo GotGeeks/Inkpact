@@ -1,6 +1,21 @@
-import type { Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { ADMIN } from './credentials'
 import { expect } from './fixtures'
+
+/**
+ * The id of the workspace setup made, which every spec shares. Found by its name: workspaces.spec.ts makes others in the
+ * same account (run 2.1), and the list is sorted by name.
+ */
+export async function sharedWorkspaceId(request: APIRequestContext): Promise<string> {
+  const response = await request.get('/api/workspaces')
+  expect(response.status()).toBe(200)
+  const workspaces = (await response.json()) as { id: string; name: string; role: string }[]
+  const shared = workspaces.find(
+    (item) => item.name === ADMIN.workspaceName && item.role === 'owner',
+  )
+  expect(shared, 'the workspace made at setup').toBeDefined()
+  return shared!.id
+}
 
 /** Signs in through the login page, the way a person does, and waits for the home page. */
 export async function signInThroughTheForm(

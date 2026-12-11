@@ -123,7 +123,8 @@
     "import_failed": "De import is gestopt omdat er iets misging op de server.",
     "interrupted": "De import is onderbroken, omdat de server opnieuw is gestart.",
     "workspace_missing": "De werkruimte waarvoor deze import bedoeld was bestaat niet meer.",
-    "too_many_favorites": "Je kunt maximaal 200 favorieten in een werkruimte hebben. Verwijder er eerst een."
+    "too_many_favorites": "Je kunt maximaal 200 favorieten in een werkruimte hebben. Verwijder er eerst een.",
+    "too_many_workspaces": "Je kunt hooguit 50 werkruimtes bezitten."
   },
   "shell": {
     "sidebar": "Navigatie",
@@ -786,6 +787,30 @@
       "newTab": "(opent in een nieuw tabblad)",
       "howUnraid": "Op Unraid: kies in het tabblad Docker Check for updates, en daarna Apply update.",
       "howCompose": "Met Docker Compose, in de map van het compose-bestand:"
+    },
+    "workspace": {
+      "title": "Deze werkruimte",
+      "name": "Naam",
+      "nameHint": "Iedereen in de werkruimte ziet deze naam.",
+      "editor": "Je kunt de pagina's hier lezen en wijzigen. Alleen de eigenaar kan de werkruimte een andere naam geven.",
+      "viewer": "Je kunt de pagina's hier lezen. Alleen de eigenaar kan de werkruimte een andere naam geven."
+    }
+  },
+  "workspaces": {
+    "label": "Werkruimte",
+    "heading": "Werkruimtes",
+    "new": "Nieuwe werkruimte",
+    "role": {
+      "owner": "Eigenaar",
+      "editor": "Bewerker",
+      "viewer": "Lezer"
+    },
+    "newDialog": {
+      "title": "Nieuwe werkruimte",
+      "description": "Een aparte plek voor pagina's, voor een huishouden, een club of een project. Jij bent de eigenaar.",
+      "name": "Naam",
+      "create": "Werkruimte maken",
+      "cancel": "Annuleren"
     }
   }
 }

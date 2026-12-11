@@ -1,5 +1,6 @@
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { sharedWorkspaceId } from './helpers'
 
 interface Page {
   id: string
@@ -15,8 +16,7 @@ interface Page {
 async function api(request: APIRequestContext) {
   const state = (await (await request.get('/api/auth/state')).json()) as { csrfToken: string }
   const headers = { 'X-CSRF-Token': state.csrfToken }
-  const workspaces = (await (await request.get('/api/workspaces')).json()) as { id: string }[]
-  const workspaceId = workspaces[0]!.id
+  const workspaceId = await sharedWorkspaceId(request)
 
   return {
     workspaceId,

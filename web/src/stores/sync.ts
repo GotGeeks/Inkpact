@@ -199,7 +199,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (mine !== generation || accountChanged.value) return 'stop'
       const workspace = workspaces.find((item) => item.id === detail.workspaceId)
       if (!workspace) return 'missing'
-      if (tree.workspace?.id === workspace.id) tree.workspace = workspace
+      tree.updateWorkspaces(workspaces)
       const document = documents.value.get(pageId)
       const canEdit = workspace.role === 'owner' || workspace.role === 'editor'
       document?.refreshMetadata({

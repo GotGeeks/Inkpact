@@ -34,6 +34,8 @@ export function useErrorMessage() {
         return t('errors.display_name_invalid')
       case 'workspace_name_invalid':
         return t('errors.workspace_name_invalid')
+      case 'too_many_workspaces':
+        return t('errors.too_many_workspaces')
       case 'password_too_short':
         return t('errors.password_too_short')
       case 'password_too_long':
