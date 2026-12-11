@@ -36,7 +36,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: _clock, sidecar: true);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: _clock, sidecar: true);
         _owner = await SyncUser.SetUpAdministratorAsync(_factory);
         await Services<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
@@ -189,7 +189,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
     public async Task A_restore_whose_page_is_sent_as_stored_is_compacted_at_once()
     {
         await using var factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(), time: _clock, sidecar: true,
+            await postgres.CreateMigratedDatabaseAsync(), time: _clock, sidecar: true,
             settings: new Dictionary<string, string> { ["Sync:MaxDiffBytes"] = "64" });
         var owner = await SyncUser.SetUpAdministratorAsync(factory);
         await factory.Services.GetRequiredService<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
@@ -228,7 +228,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
     public async Task A_list_that_is_out_of_date_is_told_so_before_any_replay_and_a_busy_sidecar_says_so()
     {
         await using var factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(), time: _clock, sidecar: true,
+            await postgres.CreateMigratedDatabaseAsync(), time: _clock, sidecar: true,
             settings: new Dictionary<string, string> { ["History:PreviewWait"] = "00:00:00.200" });
         var owner = await SyncUser.SetUpAdministratorAsync(factory);
         await factory.Services.GetRequiredService<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
@@ -552,7 +552,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
     public async Task A_restore_that_would_make_a_page_too_large_to_open_is_refused()
     {
         await using var small = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(), time: _clock, sidecar: true,
+            await postgres.CreateMigratedDatabaseAsync(), time: _clock, sidecar: true,
             settings: new Dictionary<string, string>
             {
                 ["Sync:MaxQueuedBytes"] = "4096",

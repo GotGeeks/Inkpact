@@ -18,7 +18,7 @@ public class WorkspaceEndpointTests(PostgresFixture postgres) : IClassFixture<Po
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync());
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
         _admin = await _factory.SignedInClientAsync();
     }
 

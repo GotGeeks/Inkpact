@@ -35,7 +35,7 @@ public class SyncPageLimitTests(PostgresFixture postgres) : IClassFixture<Postgr
     public async Task InitializeAsync()
     {
         _factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(),
+            await postgres.CreateMigratedDatabaseAsync(),
             time: _clock,
             settings: new Dictionary<string, string>
             {

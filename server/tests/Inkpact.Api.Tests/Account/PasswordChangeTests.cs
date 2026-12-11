@@ -25,7 +25,7 @@ public class PasswordChangeTests(PostgresFixture postgres) : IClassFixture<Postg
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: _clock);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: _clock);
         _jos = await _factory.SignedInClientAsync();
     }
 
@@ -187,7 +187,7 @@ public class PasswordChangeTests(PostgresFixture postgres) : IClassFixture<Postg
     [Fact]
     public async Task The_change_shares_the_per_address_limit_with_login()
     {
-        await using var factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), perAddressPerMinute: 3, time: _clock);
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), perAddressPerMinute: 3, time: _clock);
         var client = await factory.SignedInClientAsync();
         (await ChangeAsync(client, "not the password", NewPassword)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await client.LoginAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);

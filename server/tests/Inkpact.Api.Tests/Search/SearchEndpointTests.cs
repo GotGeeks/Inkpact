@@ -22,7 +22,7 @@ public class SearchEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync());
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
         _owner = await _factory.SignedInClientAsync();
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
     }

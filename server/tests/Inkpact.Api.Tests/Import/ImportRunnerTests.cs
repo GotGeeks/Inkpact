@@ -55,7 +55,7 @@ public sealed class ImportRunnerTests(PostgresFixture postgres) : IClassFixture<
             codec = wrapCodec(_sidecar);
         }
 
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(pooled: true), sidecar: codec is null, codec: codec, settings: settings);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(pooled: true), sidecar: codec is null, codec: codec, settings: settings);
         await _factory.SignedInClientAsync();
         if (codec is null)
         {

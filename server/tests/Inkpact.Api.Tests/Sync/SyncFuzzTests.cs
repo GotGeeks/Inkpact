@@ -26,7 +26,7 @@ public class SyncFuzzTests(PostgresFixture postgres, ITestOutputHelper output) :
     public async Task InitializeAsync()
     {
         // Pooled, because every case opens a socket; and no rate limit, which would only add closes for the wrong reason.
-        var connection = new Npgsql.NpgsqlConnectionStringBuilder(await postgres.CreateDatabaseAsync()) { Pooling = true, MaxPoolSize = 8 };
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(await postgres.CreateMigratedDatabaseAsync()) { Pooling = true, MaxPoolSize = 8 };
         _factory = new InkpactFactory(connection.ConnectionString, settings: new Dictionary<string, string> { ["Sync:MessageBurst"] = "100000" });
         _jos = await SyncUser.SetUpAdministratorAsync(_factory);
         await using var scope = _factory.Services.CreateAsyncScope();

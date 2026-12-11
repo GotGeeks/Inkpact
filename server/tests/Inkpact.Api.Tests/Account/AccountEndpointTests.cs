@@ -26,7 +26,7 @@ public class AccountEndpointTests(PostgresFixture postgres) : IClassFixture<Post
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: _clock);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: _clock);
         _jos = _factory.CreateClient();
         _jos.DefaultRequestHeaders.UserAgent.ParseAdd(ChromeOnWindows);
         (await _jos.SetupAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);

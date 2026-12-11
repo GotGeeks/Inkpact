@@ -11,7 +11,7 @@ public class AuthCookieTests(PostgresFixture postgres) : IClassFixture<PostgresF
         string? cookieSecure = null, string[]? trustedProxies = null, string? remoteIp = null, bool https = false)
     {
         var factory = new InkpactFactory(
-            await postgres.CreateDatabaseAsync(), cookieSecure: cookieSecure, trustedProxies: trustedProxies, remoteIp: remoteIp);
+            await postgres.CreateMigratedDatabaseAsync(), cookieSecure: cookieSecure, trustedProxies: trustedProxies, remoteIp: remoteIp);
         return (factory, https ? factory.CreateHttpsClient() : factory.CreateClient());
     }
 

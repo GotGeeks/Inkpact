@@ -11,7 +11,7 @@ public class CsrfTests(PostgresFixture postgres) : IClassFixture<PostgresFixture
 {
     private InkpactFactory _factory = null!;
 
-    public async Task InitializeAsync() => _factory = new InkpactFactory(await postgres.CreateDatabaseAsync());
+    public async Task InitializeAsync() => _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
 
     public async Task DisposeAsync() => await _factory.DisposeAsync();
 

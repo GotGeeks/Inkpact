@@ -15,7 +15,7 @@ public class AuthEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
 
     public async Task InitializeAsync()
     {
-        _connectionString = await postgres.CreateDatabaseAsync();
+        _connectionString = await postgres.CreateMigratedDatabaseAsync();
         _factory = new InkpactFactory(_connectionString);
     }
 

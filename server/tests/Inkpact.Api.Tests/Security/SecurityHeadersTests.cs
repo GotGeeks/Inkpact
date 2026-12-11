@@ -18,7 +18,7 @@ public class SecurityHeadersTests(PostgresFixture postgres) : IClassFixture<Post
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), webRoot: _webRoot.Path);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), webRoot: _webRoot.Path);
         _client = _factory.CreateClient();
     }
 

@@ -48,7 +48,7 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
             await _factory.DisposeAsync();
         }
 
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), codec: sidecar ? null : codec ?? new JsonCodec(), sidecar: sidecar);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), codec: sidecar ? null : codec ?? new JsonCodec(), sidecar: sidecar);
         _owner = await _factory.SignedInClientAsync();
         if (sidecar)
         {

@@ -22,7 +22,7 @@ public class HistoryPolicyEndpointTests(PostgresFixture postgres) : IClassFixtur
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), time: new MutableTimeProvider(Now));
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), time: new MutableTimeProvider(Now));
         _owner = await _factory.SignedInClientAsync();
         (_workspaceId, _ownerId) = await UseDbAsync(async db =>
         {

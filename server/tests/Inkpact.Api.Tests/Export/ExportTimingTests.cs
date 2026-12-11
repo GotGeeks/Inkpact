@@ -34,7 +34,7 @@ public sealed class ExportTimingTests(PostgresFixture postgres, ITestOutputHelpe
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(pooled: true), sidecar: true);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(pooled: true), sidecar: true);
         _client = await _factory.SignedInClientAsync();
         await _factory.Services.GetRequiredService<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());

@@ -9,7 +9,7 @@ public class SpaServingTests(PostgresFixture postgres) : IClassFixture<PostgresF
     private async Task<(InkpactFactory Factory, HttpClient Client, FakeWebRoot WebRoot)> StartAsync(bool withIndex = true)
     {
         var webRoot = new FakeWebRoot(withIndex);
-        var factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), webRoot: webRoot.Path);
+        var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), webRoot: webRoot.Path);
         return (factory, factory.CreateClient(), webRoot);
     }
 

@@ -13,7 +13,7 @@ public class AuditLogTests(PostgresFixture postgres) : IClassFixture<PostgresFix
     private InkpactFactory _factory = null!;
 
     // The proxy address is trusted by default, so the forwarded address is what ends up in the log.
-    public async Task InitializeAsync() => _factory = new InkpactFactory(await postgres.CreateDatabaseAsync(), remoteIp: "10.1.2.3");
+    public async Task InitializeAsync() => _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), remoteIp: "10.1.2.3");
 
     public async Task DisposeAsync() => await _factory.DisposeAsync();
 

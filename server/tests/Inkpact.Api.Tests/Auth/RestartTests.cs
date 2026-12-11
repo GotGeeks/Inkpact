@@ -9,7 +9,7 @@ public class RestartTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
     private readonly string _keys = Path.Combine(Path.GetTempPath(), $"inkpact-keys-{Guid.NewGuid():N}");
     private string _connectionString = "";
 
-    public async Task InitializeAsync() => _connectionString = await postgres.CreateDatabaseAsync();
+    public async Task InitializeAsync() => _connectionString = await postgres.CreateMigratedDatabaseAsync();
 
     public Task DisposeAsync()
     {
