@@ -23,5 +23,6 @@ auditConfig:
 overrides:
   # GHSA-3g3m-2fjr-6pw4: js-beautify (through @vue/test-utils) and @intlify/eslint-plugin-vue-i18n.
   'glob@>=9.0.0 <14.0.2': ^14.0.2
-  # GHSA-g3hv-75wg-m249: editorconfig (through js-beautify), and glob before the override above.
-  'minimatch@>=7.0.0 <11.0.1': ^11.0.1
+  # GHSA-g3hv-75wg-m249: editorconfig (through js-beautify), and glob before the override above. GHSA-3924-r96c-gp9w
+  # (fixed in 11.0.10): also ESLint's config-array and typescript-estree.
+  'minimatch@>=7.0.0 <11.0.10': ^11.0.10
