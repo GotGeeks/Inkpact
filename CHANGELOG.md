@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/GotGeeks/Inkpact/compare/v0.4.0...v0.5.0) (2026-12-12)
+
+
+### Features
+
+* **workspaces:** see members, change roles, remove and leave (2.1) ([#226](https://github.com/GotGeeks/Inkpact/issues/226)) ([05796e7](https://github.com/GotGeeks/Inkpact/commit/05796e78018aeb7c35d12bb92bf2639d76281d7c))
+
 ## [0.4.0](https://github.com/GotGeeks/Inkpact/compare/v0.3.4...v0.4.0) (2026-12-12)
 
 
