@@ -63,7 +63,10 @@ public static class BacklinkEndpoints
                 break;
             }
 
-            page.Add(source);
+            // The parent's title only for someone who may see the parent: a page shared on its own does not show where it is.
+            var parentSeen = source.ParentId is { } parent
+                && await permissions.GetPageRoleAsync(userId, parent, cancellationToken) >= WorkspaceRole.Viewer;
+            page.Add(parentSeen ? source : source with { ParentId = null });
         }
 
         return Results.Ok(new BacklinksDto(await ListedPages.WithParentTitlesAsync(db, page, cancellationToken), more));

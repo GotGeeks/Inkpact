@@ -157,6 +157,22 @@ public class ShareEndpointTests(PostgresFixture postgres) : IClassFixture<Postgr
     }
 
     [Fact]
+    public async Task Sharing_again_with_the_same_role_makes_a_share_that_stopped_counting_count_again()
+    {
+        var editor = await PersonAsync("Editor", WorkspaceRole.Editor);
+        var anna = await PersonAsync("Anna");
+        var share = await SharedAsync(editor.User, _notebook, anna.Email, "editor");
+        (await _jos.Http.PatchJsonAsync($"/api/workspaces/{_workspaceId}/members/{editor.Id}", new { role = "viewer" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await anna.User.Http.GetAsync($"/api/pages/{_notebook}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        var again = await SharedAsync(_jos, _notebook, anna.Email, "editor", HttpStatusCode.OK);
+
+        (again.Id, again.Counts, again.SharedBy).ShouldBe((share.Id, true, "Jos"));
+        (await anna.User.Http.GetFromJsonAsync<PageDetail>($"/api/pages/{_notebook}"))!.Role.ShouldBe("editor");
+        (await AuditAsync()).Select(a => a.Type).ShouldBe([AuditEventTypes.ShareCreated, AuditEventTypes.ShareChanged]);
+    }
+
+    [Fact]
     public async Task A_viewer_member_may_be_given_editor_on_one_notebook()
     {
         var viewer = await PersonAsync("Viewer", WorkspaceRole.Viewer);
@@ -267,14 +283,30 @@ public class ShareEndpointTests(PostgresFixture postgres) : IClassFixture<Postgr
     }
 
     [Fact]
+    public async Task The_person_may_remove_their_own_share_after_it_stopped_counting()
+    {
+        var editor = await PersonAsync("Editor", WorkspaceRole.Editor);
+        var anna = await PersonAsync("Anna");
+        var share = await SharedAsync(editor.User, _notebook, anna.Email, "editor");
+        (await _jos.Http.PatchJsonAsync($"/api/workspaces/{_workspaceId}/members/{editor.Id}", new { role = "viewer" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await anna.User.Http.DeleteJsonAsync($"/api/pages/{_notebook}/shares/{share.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await UseDbAsync(db => db.PageShares.CountAsync())).ShouldBe(0);
+        (await AuditAsync()).Last().Type.ShouldBe(AuditEventTypes.ShareLeft);
+    }
+
+    [Fact]
     public async Task Someone_who_may_not_take_a_share_away_learns_nothing_about_it()
     {
         var anna = await PersonAsync("Anna");
         var bob = await PersonAsync("Bob");
         var viewer = await PersonAsync("Viewer", WorkspaceRole.Viewer);
+        var stranger = await PersonAsync("Stranger");
         var share = await SharedAsync(_jos, _notebook, anna.Email, "viewer");
         await SharedAsync(_jos, _notebook, bob.Email, "editor");
 
+        await ExpectAsync(stranger.User.Http.DeleteJsonAsync($"/api/pages/{_notebook}/shares/{share.Id}"), HttpStatusCode.NotFound, "share_not_found");
         await ExpectAsync(bob.User.Http.DeleteJsonAsync($"/api/pages/{_notebook}/shares/{share.Id}"), HttpStatusCode.NotFound, "share_not_found");
         await ExpectAsync(viewer.User.Http.DeleteJsonAsync($"/api/pages/{_notebook}/shares/{share.Id}"), HttpStatusCode.NotFound, "share_not_found");
 
@@ -318,6 +350,45 @@ public class ShareEndpointTests(PostgresFixture postgres) : IClassFixture<Postgr
         await client.JoinAsync(_child);
 
         await SharedAsync(_jos, _notebook, viewer.Email, "editor");
+
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.AccessChanged);
+    }
+
+    [Fact]
+    public async Task A_restore_to_the_top_level_ends_what_a_share_above_the_old_place_gave()
+    {
+        var anna = await PersonAsync("Anna");
+        await SharedAsync(_jos, _notebook, anna.Email, "editor");
+        var client = await ConnectAsync(anna.User);
+        await client.JoinAsync(_child);
+        (await _jos.Http.PostJsonAsync($"/api/pages/{_child}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await _jos.Http.PostJsonAsync($"/api/pages/{_notebook}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Its notebook is in the trash, so it goes to the top level, which the share does not reach.
+        var restored = await _jos.Http.PostJsonAsync($"/api/pages/{_child}/restore");
+        restored.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await UseDbAsync(db => db.Pages.Where(p => p.Id == _child).Select(p => p.ParentId).SingleAsync())).ShouldBeNull();
+
+        var end = await client.ReceiveAsync();
+        (end.Code, end.PageId).ShouldBe((SyncErrors.PageNotFound, _child));
+    }
+
+    [Fact]
+    public async Task A_former_member_who_comes_back_through_an_invite_makes_their_shares_count_at_once()
+    {
+        var editor = await PersonAsync("Editor", WorkspaceRole.Editor);
+        var viewer = await PersonAsync("Viewer", WorkspaceRole.Viewer);
+        await SharedAsync(editor.User, _notebook, viewer.Email, "editor");
+        (await _jos.Http.DeleteJsonAsync($"/api/workspaces/{_workspaceId}/members/{editor.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        // Removing a member takes away the shares given to them, not those they gave: this one stops counting.
+        (await viewer.User.Http.GetFromJsonAsync<PageDetail>($"/api/pages/{_child}"))!.Role.ShouldBe("viewer");
+        var client = await ConnectAsync(viewer.User);
+        await client.JoinAsync(_child);
+
+        var invite = await _jos.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/invites", new { email = editor.Email, role = "editor" });
+        invite.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var url = (await invite.Content.ReadFromJsonAsync<InviteCreated>())!.Url;
+        (await editor.User.Http.PostJsonAsync($"/api/invites/{url[(url.LastIndexOf('/') + 1)..]}/accept")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.AccessChanged);
     }

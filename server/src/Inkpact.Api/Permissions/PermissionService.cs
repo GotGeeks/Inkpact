@@ -135,8 +135,10 @@ public sealed class PermissionService(InkpactDbContext db) : IPermissionService
     {
         var role = await GetWorkspaceRoleAsync(userId, workspaceId, cancellationToken);
 
-        // An editor of the workspace may change any place in it. A parent of another workspace is the tree's to refuse.
+        // An editor of the workspace may change any place in it. A parent of another workspace gives nothing here: a role
+        // on it must not open this workspace's tree (the tree refuses that parent for those who get past this).
         return parentId is { } parent && role < WorkspaceRole.Editor
+               && await GetPageWorkspaceAsync(parent, cancellationToken) == workspaceId
             ? await GetPageRoleAsync(userId, parent, cancellationToken)
             : role;
     }

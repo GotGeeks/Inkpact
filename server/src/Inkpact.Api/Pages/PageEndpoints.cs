@@ -196,8 +196,18 @@ public static class PageEndpoints
         Respond(await tree.TrashAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions)));
 
     private static async Task<IResult> Restore(
-        Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, CancellationToken cancellationToken) =>
-        Respond(await tree.RestoreAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions)));
+        Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncHub hub,
+        CancellationToken cancellationToken)
+    {
+        var result = await tree.RestoreAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions));
+        if (result.Value is { } restored)
+        {
+            // A restore to the top level, when the old parent is gone, is a move: it leaves the shares above it behind.
+            await hub.RecheckMovedAsync(restored.Page.Id);
+        }
+
+        return Respond(result);
+    }
 
     private static IResult Respond(TreeResult<PageChange> result, int successStatus = StatusCodes.Status200OK) =>
         result.Error is { } error

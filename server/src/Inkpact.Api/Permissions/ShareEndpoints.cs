@@ -28,10 +28,12 @@ public static class ShareEndpoints
     public static IEndpointRouteBuilder MapShareEndpoints(this IEndpointRouteBuilder app)
     {
         // Viewer on the page lets the handler answer 403 rather than 404 to someone who can see the page but may not share
-        // it; who may share is the workspace role, asked in the handler, as for removing a member.
+        // it; who may share is the workspace role, asked in the handler, as for removing a member. Removing asks no role on
+        // the page: the person a share is for may leave it when it gives them nothing any more (its creator lost the role);
+        // anyone else is answered as if there were no such share.
         app.MapGet("/api/pages/{pageId}/shares", List).RequirePageRole(WorkspaceRole.Viewer);
         app.MapPost("/api/pages/{pageId}/shares", Share).RequirePageRole(WorkspaceRole.Viewer);
-        app.MapDelete("/api/pages/{pageId}/shares/{shareId}", Remove).RequirePageRole(WorkspaceRole.Viewer);
+        app.MapDelete("/api/pages/{pageId}/shares/{shareId}", Remove).RequireAuthorization(Policies.SignedIn);
         return app;
     }
 
@@ -92,16 +94,21 @@ public static class ShareEndpoints
 
         var now = time.GetUtcNow();
         PageShare share;
-        var status = StatusCodes.Status200OK;
+        int status;
         var changed = false;
         // Two requests for the same person at once meet the unique index: once more, and the later one finds the share.
         for (var attempt = 1; ; attempt++)
         {
+            status = StatusCodes.Status200OK;
             try
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                // The page's row, locked for the count below: two shares with two people at once cannot both be the 100th.
+                await db.Pages.Where(p => p.Id == pageId).ExecuteUpdateAsync(set => set.SetProperty(p => p.Version, p => p.Version), cancellationToken);
                 var existing = await db.PageShares.SingleOrDefaultAsync(s => s.PageId == pageId && s.UserId == recipientId, cancellationToken);
-                if (existing is not null && existing.Role == role)
+                // Unchanged only when it is this person's share already: someone else's, which may have stopped counting with
+                // its creator's role, becomes theirs, so that sharing again is how a share is made to count again.
+                if (existing is not null && existing.Role == role && existing.CreatedById == userId)
                 {
                     share = existing;
                     break;

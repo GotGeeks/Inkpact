@@ -449,6 +449,12 @@ public sealed partial class ImportRunner
 
         await WriteItemAsync(db, run, existing, plan, hash, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        if (plan.Taken && plan.Parent is not null)
+        {
+            // Moved to another notebook, as a person's move: open pages get what the shares of the new place give (run 2.2).
+            await hub.RecheckMovedAsync(existing.InkpactId);
+        }
+
         return new FieldResult(plan.Base, plan.Taken, plan.Reasons, plan.Retry, false);
     }
 

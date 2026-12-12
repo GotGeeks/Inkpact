@@ -153,8 +153,9 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         if (seed is not null && await db.Pages.AsNoTracking().SingleOrDefaultAsync(p => p.Id == seed.Id, cancellationToken) is { } made)
         {
-            // The id is the client's: a page in another workspace that has it is not this request's.
-            return made.WorkspaceId == workspaceId
+            // The id is the client's: a page in another workspace that has it is not this request's, and neither is one the
+            // caller may not see (someone with a share on one notebook could otherwise read any page's title by its id).
+            return made.WorkspaceId == workspaceId && (place is null || await place(workspaceId, made.Id, cancellationToken) > WorkspaceRole.None)
                 ? new PageChange(ToDto(made), Conflict: false)
                 : new TreeError(StatusCodes.Status409Conflict, "page_exists", "id");
         }

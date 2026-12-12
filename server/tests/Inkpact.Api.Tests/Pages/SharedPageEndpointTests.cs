@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Links;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
@@ -52,11 +53,13 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     /// <summary>Someone signed in on a client of their own, with a share on the notebook and, if given, a workspace role.</summary>
-    private async Task<HttpClient> GuestAsync(WorkspaceRole share, WorkspaceRole? member = null)
+    private async Task<HttpClient> GuestAsync(WorkspaceRole share, WorkspaceRole? member = null) => (await GuestWithIdAsync(share, member)).Client;
+
+    private async Task<(HttpClient Client, Guid Id)> GuestWithIdAsync(WorkspaceRole share, WorkspaceRole? member = null)
     {
         var hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
         var email = $"guest-{Guid.NewGuid():N}@example.com";
-        await UseDbAsync(async db =>
+        var id = await UseDbAsync(async db =>
         {
             var user = new User { Email = email, DisplayName = "Guest", PasswordHash = hasher.Hash(AuthTestExtensions.Password), CreatedAt = DateTimeOffset.UtcNow };
             db.Users.Add(user);
@@ -74,12 +77,28 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
                 CreatedAt = DateTimeOffset.UtcNow,
                 UpdatedAt = DateTimeOffset.UtcNow,
             });
-            return await db.SaveChangesAsync();
+            await db.SaveChangesAsync();
+            return user.Id;
         });
         var client = _factory.CreateClient();
         (await client.LoginAsync(email, AuthTestExtensions.Password)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        return client;
+        return (client, id);
     }
+
+    /// <summary>A share of one more page with someone, made by the administrator.</summary>
+    private Task ShareAsync(Guid pageId, Guid userId, WorkspaceRole role) => UseDbAsync(db =>
+    {
+        db.PageShares.Add(new PageShare
+        {
+            PageId = pageId,
+            UserId = userId,
+            Role = role,
+            CreatedById = _adminId,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        });
+        return db.SaveChangesAsync();
+    });
 
     private Task<HttpResponseMessage> CreateAsync(HttpClient client, Guid? parentId) =>
         client.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = "New", parentId });
@@ -149,6 +168,68 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
         (await CreateAsync(guest, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         (await UseDbAsync(db => db.Workspaces.Select(w => w.TreeVersion).SingleAsync())).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task A_parent_in_a_workspace_of_ones_own_does_not_open_another_workspace()
+    {
+        var (stranger, strangerId) = await GuestWithIdAsync(WorkspaceRole.Viewer);
+        var own = await UseDbAsync(async db =>
+        {
+            var workspace = new Workspace { Name = "Own", OwnerId = strangerId, CreatedAt = DateTimeOffset.UtcNow };
+            db.Workspaces.Add(workspace);
+            db.WorkspaceMembers.Add(new WorkspaceMember { WorkspaceId = workspace.Id, UserId = strangerId, Role = WorkspaceRole.Owner, CreatedAt = DateTimeOffset.UtcNow });
+            var page = new Page { WorkspaceId = workspace.Id, Title = "Mine", SortKey = "a0", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+            db.Pages.Add(page);
+            await db.SaveChangesAsync();
+            return page.Id;
+        });
+        var before = await UseDbAsync(db => db.Workspaces.Where(w => w.Id == _workspaceId).Select(w => w.TreeVersion).SingleAsync());
+
+        // Owner of that page, and an id of this workspace's: no title of it comes back, and the tree is not touched.
+        var response = await stranger.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = "x", parentId = own, id = _outside });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await UseDbAsync(db => db.Workspaces.Where(w => w.Id == _workspaceId).Select(w => w.TreeVersion).SingleAsync())).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task A_request_made_again_answers_only_with_a_page_the_caller_may_see()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+        var id = Guid.NewGuid();
+        var made = await guest.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = "Mine", parentId = _notebook, id });
+        made.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var again = await guest.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = "Mine", parentId = _notebook, id });
+        var outside = await guest.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = "x", parentId = _notebook, id = _outside });
+
+        again.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await again.Content.ReadFromJsonAsync<PageChange>())!.Page.Id.ShouldBe(id);
+        outside.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await outside.ReadErrorAsync()).Code.ShouldBe("page_exists");
+    }
+
+    [Fact]
+    public async Task A_backlink_shows_its_parents_title_only_to_someone_who_may_see_the_parent()
+    {
+        var (guest, guestId) = await GuestWithIdAsync(WorkspaceRole.Viewer);
+        var salaries = await PageAsync(_admin, null, "Salaries");
+        var linking = await PageAsync(_admin, salaries, "Linking");
+        var visible = await PageAsync(_admin, _notebook, "Seen");
+        await ShareAsync(linking, guestId, WorkspaceRole.Viewer);
+        await UseDbAsync(db =>
+        {
+            db.PageLinks.Add(new PageLink { SourcePageId = linking, TargetPageId = _child });
+            db.PageLinks.Add(new PageLink { SourcePageId = visible, TargetPageId = _child });
+            return db.SaveChangesAsync();
+        });
+
+        var seen = (await guest.GetFromJsonAsync<BacklinksDto>($"/api/pages/{_child}/backlinks"))!.Items;
+        var all = (await _admin.GetFromJsonAsync<BacklinksDto>($"/api/pages/{_child}/backlinks"))!.Items;
+
+        seen.Select(p => (p.Id, p.ParentTitle)).ShouldBe([(linking, (string?)null), (visible, "Household")]);
+        all.Select(p => (p.Id, p.ParentTitle)).ShouldBe([(linking, "Salaries"), (visible, "Household")]);
     }
 
     [Fact]
