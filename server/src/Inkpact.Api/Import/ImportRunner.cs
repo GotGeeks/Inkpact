@@ -260,6 +260,11 @@ public sealed partial class ImportRunner(
         run.Plan = ImportPlan.Build(run.Index);
         run.NoNotebook = [.. run.Plan.NotesWithoutNotebook];
         run.NotImported = [.. run.Plan.Skipped.Select(s => s.Id), .. run.Index.Oversized.Select(o => o.Id)];
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            await RequireEditorAsync(run, scope.ServiceProvider.GetRequiredService<InkpactDbContext>(), cancellationToken);
+        }
+
         await LoadExistingAsync(run, cancellationToken);
 
         run.Total = run.Index.Tags.Count + run.Plan.Steps.Count + run.Plan.Skipped.Count + run.Index.Oversized.Count;
@@ -1698,12 +1703,33 @@ public sealed partial class ImportRunner(
         return false;
     }
 
-    /// <summary>Takes the lock every tree operation takes, so a person's change to the tree and the import's pages are applied one at a time.</summary>
+    /// <summary>
+    /// Takes the lock every tree operation takes, so a person's change to the tree and the import's pages are applied one at a
+    /// time; and checks, in the same transaction, that the person who started the import may still change the workspace.
+    /// </summary>
     private static async Task LockAsync(Run run, InkpactDbContext db, CancellationToken cancellationToken)
     {
         if (!await TreeService.LockWorkspaceAsync(db, run.WorkspaceId, cancellationToken))
         {
             throw new ImportAbortedException("workspace_missing");
+        }
+
+        await RequireEditorAsync(run, db, cancellationToken);
+    }
+
+    /// <summary>
+    /// The import goes on only while the person who started it is an editor or the owner of the workspace (run 2.1): its
+    /// owner may remove them or make them a viewer while it runs. Checked before anything is written, and with every page.
+    /// </summary>
+    private static async Task RequireEditorAsync(Run run, InkpactDbContext db, CancellationToken cancellationToken)
+    {
+        var role = await db.WorkspaceMembers.AsNoTracking()
+            .Where(m => m.UserId == run.UserId && m.WorkspaceId == run.WorkspaceId)
+            .Select(m => (WorkspaceRole?)m.Role)
+            .SingleOrDefaultAsync(cancellationToken) ?? WorkspaceRole.None;
+        if (role < WorkspaceRole.Editor)
+        {
+            throw new ImportAbortedException("import_access_ended");
         }
     }
 

@@ -1,4 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeTree, outline, workspace } from '../testing/treeFixtures'
 import { jsonResponse } from '../testing/helpers'
@@ -539,6 +540,56 @@ describe('tree store: several workspaces (run 2.1)', () => {
 
     expect(tree.workspaces).toHaveLength(1)
     expect(tree.canEdit).toBe(false)
+  })
+
+  it('opens the person’s own workspace when the open one is no longer listed', async () => {
+    fakeTree({ pages, role: 'editor', otherWorkspaces: [older] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    await tree.select(workspace.id)
+
+    tree.updateWorkspaces([older.summary])
+    await flushPromises()
+
+    expect(tree.workspaces.map((w) => w.id)).toEqual(['w0'])
+    expect(tree.workspace?.id).toBe('w0')
+  })
+
+  it('stays in the open workspace when a list read before a change here does not have it, or none is listed', async () => {
+    fakeTree({ pages, otherWorkspaces: [older] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    await tree.select(workspace.id)
+    const readAt = tree.listVersion()
+    await tree.createWorkspace('Household')
+
+    tree.updateWorkspaces([older.summary], readAt)
+    tree.updateWorkspaces([])
+    await flushPromises()
+
+    expect(tree.workspace?.id).toBe(workspace.id)
+  })
+
+  it('keeps the ids the server listed, changed only by a list from the server with other workspaces', async () => {
+    fakeTree({ pages, otherWorkspaces: [older] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    const first = tree.listedIds
+    expect(first).toEqual(['w0', 'w1'])
+
+    await tree.createWorkspace('Household')
+    await tree.select(workspace.id)
+    await tree.renameWorkspace('Home')
+    tree.updateWorkspaces([{ ...workspace, role: 'editor' }, older.summary])
+    expect(tree.listedIds).toBe(first)
+
+    tree.updateWorkspaces([older.summary])
+    expect(tree.listedIds).toEqual(['w0'])
+    tree.reset()
+    expect(tree.listedIds).toBeNull()
   })
 
   it('opens nothing, and does not throw, when the list cannot be read for an unknown workspace', async () => {

@@ -3,7 +3,9 @@ import { RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, mountAt } from '../testing/helpers'
 import { useNotificationsStore } from '../stores/notifications'
+import { useOfflineStore } from '../stores/offline'
 import { useSyncStore } from '../stores/sync'
+import { useTreeStore } from '../stores/tree'
 import { fakeTree, outline } from '../testing/treeFixtures'
 
 const pages = outline(['Notes', '  Ideas', 'Work'])
@@ -94,6 +96,37 @@ describe('AppShell on a wide screen', () => {
     expect(wrapper!.find('aside').exists()).toBe(false)
     expect(wrapper!.text()).toContain('Offline mode')
     vi.restoreAllMocks()
+  })
+
+  it('removes the device’s copy of a workspace the person is no longer in (run 2.1)', async () => {
+    screen(true)
+    await shell('/', {
+      pages,
+      otherWorkspaces: [
+        { summary: { id: 'w2', name: 'Club', role: 'editor', createdAt: '2026-03-01T00:00:00Z' } },
+      ],
+    })
+    const forget = vi.spyOn(useOfflineStore(), 'forgetWorkspacesLeft').mockResolvedValue(0)
+    const tree = useTreeStore()
+
+    tree.updateWorkspaces(tree.workspaces.filter((item) => item.id !== 'w2'))
+    await flushPromises()
+
+    expect(forget).toHaveBeenCalledExactlyOnceWith('u1', ['w1'])
+  })
+
+  it('removes nothing for a list this tab changed itself, or one with the same workspaces', async () => {
+    screen(true)
+    await shell()
+    const forget = vi.spyOn(useOfflineStore(), 'forgetWorkspacesLeft').mockResolvedValue(0)
+    const tree = useTreeStore()
+
+    await tree.createWorkspace('Household')
+    await tree.renameWorkspace('Home')
+    tree.updateWorkspaces([{ ...tree.workspace!, role: 'editor' }])
+    await flushPromises()
+
+    expect(forget).not.toHaveBeenCalled()
   })
 
   it('invites the first page when there are none', async () => {

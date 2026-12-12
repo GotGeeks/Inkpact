@@ -54,6 +54,14 @@ export function useErrorMessage() {
         return t('errors.invite_role_invalid')
       case 'already_member':
         return t('errors.already_member')
+      case 'member_not_found':
+        return t('errors.member_not_found')
+      case 'member_role_invalid':
+        return t('errors.member_role_invalid')
+      case 'owner_role_fixed':
+        return t('errors.owner_role_fixed')
+      case 'owner_cannot_leave':
+        return t('errors.owner_cannot_leave')
       case 'too_many_invites':
         return t('errors.too_many_invites', {
           max: new Intl.NumberFormat(locale.value).format(MAX_OPEN_INVITES),
@@ -144,6 +152,8 @@ export function useErrorMessage() {
         return t('errors.interrupted')
       case 'workspace_missing':
         return t('errors.workspace_missing')
+      case 'import_access_ended':
+        return t('errors.import_access_ended')
       case 'csrf_invalid':
         return t('errors.csrf_invalid')
       case 'network_error':

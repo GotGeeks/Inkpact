@@ -776,9 +776,23 @@ export class SyncClient {
         this.options.onPageChange?.(page.pageId)
         break
       }
+      case 'access_changed':
+        // The person's role in the page's workspace changed (run 2.1); the server applies it already. The page subscribes
+        // again: the permission check before it reads the new role, and the Sync after it sends what was held back while
+        // the page could not be changed.
+        this.resubscribe(page)
+        break
       default:
         this.options.onError?.(code, page.pageId)
     }
+  }
+
+  private resubscribe(page: Page) {
+    if (!this.isOpen() || page.leaving || page.state === 'missing') return
+    // Nothing more is sent for the page until its new Sync: the server closes a connection that sends to a page it left.
+    if (page.state === 'synced') this.setState(page, 'syncing')
+    this.send(MessageType.Unsubscribe, page.pageId)
+    this.sendSubscribe(page)
   }
 
   // ---- sending ------------------------------------------------------------------------------------------------------

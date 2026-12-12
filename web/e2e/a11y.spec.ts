@@ -799,6 +799,58 @@ test('the invite section of the settings, with a new link and the open invites',
   await scan(page, testInfo, 'invite section with an error')
 })
 
+test('the members of a workspace, the question before a removal and the one before leaving', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const email = `a11y-member-${testInfo.project.name}-${Date.now().toString(36)}@example.com`
+  const { workspaceId, pageId } = await workspaceWithPage(
+    page,
+    unique(testInfo, 'Members'),
+    unique(testInfo, 'A page'),
+  )
+  const link = await inviteThroughApi(page, workspaceId, email, 'editor')
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const member = await context.newPage()
+  await member.goto(link)
+  await member.getByLabel('Your name').fill('Mira')
+  await member.getByLabel('Password').fill('a long passphrase for the invitee')
+  await member.getByLabel('Password').press('Enter')
+  await expect(
+    member.getByRole('heading', { level: 1, name: 'Welcome', exact: true }),
+  ).toBeVisible()
+
+  await page.goto(`/p/${pageId}`)
+  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
+  await openUserMenu(page)
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await closeDrawer(page)
+  const row = page.getByTestId('member').filter({ hasText: 'Mira' })
+  const role = row.getByRole('button', { name: 'Role of Mira Editor' })
+  await expect(role).toBeVisible()
+  await scan(page, testInfo, 'members, as the owner')
+
+  await role.press('Enter')
+  await expect(page.getByRole('menuitemradio', { name: 'Viewer' })).toBeVisible()
+  await scan(page, testInfo, 'members, the role menu open')
+  await page.keyboard.press('Escape')
+
+  await row.getByRole('button', { name: 'Remove Mira' }).press('Enter')
+  await expect(row.getByRole('group')).toContainText('Remove Mira from this workspace?')
+  await scan(page, testInfo, 'members, a removal asked to be confirmed')
+
+  await openUserMenu(member)
+  await member.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await closeDrawer(member)
+  await expect(member.getByTestId('member')).toHaveCount(2)
+  await scan(member, testInfo, 'members, as an editor')
+
+  await member.getByRole('button', { name: 'Leave this workspace' }).press('Enter')
+  await expect(member.locator('#confirm-leave')).toBeFocused()
+  await scan(member, testInfo, 'members, leaving asked to be confirmed')
+  await context.close()
+})
+
 test('the invite page in each state', async ({ page, browser }, testInfo) => {
   const email = `a11y-${testInfo.project.name}-${Date.now().toString(36)}@example.com`
   const first = await workspaceWithPage(page, unique(testInfo, 'Joined'), unique(testInfo, 'One'))

@@ -117,6 +117,43 @@ test('a viewer reads the pages and cannot change anything', async ({ page, brows
   await invitee.context.close()
 })
 
+test('the owner removes an editor, whose open page stops syncing and whose switcher drops the workspace', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const workspace = unique(testInfo, 'Garden club')
+  const title = unique(testInfo, 'Planting plan')
+  const { workspaceId, pageId } = await workspaceWithPage(page, workspace, title)
+  const link = await inviteThroughApi(page, workspaceId, address(testInfo, 'eddie'), 'editor')
+  const invitee = await signUpThrough(browser, link, 'Eddie')
+  await invitee.page.goto(`/p/${pageId}`)
+  const body = invitee.page.getByTestId('editor').locator('.ProseMirror')
+  await expect(body).toHaveAttribute('contenteditable', 'true')
+  await body.click()
+  await invitee.page.keyboard.type('Tulips')
+  await page.goto(`/p/${pageId}`)
+  await expect(page.getByTestId('editor').locator('.ProseMirror')).toContainText('Tulips')
+
+  await openSettings(page)
+  const row = page.getByTestId('member').filter({ hasText: 'Eddie' })
+  await row.getByRole('button', { name: 'Remove Eddie' }).click()
+  await expect(row.getByRole('group')).toContainText('Remove Eddie from this workspace?')
+  await row.getByRole('group').getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.getByTestId('members-done')).toHaveText('Eddie is no longer in this workspace.')
+  await expect(page.getByTestId('member').filter({ hasText: 'Eddie' })).toHaveCount(0)
+
+  // The page Eddie has open ends at once, without a reload, and their own workspace opens.
+  await expect(
+    invitee.page.getByRole('heading', { level: 1, name: 'This page could not be found' }),
+  ).toBeVisible()
+  await expectOpen(invitee.page, 'Private')
+  await invitee.page.getByTestId('workspace-switcher').click()
+  await expect(
+    invitee.page.getByRole('menuitemradio', { name: new RegExp(workspace) }),
+  ).toHaveCount(0)
+  await invitee.context.close()
+})
+
 test('someone with an account signs in from the link and joins', async ({
   page,
   browser,

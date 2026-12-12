@@ -87,6 +87,19 @@ export const useTreeStore = defineStore('tree', () => {
   let loadGeneration = 0
   /** Raised by every workspace made or renamed here, so a list read before it cannot undo it. */
   let listChanges = 0
+  /**
+   * The ids of the workspaces the person is in, as the server last listed them, sorted; null until it has. Changes only
+   * when the ids do: a workspace made or renamed here, or a name or role changed, leaves it alone. What the device keeps
+   * of workspaces left goes by it (run 2.1), so it never trusts a list this tab added to itself.
+   */
+  const listedIds = ref<readonly string[] | null>(null)
+
+  function takeListed(list: WorkspaceSummary[]) {
+    const ids = list.map((item) => item.id).sort()
+    const known = listedIds.value
+    if (known && known.length === ids.length && known.every((id, i) => id === ids[i])) return
+    listedIds.value = ids
+  }
 
   const canEdit = computed(
     () => workspace.value?.role === 'owner' || workspace.value?.role === 'editor',
@@ -106,6 +119,7 @@ export const useTreeStore = defineStore('tree', () => {
     if (loaded.value) return
     const list = sorted(await api<WorkspaceSummary[]>('GET', '/api/workspaces'))
     workspaces.value = list
+    takeListed(list)
     const chosen = readChosen(userId())
     const first = list.find((item) => item.id === chosen) ?? ownWorkspace(list)
     if (!first) return
@@ -162,6 +176,7 @@ export const useTreeStore = defineStore('tree', () => {
   /**
    * Takes a fresh list of the person's workspaces, and the open one's name and role from it. A list read before a workspace
    * was made or renamed here (`readAt`, from `listVersion`) would undo that: only the open one's role is taken from it.
+   * When the open one is no longer listed (run 2.1: the person was removed from it, or left it), their own one opens.
    */
   function updateWorkspaces(list: WorkspaceSummary[], readAt = listChanges) {
     const current = list.find((item) => item.id === workspace.value?.id)
@@ -169,8 +184,19 @@ export const useTreeStore = defineStore('tree', () => {
       if (current && workspace.value) workspace.value = { ...workspace.value, role: current.role }
       return
     }
+    takeListed(list)
+    applyList(list)
+  }
+
+  /** Shows a list of the workspaces; when the open one is not in it, the person's own one opens. */
+  function applyList(list: WorkspaceSummary[]) {
+    const current = list.find((item) => item.id === workspace.value?.id)
     workspaces.value = sorted(list)
     if (current) workspace.value = current
+    else if (workspace.value) {
+      const own = ownWorkspace(list)
+      if (own) void select(own.id)
+    }
   }
 
   async function refreshWorkspaces() {
@@ -192,7 +218,7 @@ export const useTreeStore = defineStore('tree', () => {
     if (!id) return null
     const renamed = await api<WorkspaceSummary>('PATCH', `/api/workspaces/${id}`, { name })
     listChanges++
-    updateWorkspaces(workspaces.value.map((item) => (item.id === id ? renamed : item)))
+    applyList(workspaces.value.map((item) => (item.id === id ? renamed : item)))
     return renamed
   }
 
@@ -353,11 +379,13 @@ export const useTreeStore = defineStore('tree', () => {
     treeVersion.value = 0
     loaded.value = false
     expanded.value = new Set()
+    listedIds.value = null
   }
 
   return {
     workspace,
     workspaces,
+    listedIds,
     pages,
     trash,
     treeVersion,

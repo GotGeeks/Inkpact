@@ -189,6 +189,21 @@ watch(
   },
 )
 
+// The device's copy of a workspace the person is no longer in goes (run 2.1), except changes the server does not have
+// yet. Only by a list the server gave, and only when its workspaces differ from the last one: never by one this tab
+// changed itself, which may lack a workspace joined in another tab.
+watch(
+  () => tree.listedIds,
+  (ids) => {
+    const userId = auth.user?.id
+    if (!userId || auth.offline || !ids || ids.length === 0) return
+    offline.forgetWorkspacesLeft(userId, ids).catch((error: unknown) => {
+      console.error('The copies of workspaces left could not be removed', error)
+    })
+  },
+  { immediate: true },
+)
+
 /**
  * The routed view is made anew in another workspace, so each one reads what it shows for the workspace that is open.
  * Not the page view: it follows its page into that page's workspace itself, and is kept while it does.

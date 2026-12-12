@@ -598,6 +598,164 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         (await client.ExpectCloseAsync()).CloseReason.ShouldBe(SyncClose.ProtocolErrorReason);
     }
 
+    // ---- membership -----------------------------------------------------------------------------------------------------
+
+    /// <summary>A second workspace of Jos's, with the given person as a member, and a page in it.</summary>
+    private async Task<Guid> PageInSecondWorkspaceAsync(SyncUser member, WorkspaceRole role)
+    {
+        var created = await _jos.Http.PostJsonAsync("/api/workspaces", new { name = "Second" });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var workspaceId = (await created.Content.ReadFromJsonAsync<Inkpact.Api.Permissions.WorkspaceSummary>())!.Id;
+        await UseDbAsync(async db =>
+        {
+            db.WorkspaceMembers.Add(new WorkspaceMember { WorkspaceId = workspaceId, UserId = member.UserId, Role = role, CreatedAt = DateTimeOffset.UtcNow });
+            return await db.SaveChangesAsync();
+        });
+        var page = await _jos.Http.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title = "Elsewhere" });
+        page.StatusCode.ShouldBe(HttpStatusCode.Created);
+        return (await page.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
+    }
+
+    private Task<HttpResponseMessage> RemoveAsync(SyncUser by, SyncUser member) =>
+        by.Http.DeleteJsonAsync($"/api/workspaces/{_workspaceId}/members/{member.UserId}");
+
+    private Task<HttpResponseMessage> ChangeRoleAsync(SyncUser member, string role) =>
+        _jos.Http.PatchJsonAsync($"/api/workspaces/{_workspaceId}/members/{member.UserId}", new { role });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removal_or_leaving_ends_the_open_pages_of_that_workspace_and_keeps_the_socket(bool leaves)
+    {
+        var page = await CreatePageAsync();
+        var otherPage = await CreatePageAsync("Other");
+        var editor = await OtherPersonAsync(WorkspaceRole.Editor);
+        var client = await ConnectAsync(editor);
+        await client.JoinAsync(page);
+        await client.JoinAsync(otherPage);
+        var jos = await ConnectAsync();
+        await jos.JoinAsync(page);
+
+        (await RemoveAsync(leaves ? editor : _jos, editor)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var ends = new[] { await client.ReceiveAsync(), await client.ReceiveAsync() };
+        ends.ShouldAllBe(e => e.Type == MessageType.Error && e.Code == SyncErrors.PageNotFound);
+        ends.Select(e => e.PageId).ShouldBe([page, otherPage], ignoreOrder: true);
+
+        // What was already on its way is dropped, not stored, and the socket stays open for the other workspaces.
+        await client.SendUpdateAsync(page, Bytes("after the end"));
+        await client.SendUpdateAsync(page, Bytes("and more"));
+        await client.SendAwarenessAsync(page, new AwarenessEntry(5, 1, """{"user":"editor"}"""));
+        await client.ExpectSilenceAsync();
+        await jos.ExpectSilenceAsync();
+        (await StoredAsync(page)).ShouldBeEmpty();
+        Hub.ConnectionsOf(editor.UserId).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task After_removal_subscribing_again_is_not_found()
+    {
+        var page = await CreatePageAsync();
+        var editor = await OtherPersonAsync(WorkspaceRole.Editor);
+        var client = await ConnectAsync(editor);
+        await client.JoinAsync(page);
+        (await RemoveAsync(_jos, editor)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.PageNotFound);
+
+        await client.SubscribeAsync(page);
+
+        var answer = await client.ReceiveAsync();
+        answer.Type.ShouldBe(MessageType.Error);
+        answer.Code.ShouldBe(SyncErrors.PageNotFound);
+        await client.SendUpdateAsync(page, Bytes("not received"));
+        (await client.ExpectCloseAsync()).CloseStatus.ShouldBe(WebSocketCloseStatus.PolicyViolation);
+        (await StoredAsync(page)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Removal_keeps_the_pages_of_other_workspaces_and_other_people()
+    {
+        var page = await CreatePageAsync();
+        var editor = await OtherPersonAsync(WorkspaceRole.Editor);
+        var elsewhere = await PageInSecondWorkspaceAsync(editor, WorkspaceRole.Editor);
+        var client = await ConnectAsync(editor);
+        await client.JoinAsync(page);
+        await client.JoinAsync(elsewhere);
+        var colleague = await ConnectAsync(await OtherPersonAsync(WorkspaceRole.Editor));
+        await colleague.JoinAsync(page);
+
+        (await RemoveAsync(_jos, editor)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.ReceiveAsync()).PageId.ShouldBe(page);
+
+        await client.SendUpdateAsync(elsewhere, Bytes("still here"));
+        await client.ExpectSilenceAsync();
+        (await StoredAsync(elsewhere)).Select(u => u.Data).ShouldBe([Bytes("still here")]);
+        await colleague.SendUpdateAsync(page, Bytes("by the colleague"));
+        await colleague.ExpectSilenceAsync();
+        (await StoredAsync(page)).Select(u => u.Data).ShouldBe([Bytes("by the colleague")]);
+        await client.ExpectSilenceAsync();
+    }
+
+    [Fact]
+    public async Task The_presence_of_a_removed_member_is_taken_away()
+    {
+        var page = await CreatePageAsync();
+        var editor = await OtherPersonAsync(WorkspaceRole.Editor);
+        var client = await ConnectAsync(editor);
+        await client.JoinAsync(page);
+        var jos = await ConnectAsync();
+        await jos.JoinAsync(page);
+        await client.SendAwarenessAsync(page, new AwarenessEntry(11, 3, """{"user":"editor"}"""));
+        (await jos.ReceiveAsync()).Type.ShouldBe(MessageType.Awareness);
+
+        (await RemoveAsync(_jos, editor)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var removal = await jos.ReceiveAsync();
+        removal.Type.ShouldBe(MessageType.Awareness);
+        AwarenessEntry.Parse(removal.Payload).ShouldBe([new AwarenessEntry(11, 3, AwarenessEntry.Removed)]);
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.PageNotFound);
+
+        // Presence sent after the end does not reach the others either.
+        await client.SendAwarenessAsync(page, new AwarenessEntry(11, 4, """{"user":"editor"}"""));
+        await client.ExpectSilenceAsync();
+        await jos.ExpectSilenceAsync();
+    }
+
+    [Fact]
+    public async Task A_viewer_made_editor_is_told_and_may_change_the_page_at_once()
+    {
+        var page = await CreatePageAsync();
+        var viewer = await OtherPersonAsync(WorkspaceRole.Viewer);
+        var client = await ConnectAsync(viewer);
+        await client.JoinAsync(page);
+
+        (await ChangeRoleAsync(viewer, "editor")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var told = await client.ReceiveAsync();
+        told.Type.ShouldBe(MessageType.Error);
+        told.Code.ShouldBe(SyncErrors.AccessChanged);
+        told.PageId.ShouldBe(page);
+        await client.SendUpdateAsync(page, Bytes("now an editor"));
+        await client.ExpectSilenceAsync();
+        (await StoredAsync(page)).ShouldHaveSingleItem().UserId.ShouldBe(viewer.UserId);
+    }
+
+    [Fact]
+    public async Task An_editor_made_viewer_is_told_and_their_next_update_is_refused()
+    {
+        var page = await CreatePageAsync();
+        var editor = await OtherPersonAsync(WorkspaceRole.Editor);
+        var client = await ConnectAsync(editor);
+        await client.JoinAsync(page);
+
+        (await ChangeRoleAsync(editor, "viewer")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.AccessChanged);
+        await client.SendUpdateAsync(page, Bytes("no longer allowed"));
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.ReadOnly);
+        (await StoredAsync(page)).ShouldBeEmpty();
+    }
+
     // ---- sessions -------------------------------------------------------------------------------------------------------
 
     [Fact]

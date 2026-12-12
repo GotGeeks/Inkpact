@@ -5,7 +5,9 @@ using System.Threading.RateLimiting;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Permissions;
+using Inkpact.Data;
 using Inkpact.Data.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.Sync;
 
@@ -17,7 +19,8 @@ internal sealed class PageRoom
 {
     public SemaphoreSlim Lock { get; } = new(1, 1);
 
-    public HashSet<SyncConnection> Subscribers { get; } = [];
+    /// <summary>The connections that receive the page, each with its subscription, which the hub can end or change.</summary>
+    public Dictionary<SyncConnection, Subscription> Subscribers { get; } = [];
 
     public AwarenessCache Awareness { get; } = new();
 
@@ -33,7 +36,7 @@ internal sealed class PageRoom
 
     public void Broadcast(byte[] message, SyncConnection? except)
     {
-        foreach (var subscriber in Subscribers)
+        foreach (var subscriber in Subscribers.Keys)
         {
             if (subscriber != except)
             {
@@ -284,20 +287,28 @@ public sealed class SyncHub(
 
             case MessageType.Update:
                 var subscription = RequireSubscribed(connection, frame);
-                if (!subscription.CanEdit)
-                {
-                    connection.Enqueue(Frame.EncodeError(frame.PageId, SyncErrors.ReadOnly));
-                    break;
-                }
-
-                // After a refusal nothing more of this subscription is stored, and it was told once.
-                if (subscription.Refused)
+                // After a refusal nothing more of this subscription is stored, and it was told once. Nor after the hub ended
+                // it (run 2.1): the client was told page_not_found, and what it sent before it heard is dropped.
+                if (subscription.Refused || subscription.Ended)
                 {
                     break;
                 }
 
                 await WithLockAsync(subscription.Room, async room =>
                 {
+                    // Under the page's lock, where a change of the person's membership is made too (run 2.1): an update
+                    // either comes before it, with the old role, or after it, with the new one.
+                    if (subscription.Ended)
+                    {
+                        return;
+                    }
+
+                    if (!subscription.CanEdit)
+                    {
+                        connection.Enqueue(Frame.EncodeError(frame.PageId, SyncErrors.ReadOnly));
+                        return;
+                    }
+
                     var length = frame.Payload.Length;
                     if (!await FitsAsync(room, frame.PageId, length, connection.Aborted))
                     {
@@ -328,8 +339,19 @@ public sealed class SyncHub(
 
             case MessageType.Awareness:
                 var entries = AwarenessEntry.Parse(frame.Payload);
-                await WithLockAsync(RequireSubscribed(connection, frame).Room, room =>
+                var watching = RequireSubscribed(connection, frame);
+                if (watching.Ended)
                 {
+                    break;
+                }
+
+                await WithLockAsync(watching.Room, room =>
+                {
+                    if (watching.Ended)
+                    {
+                        return Task.CompletedTask;
+                    }
+
                     room.Awareness.Apply(entries, connection);
                     room.Broadcast(message, except: connection);
                     return Task.CompletedTask;
@@ -345,6 +367,9 @@ public sealed class SyncHub(
     /// </summary>
     private async Task SubscribeAsync(SyncConnection connection, Guid pageId, ReadOnlyMemory<byte> clientStateVector)
     {
+        // Subscriptions the hub ended (run 2.1) are forgotten here, so that they do not count against the limit, and a page
+        // subscribed to again reads the role anew.
+        ForgetEnded(connection);
         if (connection.Pages.ContainsKey(pageId))
         {
             return;
@@ -356,18 +381,21 @@ public sealed class SyncHub(
             return;
         }
 
-        var role = await GetRoleAsync(connection.UserId, pageId, connection.Aborted);
-        if (role == WorkspaceRole.None)
-        {
-            connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageNotFound));
-            return;
-        }
-
         var room = await EnterRoomAsync(pageId, connection.Aborted);
         try
         {
-            room.Subscribers.Add(connection);
-            connection.Pages[pageId] = new Subscription(room, role >= WorkspaceRole.Editor);
+            // Read under the page's lock (run 2.1): a change of membership committed before this read is seen here, and one
+            // committed after it finds this subscription in the room, as the hub takes the same lock to change it.
+            var role = await GetRoleAsync(connection.UserId, pageId, connection.Aborted);
+            if (role == WorkspaceRole.None)
+            {
+                connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageNotFound));
+                return;
+            }
+
+            var subscription = new Subscription(room, role >= WorkspaceRole.Editor);
+            room.Subscribers[connection] = subscription;
+            connection.Pages[pageId] = subscription;
 
             var content = await store.LoadAsync(pageId, connection.Aborted);
             // Read under the lock, so it is the page's size right now.
@@ -443,9 +471,120 @@ public sealed class SyncHub(
         return Frame.EncodeSync(pageId, [], log);
     }
 
+    /// <summary>
+    /// The person lost access to the workspace (removed by its owner, or left it; run 2.1). Every socket of theirs that has
+    /// one of its pages open is told <c>page_not_found</c> for it and stops receiving it, as for a page they never had;
+    /// their other pages, and everyone else, go on. Call it after the change is committed.
+    /// </summary>
+    public Task EndWorkspaceAccessAsync(Guid userId, Guid workspaceId) => ChangeAccessAsync(userId, workspaceId, WorkspaceRole.None);
+
+    /// <summary>
+    /// The person's role in the workspace changed (run 2.1). Their open pages there take the new role at once, and each
+    /// socket is told <c>access_changed</c> for each of them, so the client checks the page again and shows what the person
+    /// may do now. Call it after the change is committed.
+    /// </summary>
+    public Task ChangeWorkspaceRoleAsync(Guid userId, Guid workspaceId, WorkspaceRole role) => ChangeAccessAsync(userId, workspaceId, role);
+
+    /// <summary>
+    /// Never throws, and is not cancelled with the request that made the change: the change is committed, and a client that
+    /// went away meanwhile must not leave the person's other sockets half done.
+    /// </summary>
+    private async Task ChangeAccessAsync(Guid userId, Guid workspaceId, WorkspaceRole role)
+    {
+        try
+        {
+            await ApplyAccessAsync(userId, workspaceId, role);
+        }
+        catch (Exception ex)
+        {
+            // Not knowing which pages were changed, every socket of the person goes: the client reconnects, and each page it
+            // subscribes to again reads the committed role.
+            logger.LogError(ex, "Changing the open pages of workspace {WorkspaceId} failed; closing the sync connections of user {UserId}", workspaceId, userId);
+            foreach (var connection in _connections.Keys.Where(c => c.UserId == userId))
+            {
+                connection.RequestClose(WebSocketCloseStatus.InternalServerError, SyncClose.ServerErrorReason);
+            }
+        }
+    }
+
+    private async Task ApplyAccessAsync(Guid userId, Guid workspaceId, WorkspaceRole role)
+    {
+        var open = _rooms.Keys.ToArray();
+        if (open.Length == 0)
+        {
+            return;
+        }
+
+        List<Guid> pages;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
+            pages = await db.Pages.AsNoTracking()
+                .Where(p => open.Contains(p.Id) && p.WorkspaceId == workspaceId)
+                .Select(p => p.Id)
+                .ToListAsync();
+        }
+
+        // A page opened after the list above was read got the committed role when it subscribed (it reads it under the page's
+        // lock). One that was subscribing meanwhile holds that lock already, so its room is in the list, and this waits for it.
+        foreach (var pageId in pages)
+        {
+            if (!_rooms.ContainsKey(pageId))
+            {
+                continue;
+            }
+
+            var room = await EnterRoomAsync(pageId, CancellationToken.None);
+            try
+            {
+                foreach (var (connection, subscription) in room.Subscribers.Where(s => s.Key.UserId == userId).ToArray())
+                {
+                    if (role == WorkspaceRole.None)
+                    {
+                        // Told before the subscription is marked: the receive loop drops an update of an ended subscription
+                        // without the lock, and the pong it may queue after that must come after this, or the client would
+                        // take its dropped update for stored.
+                        connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageNotFound));
+                        subscription.Ended = true;
+                        room.Subscribers.Remove(connection);
+                        if (room.Awareness.RemoveOwner(connection) is { } removal)
+                        {
+                            room.Broadcast(Frame.Encode(MessageType.Awareness, pageId, removal), except: connection);
+                        }
+                    }
+                    else
+                    {
+                        subscription.CanEdit = role >= WorkspaceRole.Editor;
+                        connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.AccessChanged));
+                    }
+                }
+            }
+            finally
+            {
+                ExitRoom(pageId, room);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Subscriptions the hub ended are forgotten by the receive loop that owns them, the only one that changes its pages.
+    /// Until then the frames the client sent for them before it heard of the end are dropped, without closing the socket.
+    /// </summary>
+    private static void ForgetEnded(SyncConnection connection)
+    {
+        foreach (var (pageId, subscription) in connection.Pages.ToArray())
+        {
+            if (subscription.Ended)
+            {
+                connection.Pages.Remove(pageId);
+            }
+        }
+    }
+
     private async Task LeaveAsync(SyncConnection connection, Guid pageId)
     {
-        if (!connection.Pages.Remove(pageId, out var subscription))
+        // An ended subscription has left its room already.
+        if (!connection.Pages.Remove(pageId, out var subscription) || subscription.Ended)
         {
             return;
         }

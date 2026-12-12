@@ -76,4 +76,27 @@ describe('the offline store', () => {
     expect(await offline.prepare({ ...page, pageId: 'page-b' }, true)).toBe(pending)
     expect(await offline.prepare({ ...page, userId: 'user-b' }, true)).toBe(other)
   })
+
+  it('removes the pages of workspaces the person is no longer in, but not their unconfirmed pages (run 2.1)', async () => {
+    const offline = useOfflineStore()
+    const forget = vi.spyOn(repository, 'forgetConfirmed').mockResolvedValue(1)
+    const left = await offline.prepare(page, true)
+    const pending = await offline.prepare({ ...page, pageId: 'page-b' }, true)
+    pending.doc.getText('t').insert(0, 'unsent')
+    const kept = await offline.prepare(
+      { ...page, workspaceId: 'workspace-b', pageId: 'page-c' },
+      true,
+    )
+    const otherAccount = await offline.prepare({ ...page, userId: 'user-b' }, true)
+
+    expect(await offline.forgetWorkspacesLeft('user-a', ['workspace-b'])).toBe(1)
+
+    expect(forget).toHaveBeenCalledExactlyOnceWith('user-a', ['workspace-b'])
+    expect(await offline.prepare(page, true)).not.toBe(left)
+    expect(await offline.prepare({ ...page, pageId: 'page-b' }, true)).toBe(pending)
+    expect(
+      await offline.prepare({ ...page, workspaceId: 'workspace-b', pageId: 'page-c' }, true),
+    ).toBe(kept)
+    expect(await offline.prepare({ ...page, userId: 'user-b' }, true)).toBe(otherAccount)
+  })
 })

@@ -179,6 +179,22 @@ export const useOfflineStore = defineStore('offline', () => {
     return (await repository()).forgetConfirmed(userId)
   }
 
+  /**
+   * The person is no longer in a workspace this device holds pages of (run 2.1: removed, or left): those pages go, as at
+   * signing out. Pages with unconfirmed edits or recovery copies stay, and say "unavailable to your account" when opened.
+   * `workspaceIds` is every workspace the person is in now.
+   */
+  async function forgetWorkspacesLeft(userId: string, workspaceIds: readonly string[]) {
+    for (const session of [...sessions.values(), ...retained]) {
+      const { metadata } = session
+      if (metadata.userId !== userId || workspaceIds.includes(metadata.workspaceId)) continue
+      if (!session.stopCaching()) continue
+      sessions.delete(keyOf(metadata))
+      retained.delete(session)
+    }
+    return (await repository()).forgetConfirmed(userId, workspaceIds)
+  }
+
   function reportError(source: MaintenanceSource, error: unknown) {
     maintenanceErrors.value = new Map(maintenanceErrors.value).set(source, error)
   }
@@ -201,6 +217,7 @@ export const useOfflineStore = defineStore('offline', () => {
     retry,
     retryAll,
     forgetAccount,
+    forgetWorkspacesLeft,
     reportError,
     clearError,
   }

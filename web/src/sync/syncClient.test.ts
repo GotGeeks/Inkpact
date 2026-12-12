@@ -1571,6 +1571,105 @@ describe('SyncClient', () => {
     expect(text(doc)).toBe('a')
     client.destroy()
   })
+
+  describe('a change of role (run 2.1)', () => {
+    type Access = 'edit' | 'read' | 'blocked'
+
+    function withChecks(first: Access) {
+      const hub = new FakeSyncHub()
+      const checks: { pageId: string; answer: (access: Access) => void }[] = []
+      let next: Access | null = first
+      const client = new SyncClient({
+        url: 'ws://localhost/api/sync',
+        createSocket: hub.createSocket,
+        random: () => 0.5,
+        // The first check answers at once; later ones wait for the test to answer them.
+        beforeSubscribe: (pageId) =>
+          new Promise((resolve) => {
+            if (next) {
+              resolve(next)
+              next = null
+            } else checks.push({ pageId, answer: resolve })
+          }),
+      })
+      return { hub, client, checks }
+    }
+
+    it('subscribes again after access_changed, and sends what a viewer made editor held back', async () => {
+      const { hub, client, checks } = withChecks('read')
+      hub.readOnly.add(page)
+      const handle = client.subscribe(page, { readOnly: true })
+      await tick()
+      expect(handle.state).toBe('synced')
+      textEdit(handle.doc, 'held back')
+      expect(handle.state).toBe('blocked')
+      expect(hub.sent(MessageType.Update)).toHaveLength(0)
+
+      hub.readOnly.delete(page)
+      hub.current.deliver(errorFrame(page, 'access_changed'))
+      await tick()
+      expect(hub.sent(MessageType.Unsubscribe, page)).toHaveLength(1)
+      expect(checks.map((check) => check.pageId)).toEqual([page])
+
+      checks[0]!.answer('edit')
+      await tick()
+
+      expect(hub.sent(MessageType.Subscribe, page)).toHaveLength(2)
+      expect(handle.readOnly).toBe(false)
+      expect(handle.state).toBe('synced')
+      expect(serverText(hub)).toBe('held back')
+      expect(client.connection).toBe('open')
+      client.destroy()
+    })
+
+    it('sends nothing for the page between the unsubscribe and the new Sync, and takes a lower role', async () => {
+      const { hub, client, checks } = withChecks('edit')
+      const handle = client.subscribe(page)
+      await tick()
+      handle.awareness.setLocalState({ name: 'me' })
+      textEdit(handle.doc, 'before')
+      await tick()
+      expect(serverText(hub)).toBe('before')
+      const updatesBefore = hub.sent(MessageType.Update).length
+      const awarenessBefore = hub.sent(MessageType.Awareness).length
+
+      hub.readOnly.add(page)
+      hub.current.deliver(errorFrame(page, 'access_changed'))
+      await tick()
+      expect(handle.state).toBe('syncing')
+      // The fake hub, like the real one, closes a socket that sends to a page it left.
+      textEdit(handle.doc, ' during')
+      handle.awareness.setLocalState({ name: 'me', typing: true })
+      await tick()
+      expect(hub.sent(MessageType.Update)).toHaveLength(updatesBefore)
+      expect(hub.sent(MessageType.Awareness)).toHaveLength(awarenessBefore)
+
+      // As the sync store answers for a page that holds a change the person may no longer make.
+      checks[0]!.answer('blocked')
+      await tick()
+
+      expect(handle.readOnly).toBe(true)
+      expect(handle.state).toBe('blocked')
+      expect(client.hasUnsent()).toBe(true)
+      expect(serverText(hub)).toBe('before')
+      expect(client.connection).toBe('open')
+      client.destroy()
+    })
+
+    it('does nothing for a page that is no longer there', async () => {
+      const { hub, client, checks } = withChecks('edit')
+      const handle = client.subscribe(page)
+      await tick()
+      hub.current.deliver(errorFrame(page, 'page_not_found'))
+      hub.current.deliver(errorFrame(page, 'access_changed'))
+      await tick()
+
+      expect(handle.state).toBe('missing')
+      expect(hub.sent(MessageType.Unsubscribe)).toHaveLength(0)
+      expect(checks).toHaveLength(0)
+      client.destroy()
+    })
+  })
 })
 
 /** A frame from the server, as bytes. */
