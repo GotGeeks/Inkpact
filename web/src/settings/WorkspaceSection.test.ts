@@ -1,6 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createAppI18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import { useTreeStore } from '../stores/tree'
@@ -26,7 +27,13 @@ async function section(
   setActivePinia(pinia)
   await useAuthStore().load()
   await useTreeStore().init()
-  wrapper = mount(WorkspaceSection, { global: { plugins: [pinia, createAppI18n(locale)] } })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', name: 'home', component: { template: '<div />' } }],
+  })
+  wrapper = mount(WorkspaceSection, {
+    global: { plugins: [pinia, router, createAppI18n(locale)] },
+  })
   await flushPromises()
   return { server }
 }

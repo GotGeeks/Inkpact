@@ -42,8 +42,11 @@ export interface OfflineRepository {
   listRecoveries(userId: string): Promise<CachedRecovery[]>
   deleteRecovery(id: string): Promise<void>
   cleanup(maxCleanPages: number): Promise<number>
-  /** Removes the account's pages that the server has (no unconfirmed snapshot, no recovery copy), when it signs out. */
-  forgetConfirmed(userId: string): Promise<number>
+  /**
+   * Removes the account's pages that the server has (no unconfirmed snapshot, no recovery copy): all of them when it signs
+   * out, or those of every workspace but `keepWorkspaces` when the person is no longer in the others (run 2.1).
+   */
+  forgetConfirmed(userId: string, keepWorkspaces?: readonly string[]): Promise<number>
   /**
    * Removes a page's copy on this device: its record and every tab's snapshot, unconfirmed or not. The person discarded a
    * change the server refused (run B.10), which any tab may have merged; the other tabs are told, and one whose page is

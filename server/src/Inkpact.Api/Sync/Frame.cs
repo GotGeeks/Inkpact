@@ -48,6 +48,12 @@ public static class SyncErrors
     /// <summary>The user may read the page but not change it. The update was not stored.</summary>
     public const string ReadOnly = "read_only";
 
+    /// <summary>
+    /// The user's role in the page's workspace changed (run 2.1). The subscription goes on with the new role; the client
+    /// checks the page again to learn it. Sent once per page the user has open.
+    /// </summary>
+    public const string AccessChanged = "access_changed";
+
     /// <summary>The connection already receives as many pages as it may.</summary>
     public const string TooManyPages = "too_many_pages";
 

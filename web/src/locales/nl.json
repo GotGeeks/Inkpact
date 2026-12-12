@@ -148,6 +148,7 @@
     "import_failed": "De import is gestopt omdat er iets misging op de server.",
     "interrupted": "De import is onderbroken, omdat de server opnieuw is gestart.",
     "workspace_missing": "De werkruimte waarvoor deze import bedoeld was bestaat niet meer.",
+    "import_access_ended": "De import is gestopt: je kunt in deze werkruimte geen pagina's meer wijzigen.",
     "too_many_favorites": "Je kunt maximaal 200 favorieten in een werkruimte hebben. Verwijder er eerst een.",
     "too_many_workspaces": "Je kunt hooguit {max} werkruimtes bezitten.",
     "invite_not_found": "Deze uitnodigingslink werkt niet. Vraag degene die je uitnodigde om een nieuwe.",
@@ -157,6 +158,10 @@
     "invite_self": "Dat is je eigen adres: je zit al in deze werkruimte.",
     "invite_role_invalid": "Kies bewerker of lezer.",
     "already_member": "Die persoon zit al in deze werkruimte.",
+    "member_not_found": "Die persoon zit niet in deze werkruimte.",
+    "member_role_invalid": "Kies bewerker of lezer.",
+    "owner_role_fixed": "De rol van de eigenaar kan niet veranderen.",
+    "owner_cannot_leave": "De eigenaar kan de werkruimte niet verlaten.",
     "too_many_invites": "Een werkruimte kan hooguit {max} openstaande uitnodigingen hebben. Trek er eerst een in."
   },
   "shell": {
@@ -827,6 +832,26 @@
       "nameHint": "Iedereen in de werkruimte ziet deze naam.",
       "editor": "Je kunt de pagina's hier lezen en wijzigen. Alleen de eigenaar kan de werkruimte een andere naam geven.",
       "viewer": "Je kunt de pagina's hier lezen. Alleen de eigenaar kan de werkruimte een andere naam geven."
+    },
+    "members": {
+      "title": "Leden",
+      "loadFailed": "De leden konden niet worden gelezen.",
+      "you": "jij",
+      "owner": "Eigenaar",
+      "editor": "Bewerker",
+      "viewer": "Lezer",
+      "joined": "{role} · lid sinds {date}",
+      "roleFor": "Rol van {name}",
+      "nowEditor": "{name} kan de pagina's nu lezen en wijzigen.",
+      "nowViewer": "{name} kan de pagina's nu alleen lezen.",
+      "remove": "Verwijderen",
+      "removeFor": "{name} verwijderen",
+      "confirmRemove": "{name} uit deze werkruimte verwijderen? Die persoon kan de pagina's dan niet meer openen. Wat die schreef, blijft.",
+      "removed": "{name} zit niet meer in deze werkruimte.",
+      "alreadyGone": "Die persoon had de werkruimte al verlaten.",
+      "leave": "Deze werkruimte verlaten",
+      "confirmLeave": "{workspace} verlaten? Je kunt de pagina's dan niet meer openen, tot je opnieuw wordt uitgenodigd.",
+      "leaving": "Bezig met verlaten…"
     },
     "invites": {
       "title": "Iemand uitnodigen",

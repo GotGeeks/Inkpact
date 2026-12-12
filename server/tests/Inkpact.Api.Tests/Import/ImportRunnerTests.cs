@@ -432,6 +432,46 @@ public sealed class ImportRunnerTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task An_import_of_someone_who_may_no_longer_change_the_workspace_stops_before_writing_anything()
+    {
+        await StartAsync();
+        var id = await QueueAsync(new JexBuilder().Tag("t").Folder("f").Note("n", "f", body: "Hello").NoteTag("n", "t").ToBytes());
+        // Made a viewer by the owner (run 2.1) while the import was waiting.
+        await UseDbAsync(db => db.WorkspaceMembers.Where(m => m.UserId == _userId)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, WorkspaceRole.Viewer)));
+
+        await _factory.Services.GetRequiredService<ImportRunner>().RunAsync(id, default);
+
+        var import = await GetImportAsync(id);
+        import.State.ShouldBe(ImportStates.Failed);
+        import.ErrorCode.ShouldBe("import_access_ended");
+        (await UseDbAsync(db => db.Pages.CountAsync(p => p.ExternalId != null))).ShouldBe(0);
+        (await UseDbAsync(db => db.Tags.CountAsync())).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task An_import_stops_at_the_next_page_once_the_person_who_started_it_is_removed()
+    {
+        await StartAsync(inner => new FaultyCodec(inner, _ => null, async call =>
+        {
+            // Removed from the workspace (run 2.1) while the second note is being built.
+            if (call == 2)
+            {
+                await UseDbAsync(db => db.WorkspaceMembers.Where(m => m.UserId == _userId).ExecuteDeleteAsync());
+            }
+        }));
+
+        var import = await ImportAsync(new JexBuilder().Folder("f").Note("n", "f", body: "First").Note("m", "f", body: "Second").Note("o", "f", body: "Third"));
+
+        import.State.ShouldBe(ImportStates.Failed);
+        import.ErrorCode.ShouldBe("import_access_ended");
+        // The notebook and the note built first; the one being built when the person was removed is not written.
+        var made = await UseDbAsync(db => db.Pages.Where(p => p.ExternalId != null).Select(p => p.ExternalId!).ToListAsync());
+        made.Count.ShouldBe(2);
+        made.ShouldContain(JexBuilder.Id("f"));
+    }
+
+    [Fact]
     public async Task While_the_sidecar_is_away_the_job_waits_and_then_imports_the_note()
     {
         await StartAsync(

@@ -2,6 +2,7 @@ import { vi, type Mock } from 'vitest'
 import { jsonResponse } from './helpers'
 import type { SearchResponse } from '../search/types'
 import type { OpenInvite } from '../settings/invites'
+import type { Member } from '../settings/members'
 import type { VersionInfo } from '../stores/version'
 import type { TagPagesResponse, TagRef, WorkspaceTag } from '../tags/types'
 import type { PageChange, PageNode, WorkspaceSummary } from '../tree/types'
@@ -68,7 +69,21 @@ export interface FakeTree {
   invites: () => OpenInvite[]
   /** What reading the open invites answers from now on: a list, or a Response for an error. */
   setInvites: (answer: OpenInvite[] | Response) => void
+  /** The open workspace's members the server holds now (run 2.1). */
+  members: () => Member[]
+  /** What reading the members answers from now on: a list, or a Response for an error. */
+  setMembers: (answer: Member[] | Response) => void
 }
+
+/** The person signed in (Jos, `u1`) as a member of the open workspace, with their role in it. */
+export const memberJos = (role: Member['role'] = 'owner'): Member => ({
+  userId: 'u1',
+  displayName: 'Jos',
+  email: 'jos@example.com',
+  role,
+  joinedAt: '2026-01-01T00:00:00Z',
+  you: true,
+})
 
 /**
  * A stand-in for the server's tree API. Reading gives what was set; a write is recorded and answered with a change
@@ -105,6 +120,8 @@ export function fakeTree(
     otherWorkspaces?: OtherWorkspace[]
     /** The open workspace's open invites; none without it. */
     invites?: OpenInvite[]
+    /** The open workspace's members; Jos alone, with the role, without it. Removing Jos (leaving) takes it off the list. */
+    members?: Member[]
   } = {},
 ): FakeTree {
   let pages = initial.pages ?? []
@@ -115,6 +132,9 @@ export function fakeTree(
   let invites = [...(initial.invites ?? [])]
   let invitesAnswer: Response | null = null
   let nextInvite = 1
+  let members = [...(initial.members ?? [memberJos(initial.role ?? 'owner')])]
+  let membersAnswer: Response | null = null
+  let left = false
   const writes: { method: string; path: string; body: Record<string, unknown> }[] = []
   const searches: string[] = []
   const backlinks = new Map<string, BacklinksAnswer | Response>(
@@ -168,10 +188,15 @@ export function fakeTree(
       }
       if (path === '/api/workspaces')
         return jsonResponse(200, [
-          { ...workspace, role: initial.role ?? 'owner' },
+          ...(left ? [] : [{ ...workspace, role: initial.role ?? 'owner' }]),
           ...[...others.values()].map((other) => other.summary),
         ])
-      const ofOther = /^\/api\/workspaces\/([^/]+)\/(pages|trash|favorites|recent|tags)$/.exec(path)
+      if (path === `/api/workspaces/${workspace.id}/members`)
+        return membersAnswer?.clone() ?? jsonResponse(200, members)
+      const ofOther =
+        /^\/api\/workspaces\/([^/]+)\/(pages|trash|favorites|recent|tags|members|invites)$/.exec(
+          path,
+        )
       const other = ofOther ? others.get(ofOther[1]!) : undefined
       if (ofOther && other) {
         return ofOther[2] === 'pages'
@@ -295,6 +320,22 @@ export function fakeTree(
       return new Response(null, { status: 204 })
     }
 
+    const member = /^\/api\/workspaces\/[^/]+\/members\/([^/]+)$/.exec(path)
+    if (member) {
+      const id = decodeURIComponent(member[1]!)
+      const found = members.find((item) => item.userId === id)
+      if (!found) return jsonResponse(404, { code: 'member_not_found' })
+      if (method === 'PATCH') {
+        members = members.map((item) =>
+          item.userId === id ? { ...item, role: body.role as Member['role'] } : item,
+        )
+      } else if (method === 'DELETE') {
+        members = members.filter((item) => item.userId !== id)
+        if (id === 'u1') left = true
+      }
+      return new Response(null, { status: 204 })
+    }
+
     if (path === '/api/workspaces' && method === 'POST') {
       const summary: WorkspaceSummary = {
         id: `new-w${nextWorkspace++}`,
@@ -406,6 +447,14 @@ export function fakeTree(
       else {
         invites = [...answer]
         invitesAnswer = null
+      }
+    },
+    members: () => members,
+    setMembers: (answer) => {
+      if (answer instanceof Response) membersAnswer = answer
+      else {
+        members = [...answer]
+        membersAnswer = null
       }
     },
   }

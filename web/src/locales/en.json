@@ -148,6 +148,7 @@
     "import_failed": "The import stopped because something went wrong on the server.",
     "interrupted": "The import was interrupted, because the server restarted.",
     "workspace_missing": "The workspace this import was for no longer exists.",
+    "import_access_ended": "The import stopped: you can no longer change pages in this workspace.",
     "too_many_favorites": "You can have at most 200 favorites in a workspace. Remove one first.",
     "too_many_workspaces": "You can own at most {max} workspaces.",
     "invite_not_found": "This invite link does not work. Ask the person who invited you for a new one.",
@@ -157,6 +158,10 @@
     "invite_self": "That is your own address: you are already in this workspace.",
     "invite_role_invalid": "Choose editor or viewer.",
     "already_member": "That person is already in this workspace.",
+    "member_not_found": "That person is not in this workspace.",
+    "member_role_invalid": "Choose editor or viewer.",
+    "owner_role_fixed": "The owner's role cannot be changed.",
+    "owner_cannot_leave": "The owner cannot leave the workspace.",
     "too_many_invites": "A workspace can have at most {max} open invites. Revoke one first."
   },
   "shell": {
@@ -827,6 +832,26 @@
       "nameHint": "Everyone in the workspace sees this name.",
       "editor": "You can read and change the pages here. Only the owner can rename the workspace.",
       "viewer": "You can read the pages here. Only the owner can rename the workspace."
+    },
+    "members": {
+      "title": "Members",
+      "loadFailed": "The members could not be read.",
+      "you": "you",
+      "owner": "Owner",
+      "editor": "Editor",
+      "viewer": "Viewer",
+      "joined": "{role} · joined {date}",
+      "roleFor": "Role of {name}",
+      "nowEditor": "{name} can now read and change the pages.",
+      "nowViewer": "{name} can now only read the pages.",
+      "remove": "Remove",
+      "removeFor": "Remove {name}",
+      "confirmRemove": "Remove {name} from this workspace? They can no longer open its pages. What they wrote stays.",
+      "removed": "{name} is no longer in this workspace.",
+      "alreadyGone": "That person had left the workspace already.",
+      "leave": "Leave this workspace",
+      "confirmLeave": "Leave {workspace}? You can no longer open its pages until you are invited again.",
+      "leaving": "Leaving…"
     },
     "invites": {
       "title": "Invite someone",

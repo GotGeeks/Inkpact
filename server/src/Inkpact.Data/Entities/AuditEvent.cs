@@ -65,4 +65,13 @@ public static class AuditEventTypes
 
     /// <summary>An account was made through an invite (run 2.1). The row holds the address, as setup's does.</summary>
     public const string AccountCreated = "account_created";
+
+    /// <summary>A member's role changed by the workspace's owner (run 2.1). The row names the member.</summary>
+    public const string MemberRoleChanged = "member_role_changed";
+
+    /// <summary>A member removed by the workspace's owner (run 2.1). The row names the member.</summary>
+    public const string MemberRemoved = "member_removed";
+
+    /// <summary>A member left the workspace themselves (run 2.1).</summary>
+    public const string MemberLeft = "member_left";
 }

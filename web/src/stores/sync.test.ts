@@ -5,11 +5,12 @@ import { RouterView } from 'vue-router'
 import { createAppI18n } from '../i18n'
 import SyncStatus from '../sync/SyncStatus.vue'
 import { errorFrame, FakeSyncHub } from '../testing/fakeSyncHub'
-import { jsonResponse, mountAt, signedOut, state, stubApi } from '../testing/helpers'
+import { jsonResponse, mountAt, signedOut, state, stubApi, type Route } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import { useAuthStore } from './auth'
 import { useNotificationsStore } from './notifications'
 import { useSyncStore } from './sync'
+import { useTreeStore } from './tree'
 
 const page = '0a1b2c3d-0000-4000-8000-000000000001'
 const otherPage = '0a1b2c3d-0000-4000-8000-000000000002'
@@ -136,6 +137,57 @@ describe('the sync store', () => {
     sync.open(page)
     await flushPromises()
     expect(sync.pages[page]!.state).toBe('missing')
+    sync.destroy()
+  })
+
+  it('reads the workspaces again when the server ends a page, and leaves a workspace that is gone (run 2.1)', async () => {
+    const user = { id: 'u1', email: 'jos@example.com', displayName: 'Jos', isAdmin: false }
+    const shared = { id: 'w1', name: 'Club', role: 'editor', createdAt: '2026-03-01T00:00:00Z' }
+    const own = { id: 'w2', name: 'Private', role: 'owner', createdAt: '2026-01-01T00:00:00Z' }
+    let workspaces = [shared, own]
+    const tree = (id: string): Route[] => [
+      {
+        method: 'GET',
+        path: `/api/workspaces/${id}/pages`,
+        respond: () => jsonResponse(200, { treeVersion: 1, pages: [] }),
+      },
+      { method: 'GET', path: `/api/workspaces/${id}/trash`, respond: () => jsonResponse(200, []) },
+    ]
+    const fetchMock = stubApi([
+      state({ setupRequired: false, user, csrfToken: 't' }),
+      { method: 'GET', path: '/api/workspaces', respond: () => jsonResponse(200, workspaces) },
+      ...tree('w1'),
+      ...tree('w2'),
+      {
+        method: 'GET',
+        path: `/api/pages/${page}`,
+        respond: () =>
+          jsonResponse(200, {
+            page: { id: page, title: 'Agenda', parentId: null },
+            workspaceId: 'w1',
+            inTrash: false,
+            tags: [],
+          }),
+      },
+    ])
+    await useAuthStore().load()
+    const trees = useTreeStore()
+    await trees.init()
+    await trees.select('w1')
+    const sync = useSyncStore()
+    sync.open(page)
+    await vi.waitFor(() => expect(sync.pages[page]?.state).toBe('synced'))
+    const reads = () =>
+      fetchMock.mock.calls.filter(([input]) => String(input) === '/api/workspaces').length
+    const before = reads()
+
+    workspaces = [own]
+    hub.current.deliver(errorFrame(page, 'page_not_found'))
+
+    await vi.waitFor(() => expect(trees.workspace?.id).toBe('w2'))
+    expect(sync.pages[page]!.state).toBe('missing')
+    expect(trees.workspaces.map((item) => item.id)).toEqual(['w2'])
+    expect(reads()).toBe(before + 1)
     sync.destroy()
   })
 

@@ -53,8 +53,10 @@ function server(
         ? jsonResponse(500, { code: 'server_error' })
         : jsonResponse(200, policy)
     if (path === usagePath) return jsonResponse(200, { usedBytes: 3_400_000, protectedBytes: 0 })
-    // The account section (run B.9), the invites (run 2.1) and "About" read these; their own tests are in their own files.
+    // The account section (run B.9), the invites and members (run 2.1) and "About" read these; their own tests are in their
+    // own files.
     if (path === `/api/workspaces/${workspace.id}/invites`) return jsonResponse(200, [])
+    if (path === `/api/workspaces/${workspace.id}/members`) return jsonResponse(200, [])
     if (path === '/api/account/sessions') return jsonResponse(200, { sessions: [], more: 0 })
     if (path === '/api/version')
       return jsonResponse(200, { version: '0.1.0', development: false, update: null })

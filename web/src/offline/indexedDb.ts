@@ -191,14 +191,17 @@ export async function openOfflineDatabase(
       await completed(transaction)
     },
 
-    async forgetConfirmed(userId) {
+    async forgetConfirmed(userId, keepWorkspaces) {
       const transaction = database.transaction(['pages', 'snapshots', 'recoveries'], 'readwrite')
       const stores = storesOf(transaction)
       // Every page key of this account: arrays sort after strings, so [userId, []] is above all of them.
       const request = stores.pages.getAll(IDBKeyRange.bound([userId], [userId, []]))
       let removed = 0
       request.onsuccess = () => {
-        findClean(stores, request.result as CachedPage[], (clean) => {
+        const candidates = (request.result as CachedPage[]).filter(
+          (page) => !keepWorkspaces?.includes(page.workspaceId),
+        )
+        findClean(stores, candidates, (clean) => {
           for (const page of clean) {
             removePage(stores, page)
             removed++

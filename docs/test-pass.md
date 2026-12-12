@@ -155,3 +155,6 @@ Runs 2.1 to 2.10 add their checks here.
 - **A viewer:** invite someone as a viewer. On their phone, nothing can be changed: no editing, no new pages, no moving.
 - **A used link:** open the same invite link a second time, and once after revoking it. The page says why it no longer works.
 - **Copying the link on a phone:** "Copy link" puts it on the clipboard (over HTTPS behind Traefik); paste it into a message.
+- **Removing:** remove the second person while they have a page open on their phone. The page says it cannot be found at once, without a reload, and the workspace leaves their switcher. Put the phone offline afterwards: the workspace's pages are no longer on it, except one with an edit that had not reached the server.
+- **Changing a role:** make an editor a viewer while they have a page open. The page turns read-only without a reload; make them editor again and they can type, and what they typed meanwhile is not lost.
+- **Leaving:** as the second person, leave the shared workspace from the settings. Their own workspace opens, and the owner's member list no longer has them.

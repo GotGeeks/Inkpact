@@ -121,9 +121,34 @@ public sealed class SyncConnection(WebSocket socket, Guid userId, string session
     private sealed record Outgoing(byte[]? Message, WebSocketCloseStatus? Status, string? Reason);
 }
 
-/// <summary>A page a connection receives, and whether it may change it.</summary>
-internal sealed record Subscription(PageRoom Room, bool CanEdit)
+/// <summary>
+/// A page a connection receives, and whether it may change it. The hub changes <see cref="CanEdit"/> and sets
+/// <see cref="Ended"/> when the person's membership changes (run 2.1), under the page's lock; the connection's receive loop
+/// reads them under the same lock before it stores anything.
+/// </summary>
+internal sealed class Subscription(PageRoom room, bool canEdit)
 {
+    private volatile bool _canEdit = canEdit;
+    private volatile bool _ended;
+
+    public PageRoom Room => room;
+
+    public bool CanEdit
+    {
+        get => _canEdit;
+        set => _canEdit = value;
+    }
+
+    /// <summary>
+    /// The person lost access to the page's workspace: they were told <c>page_not_found</c> and left the room. The receive
+    /// loop drops what the client still sends for it, and forgets it at the next subscribe or unsubscribe.
+    /// </summary>
+    public bool Ended
+    {
+        get => _ended;
+        set => _ended = value;
+    }
+
     /// <summary>
     /// An update of this subscription was refused for the page's size (run B.10). Every later one is dropped unstored: it
     /// may build on the refused one, and the log must never hold an update that points at something it does not have. An

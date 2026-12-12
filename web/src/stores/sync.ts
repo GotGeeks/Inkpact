@@ -207,9 +207,9 @@ export const useSyncStore = defineStore('sync', () => {
         read.request,
       ])
       if (mine !== generation || accountChanged.value) return 'stop'
+      tree.updateWorkspaces(workspaces, read.since)
       const workspace = workspaces.find((item) => item.id === detail.workspaceId)
       if (!workspace) return 'missing'
-      tree.updateWorkspaces(workspaces, read.since)
       const document = documents.value.get(pageId)
       const canEdit = workspace.role === 'owner' || workspace.role === 'editor'
       document?.refreshMetadata({
@@ -299,6 +299,13 @@ export const useSyncStore = defineStore('sync', () => {
       },
       onPageChange: (pageId) => {
         const handle = client?.get(pageId)
+        // The server ended the page (run 2.1: the person was removed from its workspace, or left it in another tab): the
+        // list of workspaces is read again, and the switcher drops that one.
+        if (handle?.state === 'missing' && pages.value[pageId]?.state !== 'missing')
+          void tree.refreshWorkspaces().catch((error: unknown) => {
+            if (!(error instanceof ApiError) || error.code !== 'network_error')
+              console.error('The workspaces could not be read again', error)
+          })
         if (handle?.state === 'synced') {
           const document = documents.value.get(pageId)
           document?.markReady()
