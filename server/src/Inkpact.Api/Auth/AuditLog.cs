@@ -21,7 +21,7 @@ public sealed class AuditLog(InkpactDbContext db, TimeProvider time) : IAuditLog
     }
 
     /// <summary>Builds the row without saving it, for events that belong in a transaction that is already open.</summary>
-    internal static AuditEvent Create(HttpContext http, TimeProvider time, string type, Guid? userId, string? email, Guid? workspaceId = null)
+    internal static AuditEvent Create(HttpContext http, TimeProvider time, string type, Guid? userId, string? email, Guid? workspaceId = null, Guid? pageId = null)
     {
         var userAgent = http.Request.Headers.UserAgent.ToString();
         return new AuditEvent
@@ -33,6 +33,7 @@ public sealed class AuditLog(InkpactDbContext db, TimeProvider time) : IAuditLog
             Ip = http.Connection.RemoteIpAddress?.ToString(),
             UserAgent = userAgent.Length == 0 ? null : userAgent.Length > 256 ? userAgent[..256] : userAgent,
             WorkspaceId = workspaceId,
+            PageId = pageId,
         };
     }
 }

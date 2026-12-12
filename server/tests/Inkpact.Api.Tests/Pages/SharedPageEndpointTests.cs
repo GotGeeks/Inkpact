@@ -1,0 +1,241 @@
+using System.Net;
+using System.Net.Http.Json;
+using Inkpact.Api.Auth;
+using Inkpact.Api.Pages;
+using Inkpact.Api.Tests.Testing;
+using Inkpact.Data;
+using Inkpact.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Inkpact.Api.Tests.Pages;
+
+/// <summary>
+/// The tree for someone who has a page through a share (run 2.2): they work inside the shared notebook, but changing where
+/// a page is needs editor on every parent involved, so they cannot move the notebook itself or put it in the trash, nor take
+/// a page out of it. The shares are put in the database directly; their endpoints have tests of their own.
+/// </summary>
+public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>, IAsyncLifetime
+{
+    private InkpactFactory _factory = null!;
+    private HttpClient _admin = null!;
+    private Guid _adminId;
+    private Guid _workspaceId;
+    private Guid _notebook;
+    private Guid _child;
+    private Guid _outside;
+
+    public async Task InitializeAsync()
+    {
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
+        _admin = await _factory.SignedInClientAsync();
+        _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
+        _adminId = await UseDbAsync(db => db.Users.Select(u => u.Id).SingleAsync());
+        _notebook = await PageAsync(_admin, null, "Household");
+        _child = await PageAsync(_admin, _notebook, "Groceries");
+        _outside = await PageAsync(_admin, null, "Private");
+    }
+
+    public async Task DisposeAsync() => await _factory.DisposeAsync();
+
+    private async Task<T> UseDbAsync<T>(Func<InkpactDbContext, Task<T>> action)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
+    }
+
+    private async Task<Guid> PageAsync(HttpClient client, Guid? parentId, string title)
+    {
+        var response = await client.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
+    }
+
+    /// <summary>Someone signed in on a client of their own, with a share on the notebook and, if given, a workspace role.</summary>
+    private async Task<HttpClient> GuestAsync(WorkspaceRole share, WorkspaceRole? member = null)
+    {
+        var hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
+        var email = $"guest-{Guid.NewGuid():N}@example.com";
+        await UseDbAsync(async db =>
+        {
+            var user = new User { Email = email, DisplayName = "Guest", PasswordHash = hasher.Hash(AuthTestExtensions.Password), CreatedAt = DateTimeOffset.UtcNow };
+            db.Users.Add(user);
+            if (member is { } role)
+            {
+                db.WorkspaceMembers.Add(new WorkspaceMember { WorkspaceId = _workspaceId, UserId = user.Id, Role = role, CreatedAt = DateTimeOffset.UtcNow });
+            }
+
+            db.PageShares.Add(new PageShare
+            {
+                PageId = _notebook,
+                UserId = user.Id,
+                Role = share,
+                CreatedById = _adminId,
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            return await db.SaveChangesAsync();
+        });
+        var client = _factory.CreateClient();
+        (await client.LoginAsync(email, AuthTestExtensions.Password)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return client;
+    }
+
+    private Task<HttpResponseMessage> CreateAsync(HttpClient client, Guid? parentId) =>
+        client.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = "New", parentId });
+
+    private static Task<HttpResponseMessage> MoveAsync(HttpClient client, Guid pageId, Guid? parentId) =>
+        client.PostJsonAsync($"/api/pages/{pageId}/move", new { parentId });
+
+    private Task<Guid?> ParentOfAsync(Guid pageId) => UseDbAsync(db => db.Pages.Where(p => p.Id == pageId).Select(p => p.ParentId).SingleAsync());
+
+    // ---- reading -------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_page_says_the_callers_role_on_it()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+        var viewer = await GuestAsync(WorkspaceRole.Viewer);
+
+        (await guest.GetFromJsonAsync<PageDetail>($"/api/pages/{_child}"))!.Role.ShouldBe("editor");
+        (await viewer.GetFromJsonAsync<PageDetail>($"/api/pages/{_child}"))!.Role.ShouldBe("viewer");
+        (await _admin.GetFromJsonAsync<PageDetail>($"/api/pages/{_child}"))!.Role.ShouldBe("owner");
+        (await guest.GetAsync($"/api/pages/{_outside}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_share_gives_no_workspace_level_access()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+
+        foreach (var path in new[] { "", "/pages", "/trash", "/members", "/tags", "/favorites", "/recent", "/search?q=a" })
+        {
+            (await guest.GetAsync($"/api/workspaces/{_workspaceId}{path}")).StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
+        }
+    }
+
+    [Fact]
+    public async Task A_viewer_share_on_a_notebook_makes_a_viewer_member_an_editor_of_that_notebook_only()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor, member: WorkspaceRole.Viewer);
+
+        (await guest.GetFromJsonAsync<PageDetail>($"/api/pages/{_child}"))!.Role.ShouldBe("editor");
+        (await guest.GetFromJsonAsync<PageDetail>($"/api/pages/{_outside}"))!.Role.ShouldBe("viewer");
+        (await CreateAsync(guest, _child)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await CreateAsync(guest, _outside)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await CreateAsync(guest, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    // ---- making pages --------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task An_editor_share_makes_pages_inside_the_notebook_and_nowhere_else()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+
+        (await CreateAsync(guest, _notebook)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await CreateAsync(guest, _child)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        // No role at the top level or on that page: as if neither were there.
+        (await CreateAsync(guest, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await CreateAsync(guest, _outside)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Making_a_page_does_not_touch_the_tree_for_someone_without_a_role_there()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+        var before = await UseDbAsync(db => db.Workspaces.Select(w => w.TreeVersion).SingleAsync());
+
+        (await CreateAsync(guest, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        (await UseDbAsync(db => db.Workspaces.Select(w => w.TreeVersion).SingleAsync())).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task A_viewer_share_makes_nothing()
+    {
+        var viewer = await GuestAsync(WorkspaceRole.Viewer);
+
+        (await CreateAsync(viewer, _notebook)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    // ---- moving --------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task An_editor_share_moves_pages_inside_the_notebook()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+        var second = await PageAsync(_admin, _notebook, "Chores");
+
+        (await MoveAsync(guest, second, _child)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ParentOfAsync(second)).ShouldBe(_child);
+        (await MoveAsync(guest, second, _notebook)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task An_editor_share_cannot_move_the_notebook_itself_nor_take_a_page_out_of_it()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+
+        (await MoveAsync(guest, _notebook, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await MoveAsync(guest, _notebook, _outside)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await MoveAsync(guest, _child, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var outOfReach = await MoveAsync(guest, _child, _outside);
+        outOfReach.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await outOfReach.ReadErrorAsync()).Code.ShouldBe("parent_invalid");
+
+        (await ParentOfAsync(_notebook)).ShouldBeNull();
+        (await ParentOfAsync(_child)).ShouldBe(_notebook);
+    }
+
+    [Fact]
+    public async Task A_member_moves_anywhere_as_before()
+    {
+        (await MoveAsync(_admin, _child, _outside)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await MoveAsync(_admin, _child, null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    // ---- the trash -----------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task An_editor_share_trashes_and_restores_inside_the_notebook_but_not_the_notebook()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+
+        (await guest.PostJsonAsync($"/api/pages/{_child}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await guest.PostJsonAsync($"/api/pages/{_child}/restore")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await guest.PostJsonAsync($"/api/pages/{_notebook}/trash")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await UseDbAsync(db => db.Pages.Where(p => p.Id == _notebook).Select(p => p.DeletedAt).SingleAsync())).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_restore_that_would_go_to_the_top_level_is_refused_to_an_editor_share()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+        var deeper = await PageAsync(_admin, _child, "List");
+        (await guest.PostJsonAsync($"/api/pages/{deeper}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        // Its parent goes to the trash too: restored, it would go to the top level, which the share does not reach.
+        (await _admin.PostJsonAsync($"/api/pages/{_child}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await guest.PostJsonAsync($"/api/pages/{deeper}/restore")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await _admin.PostJsonAsync($"/api/pages/{deeper}/restore")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_viewer_share_changes_nothing_in_the_tree()
+    {
+        var viewer = await GuestAsync(WorkspaceRole.Viewer);
+
+        (await MoveAsync(viewer, _child, _notebook)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await viewer.PostJsonAsync($"/api/pages/{_child}/trash")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await viewer.PatchJsonAsync($"/api/pages/{_child}", new { title = "Mine" })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task An_editor_share_renames_the_notebook()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+
+        (await guest.PatchJsonAsync($"/api/pages/{_notebook}", new { title = "Home" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+}

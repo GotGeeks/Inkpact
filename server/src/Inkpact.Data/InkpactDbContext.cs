@@ -17,6 +17,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<WorkspaceInvite> WorkspaceInvites => Set<WorkspaceInvite>();
 
+    public DbSet<PageShare> PageShares => Set<PageShare>();
+
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     public DbSet<LoginThrottle> LoginThrottles => Set<LoginThrottle>();
@@ -150,6 +152,22 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             invite.HasIndex(i => i.AcceptedById);
         });
 
+        modelBuilder.Entity<PageShare>(share =>
+        {
+            share.ToTable("page_shares");
+            share.Property(s => s.Role)
+                .HasConversion(role => role.ToString().ToLowerInvariant(), text => Enum.Parse<WorkspaceRole>(text, true))
+                .HasMaxLength(16);
+            share.HasOne(s => s.Page).WithMany().HasForeignKey(s => s.PageId).OnDelete(DeleteBehavior.Cascade);
+            share.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            share.HasOne(s => s.CreatedBy).WithMany().HasForeignKey(s => s.CreatedById).OnDelete(DeleteBehavior.Cascade);
+            // One share per person per page: sharing again changes its role.
+            share.HasIndex(s => new { s.PageId, s.UserId }).IsUnique();
+            // The shares a person has, which every permission check of someone who is not an editor starts from.
+            share.HasIndex(s => s.UserId);
+            share.HasIndex(s => s.CreatedById);
+        });
+
         modelBuilder.Entity<AuditEvent>(audit =>
         {
             audit.ToTable("audit_events");
@@ -162,6 +180,7 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             audit.HasIndex(a => a.OccurredAt);
             audit.HasIndex(a => new { a.UserId, a.OccurredAt });
             audit.HasOne<Workspace>().WithMany().HasForeignKey(a => a.WorkspaceId).OnDelete(DeleteBehavior.SetNull);
+            audit.HasOne<Page>().WithMany().HasForeignKey(a => a.PageId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<LoginThrottle>(throttle =>

@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211221923_AddWorkspaceInvites";
+    public override string LastMigrationId => "20261212231851_AddPageShares";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -163,6 +163,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("occurred_at");
 
+                b.Property<Guid?>("PageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("page_id");
+
                 b.Property<string>("Type")
                     .IsRequired()
                     .HasMaxLength(64)
@@ -187,6 +191,9 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("OccurredAt")
                     .HasDatabaseName("ix_audit_events_occurred_at");
+
+                b.HasIndex("PageId")
+                    .HasDatabaseName("ix_audit_events_page_id");
 
                 b.HasIndex("WorkspaceId")
                     .HasDatabaseName("ix_audit_events_workspace_id");
@@ -649,6 +656,55 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_page_restores_user_id");
 
                 b.ToTable("page_restores");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PageShare", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("CreatedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_id");
+
+                b.Property<Guid>("PageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("page_id");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("role");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_page_shares");
+
+                b.HasIndex("CreatedById")
+                    .HasDatabaseName("ix_page_shares_created_by_id");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_page_shares_user_id");
+
+                b.HasIndex("PageId", "UserId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_page_shares_page_id_user_id");
+
+                b.ToTable("page_shares");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageSnapshot", b =>
@@ -1295,6 +1351,12 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Inkpact.Data.Entities.AuditEvent", b =>
             {
+                b.HasOne("Inkpact.Data.Entities.Page", null)
+                    .WithMany()
+                    .HasForeignKey("PageId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_audit_events_page_id");
+
                 b.HasOne("Inkpact.Data.Entities.User", null)
                     .WithMany()
                     .HasForeignKey("UserId")
@@ -1412,6 +1474,36 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_page_restores_user_id");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PageShare", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.User", "CreatedBy")
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_page_shares_created_by_id");
+
+                b.HasOne("Inkpact.Data.Entities.Page", "Page")
+                    .WithMany()
+                    .HasForeignKey("PageId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_page_shares_page_id");
+
+                b.HasOne("Inkpact.Data.Entities.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_page_shares_user_id");
+
+                b.Navigation("CreatedBy");
+
+                b.Navigation("Page");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageSnapshot", b =>

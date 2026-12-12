@@ -677,6 +677,77 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         (await SummaryAsync()).ShouldBe(before);
     }
 
+    // ---- someone with a share (run 2.2) ------------------------------------------------------------------------------------
+
+    private async Task<Guid> SharedWithAsync(Guid pageId, WorkspaceRole role)
+    {
+        var guest = await AddUserAsync($"{Guid.NewGuid():N}@example.com");
+        await UseDbAsync(async db =>
+        {
+            db.PageShares.Add(new PageShare { PageId = pageId, UserId = guest, Role = role, CreatedById = _owner.UserId, CreatedAt = Start, UpdatedAt = Start });
+            return await db.SaveChangesAsync();
+        });
+        return guest;
+    }
+
+    [Fact]
+    public async Task Someone_with_an_editor_share_restores_a_version()
+    {
+        var page = await PageWithTwoVersionsAsync();
+        var mark = await MarkAsync(page.Id);
+        var guest = await SharedWithAsync(page.Id, WorkspaceRole.Editor);
+
+        var result = await RestoreDirectAsync(page.Id, page.First, mark, guest);
+
+        result.Status.ShouldBe(StatusCodes.Status200OK);
+        (await ContentAsync(page.Id)).ShouldBe(await VersionContentAsync(page.First));
+    }
+
+    [Fact]
+    public async Task A_share_removed_before_the_commit_refuses_the_restore()
+    {
+        var page = await PageWithTwoVersionsAsync();
+        var mark = await MarkAsync(page.Id);
+        var guest = await SharedWithAsync(page.Id, WorkspaceRole.Editor);
+        var revoke = new Hooks(async at =>
+        {
+            if (at == RestoreStage.Prepared)
+            {
+                await UseDbAsync(db => db.PageShares.Where(s => s.UserId == guest).ExecuteDeleteAsync());
+            }
+        });
+        var before = await SummaryAsync();
+
+        var result = await RestoreDirectAsync(page.Id, page.First, mark, guest, revoke);
+
+        (result.Status, result.Code).ShouldBe((StatusCodes.Status404NotFound, "not_found"));
+        (await SummaryAsync()).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task A_share_removed_while_the_restore_holds_its_locks_waits_for_the_commit()
+    {
+        var page = await PageWithTwoVersionsAsync();
+        var mark = await MarkAsync(page.Id);
+        var guest = await SharedWithAsync(page.Id, WorkspaceRole.Editor);
+        Task<int>? revoking = null;
+        var waitedForCommit = false;
+        var revokeWhileLocked = new Hooks(async at =>
+        {
+            if (at == RestoreStage.Locked)
+            {
+                revoking = UseDbAsync(db => db.PageShares.Where(s => s.UserId == guest).ExecuteDeleteAsync());
+                waitedForCommit = await Task.WhenAny(revoking, Task.Delay(300)) != revoking;
+            }
+        });
+
+        var result = await RestoreDirectAsync(page.Id, page.First, mark, guest, revokeWhileLocked);
+
+        result.Status.ShouldBe(StatusCodes.Status200OK);
+        waitedForCommit.ShouldBeTrue();
+        (await revoking!).ShouldBe(1);
+    }
+
     // ---- the operation id -------------------------------------------------------------------------------------------------
 
     [Fact]

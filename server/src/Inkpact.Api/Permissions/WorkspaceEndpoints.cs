@@ -181,15 +181,18 @@ public static class WorkspaceEndpoints
             await transaction.CommitAsync(cancellationToken);
         }
 
-        // After the commit, so that a page the member opens from now on reads the new role itself.
-        await hub.ChangeWorkspaceRoleAsync(memberId, workspaceId, role);
+        // After the commit, so that a page the member opens from now on reads the new role itself. Everyone's open pages of
+        // the workspace are read again: a member made viewer switches off the editor shares they made (run 2.2).
+        await hub.RecheckWorkspaceAsync(workspaceId);
         return Results.NoContent();
     }
 
     /// <summary>
-    /// Someone leaves the workspace: removed by the owner, or by themselves. In one transaction, the member row and their
-    /// favorites and recent visits of the workspace's pages, private lists that would only point at what they can no longer
-    /// open. Pages, versions and imports they made stay. The owner cannot leave. Their open pages stop syncing at once.
+    /// Someone leaves the workspace: removed by the owner, or by themselves. In one transaction, the member row, the shares
+    /// of the workspace's pages to them (run 2.2: leaving is leaving all of it), and their favorites and recent visits of the
+    /// workspace's pages, private lists that would only point at what they can no longer open. Pages, versions, imports and
+    /// the shares they made stay; those shares stop counting while they are not a member. The owner cannot leave. Their open
+    /// pages, and those of the people they shared with, stop syncing at once.
     /// </summary>
     private static async Task<IResult> RemoveMember(
         Guid workspaceId, Guid memberId, HttpContext http, InkpactDbContext db, IPermissionService permissions, SyncHub hub, TimeProvider time,
@@ -217,6 +220,9 @@ public static class WorkspaceEndpoints
             }
 
             db.WorkspaceMembers.Remove(member);
+            await db.PageShares
+                .Where(s => s.UserId == memberId && db.Pages.Any(p => p.Id == s.PageId && p.WorkspaceId == workspaceId))
+                .ExecuteDeleteAsync(cancellationToken);
             await db.Favorites
                 .Where(f => f.UserId == memberId && db.Pages.Any(p => p.Id == f.PageId && p.WorkspaceId == workspaceId))
                 .ExecuteDeleteAsync(cancellationToken);
@@ -234,7 +240,7 @@ public static class WorkspaceEndpoints
             await transaction.CommitAsync(cancellationToken);
         }
 
-        await hub.EndWorkspaceAccessAsync(memberId, workspaceId);
+        await hub.RecheckWorkspaceAsync(workspaceId);
         return Results.NoContent();
     }
 

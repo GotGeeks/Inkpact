@@ -23,11 +23,13 @@ public sealed record MovePageRequest(Guid? ParentId, Guid? AfterId, Guid? Before
 
 public sealed record VersionedRequest(int? ExpectedVersion);
 
-public sealed record PageDetail(PageDto Page, bool InTrash, Guid WorkspaceId, IReadOnlyList<TagDto> Tags);
+/// <summary>A page with what the caller may do with it: <c>Role</c> is their role on this page (run 2.2).</summary>
+public sealed record PageDetail(PageDto Page, bool InTrash, Guid WorkspaceId, IReadOnlyList<TagDto> Tags, string Role);
 
 /// <summary>
 /// The page tree over REST. Tree operations never go through the CRDT: they go here, one at a time. Reading needs
-/// the viewer role, changing the editor role, on the workspace the page belongs to.
+/// the viewer role on the page, changing it the editor role; changing where a page is also needs editor on every parent
+/// involved, the top level counting as a parent that needs the workspace role (run 2.2, <see cref="PlaceRole"/>).
 /// </summary>
 public static class PageEndpoints
 {
@@ -38,8 +40,9 @@ public static class PageEndpoints
         // Content may be as large as a page. The limit is set here and not in the handler: the JSON body is read while the
         // parameters are bound, before the handler runs. A little over the content, for the rest of the JSON.
         var sync = app.ServiceProvider.GetRequiredService<SyncOptions>();
+        // Who may make a page depends on where it goes, which is in the body: the tree asks (PlaceRole), before it locks.
         app.MapPost("/api/workspaces/{workspaceId}/pages", Create)
-            .RequireWorkspaceRole(WorkspaceRole.Editor)
+            .RequireAuthorization(Policies.SignedIn)
             .WithMetadata(new RequestSizeLimitAttribute(MaxCreateBodyBytes(sync)));
 
         app.MapGet("/api/pages/{pageId}", GetPage).RequirePageRole(WorkspaceRole.Viewer);
@@ -104,7 +107,8 @@ public static class PageEndpoints
     private static async Task<IResult> GetTrash(Guid workspaceId, TreeService tree, CancellationToken cancellationToken) =>
         Results.Ok(await tree.GetTrashAsync(workspaceId, cancellationToken));
 
-    private static async Task<IResult> GetPage(Guid pageId, TreeService tree, TagService tags, CancellationToken cancellationToken)
+    private static async Task<IResult> GetPage(
+        Guid pageId, HttpContext http, TreeService tree, TagService tags, IPermissionService permissions, CancellationToken cancellationToken)
     {
         if (await tree.GetPageAsync(pageId, cancellationToken) is not { } found)
         {
@@ -112,11 +116,21 @@ public static class PageEndpoints
         }
 
         var pageTags = await tags.GetPageTagsAsync(pageId, cancellationToken);
-        return Results.Ok(new PageDetail(found.Page, found.InTrash, found.WorkspaceId, pageTags));
+        // Asked by the endpoint's filter already: the answer comes from the request's cache.
+        var role = await permissions.GetPageRoleAsync(http.UserId(), pageId, cancellationToken);
+        return Results.Ok(new PageDetail(found.Page, found.InTrash, found.WorkspaceId, pageTags, RoleNames.Of(role)));
+    }
+
+    /// <summary>The caller's role on places in the tree, for the rules of <see cref="TreeService"/>.</summary>
+    private static PlaceRole PlacesOf(HttpContext http, IPermissionService permissions)
+    {
+        var userId = http.UserId();
+        return (workspaceId, parentId, cancellationToken) => permissions.GetPlaceRoleAsync(userId, workspaceId, parentId, cancellationToken);
     }
 
     private static async Task<IResult> Create(
-        Guid workspaceId, CreatePageRequest request, HttpContext http, TreeService tree, SyncOptions sync, CancellationToken cancellationToken)
+        Guid workspaceId, CreatePageRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncOptions sync,
+        CancellationToken cancellationToken)
     {
         if (request.ExpectedUserId is { } expected
             && (!Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actual) || actual != expected))
@@ -154,20 +168,36 @@ public static class PageEndpoints
         }
 
         var position = new Position(request.ParentId, request.AfterId, request.BeforeId);
-        return Respond(await tree.CreateAsync(workspaceId, request.Title, position, seed, cancellationToken), StatusCodes.Status201Created);
+        var result = await tree.CreateAsync(workspaceId, request.Title, position, seed, cancellationToken, PlacesOf(http, permissions));
+        return Respond(result, StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> Rename(Guid pageId, RenamePageRequest request, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
         Respond(await tree.RenameAsync(pageId, request.Title, request.ExpectedVersion, cancellationToken, changedBy: http.UserId()));
 
-    private static async Task<IResult> Move(Guid pageId, MovePageRequest request, TreeService tree, CancellationToken cancellationToken) =>
-        Respond(await tree.MoveAsync(pageId, new Position(request.ParentId, request.AfterId, request.BeforeId), request.ExpectedVersion, cancellationToken));
+    private static async Task<IResult> Move(
+        Guid pageId, MovePageRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncHub hub,
+        CancellationToken cancellationToken)
+    {
+        var result = await tree.MoveAsync(
+            pageId, new Position(request.ParentId, request.AfterId, request.BeforeId), request.ExpectedVersion, cancellationToken,
+            PlacesOf(http, permissions));
+        if (result.Value is { } moved)
+        {
+            // A move out of a shared notebook takes away what the share gave; open pages hear it at once.
+            await hub.RecheckMovedAsync(moved.Page.Id);
+        }
 
-    private static async Task<IResult> Trash(Guid pageId, VersionedRequest request, TreeService tree, CancellationToken cancellationToken) =>
-        Respond(await tree.TrashAsync(pageId, request.ExpectedVersion, cancellationToken));
+        return Respond(result);
+    }
 
-    private static async Task<IResult> Restore(Guid pageId, VersionedRequest request, TreeService tree, CancellationToken cancellationToken) =>
-        Respond(await tree.RestoreAsync(pageId, request.ExpectedVersion, cancellationToken));
+    private static async Task<IResult> Trash(
+        Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, CancellationToken cancellationToken) =>
+        Respond(await tree.TrashAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions)));
+
+    private static async Task<IResult> Restore(
+        Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, CancellationToken cancellationToken) =>
+        Respond(await tree.RestoreAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions)));
 
     private static IResult Respond(TreeResult<PageChange> result, int successStatus = StatusCodes.Status200OK) =>
         result.Error is { } error

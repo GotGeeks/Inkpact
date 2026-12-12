@@ -22,6 +22,9 @@ public class AuditEvent
 
     /// <summary>The workspace it concerned, for events about one (an export). Kept when the workspace is deleted, without the link.</summary>
     public Guid? WorkspaceId { get; set; }
+
+    /// <summary>The page it concerned, for events about one (a share). Cleared when the page is deleted for good; the row stays.</summary>
+    public Guid? PageId { get; set; }
 }
 
 public static class AuditEventTypes
@@ -74,4 +77,19 @@ public static class AuditEventTypes
 
     /// <summary>A member left the workspace themselves (run 2.1).</summary>
     public const string MemberLeft = "member_left";
+
+    /// <summary>
+    /// A member shared a page with someone (run 2.2). The row names who shared it, holds the address it was shared with (as an
+    /// invite's row does), the workspace and the page.
+    /// </summary>
+    public const string ShareCreated = "share_created";
+
+    /// <summary>A member gave an existing share another role (run 2.2). As <see cref="ShareCreated"/>.</summary>
+    public const string ShareChanged = "share_changed";
+
+    /// <summary>A member took a share away (run 2.2). As <see cref="ShareCreated"/>.</summary>
+    public const string ShareRevoked = "share_revoked";
+
+    /// <summary>Someone removed a share that was given to them (run 2.2). The row names them, the workspace and the page.</summary>
+    public const string ShareLeft = "share_left";
 }
