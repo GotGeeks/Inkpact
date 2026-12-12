@@ -19,8 +19,8 @@ const externalURL = process.env.E2E_BASE_URL
 const baseURL = externalURL ?? `http://127.0.0.1:${port}`
 
 // Every run starts from an empty installation: the setup project creates the administrator. The name is made
-// once, in the process that starts the run, and the workers inherit it. Old databases are left behind in the
-// development container; `docker compose -f deploy/docker-compose.dev.yml down -v` clears them.
+// once, in the process that starts the run, and the workers inherit it. The run's database and folders are removed
+// when it ends, and an interrupted run's at the start of a later one (e2e/leftovers.ts).
 process.env.E2E_RUN_ID ??= Date.now().toString(36)
 const database =
   process.env.E2E_DATABASE ??
@@ -43,6 +43,8 @@ const ignoredByDeviceProjects = /(auth\.setup|plain-http|logout-everywhere)\.(sp
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
+  globalTeardown: './e2e/global-teardown.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
