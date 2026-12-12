@@ -67,6 +67,18 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         (await owner.PatchJsonAsync($"/api/workspaces/{madeId}", new { name = $"{Marker} renamed workspace" })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await owner.PostJsonAsync("/api/workspaces", new { name = $"{Marker}{new string('x', 300)}" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
+        // Invites (run 2.1): an invited address, a link read and a sign-up through it, and a link that is no token.
+        var invited = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email = $"{Marker}-invited@example.com", role = "editor" });
+        invited.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var inviteUrl = (await invited.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
+        var inviteToken = inviteUrl[(inviteUrl.LastIndexOf('/') + 1)..];
+        using (var invitee = factory.CreateClient())
+        {
+            (await invitee.GetAsync($"/api/invites/{inviteToken}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await invitee.PostJsonAsync($"/api/invites/{inviteToken}/sign-up", new { displayName = $"{Marker} invitee", password = $"{Marker}-invitee passphrase", workspaceName = $"{Marker} own" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await invitee.GetAsync($"/api/invites/{Marker}-not-a-token")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+
         // A page: made, renamed, tagged, searched for.
         var created = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title = $"{Marker} title" });
         created.StatusCode.ShouldBe(HttpStatusCode.Created);

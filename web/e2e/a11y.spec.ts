@@ -1,14 +1,17 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { SIGNED_OUT } from './credentials'
 import {
   closeDrawer,
   createPageNamed,
+  inviteThroughApi,
   openSidebar,
   openUserMenu,
   pageIdOf,
   rowFor,
   sharedWorkspaceId,
+  workspaceWithPage,
 } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex, generateLinkedJex } from './jex'
@@ -764,6 +767,90 @@ test('the workspace switcher, its menu and the dialog for a new workspace', asyn
   await scan(page, testInfo, 'new workspace dialog with an error')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
+})
+
+test('the invite section of the settings, with a new link and the open invites', async ({
+  page,
+}, testInfo) => {
+  const { pageId } = await workspaceWithPage(
+    page,
+    unique(testInfo, 'Invites'),
+    unique(testInfo, 'A page'),
+  )
+  await page.goto(`/p/${pageId}`)
+  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
+  await openUserMenu(page)
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await closeDrawer(page)
+  const invites = page.getByTestId('workspace-invites')
+  await expect(invites.getByText('No open invites.')).toBeVisible()
+  await scan(page, testInfo, 'invite section, empty')
+
+  // From the keyboard, as the settings test saves: a pointer left on the button would be scanned in its hover state.
+  await invites.getByLabel('Email').fill(`a11y-${Date.now().toString(36)}@example.com`)
+  await invites.getByLabel('Email').press('Enter')
+  await expect(page.locator('#invite-link')).toHaveValue(/\/invite\//)
+  await expect(page.getByTestId('open-invite')).toHaveCount(1)
+  await scan(page, testInfo, 'invite section with a new link')
+
+  await invites.getByLabel('Email').fill('not an address')
+  await invites.getByLabel('Email').press('Enter')
+  await expect(page.locator('#invite-address-error')).toBeVisible()
+  await scan(page, testInfo, 'invite section with an error')
+})
+
+test('the invite page in each state', async ({ page, browser }, testInfo) => {
+  const email = `a11y-${testInfo.project.name}-${Date.now().toString(36)}@example.com`
+  const first = await workspaceWithPage(page, unique(testInfo, 'Joined'), unique(testInfo, 'One'))
+  const firstLink = await inviteThroughApi(page, first.workspaceId, email, 'editor')
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const invitee = await context.newPage()
+
+  await invitee.goto(firstLink)
+  await expect(invitee.getByLabel('Your name')).toBeVisible()
+  await scan(invitee, testInfo, 'invite page, a new account')
+
+  await invitee.getByLabel('Your name').fill('Anna')
+  await invitee.getByLabel('Password').fill('short')
+  await invitee.getByLabel('Password').press('Enter')
+  await expect(invitee.locator('#password-error')).toBeVisible()
+  await scan(invitee, testInfo, 'invite page, a new account with an error')
+
+  await invitee.getByLabel('Password').fill('a long passphrase for the invitee')
+  await invitee.getByLabel('Password').press('Enter')
+  await expect(
+    invitee.getByRole('heading', { level: 1, name: 'Welcome', exact: true }),
+  ).toBeVisible()
+
+  await invitee.goto(firstLink)
+  await expect(invitee.getByRole('heading', { name: 'This invite has been used' })).toBeVisible()
+  await scan(invitee, testInfo, 'invite page, used')
+
+  await invitee.goto('/invite/not-a-real-token')
+  await expect(
+    invitee.getByRole('heading', { name: 'This invite link does not work' }),
+  ).toBeVisible()
+  await scan(invitee, testInfo, 'invite page, unknown')
+
+  const second = await workspaceWithPage(page, unique(testInfo, 'Second'), unique(testInfo, 'Two'))
+  const secondLink = await inviteThroughApi(page, second.workspaceId, email, 'viewer')
+  await invitee.goto(secondLink)
+  await expect(invitee.getByRole('button', { name: /^Join / })).toBeVisible()
+  await scan(invitee, testInfo, 'invite page, signed in as that account')
+
+  // The administrator is signed in as another account.
+  await page.goto(secondLink)
+  await expect(page.getByTestId('invite-other-account')).toBeVisible()
+  await scan(page, testInfo, 'invite page, signed in as another account')
+
+  const signedOut = await browser.newContext({ storageState: SIGNED_OUT })
+  const visitor = await signedOut.newPage()
+  await visitor.goto(secondLink)
+  await expect(visitor.getByRole('button', { name: 'Sign in to accept' })).toBeVisible()
+  await scan(visitor, testInfo, 'invite page, an account signed out')
+
+  await signedOut.close()
+  await context.close()
 })
 
 test('a page with the pages that link to it, and a link to a page in the trash', async ({

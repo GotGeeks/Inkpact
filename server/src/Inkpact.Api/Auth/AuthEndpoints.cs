@@ -250,7 +250,7 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
-    private static Task SignIn(HttpContext http, User user)
+    internal static Task SignIn(HttpContext http, User user)
     {
         var identity = new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())],
@@ -308,7 +308,7 @@ public static class AuthEndpoints
     /// Another setup won the race. Postgres reports that as a serialization failure, a deadlock or the unique
     /// index on the email, depending on where the two requests meet, and EF may wrap it.
     /// </summary>
-    private static bool IsSerializationOrUniqueViolation(Exception exception)
+    internal static bool IsSerializationOrUniqueViolation(Exception exception)
     {
         for (var current = exception; current is not null; current = current.InnerException)
         {

@@ -15,6 +15,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<WorkspaceMember> WorkspaceMembers => Set<WorkspaceMember>();
 
+    public DbSet<WorkspaceInvite> WorkspaceInvites => Set<WorkspaceInvite>();
+
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     public DbSet<LoginThrottle> LoginThrottles => Set<LoginThrottle>();
@@ -126,6 +128,26 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             member.HasOne(m => m.Workspace).WithMany().HasForeignKey(m => m.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
             member.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
             member.HasIndex(m => m.UserId);
+        });
+
+        modelBuilder.Entity<WorkspaceInvite>(invite =>
+        {
+            invite.ToTable("workspace_invites");
+            invite.Property(i => i.Email).HasMaxLength(320).IsRequired();
+            invite.Property(i => i.Role)
+                .HasConversion(role => role.ToString().ToLowerInvariant(), text => Enum.Parse<WorkspaceRole>(text, true))
+                .HasMaxLength(16);
+            invite.Property(i => i.TokenHash).HasMaxLength(32).IsRequired();
+            invite.HasIndex(i => i.TokenHash).IsUnique();
+            invite.HasOne(i => i.Workspace).WithMany().HasForeignKey(i => i.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+            invite.HasOne(i => i.CreatedBy).WithMany().HasForeignKey(i => i.CreatedById).OnDelete(DeleteBehavior.Cascade);
+            invite.HasOne<User>().WithMany().HasForeignKey(i => i.AcceptedById).OnDelete(DeleteBehavior.SetNull);
+            // One open invite per address and workspace: a new one revokes the one before it in the same transaction.
+            invite.HasIndex(i => new { i.WorkspaceId, i.Email })
+                .IsUnique()
+                .HasFilter("accepted_at IS NULL AND revoked_at IS NULL");
+            invite.HasIndex(i => i.CreatedById);
+            invite.HasIndex(i => i.AcceptedById);
         });
 
         modelBuilder.Entity<AuditEvent>(audit =>

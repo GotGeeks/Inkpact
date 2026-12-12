@@ -7,6 +7,8 @@ defineProps<{
   hint?: string
   error?: string
   required?: boolean
+  /** Shown, not changed: the address an invite is for. */
+  readonly?: boolean
 }>()
 
 const model = defineModel<string>({ required: true })
@@ -21,11 +23,12 @@ const model = defineModel<string>({ required: true })
       :type="type ?? 'text'"
       :autocomplete="autocomplete"
       :required="required"
+      :readonly="readonly"
       :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="error ? `${id}-error` : hint ? `${id}-hint` : undefined"
       spellcheck="false"
       autocapitalize="none"
-      class="min-h-11 rounded border border-outline bg-surface-canvas px-space-md text-body-lg text-on-surface focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-[invalid=true]:border-error md:min-h-9"
+      class="min-h-11 rounded border border-outline bg-surface-canvas px-space-md text-body-lg text-on-surface read-only:bg-surface-container-high read-only:text-on-surface-variant focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-[invalid=true]:border-error md:min-h-9"
     />
     <p v-if="error" :id="`${id}-error`" class="text-body-sm text-error">{{ error }}</p>
     <p v-else-if="hint" :id="`${id}-hint`" class="text-body-sm text-on-surface-variant">

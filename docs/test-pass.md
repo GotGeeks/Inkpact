@@ -150,3 +150,8 @@ Runs 2.1 to 2.10 add their checks here.
 
 - **Workspaces on a phone:** open the drawer, make a workspace from the switcher at its top, and switch back and forth. Each shows its own pages; the phone opens the last one chosen after a reload, and the laptop keeps its own choice.
 - **A page link of the other workspace:** with one workspace open, open a link to a page of the other (copied from the address bar). The page opens and the switcher shows its workspace.
+- **The household gate:** invite a second person in the household on their phone. They open the link, make an account, find the shared workspace, and edit a page you see change on the laptop, without help.
+- **Only the administrator brings in someone new:** as the second person, make a workspace and invite an address that has no account. The form says it needs the administrator.
+- **A viewer:** invite someone as a viewer. On their phone, nothing can be changed: no editing, no new pages, no moving.
+- **A used link:** open the same invite link a second time, and once after revoking it. The page says why it no longer works.
+- **Copying the link on a phone:** "Copy link" puts it on the clipboard (over HTTPS behind Traefik); paste it into a message.

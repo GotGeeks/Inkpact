@@ -104,3 +104,42 @@ export async function createPageNamed(page: Page, title: string): Promise<Locato
 export async function pageIdOf(row: Locator): Promise<string> {
   return (await row.getAttribute('data-page-id'))!
 }
+
+/** The header a write needs, for the account the page is signed in as. */
+export async function csrf(page: Page) {
+  const state = (await (await page.request.get('/api/auth/state')).json()) as {
+    csrfToken: string
+  }
+  return { 'X-CSRF-Token': state.csrfToken }
+}
+
+/** A workspace of the administrator's, with one page in it; through the API, as workspaces.spec does. */
+export async function workspaceWithPage(page: Page, name: string, title: string) {
+  const created = await page.request.post('/api/workspaces', {
+    headers: await csrf(page),
+    data: { name },
+  })
+  expect(created.status()).toBe(201)
+  const workspaceId = ((await created.json()) as { id: string }).id
+  const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+    headers: await csrf(page),
+    data: { title, parentId: null },
+  })
+  expect(made.status()).toBe(201)
+  return { workspaceId, pageId: ((await made.json()) as { page: { id: string } }).page.id }
+}
+
+/** An invite made through the API; the path of its link. */
+export async function inviteThroughApi(
+  page: Page,
+  workspaceId: string,
+  email: string,
+  role: 'editor' | 'viewer',
+) {
+  const response = await page.request.post(`/api/workspaces/${workspaceId}/invites`, {
+    headers: await csrf(page),
+    data: { email, role },
+  })
+  expect(response.status()).toBe(200)
+  return new URL(((await response.json()) as { url: string }).url).pathname
+}

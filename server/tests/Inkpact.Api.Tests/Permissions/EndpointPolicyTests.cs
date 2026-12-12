@@ -26,6 +26,8 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
         "GET /api/auth/state", // says whether to show setup or login, and hands out the CSRF token
         "POST /api/auth/setup", // first-run account, protected by the setup code and closed afterwards
         "POST /api/auth/login", // throttled per address and per email
+        "GET /api/invites/{token}", // run 2.1: what an invite link says, to whoever holds it; throttled per address, unknown and revoked alike
+        "POST /api/invites/{token}/sign-up", // run 2.1: an account for the invited address only, an administrator's invite only; throttled
         "ANY /api/{**path}", // JSON 404 for unknown API paths
         "GET,HEAD {*path:nonfile}", // the web app shell: no data in it
     ];

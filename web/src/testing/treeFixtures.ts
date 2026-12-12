@@ -1,6 +1,7 @@
 import { vi, type Mock } from 'vitest'
 import { jsonResponse } from './helpers'
 import type { SearchResponse } from '../search/types'
+import type { OpenInvite } from '../settings/invites'
 import type { VersionInfo } from '../stores/version'
 import type { TagPagesResponse, TagRef, WorkspaceTag } from '../tags/types'
 import type { PageChange, PageNode, WorkspaceSummary } from '../tree/types'
@@ -61,8 +62,12 @@ export interface FakeTree {
   setRecent: (items: { pageId: string; openedAt: string }[]) => void
   /** The favorite ids the server holds now. */
   favorites: () => string[]
-  /** Makes the next write fail with this status and code. */
-  failNext: (status: number, code: string) => void
+  /** Makes the next write fail with this status and code (and field). */
+  failNext: (status: number, code: string, field?: string) => void
+  /** The open invites the server holds now (run 2.1). */
+  invites: () => OpenInvite[]
+  /** What reading the open invites answers from now on: a list, or a Response for an error. */
+  setInvites: (answer: OpenInvite[] | Response) => void
 }
 
 /**
@@ -98,13 +103,18 @@ export function fakeTree(
     version?: VersionInfo
     /** The person's other workspaces, after `workspace` in the list; none without it. */
     otherWorkspaces?: OtherWorkspace[]
+    /** The open workspace's open invites; none without it. */
+    invites?: OpenInvite[]
   } = {},
 ): FakeTree {
   let pages = initial.pages ?? []
   let trash = initial.trash ?? []
   let favorites = [...(initial.favorites ?? [])]
   let recent = [...(initial.recent ?? [])]
-  let failure: { status: number; code: string } | null = null
+  let failure: { status: number; code: string; field?: string } | null = null
+  let invites = [...(initial.invites ?? [])]
+  let invitesAnswer: Response | null = null
+  let nextInvite = 1
   const writes: { method: string; path: string; body: Record<string, unknown> }[] = []
   const searches: string[] = []
   const backlinks = new Map<string, BacklinksAnswer | Response>(
@@ -168,6 +178,8 @@ export function fakeTree(
           ? jsonResponse(200, { treeVersion: 1, pages: other.pages })
           : jsonResponse(200, [])
       }
+      if (path === `/api/workspaces/${workspace.id}/invites`)
+        return invitesAnswer?.clone() ?? jsonResponse(200, invites)
       if (path === '/api/version')
         return jsonResponse(
           200,
@@ -250,9 +262,37 @@ export function fakeTree(
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
     writes.push({ method, path, body })
     if (failure) {
-      const { status, code } = failure
+      const { status, code, field } = failure
       failure = null
-      return jsonResponse(status, { code })
+      return jsonResponse(status, field ? { code, field } : { code })
+    }
+
+    if (path === `/api/workspaces/${workspace.id}/invites` && method === 'POST') {
+      const id = `i${nextInvite++}`
+      const email = String(body.email ?? '')
+        .trim()
+        .toLowerCase()
+      const expiresAt = '2026-12-19T10:00:00Z'
+      invites = [
+        ...invites.filter((invite) => invite.email !== email),
+        {
+          id,
+          email,
+          role: body.role === 'viewer' ? 'viewer' : 'editor',
+          createdAt: '2026-12-12T10:00:00Z',
+          expiresAt,
+          invitedBy: 'Jos',
+        },
+      ]
+      return jsonResponse(200, { id, url: `http://inkpact:8080/invite/token-${id}`, expiresAt })
+    }
+    const revoked = /^\/api\/workspaces\/[^/]+\/invites\/([^/]+)$/.exec(path)
+    if (revoked && method === 'DELETE') {
+      const id = decodeURIComponent(revoked[1]!)
+      if (!invites.some((invite) => invite.id === id))
+        return jsonResponse(404, { code: 'invite_not_found' })
+      invites = invites.filter((invite) => invite.id !== id)
+      return new Response(null, { status: 204 })
     }
 
     if (path === '/api/workspaces' && method === 'POST') {
@@ -357,8 +397,16 @@ export function fakeTree(
       recent = [...items]
     },
     favorites: () => favorites,
-    failNext: (status, code) => {
-      failure = { status, code }
+    failNext: (status, code, field) => {
+      failure = { status, code, field }
+    },
+    invites: () => invites,
+    setInvites: (answer) => {
+      if (answer instanceof Response) invitesAnswer = answer
+      else {
+        invites = [...answer]
+        invitesAnswer = null
+      }
     },
   }
 }
