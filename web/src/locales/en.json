@@ -68,6 +68,31 @@
     "workspaceDefault": "Private",
     "submit": "Create account"
   },
+  "invite": {
+    "title": "You are invited",
+    "loading": "Reading the invite…",
+    "retry": "Try again",
+    "asEditor": "{inviter} invites you to {workspace} as an editor: you can read and change its pages.",
+    "asViewer": "{inviter} invites you to {workspace} as a viewer: you can read its pages.",
+    "newAccount": "Make an account to join. You also get a private workspace of your own.",
+    "emailHint": "The invite is for this address.",
+    "workspaceName": "Name of your own workspace",
+    "workspaceNameHint": "Only you can see this workspace, unless you invite someone.",
+    "createAndJoin": "Create account and join",
+    "hasAccount": "There is an account for {email}. Sign in with it to accept the invite.",
+    "signIn": "Sign in to accept",
+    "signedInAs": "You are signed in as {email}.",
+    "join": "Join {workspace}",
+    "otherAccount": "This invite is for {email}, and you are signed in as {current}. Sign out to go on.",
+    "signOut": "Sign out",
+    "notFoundTitle": "This invite link does not work",
+    "notFound": "The link is not complete, or the invite was withdrawn. Ask the person who invited you for a new link.",
+    "expiredTitle": "This invite has expired",
+    "expired": "An invite link works for seven days. Ask the person who invited you for a new one.",
+    "usedTitle": "This invite has been used",
+    "used": "An invite link works once. If you joined with it, sign in to find the workspace. If not, ask the person who invited you for a new link.",
+    "toApp": "Go to Inkpact"
+  },
   "errors": {
     "invalid_credentials": "The email or password is not right.",
     "setup_code_invalid": "That setup code is not right. Look for it in the server log.",
@@ -124,7 +149,15 @@
     "interrupted": "The import was interrupted, because the server restarted.",
     "workspace_missing": "The workspace this import was for no longer exists.",
     "too_many_favorites": "You can have at most 200 favorites in a workspace. Remove one first.",
-    "too_many_workspaces": "You can own at most {max} workspaces."
+    "too_many_workspaces": "You can own at most {max} workspaces.",
+    "invite_not_found": "This invite link does not work. Ask the person who invited you for a new one.",
+    "invite_not_open": "This invite can no longer be used this way. Ask the person who invited you for a new link.",
+    "invite_other_account": "This invite is for another email address.",
+    "invite_needs_admin": "Only the administrator can invite someone who has no account yet.",
+    "invite_self": "That is your own address: you are already in this workspace.",
+    "invite_role_invalid": "Choose editor or viewer.",
+    "already_member": "That person is already in this workspace.",
+    "too_many_invites": "A workspace can have at most {max} open invites. Revoke one first."
   },
   "shell": {
     "sidebar": "Navigation",
@@ -794,6 +827,29 @@
       "nameHint": "Everyone in the workspace sees this name.",
       "editor": "You can read and change the pages here. Only the owner can rename the workspace.",
       "viewer": "You can read the pages here. Only the owner can rename the workspace."
+    },
+    "invites": {
+      "title": "Invite someone",
+      "needsAdmin": "You can invite people who already have an account here. Someone without an account needs an invite from the administrator.",
+      "role": "Role",
+      "editorChoice": "Editor: reads and changes pages",
+      "viewerChoice": "Viewer: reads pages",
+      "create": "Create invite link",
+      "link": "Invite link for {email}",
+      "linkNote": "Send it to {email} as you would send a password. It works once, for that address only, until {date}. This is the only time it is shown.",
+      "copy": "Copy link",
+      "copied": "Copied.",
+      "copyByHand": "The link could not be copied. It is selected in the field: copy it from there.",
+      "open": "Open invites",
+      "none": "No open invites.",
+      "loadFailed": "The open invites could not be loaded.",
+      "details": "{role} · expires {date} · invited by {name}",
+      "editor": "Editor",
+      "viewer": "Viewer",
+      "revoke": "Revoke",
+      "revokeFor": "Revoke the invite for {email}",
+      "revoked": "The invite for {email} is revoked: its link no longer works.",
+      "alreadyGone": "That invite was already used or revoked."
     }
   },
   "workspaces": {

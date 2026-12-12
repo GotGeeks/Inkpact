@@ -68,6 +68,31 @@
     "workspaceDefault": "Privé",
     "submit": "Account aanmaken"
   },
+  "invite": {
+    "title": "Je bent uitgenodigd",
+    "loading": "Uitnodiging lezen…",
+    "retry": "Opnieuw proberen",
+    "asEditor": "{inviter} nodigt je uit voor {workspace} als bewerker: je kunt de pagina's lezen en wijzigen.",
+    "asViewer": "{inviter} nodigt je uit voor {workspace} als lezer: je kunt de pagina's lezen.",
+    "newAccount": "Maak een account aan om mee te doen. Je krijgt er ook een eigen privéwerkruimte bij.",
+    "emailHint": "De uitnodiging is voor dit adres.",
+    "workspaceName": "Naam van je eigen werkruimte",
+    "workspaceNameHint": "Alleen jij ziet deze werkruimte, tenzij je iemand uitnodigt.",
+    "createAndJoin": "Account aanmaken en meedoen",
+    "hasAccount": "Er is een account voor {email}. Log daarmee in om de uitnodiging aan te nemen.",
+    "signIn": "Inloggen om aan te nemen",
+    "signedInAs": "Je bent ingelogd als {email}.",
+    "join": "Meedoen met {workspace}",
+    "otherAccount": "Deze uitnodiging is voor {email}, en je bent ingelogd als {current}. Log uit om verder te gaan.",
+    "signOut": "Uitloggen",
+    "notFoundTitle": "Deze uitnodigingslink werkt niet",
+    "notFound": "De link is niet compleet, of de uitnodiging is ingetrokken. Vraag degene die je uitnodigde om een nieuwe link.",
+    "expiredTitle": "Deze uitnodiging is verlopen",
+    "expired": "Een uitnodigingslink werkt zeven dagen. Vraag degene die je uitnodigde om een nieuwe.",
+    "usedTitle": "Deze uitnodiging is al gebruikt",
+    "used": "Een uitnodigingslink werkt één keer. Ben je er al mee binnengekomen, log dan in om de werkruimte te vinden. Zo niet, vraag degene die je uitnodigde om een nieuwe link.",
+    "toApp": "Naar Inkpact"
+  },
   "errors": {
     "invalid_credentials": "Het e-mailadres of wachtwoord klopt niet.",
     "setup_code_invalid": "Die installatiecode klopt niet. Zoek hem in het serverlogboek.",
@@ -124,7 +149,15 @@
     "interrupted": "De import is onderbroken, omdat de server opnieuw is gestart.",
     "workspace_missing": "De werkruimte waarvoor deze import bedoeld was bestaat niet meer.",
     "too_many_favorites": "Je kunt maximaal 200 favorieten in een werkruimte hebben. Verwijder er eerst een.",
-    "too_many_workspaces": "Je kunt hooguit {max} werkruimtes bezitten."
+    "too_many_workspaces": "Je kunt hooguit {max} werkruimtes bezitten.",
+    "invite_not_found": "Deze uitnodigingslink werkt niet. Vraag degene die je uitnodigde om een nieuwe.",
+    "invite_not_open": "Deze uitnodiging kan zo niet meer gebruikt worden. Vraag degene die je uitnodigde om een nieuwe link.",
+    "invite_other_account": "Deze uitnodiging is voor een ander e-mailadres.",
+    "invite_needs_admin": "Alleen de beheerder kan iemand uitnodigen die nog geen account heeft.",
+    "invite_self": "Dat is je eigen adres: je zit al in deze werkruimte.",
+    "invite_role_invalid": "Kies bewerker of lezer.",
+    "already_member": "Die persoon zit al in deze werkruimte.",
+    "too_many_invites": "Een werkruimte kan hooguit {max} openstaande uitnodigingen hebben. Trek er eerst een in."
   },
   "shell": {
     "sidebar": "Navigatie",
@@ -794,6 +827,29 @@
       "nameHint": "Iedereen in de werkruimte ziet deze naam.",
       "editor": "Je kunt de pagina's hier lezen en wijzigen. Alleen de eigenaar kan de werkruimte een andere naam geven.",
       "viewer": "Je kunt de pagina's hier lezen. Alleen de eigenaar kan de werkruimte een andere naam geven."
+    },
+    "invites": {
+      "title": "Iemand uitnodigen",
+      "needsAdmin": "Je kunt mensen uitnodigen die hier al een account hebben. Iemand zonder account heeft een uitnodiging van de beheerder nodig.",
+      "role": "Rol",
+      "editorChoice": "Bewerker: leest en wijzigt pagina's",
+      "viewerChoice": "Lezer: leest pagina's",
+      "create": "Uitnodigingslink maken",
+      "link": "Uitnodigingslink voor {email}",
+      "linkNote": "Stuur hem naar {email} zoals je een wachtwoord zou sturen. Hij werkt één keer, alleen voor dat adres, tot {date}. Hij wordt alleen nu getoond.",
+      "copy": "Link kopiëren",
+      "copied": "Gekopieerd.",
+      "copyByHand": "De link kon niet gekopieerd worden. Hij staat geselecteerd in het veld: kopieer hem daar.",
+      "open": "Openstaande uitnodigingen",
+      "none": "Geen openstaande uitnodigingen.",
+      "loadFailed": "De openstaande uitnodigingen konden niet geladen worden.",
+      "details": "{role} · verloopt {date} · uitgenodigd door {name}",
+      "editor": "Bewerker",
+      "viewer": "Lezer",
+      "revoke": "Intrekken",
+      "revokeFor": "Intrekken: de uitnodiging voor {email}",
+      "revoked": "De uitnodiging voor {email} is ingetrokken: de link werkt niet meer.",
+      "alreadyGone": "Die uitnodiging was al gebruikt of ingetrokken."
     }
   },
   "workspaces": {

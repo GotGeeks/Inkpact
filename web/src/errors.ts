@@ -1,4 +1,5 @@
 import { useI18n } from 'vue-i18n'
+import { MAX_OPEN_INVITES } from './settings/invites'
 import { MAX_OWNED_WORKSPACES } from './stores/tree'
 
 /** "in 45 seconds", "in 15 minutes": the wait, in the language of the page. */
@@ -38,6 +39,24 @@ export function useErrorMessage() {
       case 'too_many_workspaces':
         return t('errors.too_many_workspaces', {
           max: new Intl.NumberFormat(locale.value).format(MAX_OWNED_WORKSPACES),
+        })
+      case 'invite_not_found':
+        return t('errors.invite_not_found')
+      case 'invite_not_open':
+        return t('errors.invite_not_open')
+      case 'invite_other_account':
+        return t('errors.invite_other_account')
+      case 'invite_needs_admin':
+        return t('errors.invite_needs_admin')
+      case 'invite_self':
+        return t('errors.invite_self')
+      case 'invite_role_invalid':
+        return t('errors.invite_role_invalid')
+      case 'already_member':
+        return t('errors.already_member')
+      case 'too_many_invites':
+        return t('errors.too_many_invites', {
+          max: new Intl.NumberFormat(locale.value).format(MAX_OPEN_INVITES),
         })
       case 'password_too_short':
         return t('errors.password_too_short')

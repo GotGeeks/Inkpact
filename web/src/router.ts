@@ -56,6 +56,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
       { path: '/login', name: 'login', component: () => import('./pages/LoginPage.vue') },
       { path: '/setup', name: 'setup', component: () => import('./pages/SetupPage.vue') },
       {
+        // An invite link (run 2.1): open to everyone, signed in or not, as the page says what to do in each case.
+        path: '/invite/:token',
+        name: 'invite',
+        component: () => import('./pages/InvitePage.vue'),
+      },
+      {
         path: '/offline',
         name: 'offline',
         component: () => import('./offline/OfflineUnavailable.vue'),
@@ -89,7 +95,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
     }
 
     if (!auth.user) {
-      if (to.name === 'login') return true
+      if (to.name === 'login' || to.name === 'invite') return true
       // The setup page is closed once an account exists.
       return loginRoute(to.name === 'setup' ? undefined : to.fullPath)
     }

@@ -6,10 +6,11 @@ import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
 import { useTreeStore } from '../stores/tree'
+import WorkspaceInvites from './WorkspaceInvites.vue'
 
 /**
- * The workspace that is open (run 2.1): its name, which its owner can change. Its members and invites come here next
- * (the rest of run 2.1).
+ * The workspace that is open (run 2.1): its name, which its owner can change, and for the owner the invites. Its members
+ * come here next (PR 3 of run 2.1).
  */
 const { t } = useI18n()
 const message = useErrorMessage()
@@ -78,23 +79,27 @@ async function save() {
   >
     <h2 id="workspace-settings" class="text-headline-sm">{{ t('settings.workspace.title') }}</h2>
 
-    <form v-if="isOwner" class="flex flex-col gap-space-md" novalidate @submit.prevent="save">
-      <TextField
-        id="workspace-name"
-        v-model="name"
-        autocomplete="off"
-        :label="t('settings.workspace.name')"
-        :hint="t('settings.workspace.nameHint')"
-        :error="error ?? undefined"
-        required
-      />
-      <div class="flex flex-wrap items-center gap-space-md">
-        <SubmitButton :busy="saving">
-          {{ saving ? t('settings.saving') : t('settings.save') }}
-        </SubmitButton>
-        <p v-if="saved" role="status" class="text-body-sm">{{ t('settings.saved') }}</p>
-      </div>
-    </form>
+    <template v-if="isOwner">
+      <form class="flex flex-col gap-space-md" novalidate @submit.prevent="save">
+        <TextField
+          id="workspace-name"
+          v-model="name"
+          autocomplete="off"
+          :label="t('settings.workspace.name')"
+          :hint="t('settings.workspace.nameHint')"
+          :error="error ?? undefined"
+          required
+        />
+        <div class="flex flex-wrap items-center gap-space-md">
+          <SubmitButton :busy="saving">
+            {{ saving ? t('settings.saving') : t('settings.save') }}
+          </SubmitButton>
+          <p v-if="saved" role="status" class="text-body-sm">{{ t('settings.saved') }}</p>
+        </div>
+      </form>
+
+      <WorkspaceInvites :key="tree.workspace.id" :workspace-id="tree.workspace.id" />
+    </template>
 
     <template v-else>
       <p class="text-body-lg" data-testid="workspace-settings-name">{{ tree.workspace.name }}</p>

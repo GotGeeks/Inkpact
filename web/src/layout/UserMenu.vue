@@ -20,10 +20,9 @@ import { applyTheme, detectTheme, isTheme, themes, type Theme } from '../theme'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
 import { useSettingsStore } from '../stores/settings'
-import { useOfflineStore } from '../stores/offline'
-import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
 import { useVersionStore } from '../stores/version'
+import { useSignOut } from './signOut'
 
 const emit = defineEmits<{ navigate: [] }>()
 
@@ -32,8 +31,7 @@ const auth = useAuthStore()
 const settings = useSettingsStore()
 const tree = useTreeStore()
 const notifications = useNotificationsStore()
-const sync = useSyncStore()
-const offline = useOfflineStore()
+const signOut = useSignOut()
 const versions = useVersionStore()
 const router = useRouter()
 
@@ -80,24 +78,9 @@ async function openImport() {
 }
 
 async function leave(everywhere: boolean) {
-  if (sync.unsafeToLeave) {
-    notifications.post({ type: 'error', code: 'offline_storage_pending' })
-    return
-  }
-  const userId = auth.user?.id
-  try {
-    if (everywhere) await auth.logoutEverywhere()
-    else await auth.logout()
-  } catch (error) {
-    notifications.post({ type: 'error', code: error instanceof ApiError ? error.code : 'unknown' })
-    if (auth.user) return
-  }
-  // Signed out: the pages the server has leave this device too. Best effort, as the person is already signed out.
-  if (userId) {
-    await offline
-      .forgetAccount(userId)
-      .catch((error: unknown) => console.error('Cached pages could not be removed', error))
-  }
+  const { signedOut, error } = await signOut(everywhere)
+  if (error) notifications.post({ type: 'error', code: error })
+  if (!signedOut) return
   await router.replace({ name: 'login' })
 }
 

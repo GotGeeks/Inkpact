@@ -53,4 +53,16 @@ public static class AuditEventTypes
 
     /// <summary>A person made a workspace, which they own (run 2.1).</summary>
     public const string WorkspaceCreated = "workspace_created";
+
+    /// <summary>A workspace's owner made an invite link for an address (run 2.1). The row holds the address.</summary>
+    public const string InviteCreated = "invite_created";
+
+    /// <summary>A workspace's owner revoked an open invite (run 2.1).</summary>
+    public const string InviteRevoked = "invite_revoked";
+
+    /// <summary>Someone took an invite and is in its workspace now (run 2.1).</summary>
+    public const string InviteAccepted = "invite_accepted";
+
+    /// <summary>An account was made through an invite (run 2.1). The row holds the address, as setup's does.</summary>
+    public const string AccountCreated = "account_created";
 }

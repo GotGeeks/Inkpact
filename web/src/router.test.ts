@@ -102,6 +102,22 @@ describe('navigation guard', () => {
     expect((await go('/setup')).name).toBe('home')
   })
 
+  it('opens an invite link for someone signed out and for someone signed in', async () => {
+    stubApi([state(signedOut)])
+    expect((await go('/invite/a-token')).name).toBe('invite')
+
+    setActivePinia(createPinia())
+    router = createAppRouter(createMemoryHistory())
+    stubApi([state(signedIn)])
+    expect((await go('/invite/a-token')).name).toBe('invite')
+  })
+
+  it('comes back to the invite after signing in', async () => {
+    stubApi([state(signedIn)])
+
+    expect((await go('/login?redirect=/invite/a-token')).fullPath).toBe('/invite/a-token')
+  })
+
   it('never follows a redirect to another site', async () => {
     stubApi([state(signedIn)])
 

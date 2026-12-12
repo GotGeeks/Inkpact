@@ -107,6 +107,17 @@ The container's own health check uses the second one, so `docker ps` and Unraid'
 
 **The audit log** (logins, failed logins, exports, password resets) is a table in the database. Events older than 365 days are deleted once a day. `Audit__RetentionDays` changes that; `0` keeps everything.
 
+## Adding people
+
+Inkpact sends no email. You invite someone with a link: open the workspace, go to **Settings → This workspace → Invite someone**, enter their address and a role (an editor reads and changes pages, a viewer only reads them), and choose **Create invite link**.
+
+- **The link is a key.** Send it as you would send a password, in a message only they read. It works once, only for that address, for seven days, and it is shown only once. **Open invites**, below the form, lists the invites that can still be used; **Revoke** makes a link useless at once.
+- **Someone without an account** makes one on the link's page: their name and a password (the address is the invite's). They get their own private workspace too, and the shared one opens.
+- **Someone with an account** signs in from the link's page and joins. Signed in as another account, the page says which address the invite is for.
+- **Only the administrator invites someone new.** Anyone who owns a workspace can invite people who already have an account here; an invite for an address without an account needs the administrator. The answer tells an owner whether an address has an account on your server, which is acceptable because every owner is someone you let in.
+
+Making, revoking and accepting invites are in the audit log, with the workspace.
+
 ## A forgotten password
 
 Someone who knows their password changes it under **Settings → Your account**; that signs out their other devices. For a forgotten one there is no reset by email yet. Whoever can run a command in the container can set a new password for any account:

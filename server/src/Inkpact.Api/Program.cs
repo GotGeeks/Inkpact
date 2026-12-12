@@ -134,6 +134,7 @@ app.MapVersionEndpoints();
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
 app.MapWorkspaceEndpoints();
+app.MapInviteEndpoints();
 app.MapHistoryPolicyEndpoints();
 app.MapHistoryEndpoints();
 app.MapPageEndpoints();

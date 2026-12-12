@@ -13,6 +13,12 @@ public sealed class ThrottleOptions
     public const string SectionName = "Auth:Throttle";
     public const string RateLimitPolicy = "auth-attempts";
 
+    /// <summary>
+    /// Invite links (run 2.1): the same limit per address, counted apart, so a person opening an invite on a shared
+    /// connection (a household behind one router) does not use up the attempts the others need to sign in.
+    /// </summary>
+    public const string InvitePolicy = "invite-attempts";
+
     /// <summary>Login and setup attempts from one address in a minute.</summary>
     public int PerAddressPerMinute { get; set; } = 10;
 
@@ -153,15 +159,18 @@ public static class ThrottlingSetup
         services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            limiter.AddPolicy(ThrottleOptions.RateLimitPolicy, context =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = options.PerAddressPerMinute,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0,
-                    }));
+            foreach (var policy in new[] { ThrottleOptions.RateLimitPolicy, ThrottleOptions.InvitePolicy })
+            {
+                limiter.AddPolicy(policy, context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = options.PerAddressPerMinute,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                        }));
+            }
             limiter.OnRejected = async (rejected, cancellationToken) =>
             {
                 var response = rejected.HttpContext.Response;
