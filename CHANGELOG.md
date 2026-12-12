@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/GotGeeks/Inkpact/compare/v0.3.4...v0.4.0) (2026-12-12)
+
+
+### Features
+
+* **workspaces:** invite people by link (2.1) ([#224](https://github.com/GotGeeks/Inkpact/issues/224)) ([8f27d12](https://github.com/GotGeeks/Inkpact/commit/8f27d12cef00aaf43d3aa1ece666a1d18104e090))
+* **workspaces:** make, rename and switch between workspaces (2.1) ([#221](https://github.com/GotGeeks/Inkpact/issues/221)) ([fe5c45c](https://github.com/GotGeeks/Inkpact/commit/fe5c45c453e4beef52abf832207a5796a87a1e21))
+
 ## [0.3.4](https://github.com/GotGeeks/Inkpact/compare/v0.3.3...v0.3.4) (2026-12-11)
 
 
