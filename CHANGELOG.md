@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/GotGeeks/Inkpact/compare/v0.6.0...v0.7.0) (2026-12-13)
+
+
+### Features
+
+* **compaction:** set bad updates aside instead of failing the page (2.2b) ([#231](https://github.com/GotGeeks/Inkpact/issues/231)) ([4bc5430](https://github.com/GotGeeks/Inkpact/commit/4bc543087bb9997728caa461b64f106467590a9d))
+* **permissions:** show shared pages to people outside the workspace (2.3) ([#234](https://github.com/GotGeeks/Inkpact/issues/234)) ([9f9007e](https://github.com/GotGeeks/Inkpact/commit/9f9007ebaad23cb3af83b3837fba30cd7dd8be86))
+
 ## [0.6.0](https://github.com/GotGeeks/Inkpact/compare/v0.5.0...v0.6.0) (2026-12-13)
 
 
