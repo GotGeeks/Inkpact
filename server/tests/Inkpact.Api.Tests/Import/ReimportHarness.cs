@@ -35,6 +35,9 @@ public abstract class ReimportHarness(PostgresFixture postgres) : IClassFixture<
     /// <summary>Where the app stores the files added to pages.</summary>
     protected string AttachmentsDirectory => _factory.AttachmentsDirectory;
 
+    /// <summary>The running app, for a test that signs someone else in.</summary>
+    protected InkpactFactory Factory => _factory;
+
     public Task InitializeAsync() => Task.CompletedTask;
 
     public async Task DisposeAsync()

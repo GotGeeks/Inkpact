@@ -472,42 +472,33 @@ public sealed class SyncHub(
     }
 
     /// <summary>
-    /// The person lost access to the workspace (removed by its owner, or left it; run 2.1). Every socket of theirs that has
-    /// one of its pages open is told <c>page_not_found</c> for it and stops receiving it, as for a page they never had;
-    /// their other pages, and everyone else, go on. Call it after the change is committed.
+    /// Someone's membership of the workspace changed: a role changed, a member was removed or left (run 2.1). Everyone who
+    /// has one of its pages open has their access read again (<see cref="RecheckAsync"/>): the member, and the people they
+    /// shared pages with, whose shares may have stopped counting with it (run 2.2). Call it after the change is committed.
     /// </summary>
-    public Task EndWorkspaceAccessAsync(Guid userId, Guid workspaceId) => ChangeAccessAsync(userId, workspaceId, WorkspaceRole.None);
+    public Task RecheckWorkspaceAsync(Guid workspaceId) => RecheckAsync(workspaceId, subtreeOf: null, onlyIfShared: false);
+
+    /// <summary>A share on the page was made, changed or removed (run 2.2): the page and everything below it are read again.</summary>
+    public Task RecheckSubtreeAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, onlyIfShared: false);
 
     /// <summary>
-    /// The person's role in the workspace changed (run 2.1). Their open pages there take the new role at once, and each
-    /// socket is told <c>access_changed</c> for each of them, so the client checks the page again and shows what the person
-    /// may do now. Call it after the change is committed.
+    /// The page moved (run 2.2): it and everything below it no longer get what a share on its old ancestors gave, and get
+    /// what one on the new ones gives. Nothing to read again in a workspace without shares, where a move changes no role.
     /// </summary>
-    public Task ChangeWorkspaceRoleAsync(Guid userId, Guid workspaceId, WorkspaceRole role) => ChangeAccessAsync(userId, workspaceId, role);
+    public Task RecheckMovedAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, onlyIfShared: true);
 
     /// <summary>
-    /// Never throws, and is not cancelled with the request that made the change: the change is committed, and a client that
-    /// went away meanwhile must not leave the person's other sockets half done.
+    /// Reads again the role of everyone who has one of the pages open: those of the workspace, or those in the subtree of
+    /// <paramref name="subtreeOf"/>. Each page under its lock, in turn: no role ends the subscription (<c>page_not_found</c>,
+    /// out of the room with the person's presence), a change between viewer and editor sets it in place and says
+    /// <c>access_changed</c>, and an unchanged role says nothing. The role is read under the lock after the change was
+    /// committed, never handed in, so it is the committed one whatever order two changes arrive in.
+    /// <para>
+    /// Never throws, and is not cancelled with the request that made the change: the change is committed, and a client
+    /// that went away meanwhile must not leave the others half done.
+    /// </para>
     /// </summary>
-    private async Task ChangeAccessAsync(Guid userId, Guid workspaceId, WorkspaceRole role)
-    {
-        try
-        {
-            await ApplyAccessAsync(userId, workspaceId, role);
-        }
-        catch (Exception ex)
-        {
-            // Not knowing which pages were changed, every socket of the person goes: the client reconnects, and each page it
-            // subscribes to again reads the committed role.
-            logger.LogError(ex, "Changing the open pages of workspace {WorkspaceId} failed; closing the sync connections of user {UserId}", workspaceId, userId);
-            foreach (var connection in _connections.Keys.Where(c => c.UserId == userId))
-            {
-                connection.RequestClose(WebSocketCloseStatus.InternalServerError, SyncClose.ServerErrorReason);
-            }
-        }
-    }
-
-    private async Task ApplyAccessAsync(Guid userId, Guid workspaceId, WorkspaceRole role)
+    private async Task RecheckAsync(Guid? workspaceId, Guid? subtreeOf, bool onlyIfShared)
     {
         var open = _rooms.Keys.ToArray();
         if (open.Length == 0)
@@ -515,18 +506,31 @@ public sealed class SyncHub(
             return;
         }
 
-        List<Guid> pages;
-        await using (var scope = scopes.CreateAsyncScope())
+        List<Guid>? pages = null;
+        try
         {
-            var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
-            pages = await db.Pages.AsNoTracking()
-                .Where(p => open.Contains(p.Id) && p.WorkspaceId == workspaceId)
-                .Select(p => p.Id)
-                .ToListAsync();
-        }
+            pages = await OpenPagesInAsync(open, workspaceId, subtreeOf, onlyIfShared);
 
-        // A page opened after the list above was read got the committed role when it subscribed (it reads it under the page's
-        // lock). One that was subscribing meanwhile holds that lock already, so its room is in the list, and this waits for it.
+            // A page opened after the list above was read got the committed role when it subscribed (it reads it under the
+            // page's lock). One that was subscribing meanwhile holds that lock already, so its room is in the list, and this
+            // waits for it.
+            foreach (var pageId in pages)
+            {
+                await RecheckPageAsync(pageId);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Not knowing whose access is right, the sockets that have one of those pages open go: their clients reconnect,
+            // and each page they subscribe to again reads the committed role.
+            logger.LogError(ex, "Reading the access to open pages again failed (workspace {WorkspaceId}, page {PageId}); closing their sync connections", workspaceId, subtreeOf);
+            await CloseSubscribersAsync((IEnumerable<Guid>?)pages ?? open);
+        }
+    }
+
+    /// <summary>Closes every socket that has one of these pages open. Reads each room's subscribers under its lock.</summary>
+    private async Task CloseSubscribersAsync(IEnumerable<Guid> pages)
+    {
         foreach (var pageId in pages)
         {
             if (!_rooms.ContainsKey(pageId))
@@ -537,26 +541,9 @@ public sealed class SyncHub(
             var room = await EnterRoomAsync(pageId, CancellationToken.None);
             try
             {
-                foreach (var (connection, subscription) in room.Subscribers.Where(s => s.Key.UserId == userId).ToArray())
+                foreach (var connection in room.Subscribers.Keys)
                 {
-                    if (role == WorkspaceRole.None)
-                    {
-                        // Told before the subscription is marked: the receive loop drops an update of an ended subscription
-                        // without the lock, and the pong it may queue after that must come after this, or the client would
-                        // take its dropped update for stored.
-                        connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageNotFound));
-                        subscription.Ended = true;
-                        room.Subscribers.Remove(connection);
-                        if (room.Awareness.RemoveOwner(connection) is { } removal)
-                        {
-                            room.Broadcast(Frame.Encode(MessageType.Awareness, pageId, removal), except: connection);
-                        }
-                    }
-                    else
-                    {
-                        subscription.CanEdit = role >= WorkspaceRole.Editor;
-                        connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.AccessChanged));
-                    }
+                    connection.RequestClose(WebSocketCloseStatus.InternalServerError, SyncClose.ServerErrorReason);
                 }
             }
             finally
@@ -564,6 +551,101 @@ public sealed class SyncHub(
                 ExitRoom(pageId, room);
             }
         }
+    }
+
+    private async Task<List<Guid>> OpenPagesInAsync(Guid[] open, Guid? workspaceId, Guid? subtreeOf, bool onlyIfShared)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
+        if (subtreeOf is not { } root)
+        {
+            return await db.Pages.AsNoTracking()
+                .Where(p => open.Contains(p.Id) && p.WorkspaceId == workspaceId)
+                .Select(p => p.Id)
+                .ToListAsync();
+        }
+
+        if (onlyIfShared)
+        {
+            var rootWorkspace = await db.Pages.AsNoTracking().Where(p => p.Id == root).Select(p => (Guid?)p.WorkspaceId).SingleOrDefaultAsync();
+            if (rootWorkspace is null || !await db.PageShares.AsNoTracking().AnyAsync(s => s.Page!.WorkspaceId == rootWorkspace))
+            {
+                return [];
+            }
+        }
+
+        return await db.Database.SqlQuery<Guid>($"""
+            WITH RECURSIVE below AS (
+                SELECT id FROM pages WHERE id = {root}
+              UNION
+                SELECT c.id FROM pages c JOIN below b ON c.parent_id = b.id
+            )
+            SELECT id AS "Value" FROM below WHERE id = ANY({open})
+            """).ToListAsync();
+    }
+
+    private async Task RecheckPageAsync(Guid pageId)
+    {
+        if (!_rooms.ContainsKey(pageId))
+        {
+            return;
+        }
+
+        var room = await EnterRoomAsync(pageId, CancellationToken.None);
+        try
+        {
+            var people = room.Subscribers.Keys.Select(c => c.UserId).Distinct().ToArray();
+            if (people.Length == 0)
+            {
+                return;
+            }
+
+            var roles = await GetRolesAsync(people, pageId);
+            foreach (var (connection, subscription) in room.Subscribers.ToArray())
+            {
+                var role = roles.GetValueOrDefault(connection.UserId);
+                if (role == WorkspaceRole.None)
+                {
+                    // Told before the subscription is marked: the receive loop drops an update of an ended subscription
+                    // without the lock, and the pong it may queue after that must come after this, or the client would
+                    // take its dropped update for stored.
+                    connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageNotFound));
+                    subscription.Ended = true;
+                    room.Subscribers.Remove(connection);
+                    if (room.Awareness.RemoveOwner(connection) is { } removal)
+                    {
+                        room.Broadcast(Frame.Encode(MessageType.Awareness, pageId, removal), except: connection);
+                    }
+                }
+                else if (subscription.CanEdit != role >= WorkspaceRole.Editor)
+                {
+                    subscription.CanEdit = role >= WorkspaceRole.Editor;
+                    connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.AccessChanged));
+                }
+            }
+        }
+        finally
+        {
+            ExitRoom(pageId, room);
+        }
+    }
+
+    /// <summary>The role of each of these people on the page, in one query (the SQL function <c>page_role</c>).</summary>
+    private async Task<Dictionary<Guid, WorkspaceRole>> GetRolesAsync(Guid[] people, Guid pageId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
+        var rows = await db.Database.SqlQuery<PersonRole>($"""
+            SELECT person AS "UserId", page_role(person, {pageId}) AS "Role" FROM unnest({people}) AS person
+            """).ToListAsync();
+        return rows.ToDictionary(r => r.UserId, r => (WorkspaceRole)r.Role);
+    }
+
+    private sealed class PersonRole
+    {
+        public Guid UserId { get; set; }
+
+        public int Role { get; set; }
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Sync;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -307,7 +308,8 @@ public static class InviteEndpoints
     /// The invite taken by the account it is for, signed in. A member already keeps the higher of the two roles; the invite is
     /// used up either way.
     /// </summary>
-    private static async Task<IResult> Accept(string token, HttpContext http, InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> Accept(
+        string token, HttpContext http, InkpactDbContext db, TimeProvider time, SyncHub hub, CancellationToken cancellationToken)
     {
         if (HashOf(token) is not { } hash)
         {
@@ -362,6 +364,8 @@ public static class InviteEndpoints
             db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.InviteAccepted, userId, email: null, found.WorkspaceId));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            // Back in the workspace, a former member's shares count again (run 2.2): the open pages read their access again.
+            await hub.RecheckWorkspaceAsync(found.WorkspaceId);
             return Results.Ok(new InviteJoined(found.WorkspaceId));
         }
         catch (Exception exception) when (AuthEndpoints.IsSerializationOrUniqueViolation(exception))

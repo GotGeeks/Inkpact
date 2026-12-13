@@ -15,6 +15,20 @@ public enum RoleScope
     Import,
 }
 
+/// <summary>A role as the API writes it: "owner", "editor", "viewer".</summary>
+public static class RoleNames
+{
+    public static string Of(WorkspaceRole role) => role.ToString().ToLowerInvariant();
+
+    /// <summary>The role a share or an invite may give, from the API's name for it: editor or viewer, never owner.</summary>
+    public static WorkspaceRole? Grantable(string? name) => name switch
+    {
+        "editor" => WorkspaceRole.Editor,
+        "viewer" => WorkspaceRole.Viewer,
+        _ => null,
+    };
+}
+
 public static class PermissionEndpointExtensions
 {
     /// <summary>Signed in, and at least this role in the workspace whose id is in the route.</summary>

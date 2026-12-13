@@ -87,6 +87,16 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         (await owner.PostJsonAsync($"/api/pages/{pageId}/tags", new { add = new[] { $"{Marker} tag" }, remove = Array.Empty<Guid>() })).IsSuccessStatusCode.ShouldBeTrue();
         (await owner.GetAsync($"/api/workspaces/{workspaceId}/search?q={Marker}search")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
+        // Shares (run 2.2): the page shared with the invitee's address, its role changed, listed, taken away, and an address
+        // without an account.
+        var shared = await owner.PostJsonAsync($"/api/pages/{pageId}/shares", new { email = $"{Marker}-invited@example.com", role = "viewer" });
+        shared.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var shareId = (await shared.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await owner.PostJsonAsync($"/api/pages/{pageId}/shares", new { email = $"{Marker}-invited@example.com", role = "editor" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await owner.GetAsync($"/api/pages/{pageId}/shares")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await owner.PostJsonAsync($"/api/pages/{pageId}/shares", new { email = $"{Marker}-nobody@example.com", role = "viewer" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await owner.DeleteJsonAsync($"/api/pages/{pageId}/shares/{shareId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
         // A file, by name and by content.
         var upload = new HttpRequestMessage(HttpMethod.Post, $"/api/pages/{pageId}/attachments?name={Marker}-file.txt")
         {

@@ -421,14 +421,15 @@ internal sealed class HistoryRestore(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         // The locks in the order every other writer takes them: the tree's (the workspace row), then the history's, then
-        // the person's membership, which is read again here and not only when the request came in.
+        // what the person's role on the page rests on (their membership, their shares, the shares' creators), which is read
+        // again here and not only when the request came in.
         if (!await TreeService.LockWorkspaceAsync(db, workspaceId, cancellationToken))
         {
             return RestoreResult.Refused(StatusCodes.Status404NotFound, "version_not_found");
         }
 
         await WorkspaceHistoryLock.TakeAsync(db, workspaceId, cancellationToken);
-        var role = await permissions.LockWorkspaceRoleAsync(userId, workspaceId, cancellationToken);
+        var role = await permissions.LockPageRoleAsync(userId, pageId, cancellationToken);
         await hooks.AtAsync(RestoreStage.Locked, cancellationToken);
         if (role == WorkspaceRole.None)
         {

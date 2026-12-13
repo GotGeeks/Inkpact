@@ -1,4 +1,6 @@
+using Inkpact.Api.Auth;
 using Inkpact.Api.Import;
+using Inkpact.Api.Sync;
 using Inkpact.Api.Tags;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data.Entities;
@@ -158,6 +160,38 @@ public sealed class ReimportFieldsTests(PostgresFixture postgres) : ReimportHarn
         CountsOf(import).Updated.ShouldBe(1);
         EntriesOf(import).ShouldBeEmpty();
         ImportBase.FromJson((await ItemOfAsync("plan")).Base)!.ParentId.ShouldBe(JexBuilder.Id("other"));
+    }
+
+    [Fact]
+    public async Task A_note_moved_in_Joplin_out_of_a_shared_notebook_ends_what_the_share_gave_on_open_pages()
+    {
+        await StartAsync();
+        await ImportAsync(Library());
+        var (work, plan) = ((await PageOfAsync("work")).Id, (await PageOfAsync("plan")).Id);
+        var email = $"guest-{Guid.NewGuid():N}@example.com";
+        var hasher = Service<IPasswordHasher>();
+        await UseDbAsync(async db =>
+        {
+            var guest = new User { Email = email, DisplayName = "Guest", PasswordHash = hasher.Hash(AuthTestExtensions.Password), CreatedAt = DateTimeOffset.UtcNow };
+            db.Users.Add(guest);
+            db.PageShares.Add(new PageShare
+            {
+                PageId = work,
+                UserId = guest.Id,
+                Role = WorkspaceRole.Editor,
+                CreatedById = UserId,
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            return await db.SaveChangesAsync();
+        });
+        await using var client = await (await SyncUser.LogInAsync(Factory, email)).ConnectAsync();
+        await client.JoinAsync(plan);
+
+        await ImportAsync(Library(parent: "other"));
+
+        var end = await client.ReceiveAsync();
+        (end.Code, end.PageId).ShouldBe((SyncErrors.PageNotFound, plan));
     }
 
     [Fact]

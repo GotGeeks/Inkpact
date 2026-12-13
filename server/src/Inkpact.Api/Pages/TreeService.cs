@@ -36,6 +36,13 @@ public sealed record Position(Guid? ParentId, Guid? AfterId, Guid? BeforeId);
 /// <summary>An operation that was refused: the status, the code the client translates, and the field it concerns.</summary>
 public sealed record TreeError(int Status, string Code, string? Field = null);
 
+/// <summary>
+/// The caller's role on a place in a workspace's tree: under a parent (its role on that parent), or at the top level (null:
+/// its role in the workspace). Changing where a page is takes editor on every parent involved (run 2.2), which is how
+/// someone with a share on a notebook works inside it without moving or trashing the notebook itself.
+/// </summary>
+public delegate Task<WorkspaceRole> PlaceRole(Guid workspaceId, Guid? parentId, CancellationToken cancellationToken);
+
 /// <summary>Either the result, or the reason there is none.</summary>
 public readonly record struct TreeResult<T>(T? Value, TreeError? Error)
 {
@@ -121,14 +128,21 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// <summary>
     /// Makes a page. With a <paramref name="seed"/>, the page gets the id it names and its content; when a page with that id
     /// is there already in this workspace, the same request came again (its answer was lost), and that page is the answer.
+    /// With <paramref name="place"/>, the caller needs editor where the page goes, asked before the workspace is locked, so
+    /// that someone without a role there cannot hold up its tree: no role at all is 404, as for a workspace that is not there.
     /// </summary>
     public async Task<TreeResult<PageChange>> CreateAsync(
-        Guid workspaceId, string? title, Position position, PageSeed? seed, CancellationToken cancellationToken = default)
+        Guid workspaceId, string? title, Position position, PageSeed? seed, CancellationToken cancellationToken = default, PlaceRole? place = null)
     {
         var cleanTitle = CleanTitle(title);
         if (cleanTitle is null)
         {
             return new TreeError(StatusCodes.Status400BadRequest, "title_invalid", "title");
+        }
+
+        if (await CheckPlaceAsync(place, workspaceId, position.ParentId, NotFound, cancellationToken) is { } placeError)
+        {
+            return placeError;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -139,8 +153,9 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         if (seed is not null && await db.Pages.AsNoTracking().SingleOrDefaultAsync(p => p.Id == seed.Id, cancellationToken) is { } made)
         {
-            // The id is the client's: a page in another workspace that has it is not this request's.
-            return made.WorkspaceId == workspaceId
+            // The id is the client's: a page in another workspace that has it is not this request's, and neither is one the
+            // caller may not see (someone with a share on one notebook could otherwise read any page's title by its id).
+            return made.WorkspaceId == workspaceId && (place is null || await place(workspaceId, made.Id, cancellationToken) > WorkspaceRole.None)
                 ? new PageChange(ToDto(made), Conflict: false)
                 : new TreeError(StatusCodes.Status409Conflict, "page_exists", "id");
         }
@@ -248,7 +263,13 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         return true;
     }
 
-    public async Task<TreeResult<PageChange>> MoveAsync(Guid pageId, Position position, int? expectedVersion, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Moves a page. With <paramref name="place"/>, the caller needs editor on the page's parent and on the new one (the top
+    /// level counts as a parent that needs the workspace role); a new parent they cannot see at all is <c>parent_invalid</c>,
+    /// as one that does not exist.
+    /// </summary>
+    public async Task<TreeResult<PageChange>> MoveAsync(
+        Guid pageId, Position position, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var page = await LockAndLoadAsync(pageId, cancellationToken);
@@ -260,6 +281,18 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         if (await IsInTrashAsync(pageId, cancellationToken))
         {
             return new TreeError(StatusCodes.Status409Conflict, "page_in_trash");
+        }
+
+        if (await CheckPlaceAsync(place, page.WorkspaceId, page.ParentId, Forbidden, cancellationToken) is { } placeError)
+        {
+            return placeError;
+        }
+
+        // A parent the caller cannot see is one that is not there. The top level of a workspace they have a page in is not.
+        var unseen = position.ParentId is null ? Forbidden : new TreeError(StatusCodes.Status400BadRequest, "parent_invalid", "parentId");
+        if (await CheckPlaceAsync(place, page.WorkspaceId, position.ParentId, unseen, cancellationToken) is { } newPlaceError)
+        {
+            return newPlaceError;
         }
 
         if (await CheckMoveAsync(pageId, page.WorkspaceId, position.ParentId, cancellationToken) is { } moveError)
@@ -302,14 +335,23 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         return null;
     }
 
-    /// <summary>Puts a page in the trash. Its children are not touched: they are in the trash because the page is.</summary>
-    public async Task<TreeResult<PageChange>> TrashAsync(Guid pageId, int? expectedVersion, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Puts a page in the trash. Its children are not touched: they are in the trash because the page is. With
+    /// <paramref name="place"/>, the caller needs editor on the page's parent too.
+    /// </summary>
+    public async Task<TreeResult<PageChange>> TrashAsync(
+        Guid pageId, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var page = await LockAndLoadAsync(pageId, cancellationToken);
         if (page is null)
         {
             return new TreeError(StatusCodes.Status404NotFound, "not_found");
+        }
+
+        if (await CheckPlaceAsync(place, page.WorkspaceId, page.ParentId, Forbidden, cancellationToken) is { } placeError)
+        {
+            return placeError;
         }
 
         if (page.DeletedAt is null && !await IsInTrashAsync(pageId, cancellationToken))
@@ -329,8 +371,10 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
     /// <summary>
     /// Takes a page out of the trash, back to where it was when that place is still valid, else to the end of the top level.
+    /// With <paramref name="place"/>, the caller needs editor on where it goes back to.
     /// </summary>
-    public async Task<TreeResult<PageChange>> RestoreAsync(Guid pageId, int? expectedVersion, CancellationToken cancellationToken = default)
+    public async Task<TreeResult<PageChange>> RestoreAsync(
+        Guid pageId, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var page = await LockAndLoadAsync(pageId, cancellationToken);
@@ -351,10 +395,15 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             return new PageChange(ToDto(page), Conflict: false);
         }
 
-        var conflict = NoteConflict(page, "restore", expectedVersion);
-        var restoredTo = "original";
         var parentUsable = page.ParentId is null
             || !(await GetChainAsync(page.ParentId.Value, cancellationToken)).Any(link => link.DeletedAt is not null);
+        if (await CheckPlaceAsync(place, page.WorkspaceId, parentUsable ? page.ParentId : null, Forbidden, cancellationToken) is { } placeError)
+        {
+            return placeError;
+        }
+
+        var conflict = NoteConflict(page, "restore", expectedVersion);
+        var restoredTo = "original";
 
         if (parentUsable)
         {
@@ -387,6 +436,32 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     }
 
     // ---- helpers -----------------------------------------------------------------------------------------------------
+
+    private static readonly TreeError NotFound = new(StatusCodes.Status404NotFound, "not_found");
+
+    private static readonly TreeError Forbidden = new(StatusCodes.Status403Forbidden, "forbidden");
+
+    /// <summary>
+    /// Whether the caller may change what is under this place: editor or owner there. No role at all answers
+    /// <paramref name="unseen"/>, which says no more than a place that is not there; viewer answers 403. Nothing to check
+    /// without <paramref name="place"/> (the Joplin import, which checks its starter's role itself).
+    /// </summary>
+    private static async Task<TreeError?> CheckPlaceAsync(
+        PlaceRole? place, Guid workspaceId, Guid? parentId, TreeError unseen, CancellationToken cancellationToken)
+    {
+        if (place is null)
+        {
+            return null;
+        }
+
+        var role = await place(workspaceId, parentId, cancellationToken);
+        return role switch
+        {
+            WorkspaceRole.None => unseen,
+            < WorkspaceRole.Editor => Forbidden,
+            _ => null,
+        };
+    }
 
     /// <summary>Raises the workspace's tree version. That locks its row until the transaction ends. False when there is no such workspace.</summary>
     private Task<bool> LockWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken) =>

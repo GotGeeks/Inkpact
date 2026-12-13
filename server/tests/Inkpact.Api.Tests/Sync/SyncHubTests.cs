@@ -756,6 +756,229 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         (await StoredAsync(page)).ShouldBeEmpty();
     }
 
+    // ---- shares (run 2.2) -----------------------------------------------------------------------------------------------
+
+    private async Task<Guid> ChildPageAsync(Guid parentId, string title)
+    {
+        var response = await _jos.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
+    }
+
+    /// <summary>Shares the page with the person, as <paramref name="by"/> (Jos when not given), straight into the database.</summary>
+    private Task ShareAsync(Guid pageId, SyncUser with, WorkspaceRole role, SyncUser? by = null) => UseDbAsync(async db =>
+    {
+        db.PageShares.Add(new PageShare
+        {
+            PageId = pageId,
+            UserId = with.UserId,
+            Role = role,
+            CreatedById = (by ?? _jos).UserId,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        });
+        return await db.SaveChangesAsync();
+    });
+
+    [Fact]
+    public async Task Someone_with_a_share_receives_the_page_and_its_subtree_and_edits_them_with_an_editor_share()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var child = await ChildPageAsync(notebook, "Groceries");
+        var guest = await OtherPersonAsync(role: null);
+        await ShareAsync(notebook, guest, WorkspaceRole.Editor);
+        var client = await ConnectAsync(guest);
+        await client.JoinAsync(child);
+
+        await client.SendUpdateAsync(child, Bytes("milk"));
+        await client.ExpectSilenceAsync();
+
+        (await StoredAsync(child)).ShouldHaveSingleItem().UserId.ShouldBe(guest.UserId);
+    }
+
+    [Fact]
+    public async Task A_viewer_share_receives_the_page_and_its_updates_are_refused()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var guest = await OtherPersonAsync(role: null);
+        await ShareAsync(notebook, guest, WorkspaceRole.Viewer);
+        var client = await ConnectAsync(guest);
+        await client.JoinAsync(notebook);
+
+        await client.SendUpdateAsync(notebook, Bytes("not allowed"));
+
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.ReadOnly);
+        (await StoredAsync(notebook)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_share_taken_away_ends_its_subtree_only_and_drops_what_was_on_its_way()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var child = await ChildPageAsync(notebook, "Groceries");
+        var other = await CreatePageAsync("Other");
+        var guest = await OtherPersonAsync(role: null);
+        await ShareAsync(notebook, guest, WorkspaceRole.Editor);
+        await ShareAsync(other, guest, WorkspaceRole.Editor);
+        var client = await ConnectAsync(guest);
+        await client.JoinAsync(notebook);
+        await client.JoinAsync(child);
+        await client.JoinAsync(other);
+        var jos = await ConnectAsync();
+        await jos.JoinAsync(child);
+
+        await UseDbAsync(db => db.PageShares.Where(s => s.PageId == notebook).ExecuteDeleteAsync());
+        await Hub.RecheckSubtreeAsync(notebook);
+
+        var ends = new[] { await client.ReceiveAsync(), await client.ReceiveAsync() };
+        ends.ShouldAllBe(e => e.Type == MessageType.Error && e.Code == SyncErrors.PageNotFound);
+        ends.Select(e => e.PageId).ShouldBe([notebook, child], ignoreOrder: true);
+        await client.SendUpdateAsync(child, Bytes("after the end"));
+        await client.SendUpdateAsync(other, Bytes("still shared"));
+        await client.ExpectSilenceAsync();
+        await jos.ExpectSilenceAsync();
+        (await StoredAsync(child)).ShouldBeEmpty();
+        (await StoredAsync(other)).Select(u => u.Data).ShouldBe([Bytes("still shared")]);
+    }
+
+    [Fact]
+    public async Task A_viewer_share_made_editor_is_told_and_may_change_the_page_at_once_and_back()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var guest = await OtherPersonAsync(role: null);
+        await ShareAsync(notebook, guest, WorkspaceRole.Viewer);
+        var client = await ConnectAsync(guest);
+        await client.JoinAsync(notebook);
+
+        await UseDbAsync(db => db.PageShares.ExecuteUpdateAsync(s => s.SetProperty(x => x.Role, WorkspaceRole.Editor)));
+        await Hub.RecheckSubtreeAsync(notebook);
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.AccessChanged);
+        await client.SendUpdateAsync(notebook, Bytes("now an editor"));
+        await client.ExpectSilenceAsync();
+        (await StoredAsync(notebook)).ShouldHaveSingleItem();
+
+        await UseDbAsync(db => db.PageShares.ExecuteUpdateAsync(s => s.SetProperty(x => x.Role, WorkspaceRole.Viewer)));
+        await Hub.RecheckSubtreeAsync(notebook);
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.AccessChanged);
+        await client.SendUpdateAsync(notebook, Bytes("no longer"));
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.ReadOnly);
+    }
+
+    [Fact]
+    public async Task Reading_access_again_says_nothing_to_whoever_keeps_their_role()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var guest = await OtherPersonAsync(role: null);
+        await ShareAsync(notebook, guest, WorkspaceRole.Editor);
+        var client = await ConnectAsync(guest);
+        await client.JoinAsync(notebook);
+        var jos = await ConnectAsync();
+        await jos.JoinAsync(notebook);
+
+        await Hub.RecheckSubtreeAsync(notebook);
+        await Hub.RecheckWorkspaceAsync(_workspaceId);
+
+        await client.ExpectSilenceAsync();
+        await jos.ExpectSilenceAsync();
+    }
+
+    [Fact]
+    public async Task Two_changes_close_together_end_in_the_committed_role()
+    {
+        // Made editor and back to viewer before the hub hears of the first: it reads what is committed, and the person is
+        // never an editor in between.
+        var page = await CreatePageAsync();
+        var viewer = await OtherPersonAsync(WorkspaceRole.Viewer);
+        var client = await ConnectAsync(viewer);
+        await client.JoinAsync(page);
+        Task SetRole(WorkspaceRole role) => UseDbAsync(db =>
+            db.WorkspaceMembers.Where(m => m.UserId == viewer.UserId).ExecuteUpdateAsync(m => m.SetProperty(x => x.Role, role)));
+
+        await SetRole(WorkspaceRole.Editor);
+        await SetRole(WorkspaceRole.Viewer);
+        await Task.WhenAll(Hub.RecheckWorkspaceAsync(_workspaceId), Hub.RecheckWorkspaceAsync(_workspaceId));
+
+        await client.ExpectSilenceAsync();
+        await client.SendUpdateAsync(page, Bytes("still a viewer"));
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.ReadOnly);
+    }
+
+    [Fact]
+    public async Task A_page_moved_out_of_a_shared_notebook_ends_it_for_the_share_and_members_go_on()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var child = await ChildPageAsync(notebook, "Groceries");
+        var elsewhere = await CreatePageAsync("Private");
+        var guest = await OtherPersonAsync(role: null);
+        var member = await OtherPersonAsync(WorkspaceRole.Editor);
+        await ShareAsync(notebook, guest, WorkspaceRole.Editor);
+        var client = await ConnectAsync(guest);
+        await client.JoinAsync(child);
+        var colleague = await ConnectAsync(member);
+        await colleague.JoinAsync(child);
+
+        (await _jos.Http.PostJsonAsync($"/api/pages/{child}/move", new { parentId = elsewhere })).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var end = await client.ReceiveAsync();
+        (end.Code, end.PageId).ShouldBe((SyncErrors.PageNotFound, child));
+        await colleague.SendUpdateAsync(child, Bytes("still editing"));
+        await colleague.ExpectSilenceAsync();
+        (await StoredAsync(child)).ShouldHaveSingleItem().UserId.ShouldBe(member.UserId);
+    }
+
+    [Fact]
+    public async Task Removing_the_member_who_shared_a_page_ends_it_for_the_person_they_shared_it_with()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var sharer = await OtherPersonAsync(WorkspaceRole.Editor);
+        var guest = await OtherPersonAsync(role: null);
+        await ShareAsync(notebook, guest, WorkspaceRole.Viewer, by: sharer);
+        var client = await ConnectAsync(guest);
+        await client.JoinAsync(notebook);
+
+        (await RemoveAsync(_jos, sharer)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var end = await client.ReceiveAsync();
+        (end.Code, end.PageId).ShouldBe((SyncErrors.PageNotFound, notebook));
+    }
+
+    [Fact]
+    public async Task A_sharer_made_viewer_switches_off_their_editor_shares_at_once_and_on_again_when_made_editor()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var sharer = await OtherPersonAsync(WorkspaceRole.Editor);
+        var guest = await OtherPersonAsync(role: null);
+        var viewerGuest = await OtherPersonAsync(role: null);
+        await ShareAsync(notebook, guest, WorkspaceRole.Editor, by: sharer);
+        await ShareAsync(notebook, viewerGuest, WorkspaceRole.Viewer, by: sharer);
+        var client = await ConnectAsync(guest);
+        await client.JoinAsync(notebook);
+        var viewerClient = await ConnectAsync(viewerGuest);
+        await viewerClient.JoinAsync(notebook);
+
+        (await ChangeRoleAsync(sharer, "viewer")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.PageNotFound);
+        await viewerClient.ExpectSilenceAsync();
+        (await ChangeRoleAsync(sharer, "editor")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await client.JoinAsync(notebook);
+    }
+
+    [Fact]
+    public async Task A_removed_member_loses_the_shares_they_had_in_that_workspace()
+    {
+        var notebook = await CreatePageAsync("Household");
+        var viewer = await OtherPersonAsync(WorkspaceRole.Viewer);
+        await ShareAsync(notebook, viewer, WorkspaceRole.Editor);
+        var client = await ConnectAsync(viewer);
+        await client.JoinAsync(notebook);
+
+        (await RemoveAsync(_jos, viewer)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.PageNotFound);
+        (await UseDbAsync(db => db.PageShares.CountAsync())).ShouldBe(0);
+    }
+
     // ---- sessions -------------------------------------------------------------------------------------------------------
 
     [Fact]
