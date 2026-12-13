@@ -158,3 +158,7 @@ Runs 2.1 to 2.10 add their checks here.
 - **Removing:** remove the second person while they have a page open on their phone. The page says it cannot be found at once, without a reload, and the workspace leaves their switcher. Put the phone offline afterwards: the workspace's pages are no longer on it, except one with an edit that had not reached the server.
 - **Changing a role:** make an editor a viewer while they have a page open. The page turns read-only without a reload; make them editor again and they can type, and what they typed meanwhile is not lost.
 - **Leaving:** as the second person, leave the shared workspace from the settings. Their own workspace opens, and the owner's member list no longer has them.
+
+### 2.2b: bad updates
+
+- **A bad update in the log:** with a page open on two devices, put a bad update into the page's log (a script against the server's database: `insert into page_updates (page_id, data, created_at) values ('<page id>', '\xffffffff', now())`). Keep typing on both: both stay in sync and nothing shows. Within a couple of minutes the row is in `page_updates_archive` with `refused_at` set, there is one `update_refused` row in `audit_events`, and the page's search text and history still work.
