@@ -31,6 +31,19 @@ export type ConnectionStatus = 'connecting' | 'open' | 'offline'
  * (`page_too_large`, run B.10), so nothing more is sent for this page either. Both keep the change on this device until
  * it is discarded (`SyncClient.discard`), and still receive what others change, also after a reconnect.
  */
+/**
+ * Applies an update that came from the server. Bytes that are not an update (run 2.2b) are skipped: they carry nothing to apply,
+ * and the server's compaction sets the same row aside, so skipping gives the page it will have. Before this a bad update threw out of
+ * the message handler, which dropped the socket (every page on it) and, on the reconnect, was sent again with the stored log.
+ */
+function applyStored(doc: Y.Doc, update: Uint8Array, origin?: unknown) {
+  try {
+    Y.applyUpdate(doc, update, origin)
+  } catch (error) {
+    console.warn('An update from the server could not be applied and was skipped', error)
+  }
+}
+
 export type PageState = 'syncing' | 'synced' | 'missing' | 'tooLarge' | 'full' | 'blocked'
 
 /** A page holding a change the server will not take: it sends nothing more, not even after a Sync. */
@@ -666,7 +679,7 @@ export class SyncClient {
         this.handleSync(page, frame.stateVector, frame.updates)
         break
       case MessageType.Update:
-        if (page.state !== 'blocked') Y.applyUpdate(page.doc, frame.payload, remoteOrigin)
+        if (page.state !== 'blocked') applyStored(page.doc, frame.payload, remoteOrigin)
         break
       case MessageType.Replaced:
         page.replacing = true
@@ -698,7 +711,7 @@ export class SyncClient {
       // Log mode: the server's state vector is what a scratch document holding the stored updates has. The first one may
       // be a snapshot, which Yjs takes like any other update.
       const scratch = new Y.Doc()
-      for (const update of updates) Y.applyUpdate(scratch, update)
+      for (const update of updates) applyStored(scratch, update)
       serverVector = Y.encodeStateVector(scratch)
       scratch.destroy()
     }
@@ -715,7 +728,7 @@ export class SyncClient {
       unsynced.length > 0 || replacedUnderChanges ? Y.encodeStateAsUpdate(page.doc) : null
     // In diff mode one update, in log mode the stored ones, each in its own apply (one transaction can lose a deletion,
     // run 0.5).
-    for (const update of updates) Y.applyUpdate(page.doc, update, remoteOrigin)
+    for (const update of updates) applyStored(page.doc, update, remoteOrigin)
     if (before && (replacedUnderChanges || unsynced.some((item) => item.deleted)))
       this.options.onEditsLost?.(page.pageId, before)
 
