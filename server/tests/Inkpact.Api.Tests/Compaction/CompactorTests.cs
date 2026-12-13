@@ -262,10 +262,16 @@ public class CompactorTests(PostgresFixture postgres, YjsSidecarFixture yjs) : C
     }
 
     [Fact]
-    public async Task A_page_whose_log_holds_an_update_that_does_not_decode_fails_and_stays_as_it_was()
+    public async Task A_page_whose_snapshot_does_not_decode_fails_and_stays_as_it_was()
     {
+        // An update that does not decode is set aside (BadUpdateTests); a snapshot is the server's own output, so one that does not is a failure.
         var pageId = await PageWithAsync(Stream(10, 1));
-        await AppendAsync(pageId, [[0xFF, 0xFF, 0xFF, 0xFF]]);
+        await using (var db = CreateContext())
+        {
+            db.PageSnapshots.Add(new PageSnapshot { PageId = pageId, State = [0xFF, 0xFF, 0xFF, 0xFF], StateVector = [], Version = 1, UpdatedAt = Start });
+            await db.SaveChangesAsync();
+        }
+
         var before = (await ReadStoredAsync(pageId)).Summary;
 
         (await CreateCompactor().CompactAsync(pageId, default)).ShouldBe(CompactionResult.Failed);

@@ -30,6 +30,8 @@ public abstract class CompactionTestBase(PostgresFixture postgres, YjsSidecarFix
 
     protected CompactionOptions Options { get; } = new();
 
+    protected CompactionRequests Requests { get; } = new();
+
     protected Guid UserId { get; private set; }
 
     protected Guid WorkspaceId { get; private set; }
@@ -53,7 +55,7 @@ public abstract class CompactionTestBase(PostgresFixture postgres, YjsSidecarFix
         new(Factory, codec ?? Codec, hooks ?? Hooks, Options, Clock, CompactorLog);
 
     protected CompactionWorker CreateWorker(IYjsCodec? codec = null, ILogger<CompactionWorker>? logger = null) =>
-        new(Factory, CreateCompactor(codec), CreatePurge(), Options, Clock, logger ?? NullLogger<CompactionWorker>.Instance);
+        new(Factory, CreateCompactor(codec), Requests, CreatePurge(), Options, Clock, logger ?? NullLogger<CompactionWorker>.Instance);
 
     protected ArchivePurge CreatePurge() => new(Factory, Options, Clock, NullLogger<ArchivePurge>.Instance);
 

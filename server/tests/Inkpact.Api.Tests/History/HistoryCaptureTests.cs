@@ -187,6 +187,24 @@ public class HistoryCaptureTests(PostgresFixture postgres, YjsSidecarFixture yjs
     }
 
     [Fact]
+    public async Task An_update_that_compaction_refused_is_not_a_change_to_the_page()
+    {
+        var pageId = await EditedPageAsync(4, 1);
+        Clock.Advance(TimeSpan.FromMinutes(10));
+        (await Capture().RunRoundAsync(default)).ShouldBe(1);
+        await Store.AppendAsync(pageId, UserId, [0xFF, 0xFF, 0xFF, 0xFF], default);
+
+        // Live, it is a change that no version holds.
+        Clock.Advance(TimeSpan.FromMinutes(10));
+        (await Capture().DuePagesAsync(default)).ShouldBe([pageId]);
+
+        // Set aside, it is in no snapshot and in no version, and never will be: the page is as it was when it was captured.
+        (await CreateCompactor().CompactAsync(pageId, default)).ShouldBe(CompactionResult.Compacted);
+        Clock.Advance(TimeSpan.FromDays(1));
+        (await Capture().DuePagesAsync(default)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_round_takes_a_bounded_number_of_pages_the_oldest_change_first()
     {
         var first = await EditedPageAsync(4, 1);

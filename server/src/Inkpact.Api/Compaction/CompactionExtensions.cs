@@ -10,6 +10,7 @@ public static class CompactionExtensions
         config.GetSection(CompactionOptions.SectionName).Bind(options);
         services.AddSingleton(options);
         services.TryAddSingleton<ICompactionHooks, NoCompactionHooks>();
+        services.AddSingleton<CompactionRequests>();
         services.AddSingleton<Compactor>();
         services.AddSingleton<ArchivePurge>();
         services.AddHostedService<CompactionWorker>();

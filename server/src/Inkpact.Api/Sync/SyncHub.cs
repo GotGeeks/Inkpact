@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Net.WebSockets;
 using System.Threading.RateLimiting;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Permissions;
 using Inkpact.Data;
@@ -59,6 +60,7 @@ public sealed class SyncHub(
     SessionEvents sessionEvents,
     SyncOptions options,
     IYjsCodec codec,
+    CompactionRequests compactionRequests,
     SidecarOptions sidecarOptions,
     TimeProvider time,
     IHostApplicationLifetime lifetime,
@@ -456,6 +458,13 @@ public sealed class SyncHub(
         {
             // Expected while the sidecar restarts, or when there is no Node.
             logger.LogDebug(ex, "No Yjs diff for page {PageId}; sending the stored updates", pageId);
+        }
+        catch (YjsBadUpdateException ex)
+        {
+            // The log holds bytes that are not an update. Compaction sets them aside; asking for it now means a minute, not the idle
+            // wait and perhaps a backoff. The client is sent the log as it is and copes with it (run 2.2b).
+            logger.LogWarning(ex, "Page {PageId} has an update Yjs cannot apply; sending the stored updates and asking for its compaction", pageId);
+            compactionRequests.Request(pageId);
         }
         catch (YjsRejectedException ex)
         {

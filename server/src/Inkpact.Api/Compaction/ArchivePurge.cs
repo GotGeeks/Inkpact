@@ -24,7 +24,7 @@ public sealed class ArchivePurge(
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var expired = await db.ArchivedPageUpdates.AsNoTracking()
-                .Where(a => a.ArchivedAt < cutoff)
+                .Where(a => a.ArchivedAt < cutoff && a.RefusedAt == null) // a refused update stays until its page is deleted (run 2.2b)
                 .OrderBy(a => a.Seq)
                 .Select(a => new { a.Seq, a.PageId })
                 .Take(options.PurgeBatchSize)

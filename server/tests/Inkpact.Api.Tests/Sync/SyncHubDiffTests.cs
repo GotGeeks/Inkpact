@@ -258,6 +258,38 @@ public class SyncHubDiffTests(PostgresFixture postgres) : IClassFixture<Postgres
     }
 
     [Fact]
+    public async Task A_log_with_an_update_that_does_not_apply_is_sent_as_it_is_and_the_pages_compaction_is_asked_for()
+    {
+        var codec = Substitute.For<IYjsCodec>();
+        codec.DiffAsync(default, default!, default).ThrowsAsyncForAnyArgs(new YjsBadUpdateException(1));
+        await StartAsync(sidecar: false, codec);
+        var page = await CreatePageAsync();
+        var log = new List<byte[]> { Bytes("one"), Bytes("two") };
+        await StoreAsync(page, log);
+        var requests = _factory.Services.GetRequiredService<CompactionRequests>();
+
+        var sync = await (await ConnectAsync()).SyncAsync(page);
+
+        ShouldBeTheLog(sync, log);
+        requests.Take().ShouldBe([page]);
+        requests.Take().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_refusal_that_is_not_about_an_update_does_not_ask_for_a_compaction()
+    {
+        var codec = Substitute.For<IYjsCodec>();
+        codec.DiffAsync(default, default!, default).ThrowsAsyncForAnyArgs(new YjsRejectedException("bad state vector"));
+        await StartAsync(sidecar: false, codec);
+        var page = await CreatePageAsync();
+        await StoreAsync(page, [Bytes("one")]);
+
+        await (await ConnectAsync()).SyncAsync(page);
+
+        _factory.Services.GetRequiredService<CompactionRequests>().Take().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_codec_that_hangs_past_the_diff_timeout_gives_the_log_in_time()
     {
         var codec = Substitute.For<IYjsCodec>();

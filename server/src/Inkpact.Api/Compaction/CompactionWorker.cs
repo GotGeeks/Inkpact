@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Inkpact.Api.Compaction;
 
 /// <summary>What one round of the worker did.</summary>
-public sealed record CompactionRound(int Compacted, int Skipped, int NothingToDo, int Failed, bool SidecarUnavailable);
+public sealed record CompactionRound(int Compacted, int Skipped, int NothingToDo, int Failed, bool SidecarUnavailable, int Refused = 0);
 
 /// <summary>
 /// Looks for pages whose log has grown (a threshold of live updates) or has gone quiet (no new update for a while) and
@@ -15,6 +15,7 @@ public sealed record CompactionRound(int Compacted, int Skipped, int NothingToDo
 public sealed class CompactionWorker(
     IDbContextFactory<InkpactDbContext> dbFactory,
     Compactor compactor,
+    CompactionRequests requests,
     ArchivePurge purge,
     CompactionOptions options,
     TimeProvider time,
@@ -72,7 +73,7 @@ public sealed class CompactionWorker(
     /// <summary>One look at the log and the compactions it leads to. The loop calls it every tick; tests call it directly.</summary>
     public async Task<CompactionRound> RunRoundAsync(CancellationToken cancellationToken)
     {
-        int compacted = 0, skipped = 0, nothingToDo = 0, failed = 0;
+        int compacted = 0, skipped = 0, nothingToDo = 0, failed = 0, refused = 0;
         var unavailable = false;
 
         foreach (var pageId in await FindCandidatesAsync(cancellationToken))
@@ -81,6 +82,11 @@ public sealed class CompactionWorker(
             {
                 case CompactionResult.Compacted:
                     compacted++;
+                    _backoff.TryRemove(pageId, out _);
+                    break;
+                case CompactionResult.Refused:
+                    // Progress: the page is not stuck. A page with more bad updates than one call sets aside is found again by its log.
+                    refused++;
                     _backoff.TryRemove(pageId, out _);
                     break;
                 case CompactionResult.Skipped:
@@ -108,12 +114,21 @@ public sealed class CompactionWorker(
             }
         }
 
-        return new CompactionRound(compacted, skipped, nothingToDo, failed, unavailable);
+        return new CompactionRound(compacted, skipped, nothingToDo, failed, unavailable, refused);
     }
 
-    /// <summary>Pages with enough live updates, or enough bytes of them, or whose newest one is old, the one waiting longest first.</summary>
+    /// <summary>
+    /// The pages that were asked for (<see cref="CompactionRequests"/>) first, whatever their backoff, then pages with enough live
+    /// updates, or enough bytes of them, or whose newest one is old, the one waiting longest first.
+    /// </summary>
     private async Task<List<Guid>> FindCandidatesAsync(CancellationToken cancellationToken)
     {
+        var asked = requests.Take();
+        foreach (var pageId in asked)
+        {
+            _backoff.TryRemove(pageId, out _);
+        }
+
         var now = time.GetUtcNow();
         var idleBefore = now - options.IdleAfter;
         var threshold = options.UpdateThreshold;
@@ -121,7 +136,7 @@ public sealed class CompactionWorker(
         var resting = _backoff.Where(b => b.Value.Until > now).Select(b => b.Key).ToList();
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        return await db.PageUpdates.AsNoTracking()
+        var due = await db.PageUpdates.AsNoTracking()
             .GroupBy(u => u.PageId)
             .Select(g => new { PageId = g.Key, Count = g.Count(), Bytes = g.Sum(u => (long)u.Data.Length), Newest = g.Max(u => u.CreatedAt) })
             .Where(g => (g.Count >= threshold || g.Bytes >= bytes || g.Newest < idleBefore) && !resting.Contains(g.PageId))
@@ -129,6 +144,7 @@ public sealed class CompactionWorker(
             .Select(g => g.PageId)
             .Take(options.PagesPerRound)
             .ToListAsync(cancellationToken);
+        return [.. asked, .. due.Where(id => !asked.Contains(id))];
     }
 
     private void BackOff(Guid pageId)

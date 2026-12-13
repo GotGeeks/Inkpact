@@ -21,6 +21,12 @@ public enum CompactionResult
 
     /// <summary>The page's updates do not decode, or the merge did not verify. Nothing was changed.</summary>
     Failed,
+
+    /// <summary>
+    /// One or more updates were not Yjs updates and were set aside in the archive (run 2.2b), and there was nothing left to fold, or the
+    /// limit of such updates in one call was reached. A call that set some aside and then folded the rest is <see cref="Compacted"/>.
+    /// </summary>
+    Refused,
 }
 
 /// <summary>The merged snapshot differs from an independent replay; nothing is committed.</summary>
@@ -31,6 +37,8 @@ public sealed class CompactionVerificationException(string message) : Exception(
 /// one transaction, an advisory lock per page, a watermark, verified against a replay, and the merged updates archived
 /// instead of deleted. Disposing the transaction without committing rolls everything back, so every early exit and
 /// every crash leaves no trace.
+/// An update that is not a Yjs update is the one thing it changes without folding: the row goes to the archive marked as refused,
+/// with an audit row, in a transaction of its own, and the compaction starts again without it (run 2.2b).
 /// </summary>
 public sealed class Compactor(
     IDbContextFactory<InkpactDbContext> dbFactory,
@@ -59,7 +67,23 @@ public sealed class Compactor(
     {
         try
         {
-            return await CompactCoreAsync(pageId, cancellationToken);
+            var refused = 0;
+            while (true)
+            {
+                var result = await CompactCoreAsync(pageId, cancellationToken);
+                if (result != CompactionResult.Refused)
+                {
+                    // Setting updates aside was the work of this call when it found nothing more to do.
+                    return refused > 0 && (result is CompactionResult.NothingToDo or CompactionResult.Skipped)
+                        ? CompactionResult.Refused
+                        : result;
+                }
+
+                if (++refused >= options.MaxRefusalsPerCompaction)
+                {
+                    return CompactionResult.Refused;
+                }
+            }
         }
         catch (YjsUnavailableException ex)
         {
@@ -111,7 +135,20 @@ public sealed class Compactor(
         }
 
         IReadOnlyList<byte[]> inputs = snapshot is null ? batch.Select(u => u.Data).ToList() : [snapshot.State, .. batch.Select(u => u.Data)];
-        var merged = await codec.CompactAsync(inputs, cancellationToken);
+        YjsCompaction merged;
+        try
+        {
+            merged = await codec.CompactAsync(inputs, cancellationToken);
+        }
+        catch (YjsBadUpdateException ex) when (ex.Index >= (snapshot is null ? 0 : 1) && ex.Index - (snapshot is null ? 0 : 1) < batch.Count)
+        {
+            // Not a Yjs update. A snapshot that does not apply is not this: it is the server's own output, so it is a bug and falls
+            // through to Failed below.
+            await SetAsideAsync(db, pageId, batch[ex.Index - (snapshot is null ? 0 : 1)], cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return CompactionResult.Refused;
+        }
+
         await hooks.AfterStageAsync(pageId, CompactionStage.Merged, cancellationToken);
 
         var version = (snapshot?.Version ?? 0) + 1;
@@ -174,6 +211,40 @@ public sealed class Compactor(
         return CompactionResult.Compacted;
     }
 
+    /// <summary>
+    /// Takes an update that is not a Yjs update out of the log into the archive, marked as refused, and writes the audit row. In the
+    /// transaction the caller holds, under the page's lock; the caller commits.
+    /// </summary>
+    private async Task SetAsideAsync(InkpactDbContext db, Guid pageId, PageUpdate update, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var workspaceId = await db.Pages.Where(p => p.Id == pageId).Select(p => (Guid?)p.WorkspaceId).SingleOrDefaultAsync(cancellationToken);
+        db.ArchivedPageUpdates.Add(new ArchivedPageUpdate
+        {
+            Seq = update.Seq,
+            PageId = update.PageId,
+            Data = update.Data,
+            UserId = update.UserId,
+            CreatedAt = update.CreatedAt,
+            ArchivedAt = now,
+            RefusedAt = now,
+        });
+        db.AuditEvents.Add(new AuditEvent
+        {
+            OccurredAt = now,
+            Type = AuditEventTypes.UpdateRefused,
+            UserId = update.UserId,
+            WorkspaceId = workspaceId,
+            PageId = pageId,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        await db.PageUpdates.Where(u => u.PageId == pageId && u.Seq == update.Seq).ExecuteDeleteAsync(cancellationToken);
+
+        logger.LogWarning(
+            "Compaction of page {PageId} set update {Seq} aside ({Bytes} bytes, from user {UserId}): it is not a Yjs update",
+            pageId, update.Seq, update.Data.Length, update.UserId);
+    }
+
     /// <summary>The merged state must equal a replay of its inputs, and now and then of the page's whole history, or nothing is committed.</summary>
     private async Task VerifyAsync(
         InkpactDbContext db, Guid pageId, PageSnapshot? snapshot, int version, List<PageUpdate> batch, YjsCompaction merged,
@@ -194,8 +265,9 @@ public sealed class Compactor(
             return;
         }
 
+        // What was refused is in no snapshot, so it is left out of the replay.
         var archived = await db.ArchivedPageUpdates.AsNoTracking()
-            .Where(a => a.PageId == pageId)
+            .Where(a => a.PageId == pageId && a.RefusedAt == null)
             .OrderBy(a => a.Seq)
             .Select(a => a.Data)
             .ToListAsync(cancellationToken);

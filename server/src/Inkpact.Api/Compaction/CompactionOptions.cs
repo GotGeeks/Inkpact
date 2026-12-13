@@ -34,6 +34,12 @@ public sealed class CompactionOptions
     /// <summary>Every this many versions of a page's snapshot, it is also checked against a replay of its whole history.</summary>
     public int FullHistoryEvery { get; set; } = 10;
 
+    /// <summary>
+    /// The most updates one call sets aside as not Yjs updates, each followed by a new attempt (run 2.2b). A page with more is
+    /// folded over the next rounds.
+    /// </summary>
+    public int MaxRefusalsPerCompaction { get; set; } = 100;
+
     /// <summary>How long a page that failed (or took the sidecar down) is left alone. It doubles each time, up to a day.</summary>
     public TimeSpan FailureBackoff { get; set; } = TimeSpan.FromHours(1);
 
