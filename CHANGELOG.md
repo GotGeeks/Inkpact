@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/GotGeeks/Inkpact/compare/v0.8.0...v0.9.0) (2026-12-13)
+
+
+### Features
+
+* **attachments:** give a pasted file a row of its own on its new page (2.3) ([#238](https://github.com/GotGeeks/Inkpact/issues/238)) ([b95d3c9](https://github.com/GotGeeks/Inkpact/commit/b95d3c90f0b2a8ccc61735a9e71cd798044ac52d))
+
 ## [0.8.0](https://github.com/GotGeeks/Inkpact/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 
