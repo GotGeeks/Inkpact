@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/GotGeeks/Inkpact/compare/v0.9.0...v0.10.0) (2026-12-13)
+
+
+### Features
+
+* **permissions:** share links for people without an account, on the server (2.4) ([#241](https://github.com/GotGeeks/Inkpact/issues/241)) ([abfb853](https://github.com/GotGeeks/Inkpact/commit/abfb8537a88af4d5ee8f1135fe5323e44e39b172))
+
 ## [0.9.0](https://github.com/GotGeeks/Inkpact/compare/v0.8.0...v0.9.0) (2026-12-13)
 
 
