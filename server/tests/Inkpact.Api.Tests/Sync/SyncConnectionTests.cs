@@ -7,7 +7,7 @@ namespace Inkpact.Api.Tests.Sync;
 public class SyncConnectionTests
 {
     private static SyncConnection Connect(FakeSocket socket, SyncOptions? options = null) =>
-        new(socket, Guid.NewGuid(), "session", options ?? new SyncOptions(), CancellationToken.None);
+        new(socket, SyncPrincipal.User(Guid.NewGuid(), "session"), options ?? new SyncOptions(), CancellationToken.None);
 
     [Fact]
     public async Task Messages_go_out_in_order_and_a_close_comes_after_them()

@@ -6,6 +6,7 @@ using Inkpact.Api.Auth;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Permissions;
+using Inkpact.Api.ShareLinks;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -123,23 +124,54 @@ public sealed class SyncHub(
     }
 
     /// <summary>Takes one of the user's connection slots. False when they have all their sockets open already.</summary>
-    public bool TryReserveConnection(Guid userId)
+    public bool TryReserveConnection(Guid userId) => TryReserve(userId, options.MaxConnectionsPerUser);
+
+    /// <summary>
+    /// Takes one of the guest session's connection slots and one of its share link's (run 2.4). False when either has all its
+    /// sockets open already. Free them with <see cref="ReleaseGuestConnection"/>.
+    /// </summary>
+    public bool TryReserveGuestConnection(Guid linkId, string sessionHandle)
+    {
+        var session = LinkCookies.SlotOfHandle(sessionHandle);
+        if (!TryReserve(session, options.MaxConnectionsPerLinkSession))
+        {
+            return false;
+        }
+
+        if (TryReserve(linkId, options.MaxConnectionsPerLink))
+        {
+            return true;
+        }
+
+        ReleaseConnection(session);
+        return false;
+    }
+
+    public void ReleaseGuestConnection(Guid linkId, string sessionHandle)
+    {
+        ReleaseConnection(linkId);
+        ReleaseConnection(LinkCookies.SlotOfHandle(sessionHandle));
+    }
+
+    // One table for all: a user's id, a link's id and a session's slot are random, and never the same.
+    private bool TryReserve(Guid key, int max)
     {
         while (true)
         {
-            var current = _connectionsPerUser.GetOrAdd(userId, 0);
-            if (current >= options.MaxConnectionsPerUser)
+            var current = _connectionsPerUser.GetOrAdd(key, 0);
+            if (current >= max)
             {
                 return false;
             }
 
-            if (_connectionsPerUser.TryUpdate(userId, current + 1, current))
+            if (_connectionsPerUser.TryUpdate(key, current + 1, current))
             {
                 return true;
             }
         }
     }
 
+    /// <summary>Frees a slot taken with <see cref="TryReserveConnection"/>.</summary>
     public void ReleaseConnection(Guid userId)
     {
         while (true)
@@ -159,12 +191,12 @@ public sealed class SyncHub(
         }
     }
 
-    public async Task RunAsync(WebSocket socket, Guid userId, string sessionKey, CancellationToken requestAborted)
+    public async Task RunAsync(WebSocket socket, SyncPrincipal principal, CancellationToken requestAborted)
     {
-        using var connection = new SyncConnection(socket, userId, sessionKey, options, requestAborted);
+        using var connection = new SyncConnection(socket, principal, options, requestAborted);
         _connections.TryAdd(connection, 0);
         using var sessionListener = sessionEvents.Listen(
-            sessionKey, userId, () => connection.RequestClose(SyncClose.SessionEnded, SyncClose.SessionEndedReason));
+            principal, () => connection.RequestClose(SyncClose.SessionEnded, SyncClose.SessionEndedReason));
         using var stopping = lifetime.ApplicationStopping.Register(
             () => connection.RequestClose(WebSocketCloseStatus.EndpointUnavailable, SyncClose.ServerStoppingReason));
         using var limiter = new TokenBucketRateLimiter(new TokenBucketRateLimiterOptions
@@ -177,7 +209,7 @@ public sealed class SyncHub(
         });
 
         var sendLoop = connection.RunSendLoopAsync();
-        var sessionCheck = CheckSessionAsync(connection);
+        var sessionCheck = connection.LinkId is null ? CheckSessionAsync(connection) : CheckGuestSessionAsync(connection);
         var closeStatus = WebSocketCloseStatus.NormalClosure;
         var closeReason = "";
 
@@ -388,7 +420,7 @@ public sealed class SyncHub(
         {
             // Read under the page's lock (run 2.1): a change of membership committed before this read is seen here, and one
             // committed after it finds this subscription in the room, as the hub takes the same lock to change it.
-            var role = await GetRoleAsync(connection.UserId, pageId, connection.Aborted);
+            var role = await GetRoleAsync(connection, pageId, connection.Aborted);
             if (role == WorkspaceRole.None)
             {
                 connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageNotFound));
@@ -487,16 +519,23 @@ public sealed class SyncHub(
     /// has one of its pages open has their access read again (<see cref="RecheckAsync"/>): the member, and the people they
     /// shared pages with, whose shares may have stopped counting with it (run 2.2). Call it after the change is committed.
     /// </summary>
-    public Task RecheckWorkspaceAsync(Guid workspaceId) => RecheckAsync(workspaceId, subtreeOf: null, onlyIfShared: false);
+    public Task RecheckWorkspaceAsync(Guid workspaceId) => RecheckAsync(workspaceId, subtreeOf: null, RecheckGate.Always);
 
     /// <summary>A share on the page was made, changed or removed (run 2.2): the page and everything below it are read again.</summary>
-    public Task RecheckSubtreeAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, onlyIfShared: false);
+    public Task RecheckSubtreeAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, RecheckGate.Always);
 
     /// <summary>
     /// The page moved (run 2.2): it and everything below it no longer get what a share on its old ancestors gave, and get
     /// what one on the new ones gives. Nothing to read again in a workspace without shares, where a move changes no role.
     /// </summary>
-    public Task RecheckMovedAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, onlyIfShared: true);
+    public Task RecheckMovedAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, RecheckGate.SharesOrLinks);
+
+    /// <summary>
+    /// The page went to the trash (run 2.4): a guest of a share link never sees the trash, so a link's page, or a page below
+    /// it, that is trashed leaves them with nothing. A person's role does not change with the trash, so a workspace
+    /// without links has nothing to read again.
+    /// </summary>
+    public Task RecheckTrashedAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, RecheckGate.Links);
 
     /// <summary>
     /// Reads again the role of everyone who has one of the pages open: those of the workspace, or those in the subtree of
@@ -509,7 +548,7 @@ public sealed class SyncHub(
     /// that went away meanwhile must not leave the others half done.
     /// </para>
     /// </summary>
-    private async Task RecheckAsync(Guid? workspaceId, Guid? subtreeOf, bool onlyIfShared)
+    private async Task RecheckAsync(Guid? workspaceId, Guid? subtreeOf, RecheckGate gate)
     {
         var open = _rooms.Keys.ToArray();
         if (open.Length == 0)
@@ -520,7 +559,7 @@ public sealed class SyncHub(
         List<Guid>? pages = null;
         try
         {
-            pages = await OpenPagesInAsync(open, workspaceId, subtreeOf, onlyIfShared);
+            pages = await OpenPagesInAsync(open, workspaceId, subtreeOf, gate);
 
             // A page opened after the list above was read got the committed role when it subscribed (it reads it under the
             // page's lock). One that was subscribing meanwhile holds that lock already, so its room is in the list, and this
@@ -564,7 +603,15 @@ public sealed class SyncHub(
         }
     }
 
-    private async Task<List<Guid>> OpenPagesInAsync(Guid[] open, Guid? workspaceId, Guid? subtreeOf, bool onlyIfShared)
+    /// <summary>When a change of the tree can change nobody's access: the workspace needs shares, links, or either, for it to matter.</summary>
+    private enum RecheckGate
+    {
+        Always,
+        SharesOrLinks,
+        Links,
+    }
+
+    private async Task<List<Guid>> OpenPagesInAsync(Guid[] open, Guid? workspaceId, Guid? subtreeOf, RecheckGate gate)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
@@ -576,10 +623,13 @@ public sealed class SyncHub(
                 .ToListAsync();
         }
 
-        if (onlyIfShared)
+        if (gate != RecheckGate.Always)
         {
             var rootWorkspace = await db.Pages.AsNoTracking().Where(p => p.Id == root).Select(p => (Guid?)p.WorkspaceId).SingleOrDefaultAsync();
-            if (rootWorkspace is null || !await db.PageShares.AsNoTracking().AnyAsync(s => s.Page!.WorkspaceId == rootWorkspace))
+            if (rootWorkspace is null
+                || !(await db.LinkShares.AsNoTracking().AnyAsync(l => l.RevokedAt == null && l.Page!.WorkspaceId == rootWorkspace)
+                    || (gate == RecheckGate.SharesOrLinks
+                        && await db.PageShares.AsNoTracking().AnyAsync(s => s.Page!.WorkspaceId == rootWorkspace))))
             {
                 return [];
             }
@@ -605,16 +655,20 @@ public sealed class SyncHub(
         var room = await EnterRoomAsync(pageId, CancellationToken.None);
         try
         {
-            var people = room.Subscribers.Keys.Select(c => c.UserId).Distinct().ToArray();
-            if (people.Length == 0)
+            var people = room.Subscribers.Keys.Where(c => c.UserId is not null).Select(c => c.UserId!.Value).Distinct().ToArray();
+            var links = room.Subscribers.Keys.Where(c => c.LinkId is not null).Select(c => c.LinkId!.Value).Distinct().ToArray();
+            if (people.Length == 0 && links.Length == 0)
             {
                 return;
             }
 
             var roles = await GetRolesAsync(people, pageId);
+            var linkRoles = await GetLinkRolesAsync(links, pageId);
             foreach (var (connection, subscription) in room.Subscribers.ToArray())
             {
-                var role = roles.GetValueOrDefault(connection.UserId);
+                var role = connection.LinkId is { } linkId
+                    ? linkRoles.GetValueOrDefault(linkId)
+                    : roles.GetValueOrDefault(connection.UserId!.Value);
                 if (role == WorkspaceRole.None)
                 {
                     // Told before the subscription is marked: the receive loop drops an update of an ended subscription
@@ -644,12 +698,29 @@ public sealed class SyncHub(
     /// <summary>The role of each of these people on the page, in one query (the SQL function <c>page_role</c>).</summary>
     private async Task<Dictionary<Guid, WorkspaceRole>> GetRolesAsync(Guid[] people, Guid pageId)
     {
+        if (people.Length == 0)
+        {
+            return [];
+        }
+
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
         var rows = await db.Database.SqlQuery<PersonRole>($"""
             SELECT person AS "UserId", page_role(person, {pageId}) AS "Role" FROM unnest({people}) AS person
             """).ToListAsync();
         return rows.ToDictionary(r => r.UserId, r => (WorkspaceRole)r.Role);
+    }
+
+    /// <summary>The role each of these share links gives on the page right now, asked of <see cref="ILinkPermissions"/> in one query.</summary>
+    private async Task<IReadOnlyDictionary<Guid, WorkspaceRole>> GetLinkRolesAsync(Guid[] links, Guid pageId)
+    {
+        if (links.Length == 0)
+        {
+            return new Dictionary<Guid, WorkspaceRole>();
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ILinkPermissions>().GetPageRolesAsync(links, pageId);
     }
 
     private sealed class PersonRole
@@ -747,12 +818,18 @@ public sealed class SyncHub(
         ExitRoom(pageId, room);
     }
 
-    private async Task<WorkspaceRole> GetRoleAsync(Guid userId, Guid pageId, CancellationToken cancellationToken)
+    private async Task<WorkspaceRole> GetRoleAsync(SyncConnection connection, Guid pageId, CancellationToken cancellationToken)
     {
-        // A fresh scope per question: the permission service remembers its answers, and a socket lives for hours.
+        // A fresh scope per question: the permission services remember their answers, and a socket lives for hours.
         await using var scope = scopes.CreateAsyncScope();
+        if (connection.LinkId is { } linkId)
+        {
+            // A guest of a share link (run 2.4): the link's rules, never a user's.
+            return await scope.ServiceProvider.GetRequiredService<ILinkPermissions>().GetPageRoleAsync(linkId, pageId, cancellationToken);
+        }
+
         var permissions = scope.ServiceProvider.GetRequiredService<IPermissionService>();
-        return await permissions.GetPageRoleAsync(userId, pageId, cancellationToken);
+        return await permissions.GetPageRoleAsync(connection.UserId!.Value, pageId, cancellationToken);
     }
 
     /// <summary>Closes the socket when its session is gone in some other way than a logout (which closes it at once).</summary>
@@ -780,6 +857,71 @@ public sealed class SyncHub(
             logger.LogWarning(ex, "Checking the session of a sync connection failed");
         }
     }
+
+    /// <summary>
+    /// Closes a guest's socket when its link session or its link is gone in some other way than a revocation (which closes it
+    /// at once): the session ran out or was pushed out, the link expired, its creator lost the role, or its page went to the
+    /// trash. It looks again when the interval has passed, or when the session or the link ends, whichever comes first, so a
+    /// link that expires does not stay open until the next tick; each look renews the session, as a request would.
+    /// <para>
+    /// A look that fails is tried again soon, and the socket goes on meanwhile; but once the end it last saw has passed it is
+    /// closed, since no event announces an expiry and the socket would otherwise outlive the link.
+    /// </para>
+    /// </summary>
+    private async Task CheckGuestSessionAsync(SyncConnection connection)
+    {
+        var linkId = connection.LinkId!.Value;
+        var keyHash = LinkCookies.KeyHashOfHandle(connection.SessionKey);
+        DateTimeOffset? knownEnd = null;
+        try
+        {
+            while (true)
+            {
+                var wait = options.SessionCheckInterval;
+                try
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    knownEnd = await scope.ServiceProvider.GetRequiredService<ILinkPermissions>()
+                        .HoldSessionAsync(linkId, keyHash, options.SessionCheckInterval, connection.Aborted);
+                    if (knownEnd is null)
+                    {
+                        connection.RequestClose(SyncClose.SessionEnded, SyncClose.SessionEndedReason);
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    if (knownEnd is { } end && time.GetUtcNow() >= end)
+                    {
+                        logger.LogWarning(ex, "Checking the link session of a sync connection failed after it should have ended; closing it");
+                        connection.RequestClose(WebSocketCloseStatus.InternalServerError, SyncClose.ServerErrorReason);
+                        return;
+                    }
+
+                    logger.LogWarning(ex, "Checking the link session of a sync connection failed; trying again");
+                    wait = Shorter(wait, GuestCheckRetry);
+                }
+
+                if (knownEnd is { } ends)
+                {
+                    wait = Shorter(wait, ends - time.GetUtcNow());
+                }
+
+                await Task.Delay(wait < MinimumGuestCheckWait ? MinimumGuestCheckWait : wait, time, connection.Aborted);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The connection ended.
+        }
+    }
+
+    private static TimeSpan Shorter(TimeSpan a, TimeSpan b) => a < b ? a : b;
+
+    // A floor, so a clock a little ahead of the database's does not make the check spin.
+    private static readonly TimeSpan MinimumGuestCheckWait = TimeSpan.FromMilliseconds(100);
+
+    private static readonly TimeSpan GuestCheckRetry = TimeSpan.FromSeconds(5);
 
     private static Subscription RequireSubscribed(SyncConnection connection, Frame frame) =>
         connection.Pages.TryGetValue(frame.PageId, out var subscription)

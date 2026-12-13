@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Inkpact.Api.ShareLinks;
 
 /// <summary>Whoever opened a share link, as the request's cookie proves it (run 2.4). Not a user: it has no id of its own.</summary>
-public sealed record LinkGuest(Guid LinkId, Guid PageId, Guid WorkspaceId)
+public sealed record LinkGuest(Guid LinkId, Guid PageId, Guid WorkspaceId, string SessionHandle)
 {
     internal const string ItemKey = "inkpact.link-guest";
 }
@@ -36,8 +36,20 @@ public interface ILinkPermissions
     /// </summary>
     Task<WorkspaceRole> GetPageRoleAsync(Guid linkId, Guid pageId, CancellationToken cancellationToken = default);
 
+    /// <summary>The role each of these links gives on the page, as <see cref="GetPageRoleAsync"/>, in one query (the sync hub's recheck).</summary>
+    Task<IReadOnlyDictionary<Guid, WorkspaceRole>> GetPageRolesAsync(
+        IReadOnlyCollection<Guid> linkIds, Guid pageId, CancellationToken cancellationToken = default);
+
     /// <summary>The link's role on the page an attachment was added to, or <see cref="WorkspaceRole.None"/> when there is none.</summary>
     Task<WorkspaceRole> GetAttachmentRoleAsync(Guid linkId, Guid attachmentId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// For a guest's open sync socket (run 2.4): when the session ends at the latest (its expiry, never past the link's), or null
+    /// when it holds no more: the session is gone or has run out, or the link gives nothing on its page now. An open socket is
+    /// use, as a request is: the session is marked as seen, at most once per <paramref name="touchAfter"/>, and its expiry moved
+    /// on, so a guest who only types is neither taken for idle nor pushed out as a stale session when the link is opened often.
+    /// </summary>
+    Task<DateTimeOffset?> HoldSessionAsync(Guid linkId, byte[] keyHash, TimeSpan touchAfter, CancellationToken cancellationToken = default);
 }
 
 public sealed class LinkPermissions(InkpactDbContext db, TimeProvider time, LinkCookies cookies) : ILinkPermissions
@@ -76,7 +88,7 @@ public sealed class LinkPermissions(InkpactDbContext db, TimeProvider time, Link
             cookies.Append(http, linkId, cookies.ReadKey(http, linkId)!, expires);
         }
 
-        return new LinkGuest(linkId, found.PageId, found.WorkspaceId);
+        return new LinkGuest(linkId, found.PageId, found.WorkspaceId, LinkCookies.HandleOf(keyHash));
     }
 
     public async Task<WorkspaceRole> GetPageRoleAsync(Guid linkId, Guid pageId, CancellationToken cancellationToken = default)
@@ -90,6 +102,55 @@ public sealed class LinkPermissions(InkpactDbContext db, TimeProvider time, Link
             .SqlQuery<int>($"""SELECT link_role({linkId}, {pageId}, {time.GetUtcNow()}) AS "Value" """)
             .SingleAsync(cancellationToken);
         return _pageRoles[(linkId, pageId)] = role;
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, WorkspaceRole>> GetPageRolesAsync(
+        IReadOnlyCollection<Guid> linkIds, Guid pageId, CancellationToken cancellationToken = default)
+    {
+        var missing = linkIds.Where(l => !_pageRoles.ContainsKey((l, pageId))).Distinct().ToArray();
+        if (missing.Length > 0)
+        {
+            var rows = await db.Database.SqlQuery<LinkRoleRow>($"""
+                SELECT link AS "LinkId", link_role(link, {pageId}, {time.GetUtcNow()}) AS "Role" FROM unnest({missing}) AS link
+                """).ToListAsync(cancellationToken);
+            foreach (var row in rows)
+            {
+                _pageRoles[(row.LinkId, pageId)] = (WorkspaceRole)row.Role;
+            }
+        }
+
+        return linkIds.Distinct().ToDictionary(l => l, l => _pageRoles[(l, pageId)]);
+    }
+
+    public async Task<DateTimeOffset?> HoldSessionAsync(Guid linkId, byte[] keyHash, TimeSpan touchAfter, CancellationToken cancellationToken = default)
+    {
+        var now = time.GetUtcNow();
+        var found = await db.LinkSessions.AsNoTracking()
+            .Where(s => s.KeyHash == keyHash && s.LinkId == linkId && s.ExpiresAt > now)
+            .Select(s => new { s.ExpiresAt, s.LastSeenAt, s.Link!.PageId, LinkExpiresAt = s.Link.ExpiresAt })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (found is null || await GetPageRoleAsync(linkId, found.PageId, cancellationToken) == WorkspaceRole.None)
+        {
+            return null;
+        }
+
+        if (now - found.LastSeenAt < touchAfter)
+        {
+            return found.ExpiresAt;
+        }
+
+        // The browser's cookie keeps the expiry it was last sent with; its next request renews that too.
+        var expires = LinkCookies.ExpiryFor(now, found.LinkExpiresAt);
+        await db.LinkSessions.Where(s => s.KeyHash == keyHash)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.LastSeenAt, now).SetProperty(s => s.ExpiresAt, expires), cancellationToken);
+        return expires;
+    }
+
+    private sealed class LinkRoleRow
+    {
+        public Guid LinkId { get; set; }
+
+        public int Role { get; set; }
     }
 
     public async Task<WorkspaceRole> GetAttachmentRoleAsync(Guid linkId, Guid attachmentId, CancellationToken cancellationToken = default)
@@ -148,6 +209,14 @@ public sealed class LinkCookies(CookieSecurePolicy securePolicy)
 
     /// <summary>The SHA-256 of the key in the request's cookie, or null when there is none, or it cannot be a key.</summary>
     public byte[]? ReadKeyHash(HttpContext http, Guid linkId) => HashOf(ReadKey(http, linkId));
+
+    /// <summary>A session's handle for the sync hub: its key's hash as base64url. Not the key: it cannot open the link.</summary>
+    internal static string HandleOf(byte[] keyHash) => Base64Url.EncodeToString(keyHash);
+
+    internal static byte[] KeyHashOfHandle(string handle) => Base64Url.DecodeFromChars(handle);
+
+    /// <summary>The session's slot among the sync hub's connection counts: the first half of its key's hash, random as an id is.</summary>
+    internal static Guid SlotOfHandle(string handle) => new(KeyHashOfHandle(handle).AsSpan(0, 16));
 
     internal static byte[]? HashOf(string? key) =>
         key is not null && Base64Url.IsValid(key, out var length) && length == KeyBytes

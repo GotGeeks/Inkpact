@@ -402,7 +402,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/links/{linkId}"))
             .ToList();
 
-        endpoints.Count.ShouldBe(4); // tree, page, file, upload
+        endpoints.Count.ShouldBe(5); // tree, page, file, upload
         foreach (var endpoint in endpoints)
         {
             var name = endpoint.RoutePattern.RawText;

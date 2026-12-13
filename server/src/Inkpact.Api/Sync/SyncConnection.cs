@@ -18,11 +18,22 @@ public static class SyncClose
 }
 
 /// <summary>
+/// Who a socket belongs to: a signed-in person (and the session key of their cookie), or a guest of a share link (run 2.4;
+/// the handle of the guest's link session). A guest is not a user: they have no id of their own and no account.
+/// </summary>
+public readonly record struct SyncPrincipal(Guid? UserId, Guid? LinkId, string SessionKey)
+{
+    public static SyncPrincipal User(Guid userId, string sessionKey) => new(userId, null, sessionKey);
+
+    public static SyncPrincipal Guest(Guid linkId, string sessionHandle) => new(null, linkId, sessionHandle);
+}
+
+/// <summary>
 /// One client socket: who it belongs to, the pages it receives, and its outgoing queue. A WebSocket allows one send at a
 /// time, so everything going out passes through the queue and one send loop. The queue is bounded: a client that falls
 /// too far behind is dropped, and resyncs when it reconnects.
 /// </summary>
-public sealed class SyncConnection(WebSocket socket, Guid userId, string sessionKey, SyncOptions options, CancellationToken requestAborted)
+public sealed class SyncConnection(WebSocket socket, SyncPrincipal principal, SyncOptions options, CancellationToken requestAborted)
     : IDisposable
 {
     private readonly Channel<Outgoing> _outgoing = Channel.CreateUnbounded<Outgoing>(new UnboundedChannelOptions { SingleReader = true });
@@ -33,9 +44,16 @@ public sealed class SyncConnection(WebSocket socket, Guid userId, string session
 
     public WebSocket Socket => socket;
 
-    public Guid UserId => userId;
+    public SyncPrincipal Principal => principal;
 
-    public string SessionKey => sessionKey;
+    /// <summary>The signed-in person; null for a guest of a share link (<see cref="LinkId"/>).</summary>
+    public Guid? UserId => principal.UserId;
+
+    /// <summary>The share link whose guest this is (run 2.4); null for a signed-in person.</summary>
+    public Guid? LinkId => principal.LinkId;
+
+    /// <summary>A person's session key, or a guest's session's handle (the SHA-256 of its cookie's key, base64url).</summary>
+    public string SessionKey => principal.SessionKey;
 
     /// <summary>Cancelled when the socket must go now: the client is too slow, or did not answer a close in time.</summary>
     public CancellationToken Aborted => _abort.Token;

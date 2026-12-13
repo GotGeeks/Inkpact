@@ -2,6 +2,7 @@ using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Security;
+using Inkpact.Api.Sync;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -31,10 +32,44 @@ public static class LinkGuestEndpoints
         app.MapGet("/api/links/{linkId}/attachments/{attachmentId}", AttachmentEndpoints.Download)
             .RequireLinkAttachmentRole(WorkspaceRole.Viewer)
             .ServesUserFile();
+        // The guest's socket (run 2.4): the same hub and frames as /api/sync. Which pages it may receive is decided per page.
+        app.MapGet("/api/links/{linkId}/sync", Connect).RequireLinkRole(WorkspaceRole.Viewer, routeParameter: null);
         app.MapPost("/api/links/{linkId}/pages/{pageId}/attachments", Upload)
             .RequireLinkRole(WorkspaceRole.Editor)
             .AcceptsFileUpload();
         return app;
+    }
+
+    private static async Task<IResult> Connect(HttpContext http, SyncHub hub)
+    {
+        if (!http.WebSockets.IsWebSocketRequest)
+        {
+            return Results.Json(new ApiError("websocket_required"), statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // As for a person's socket: the cookie travels with a WebSocket from any site, so only the app's own pages may open one.
+        if (!SyncEndpoints.IsSameOrigin(http.Request))
+        {
+            return Results.Json(new ApiError("origin_invalid"), statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var guest = http.GetLinkGuest();
+        if (!hub.TryReserveGuestConnection(guest.LinkId, guest.SessionHandle))
+        {
+            return Results.Json(new ApiError("too_many_connections"), statusCode: StatusCodes.Status429TooManyRequests);
+        }
+
+        try
+        {
+            using var socket = await http.WebSockets.AcceptWebSocketAsync();
+            await hub.RunAsync(socket, SyncPrincipal.Guest(guest.LinkId, guest.SessionHandle), http.RequestAborted);
+        }
+        finally
+        {
+            hub.ReleaseGuestConnection(guest.LinkId, guest.SessionHandle);
+        }
+
+        return Results.Empty;
     }
 
     private static async Task<IResult> GetTree(HttpContext http, InkpactDbContext db, ILinkPermissions permissions, CancellationToken cancellationToken)

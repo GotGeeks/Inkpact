@@ -8,8 +8,8 @@ namespace Inkpact.Api.Sync;
 /// <summary>The append-only log of a page's Yjs updates. The bytes are stored and returned as they came.</summary>
 public sealed class PageUpdateStore(IDbContextFactory<InkpactDbContext> dbFactory, TimeProvider time)
 {
-    /// <summary>Appends one update and returns its sequence number.</summary>
-    public async Task<long> AppendAsync(Guid pageId, Guid userId, byte[] data, CancellationToken cancellationToken)
+    /// <summary>Appends one update and returns its sequence number. No user: it came from a guest of a share link (run 2.4).</summary>
+    public async Task<long> AppendAsync(Guid pageId, Guid? userId, byte[] data, CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var update = new PageUpdate { PageId = pageId, UserId = userId, Data = data, CreatedAt = time.GetUtcNow() };

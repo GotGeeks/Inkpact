@@ -837,6 +837,9 @@ public sealed partial class ImportRunner
             set => set.SetProperty(p => p.DeletedAt, stamp).SetProperty(p => p.Version, p => p.Version + 1).SetProperty(p => p.UpdatedAt, stamp),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        // As a person's trash: a share link's guest who has one of these pages open loses it at once (run 2.4).
+        await hub.RecheckTrashedAsync(top);
         return true;
     }
 }

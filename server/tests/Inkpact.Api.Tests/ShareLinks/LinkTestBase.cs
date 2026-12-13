@@ -55,7 +55,7 @@ public abstract class LinkTestBase(PostgresFixture postgres) : IClassFixture<Pos
         Sibling = await PageAsync(null, "Private");
     }
 
-    public async Task DisposeAsync() => await Factory.DisposeAsync();
+    public virtual async Task DisposeAsync() => await Factory.DisposeAsync();
 
     protected async Task<T> UseDbAsync<T>(Func<InkpactDbContext, Task<T>> action)
     {
