@@ -7,6 +7,7 @@ import { mergeAttributes, type Extensions } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import type * as Y from 'yjs'
 import { AttachmentFile, AttachmentImage, type AttachmentFileOptions } from './attachmentNodes'
+import { AttachmentAdopt, type AttachmentAdoptOptions } from './attachmentAdopt'
 import { AttachmentUpload, type AttachmentUploadOptions } from './attachmentUpload'
 import { FIELD } from './firstParagraph'
 import { createMoveBlockExtension } from './blockActions'
@@ -60,6 +61,8 @@ export interface EditorExtensionsOptions {
   files?: AttachmentFileOptions
   /** Adding files from the picker, a paste or a drop; without it (a read-only page, most tests) there is no way in. */
   upload?: AttachmentUploadOptions
+  /** Giving the files of a page ids of its own (run 2.3), for a page that can be edited; without it nothing is asked. */
+  adopt?: AttachmentAdoptOptions
   /**
    * Told when the page holds something this schema does not know (a block from a newer version of the app). y-tiptap
    * then shows what it can and writes nothing to the page until it fits again; without this callback it would delete
@@ -78,6 +81,7 @@ export function createExtensions({
   dragHandle,
   files,
   upload,
+  adopt,
   openLink,
   brokenLinks,
   linkShortcut,
@@ -125,6 +129,7 @@ export function createExtensions({
     AttachmentImage,
     files ? AttachmentFile.configure(files) : AttachmentFile,
     ...(upload ? [AttachmentUpload.configure(upload)] : []),
+    ...(adopt ? [AttachmentAdopt.configure(adopt)] : []),
     Placeholder.configure({ placeholder }),
     createMoveBlockExtension({ onMoved: onBlockMoved }),
     ...(dragHandle

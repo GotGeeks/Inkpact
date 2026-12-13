@@ -9,6 +9,12 @@ namespace Inkpact.Api.Attachments;
 
 public sealed record AttachmentLimits(long MaxFileSize);
 
+/// <summary>The ids that came with a paste or a drop into a page.</summary>
+public sealed record AdoptRequest(List<Guid>? Ids);
+
+/// <summary>For each id that could be used on the page, the id to use there (see <see cref="AttachmentService.AdoptAsync"/>).</summary>
+public sealed record AdoptedAttachments(Dictionary<Guid, Guid> Ids);
+
 /// <summary>
 /// Files on pages. Uploading needs the editor role on the page, downloading the viewer role on the page the file was
 /// added to. Content refers to a file by its id only, so these two addresses are the only way to it.
@@ -32,6 +38,7 @@ public static class AttachmentEndpoints
         app.MapGet("/api/attachments/limits", (AttachmentOptions options) => Results.Ok(new AttachmentLimits(options.MaxFileSize)))
             .RequireAuthorization(Policies.SignedIn);
         app.MapPost("/api/pages/{pageId}/attachments", Upload).RequirePageRole(WorkspaceRole.Editor).AcceptsFileUpload();
+        app.MapPost("/api/pages/{pageId}/attachments/adopt", Adopt).RequirePageRole(WorkspaceRole.Editor);
         app.MapGet("/api/attachments/{attachmentId}", Download).RequireAttachmentRole(WorkspaceRole.Viewer).ServesUserFile();
         return app;
     }
@@ -79,6 +86,23 @@ public static class AttachmentEndpoints
         }
 
         return added is null ? Empty() : Results.Json(added, statusCode: StatusCodes.Status201Created);
+    }
+
+    /// <summary>
+    /// A file pasted or dropped from another page gets a row of its own here (run 2.3), so that it shows to everyone who can
+    /// read this page and stays when the other page goes. The editor role on this page is asked by the route; the other
+    /// pages are asked here, one by one, and an id of a page the caller may not read is left out like an unknown one.
+    /// </summary>
+    private static async Task<IResult> Adopt(
+        Guid pageId, AdoptRequest request, HttpContext http, AttachmentService attachments, CancellationToken cancellationToken)
+    {
+        if (request.Ids is not { Count: > 0 and <= AttachmentService.MaxAdoptIds } ids)
+        {
+            return ApiResults.Error(StatusCodes.Status400BadRequest, "attachment_ids_invalid", "ids");
+        }
+
+        var adopted = await attachments.AdoptAsync(pageId, http.UserId(), ids, cancellationToken);
+        return Results.Ok(new AdoptedAttachments(adopted.ToDictionary(pair => pair.Key, pair => pair.Value)));
     }
 
     private static async Task<IResult> Download(Guid attachmentId, HttpContext http, AttachmentService attachments, CancellationToken cancellationToken)

@@ -1,3 +1,5 @@
+using Inkpact.Api.Auth;
+using Inkpact.Api.Permissions;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +18,7 @@ public sealed class AttachmentService(
     InkpactDbContext db,
     IAttachmentStore store,
     AttachmentOptions options,
+    IPermissionService permissions,
     TimeProvider time,
     ILogger<AttachmentService> logger)
 {
@@ -59,6 +62,100 @@ public sealed class AttachmentService(
             CreatedAt = time.GetUtcNow(),
             CreatedBy = userId,
         };
+    }
+
+    /// <summary>How many ids one adopt request may hold.</summary>
+    public const int MaxAdoptIds = 200;
+
+    /// <summary>
+    /// Gives the page a row of its own for each attachment id that came with something pasted or dropped into it (run 2.3),
+    /// and answers which id to use instead of each. An id that is on this page answers itself; one the person may read on
+    /// another page gets a new row here, with the same stored file (no new file, no new quota), once: asking again finds
+    /// it. An id that is unknown, or on a page the person may not read, is left out, so the answer does not say which.
+    /// The caller has checked the editor role on <paramref name="pageId"/>.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, Guid>> AdoptAsync(
+        Guid pageId, Guid userId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+    {
+        // Two requests for the same id at once meet the unique index: once more, and the second finds the first's row.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await TryAdoptAsync(pageId, userId, ids, cancellationToken);
+            }
+            catch (Exception exception) when (attempt == 1 && AuthEndpoints.IsSerializationOrUniqueViolation(exception))
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, Guid>> TryAdoptAsync(
+        Guid pageId, Guid userId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var wanted = ids.Distinct().ToList();
+        var found = await db.Attachments.AsNoTracking().Where(a => wanted.Contains(a.Id)).ToListAsync(cancellationToken);
+        var copies = await db.Attachments.AsNoTracking()
+            .Where(a => a.PageId == pageId && a.AdoptedFromId != null && wanted.Contains(a.AdoptedFromId.Value))
+            .ToDictionaryAsync(a => a.AdoptedFromId!.Value, a => a.Id, cancellationToken);
+
+        var answer = new Dictionary<Guid, Guid>();
+        var readable = new Dictionary<Guid, bool>();
+        var added = new List<Attachment>();
+        var now = time.GetUtcNow();
+        foreach (var source in found)
+        {
+            if (source.PageId == pageId)
+            {
+                answer[source.Id] = source.Id;
+            }
+            else if (copies.TryGetValue(source.Id, out var copy))
+            {
+                // Its copy is on this page already, which the caller may read: nothing is given away by naming it.
+                answer[source.Id] = copy;
+            }
+            else
+            {
+                // The role is read once, without the locks that a write resting on a role takes (`LockPageRoleAsync`). What is
+                // lost to a share removed in the same moment is a copy of a file that person could have downloaded a moment
+                // before; the locks would make every paste of a file wait for the share and membership rows. Accepted.
+                if (!readable.TryGetValue(source.PageId, out var mayRead))
+                {
+                    mayRead = await permissions.GetPageRoleAsync(userId, source.PageId, cancellationToken) >= WorkspaceRole.Viewer;
+                    readable[source.PageId] = mayRead;
+                }
+
+                if (!mayRead)
+                {
+                    continue;
+                }
+
+                // The external id stays behind: it names the file on the page the import put it on, and is unique per page.
+                var made = new Attachment
+                {
+                    PageId = pageId,
+                    FileName = source.FileName,
+                    ContentType = source.ContentType,
+                    Size = source.Size,
+                    Sha256 = source.Sha256,
+                    CreatedAt = now,
+                    CreatedBy = userId,
+                    AdoptedFromId = source.Id,
+                };
+                added.Add(made);
+                answer[source.Id] = made.Id;
+            }
+        }
+
+        if (added.Count > 0)
+        {
+            db.Attachments.AddRange(added);
+            await db.SaveChangesAsync(cancellationToken);
+            logger.LogInformation("Page {PageId} adopted {Count} attachments from other pages", pageId, added.Count);
+        }
+
+        return answer;
     }
 
     /// <summary>The attachment and its content, or null when either is missing. The caller has checked the role.</summary>

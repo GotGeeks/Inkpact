@@ -298,6 +298,10 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             attachment.HasIndex(a => new { a.PageId, a.ExternalSourceType, a.ExternalId })
                 .IsUnique()
                 .HasFilter("external_id IS NOT NULL");
+            // A page has one copy of another page's file: adopting it again finds this row.
+            attachment.HasIndex(a => new { a.PageId, a.AdoptedFromId })
+                .IsUnique()
+                .HasFilter("adopted_from_id IS NOT NULL");
         });
 
         modelBuilder.Entity<Tag>(tag =>

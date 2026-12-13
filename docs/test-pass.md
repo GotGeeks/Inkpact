@@ -178,3 +178,10 @@ Runs 2.1 to 2.10 add their checks here.
 - **A role in the dialog while the other person has the page open:** viewer to editor and back: the other phone follows at once. Removing asks first, and the page closes on the other phone.
 - **A share on a notebook, seen on a page inside it:** the dialog of the inner page lists the person "from <notebook>", with a link that opens the notebook, and no way to change it there.
 - **A share that stopped counting:** make the one who shared a viewer (or remove them from the workspace), open the dialog as an owner: the share says "Not active", and "Make active" brings it back under your name.
+
+### 2.3: a picture across pages (PR 4)
+
+- **A picture into a shared notebook:** on the laptop, copy a picture from a private note and paste it into the shared notebook (and drag one from another tab): on the second person's phone the picture shows, and keeps showing after the private note goes to the trash. Their phone cannot open the private note.
+- **Pasted offline:** paste a picture from another page while offline, then come back online and reopen the page: the picture is the page's own now (the second person sees it).
+- **Old pages:** a page that had a picture pasted into it before this run, opened by an editor once, shows to the second person afterwards.
+- **A viewer:** a viewer opening such a page changes nothing and sees no error.

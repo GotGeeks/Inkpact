@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213112036_AddVisiblePages";
+    public override string LastMigrationId => "20261213194323_AddAttachmentAdoptedFrom";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -80,6 +80,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<Guid?>("AdoptedFromId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("adopted_from_id");
+
                 b.Property<string>("ContentType")
                     .IsRequired()
                     .HasMaxLength(127)
@@ -135,6 +139,11 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("Sha256")
                     .HasDatabaseName("ix_attachments_sha256");
+
+                b.HasIndex("PageId", "AdoptedFromId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_attachments_page_id_adopted_from_id")
+                    .HasFilter("adopted_from_id IS NOT NULL");
 
                 b.HasIndex("PageId", "ExternalSourceType", "ExternalId")
                     .IsUnique()

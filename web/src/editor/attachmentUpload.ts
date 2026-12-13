@@ -2,6 +2,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { ApiError } from '../api'
+import type { AttachmentAdoptStorage } from './attachmentAdopt'
 import { placeAt, type Place } from './place'
 
 /** What the server answers for an upload. */
@@ -62,6 +63,9 @@ export async function addFiles(
           notAdded = files.length - index
           return
         }
+        // Its own file: nothing to ask the server about it.
+        const adopted = editor.storage.attachmentAdopt as AttachmentAdoptStorage | undefined
+        adopted?.known.add(uploaded.id.toLowerCase())
         const node = uploaded.inline
           ? { type: 'image', attrs: { attachmentId: uploaded.id, alt: '' } }
           : {
