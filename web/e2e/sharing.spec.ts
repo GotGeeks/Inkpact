@@ -69,13 +69,13 @@ async function household(admin: Page, testInfo: TestInfo) {
   const name = `Household ${stamp(testInfo)}`
   const notebook = `Shared notebook ${stamp(testInfo)}`
   const { workspaceId, pageId } = await workspaceWithPage(admin, name, notebook)
-  const secret = `Private notes ${stamp(testInfo)}`
+  const unshared = `Private notes ${stamp(testInfo)}`
   const made = await api(admin, 'POST', `/api/workspaces/${workspaceId}/pages`, {
-    title: secret,
+    title: unshared,
     parentId: null,
   })
-  const secretId = ((await made.json()) as { page: { id: string } }).page.id
-  return { name, notebook, notebookId: pageId, secret, secretId, workspaceId }
+  const unsharedId = ((await made.json()) as { page: { id: string } }).page.id
+  return { name, notebook, notebookId: pageId, unshared, unsharedId, workspaceId }
 }
 
 const sharedSection = (page: Page) => page.getByTestId('shared-with-me')
@@ -114,7 +114,7 @@ test('someone finds a shared notebook, reads it, is made editor while it is open
   await openSidebar(anna)
   await expect(anna.getByTestId('workspace-name')).toHaveText(home.name)
   await expect(rowFor(anna, home.notebook)).toBeVisible()
-  await expect(anna.locator('[role="treeitem"]').filter({ hasText: home.secret })).toHaveCount(0)
+  await expect(anna.locator('[role="treeitem"]').filter({ hasText: home.unshared })).toHaveCount(0)
   await expect(anna.getByRole('button', { name: 'New page' })).toHaveCount(0)
   await closeDrawer(anna)
 
