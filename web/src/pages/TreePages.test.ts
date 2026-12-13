@@ -189,6 +189,68 @@ describe('PageView: the role on the page, not in the workspace (run 2.3)', () =>
   })
 })
 
+describe('PageView: sharing (run 2.3)', () => {
+  const shareButton = () => wrapper!.find('[data-testid="page-share"]')
+  const ready = () =>
+    vi.waitFor(() => expect(wrapper!.find('[data-testid="page-title"]').exists()).toBe(true))
+
+  it.each(['owner', 'editor'] as const)('has Share for an %s of the workspace', async (role) => {
+    await open('/p/Notes', { pages: outline(['Notes']), role })
+    await ready()
+
+    expect(shareButton().text()).toBe('Share')
+    expect(shareButton().attributes('aria-label')).toBe('Share “Notes”')
+  })
+
+  it('opens the dialog of the page', async () => {
+    await open('/p/Notes', { pages: outline(['Notes']) })
+    await ready()
+
+    await shareButton().trigger('click')
+    await flushPromises()
+
+    expect(document.body.querySelector('[data-testid="share-dialog"]')?.textContent).toContain(
+      'Share “Notes”',
+    )
+  })
+
+  it('closes the dialog when another page is shown', async () => {
+    const { router } = await open('/p/Notes', { pages: outline(['Notes', 'Plans']) })
+    await ready()
+    await shareButton().trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="share-dialog"]')).not.toBeNull()
+
+    await router.push('/p/Plans')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('[data-testid="share-dialog"]')).toBeNull(),
+    )
+  })
+
+  it('has no Share for a viewer of the workspace, even with an editor share on the page', async () => {
+    await open('/p/Notes', {
+      pages: outline(['Notes']),
+      role: 'viewer',
+      pageRoles: { Notes: 'editor' },
+    })
+    await ready()
+
+    expect(shareButton().exists()).toBe(false)
+  })
+
+  it('has no Share for someone who is not in the workspace', async () => {
+    await open('/p/Notes', {
+      pages: outline(['Notes']),
+      role: null,
+      pageRoles: { Notes: 'editor' },
+    })
+    await ready()
+
+    expect(shareButton().exists()).toBe(false)
+  })
+})
+
 describe('the pages in a page', () => {
   const library = outline(['Work', '  Plans', '    Q1', '    Q2', '  Ideas', '  ', 'Home'])
   library[5] = { ...library[5]!, id: 'blank', title: '' }

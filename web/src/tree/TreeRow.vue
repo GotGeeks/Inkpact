@@ -22,6 +22,8 @@ const props = defineProps<{
   canEdit: boolean
   /** The person may also take it out of its place: move it, put it in the trash (editor on its parent too). */
   canMove: boolean
+  /** The person may share it: a member of the workspace who is editor or owner (run 2.3). */
+  canShare: boolean
   dropZone: DropZone | null
   dragging: boolean
   draggable: boolean
@@ -39,6 +41,7 @@ const emit = defineEmits<{
   'menu-add-subpage': []
   'menu-move': []
   'menu-favorite': []
+  'menu-share': []
   'menu-trash': []
 }>()
 
@@ -202,6 +205,9 @@ function cancel() {
           }}</DropdownMenuItem>
           <DropdownMenuItem :class="menuItem" @select="emit('menu-favorite')">{{
             favorite ? t('favorites.remove') : t('favorites.add')
+          }}</DropdownMenuItem>
+          <DropdownMenuItem v-if="canShare" :class="menuItem" @select="emit('menu-share')">{{
+            t('tree.share')
           }}</DropdownMenuItem>
           <DropdownMenuItem
             v-if="canMove"
