@@ -6,7 +6,9 @@ import {
   insertIndex,
   isNoMove,
   keyboardMove,
+  mayEdit,
   moveTargets,
+  pageRole,
   visibleRows,
   zoneAt,
 } from './treeModel'
@@ -291,5 +293,59 @@ describe('moveTargets', () => {
 
   it('leaves out a whole branch for its root', () => {
     expect(moveTargets(sample, 'A').map((r) => r.page.id)).toEqual(['B', 'C', 'C1'])
+  })
+})
+
+describe('pageRole (run 2.3)', () => {
+  const pages = outline(['Home', '  Kitchen', '    Pantry', '  Garden', 'Other'])
+
+  it('is the workspace role when there are no shares', () => {
+    expect(pageRole(pages, [], 'viewer', 'Pantry')).toBe('viewer')
+    expect(pageRole(pages, [], 'owner', 'Pantry')).toBe('owner')
+    expect(pageRole(pages, [], null, 'Pantry')).toBeNull()
+  })
+
+  it('is raised by a share on the page or on a page above it, and only below it', () => {
+    const shares = [{ pageId: 'Kitchen', role: 'editor' as const }]
+
+    expect(pageRole(pages, shares, 'viewer', 'Kitchen')).toBe('editor')
+    expect(pageRole(pages, shares, 'viewer', 'Pantry')).toBe('editor')
+    expect(pageRole(pages, shares, 'viewer', 'Home')).toBe('viewer')
+    expect(pageRole(pages, shares, 'viewer', 'Garden')).toBe('viewer')
+    expect(pageRole(pages, shares, null, 'Other')).toBeNull()
+  })
+
+  it('never lowers a role: a viewer share gives nothing to an editor, nor an owner anything', () => {
+    const shares = [{ pageId: 'Kitchen', role: 'viewer' as const }]
+
+    expect(pageRole(pages, shares, 'editor', 'Pantry')).toBe('editor')
+    expect(pageRole(pages, shares, 'owner', 'Pantry')).toBe('owner')
+    expect(pageRole(pages, shares, null, 'Pantry')).toBe('viewer')
+  })
+
+  it('takes the highest of several shares on the way up', () => {
+    const shares = [
+      { pageId: 'Home', role: 'viewer' as const },
+      { pageId: 'Kitchen', role: 'editor' as const },
+    ]
+
+    expect(pageRole(pages, shares, null, 'Pantry')).toBe('editor')
+    expect(pageRole(pages, shares, null, 'Garden')).toBe('viewer')
+  })
+
+  it('has no role on a page that is not in the tree, and stops at a loop', () => {
+    expect(pageRole(pages, [{ pageId: 'Kitchen', role: 'editor' }], null, 'Unknown')).toBeNull()
+    const loop = [
+      { ...outline(['A'])[0]!, parentId: 'B' },
+      { ...outline(['B'])[0]!, parentId: 'A' },
+    ]
+    expect(pageRole(loop, [{ pageId: 'Z', role: 'editor' }], null, 'A')).toBeNull()
+  })
+})
+
+describe('mayEdit', () => {
+  it('is for an editor or an owner, and not for a viewer or no role', () => {
+    expect([mayEdit('owner'), mayEdit('editor')]).toEqual([true, true])
+    expect([mayEdit('viewer'), mayEdit(null), mayEdit(undefined)]).toEqual([false, false, false])
   })
 })

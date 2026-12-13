@@ -16,6 +16,7 @@ const detail = (over: Partial<PageDetail> = {}): PageDetail => ({
   inTrash: false,
   workspaceId: 'w',
   tags: [],
+  role: 'owner',
   ...over,
 })
 

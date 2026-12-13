@@ -682,7 +682,8 @@
     "openCopy": "Open the copy",
     "openCopyAlt": "Open the copy of your offline changes to “{title}”",
     "dismiss": "Dismiss",
-    "versionRestored": "“{title}” is back as it was then. What it was before is kept in its history."
+    "versionRestored": "“{title}” is back as it was then. What it was before is kept in its history.",
+    "editsKeptOwn": "What you typed offline in “{title}” was removed by a change made elsewhere meanwhile. You may not add pages beside it, so it is kept in a copy in your own workspace."
   },
   "favorites": {
     "navLabel": "Favorites",
@@ -892,6 +893,18 @@
       "name": "Name",
       "create": "Create workspace",
       "cancel": "Cancel"
-    }
+    },
+    "sharedHeading": "Shared with me",
+    "sharedRole": "Shared with you"
+  },
+  "shared": {
+    "label": "Shared with me",
+    "sharedBy": "Shared by {name} · {role}",
+    "open": "Open “{title}”",
+    "leave": "Leave",
+    "leaveLabel": "Leave “{title}”",
+    "leaveTitle": "Leave “{title}”?",
+    "leaveDescription": "This page and everything in it leave your sidebar. {name} can share it with you again.",
+    "cancel": "Cancel"
   }
 }

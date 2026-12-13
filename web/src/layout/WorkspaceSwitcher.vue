@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from 'reka-ui'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isNavigationFailure, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api'
@@ -40,6 +40,14 @@ const tree = useTreeStore()
 const route = useRoute()
 const router = useRouter()
 
+/** The workspaces the person is in, and those they only have shares in, each with its own heading; empty groups are left out. */
+const groups = computed(() =>
+  [
+    { shared: false, choices: tree.workspaces.filter((choice) => !choice.shared) },
+    { shared: true, choices: tree.workspaces.filter((choice) => choice.shared) },
+  ].filter((group) => group.choices.length > 0),
+)
+
 const creating = ref(false)
 const name = ref('')
 const busy = ref(false)
@@ -48,6 +56,8 @@ const error = ref<string | null>(null)
 // The keys written out, so the lint rule that finds unused translations can see them.
 function roleName(role: WorkspaceSummary['role']): string {
   switch (role) {
+    case null:
+      return t('workspaces.sharedRole')
     case 'owner':
       return t('workspaces.role.owner')
     case 'editor':
@@ -142,23 +152,34 @@ const item =
           t('workspaces.heading')
         }}</DropdownMenuLabel>
         <DropdownMenuRadioGroup :model-value="tree.workspace?.id" @update:model-value="choose">
-          <DropdownMenuRadioItem
-            v-for="choice in tree.workspaces"
-            :key="choice.id"
-            :value="choice.id"
-            :class="item"
-            data-testid="workspace-choice"
-          >
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate">{{ choice.name }}</span>
-              <span class="text-label-xs text-on-surface-variant">{{ roleName(choice.role) }}</span>
-            </span>
-            <AppIcon
-              v-if="choice.id === tree.workspace?.id"
-              name="check"
-              class="shrink-0 text-primary"
-            />
-          </DropdownMenuRadioItem>
+          <!-- The workspaces the person is in, then, under a heading, those where they only have shares (run 2.3). -->
+          <template v-for="group in groups" :key="String(group.shared)">
+            <DropdownMenuLabel
+              v-if="group.shared"
+              class="px-space-md pt-space-sm pb-space-xs text-label-xs text-on-surface-variant"
+              data-testid="workspace-shared-heading"
+              >{{ t('workspaces.sharedHeading') }}</DropdownMenuLabel
+            >
+            <DropdownMenuRadioItem
+              v-for="choice in group.choices"
+              :key="choice.id"
+              :value="choice.id"
+              :class="item"
+              data-testid="workspace-choice"
+            >
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate">{{ choice.name }}</span>
+                <span class="text-label-xs text-on-surface-variant">{{
+                  roleName(choice.role)
+                }}</span>
+              </span>
+              <AppIcon
+                v-if="choice.id === tree.workspace?.id"
+                name="check"
+                class="shrink-0 text-primary"
+              />
+            </DropdownMenuRadioItem>
+          </template>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator class="my-space-xs h-px bg-border-subtle" />
         <DropdownMenuItem :class="item" data-testid="workspace-new" @select="startCreating">

@@ -1,4 +1,4 @@
-import type { PageNode, Position } from './types'
+import type { PageNode, Position, Role, TreeShare } from './types'
 
 /** One line of the sidebar: a page, how deep it is, and what can be done to its branch. */
 export interface Row {
@@ -73,6 +73,41 @@ export function ancestorIds(pages: readonly PageNode[], id: string): string[] {
     parent = byId.get(parent)?.parentId ?? null
   }
   return ancestors
+}
+
+const rank: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 }
+
+/** Whether a role may change a page: the server's editor bar. No role at all (null) may not. */
+export function mayEdit(role: Role | null | undefined): boolean {
+  return role === 'owner' || role === 'editor'
+}
+
+/**
+ * The person's role on a page (run 2.3): their role in the workspace, raised by a share on the page or on a page above it.
+ * The server decides in the end (`page_role`); this is the same rule on the tree the client has, so what the tree offers is
+ * what the server would take. A share lists only those that count, and gives viewer or editor, never owner.
+ */
+export function pageRole(
+  pages: readonly PageNode[],
+  shares: readonly TreeShare[],
+  workspaceRole: Role | null,
+  id: string,
+): Role | null {
+  let best = workspaceRole
+  if (best === 'owner' || shares.length === 0) return best
+  const byId = new Map(pages.map((page) => [page.id, page]))
+  const given = new Map(shares.map((share) => [share.pageId, share.role]))
+  const seen = new Set<string>()
+  for (
+    let at: string | null = id;
+    at !== null && !seen.has(at);
+    at = byId.get(at)?.parentId ?? null
+  ) {
+    seen.add(at)
+    const role = given.get(at)
+    if (role && (!best || rank[role] > rank[best])) best = role
+  }
+  return best
 }
 
 /**

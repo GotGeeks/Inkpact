@@ -162,3 +162,11 @@ Runs 2.1 to 2.10 add their checks here.
 ### 2.2b: bad updates
 
 - **A bad update in the log:** with a page open on two devices, put a bad update into the page's log (a script against the server's database: `insert into page_updates (page_id, data, created_at) values ('<page id>', '\xffffffff', now())`). Keep typing on both: both stay in sync and nothing shows. Within a couple of minutes the row is in `page_updates_archive` with `refused_at` set, there is one `update_refused` row in `audit_events`, and the page's search text and history still work.
+
+### 2.3: sharing in the client (PR 2)
+
+- **The household gate, with a share:** share one notebook (not the workspace) with the second person (a `curl` against `POST /api/pages/{id}/shares` until the dialog arrives). On their phone they find it under "Shared with me", and see nothing else of the workspace: the tree, search, tags, favorites and recent pages hold only the notebook.
+- **Viewer then editor:** share as viewer; they cannot type. Make them editor while the page is open on their phone: they can type without a reload, and add a page inside the notebook, but not move or trash the notebook itself.
+- **Taking it away:** remove the share while it is open on their phone: the page closes and the section empties.
+- **Leave:** as the second person, tap "Leave" on the row (and in the page header): they are asked, and the page goes from their sidebar.
+- **Offline copy:** as the second person, edit the shared page offline, have the owner trash it meanwhile, and come back online: the copy is in the second person's own workspace and the notice says so.

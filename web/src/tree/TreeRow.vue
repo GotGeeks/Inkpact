@@ -18,7 +18,10 @@ const props = defineProps<{
   tabbable: boolean
   renaming: boolean
   menuOpen: boolean
+  /** The person may change this page: rename it, add a page inside it. Its menu is there for them. */
   canEdit: boolean
+  /** The person may also take it out of its place: move it, put it in the trash (editor on its parent too). */
+  canMove: boolean
   dropZone: DropZone | null
   dragging: boolean
   draggable: boolean
@@ -194,15 +197,18 @@ function cancel() {
           <DropdownMenuItem :class="menuItem" @select="emit('menu-add-subpage')">{{
             t('tree.addSubpage')
           }}</DropdownMenuItem>
-          <DropdownMenuItem :class="menuItem" @select="emit('menu-move')">{{
+          <DropdownMenuItem v-if="canMove" :class="menuItem" @select="emit('menu-move')">{{
             t('tree.moveTo')
           }}</DropdownMenuItem>
           <DropdownMenuItem :class="menuItem" @select="emit('menu-favorite')">{{
             favorite ? t('favorites.remove') : t('favorites.add')
           }}</DropdownMenuItem>
-          <DropdownMenuItem :class="[menuItem, 'text-error']" @select="emit('menu-trash')">{{
-            t('tree.moveToTrash')
-          }}</DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="canMove"
+            :class="[menuItem, 'text-error']"
+            @select="emit('menu-trash')"
+            >{{ t('tree.moveToTrash') }}</DropdownMenuItem
+          >
         </DropdownMenuContent>
       </DropdownMenuPortal>
     </DropdownMenuRoot>

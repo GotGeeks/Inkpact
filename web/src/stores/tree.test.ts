@@ -653,3 +653,99 @@ describe('tree store: several workspaces (run 2.1)', () => {
     expect(tree.workspace).toBeNull()
   })
 })
+
+describe('tree store: shares (run 2.3)', () => {
+  const club = {
+    summary: {
+      id: 'w2',
+      name: 'Club',
+      role: null,
+      shared: true,
+      createdAt: '2026-03-01T00:00:00Z',
+    } as const,
+    pages: outline(['Agenda', '  Minutes']),
+    shares: [{ pageId: 'Agenda', role: 'editor' as const }],
+  }
+
+  it('reads the shares with the tree, and takes the page role from them', async () => {
+    const { tree } = await started({
+      pages,
+      role: 'viewer',
+      shares: [{ pageId: 'A1', role: 'editor' }],
+    })
+
+    expect(tree.shares).toEqual([{ pageId: 'A1', role: 'editor' }])
+    expect([tree.roleOf('A'), tree.roleOf('A1'), tree.roleOf('A1a'), tree.roleOf('B')]).toEqual([
+      'viewer',
+      'editor',
+      'editor',
+      'viewer',
+    ])
+    expect(tree.canEdit).toBe(false)
+    expect(tree.canEditPage('A1a')).toBe(true)
+    expect(tree.canEditPage('B')).toBe(false)
+  })
+
+  it('may change a place under a page they edit, and the top level only with the workspace role', async () => {
+    const { tree } = await started({
+      pages,
+      role: 'viewer',
+      shares: [{ pageId: 'A1', role: 'editor' }],
+    })
+
+    expect(tree.canChangePlace('A1')).toBe(true)
+    expect(tree.canChangePlace('A')).toBe(false)
+    expect(tree.canChangePlace(null)).toBe(false)
+    setActivePinia(createPinia())
+    const owner = await started({ pages })
+    expect(owner.tree.canChangePlace(null)).toBe(true)
+  })
+
+  it('lists a workspace with shares only after their own, with no role, and opens it with its shares', async () => {
+    const { tree } = await started({ pages, otherWorkspaces: [club] })
+
+    expect(tree.workspaces.map((item) => [item.id, item.role, item.shared])).toEqual([
+      ['w1', 'owner', undefined],
+      ['w2', null, true],
+    ])
+    await tree.select('w2')
+
+    expect(tree.canEdit).toBe(false)
+    expect(tree.pages.map((p) => p.id)).toEqual(['Agenda', 'Minutes'])
+    expect(tree.roleOf('Minutes')).toBe('editor')
+    expect(tree.canChangePlace('Minutes')).toBe(true)
+    expect(tree.canChangePlace(null)).toBe(false)
+  })
+
+  it('opens the person’s own workspace first, not one that is only shared', async () => {
+    const { tree } = await started({
+      pages,
+      otherWorkspaces: [{ ...club, summary: { ...club.summary, name: 'Aaa' } }],
+    })
+
+    expect(tree.workspace?.id).toBe('w1')
+    expect(tree.workspaces.map((item) => item.name)).toEqual(['Private', 'Aaa'])
+  })
+
+  it('forgets the shares of the workspace it leaves', async () => {
+    const { tree } = await started({
+      pages,
+      shares: [{ pageId: 'A', role: 'editor' }],
+      otherWorkspaces: [{ ...club, shares: [] }],
+    })
+    expect(tree.shares).toHaveLength(1)
+
+    await tree.select('w2')
+
+    expect(tree.shares).toEqual([])
+  })
+
+  it('keeps the role the server last gave for an open page', async () => {
+    const { tree } = await started()
+
+    tree.noteOpenRole('A', 'viewer')
+    tree.noteOpenRole('A', 'editor')
+
+    expect(tree.openRoles).toEqual({ A: 'editor' })
+  })
+})

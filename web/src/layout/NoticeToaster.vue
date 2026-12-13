@@ -35,7 +35,9 @@ function text(notice: PostedNotice): string {
     case 'pageCreated':
       return t('notices.pageCreated', { title })
     case 'editsKept':
-      return t('notices.editsKept', { title })
+      return notice.inOwnWorkspace
+        ? t('notices.editsKeptOwn', { title })
+        : t('notices.editsKept', { title })
     case 'editsWaiting':
       return t('notices.editsWaiting', { title })
     case 'editsTooLarge':

@@ -36,7 +36,10 @@ import PageTags from './PageTags.vue'
 import RefusedChangeNotice from './RefusedChangeNotice.vue'
 import { shownPageIsCurrent } from './pageFreshness'
 import TitleField from './TitleField.vue'
-import type { PageDetail } from '../tree/types'
+import LeaveShareDialog from '../layout/LeaveShareDialog.vue'
+import { useSharedStore } from '../stores/shared'
+import { mayEdit } from '../tree/treeModel'
+import type { PageDetail, SharedPage } from '../tree/types'
 
 type PageEditorComponent = typeof import('../editor/PageEditor.vue').default
 
@@ -130,7 +133,6 @@ async function prepareOnline(found: PageDetail, userId: string, mine: number) {
   try {
     const repository = await offline.repository()
     const previous = await repository.findPage(userId, id)
-    const roleKnown = tree.workspace?.id === found.workspaceId
     const metadata: CachedPage = {
       userId,
       workspaceId: found.workspaceId,
@@ -138,7 +140,8 @@ async function prepareOnline(found: PageDetail, userId: string, mine: number) {
       title: found.page.title,
       inTrash: found.inTrash,
       ownTrash: found.page.deletedAt !== undefined,
-      canEdit: roleKnown ? tree.canEdit : (previous?.canEdit ?? false),
+      // The person's role on this page, from the server: it counts shares, which the workspace role does not (run 2.3).
+      canEdit: mayEdit(found.role),
       ready: previous?.workspaceId === found.workspaceId && previous.ready,
       lastOpened: Date.now(),
     }
@@ -276,7 +279,24 @@ const ownTrash = computed(() => detail.value?.page.deletedAt !== undefined)
 const shownId = computed(() => detail.value?.page.id ?? cached.value?.pageId)
 const shownTitle = computed(() => detail.value?.page.title ?? cached.value?.title ?? '')
 const shownInTrash = computed(() => detail.value?.inTrash ?? cached.value?.inTrash ?? false)
-const canEdit = computed(() => (auth.offline ? (cached.value?.canEdit ?? false) : tree.canEdit))
+/**
+ * Whether this page can be changed: the person's role on it (run 2.3), not their role in the workspace. The server's answer
+ * when the page was opened, and what it says since when access changed while the page was open (the sync store reads it
+ * again then). Offline, what the device kept with the page.
+ */
+const canEdit = computed(() => {
+  if (auth.offline) return cached.value?.canEdit ?? false
+  const found = detail.value
+  return mayEdit((found && tree.openRoles[found.page.id]) || found?.role)
+})
+// The share this page was given by, when it is the page itself that was shared with the person: "Leave" is there.
+const shared = useSharedStore()
+const sharedRoot = computed(() => (detail.value ? shared.forPage(detail.value.page.id) : undefined))
+const leaving = ref<SharedPage | null>(null)
+async function leftShare() {
+  await router.push({ name: 'home' })
+  await tree.refreshWorkspaces().catch(() => undefined)
+}
 const localStatus = computed(() => (shownId.value ? sync.localStatus(shownId.value) : null))
 const saveError = computed(() => storageFailed.value || !!localStatus.value?.error)
 function retryStorage() {
@@ -454,7 +474,7 @@ watch(
         }}
       </p>
       <button
-        v-if="!localOnly && ownTrash && tree.canEdit && detail"
+        v-if="!localOnly && ownTrash && canEdit && detail"
         type="button"
         class="min-h-11 rounded border border-border-strong px-space-lg text-label-md hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
         @click="tree.restore(detail.page.id)"
@@ -485,8 +505,19 @@ watch(
       >
         <AppIcon name="history" class="size-5" />
       </button>
+      <!-- A page that was shared with the person can be given up from here (run 2.3). -->
+      <button
+        v-if="!localOnly && detail && sharedRoot"
+        type="button"
+        class="min-h-11 shrink-0 rounded px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
+        data-testid="page-leave"
+        @click="leaving = sharedRoot"
+      >
+        {{ t('shared.leave') }}
+      </button>
       <SyncStatus :page-id="shownId" />
     </div>
+    <LeaveShareDialog :item="leaving" @close="leaving = null" @left="leftShare" />
 
     <div
       v-if="saveError"
@@ -526,7 +557,7 @@ watch(
       :key="`title-${detail.page.id}`"
       :page-id="detail.page.id"
       :title="detail.page.title"
-      :read-only="localOnly || !tree.canEdit || detail.inTrash"
+      :read-only="localOnly || !canEdit || detail.inTrash"
       @enter="editor?.focus()"
     />
     <h1 v-else class="text-headline-xl-mobile md:text-headline-xl">
@@ -537,7 +568,7 @@ watch(
       :key="`tags-${detail.page.id}`"
       :page-id="detail.page.id"
       :tags="detail.tags"
-      :read-only="localOnly || !tree.canEdit || detail.inTrash"
+      :read-only="localOnly || !canEdit || detail.inTrash"
     />
     <ChildPages v-if="detail" :page-id="detail.page.id" />
     <PageEditor
@@ -555,7 +586,7 @@ watch(
       v-if="historyOpen && historyPanel && detail"
       :page-id="detail.page.id"
       :page-title="detail.page.title"
-      :can-edit="!localOnly && tree.canEdit"
+      :can-edit="!localOnly && canEdit"
       :in-trash="detail.inTrash"
       @close="closeHistory"
       @restored="restoredVersion"

@@ -28,6 +28,7 @@ import { useFavoritesStore } from '../stores/favorites'
 import { useNotificationsStore } from '../stores/notifications'
 import { useOfflineStore } from '../stores/offline'
 import { useRecentStore } from '../stores/recent'
+import { useSharedStore } from '../stores/shared'
 import { useSearchStore } from '../stores/search'
 import { useSyncStore } from '../stores/sync'
 import { useTagsStore } from '../stores/tags'
@@ -49,6 +50,7 @@ const offline = useOfflineStore()
 const tags = useTagsStore()
 const favorites = useFavoritesStore()
 const recent = useRecentStore()
+const shared = useSharedStore()
 useKeepLostEdits()
 
 // From the md breakpoint (48 rem) the sidebar stays beside the page; below it, a drawer opens from a button.
@@ -115,6 +117,7 @@ async function startOnce() {
     await tree.init()
     routeReady.value = tree.loaded
     void favorites.load()
+    void shared.load()
   } catch (error) {
     if (error instanceof ApiError && error.code === 'network_error' && route.name === 'page') {
       auth.enterOffline()
@@ -131,6 +134,7 @@ onMounted(() => {
   const userId = auth.user?.id ?? auth.offlineUserId
   if (userId) void sync.loadRecoveries(userId)
   favorites.watchFocus()
+  shared.watchFocus()
   window.addEventListener('storage', onStorage)
   // Capturing, so that the editor does not take the key first; the browser would otherwise use it for its own search.
   window.addEventListener('keydown', onShortcut, true)
@@ -143,6 +147,7 @@ onBeforeUnmount(() => {
   tags.reset()
   favorites.reset()
   recent.reset()
+  shared.reset()
   sync.destroy()
 })
 

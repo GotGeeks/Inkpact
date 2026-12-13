@@ -85,6 +85,62 @@ describe('WorkspaceSwitcher', () => {
     expect(item('New workspace')).toBeDefined()
   })
 
+  describe('a workspace that is only shared with the person (run 2.3)', () => {
+    const shared: OtherWorkspace = {
+      summary: {
+        id: 'w3',
+        name: 'Aardvark club',
+        role: null,
+        shared: true,
+        createdAt: '2026-04-01T00:00:00Z',
+      },
+      pages: outline(['Minutes']),
+      shares: [{ pageId: 'Minutes', role: 'viewer' }],
+    }
+
+    it('lists it after their own, under its own heading, as shared with them', async () => {
+      await shell('/', 'en', [club, shared])
+      await openMenu()
+
+      const radios = menuItems().filter((el) => el.getAttribute('role') === 'menuitemradio')
+      expect(radios.map((el) => el.textContent?.replace(/\s+/g, ''))).toEqual([
+        'ClubViewer',
+        'PrivateOwner',
+        'AardvarkclubSharedwithyou',
+      ])
+      const headings = [
+        ...document.body.querySelectorAll('[data-testid="workspace-shared-heading"]'),
+      ]
+      expect(headings.map((el) => el.textContent)).toEqual(['Shared with me'])
+    })
+
+    it('has no heading when nothing is only shared', async () => {
+      await shell()
+      await openMenu()
+
+      expect(document.body.querySelector('[data-testid="workspace-shared-heading"]')).toBeNull()
+    })
+
+    it('opens it, shows only what is shared, and says it is shared with the person', async () => {
+      await shell('/', 'en', [club, shared])
+
+      await choose('Aardvark club')
+
+      await vi.waitFor(() => expect(treeItems()).toEqual(['Minutes']))
+      const trigger = wrapper!.get('[data-testid="workspace-switcher"]')
+      expect(trigger.text()).toContain('Shared with you')
+      expect(wrapper!.findAll('button').map((b) => b.text())).not.toContain('New page')
+    })
+
+    it('says it in Dutch', async () => {
+      await shell('/', 'nl', [shared])
+      await openMenu()
+
+      expect(document.body.textContent).toContain('Met mij gedeeld')
+      expect(item('Aardvark club').textContent).toContain('Met jou gedeeld')
+    })
+  })
+
   it('opens another workspace: its tree, its favorites and its start page', async () => {
     const { server } = await shell()
 

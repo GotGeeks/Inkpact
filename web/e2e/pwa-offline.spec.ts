@@ -92,10 +92,15 @@ test('a confirmed cached page remains readable after access becomes read-only', 
     window.fetch = async (input, init) => {
       const response = await original(input, init)
       const url = new URL(input instanceof Request ? input.url : String(input), location.href)
-      if (url.pathname !== '/api/workspaces') return response
+      // The role of a page comes with the page itself (run 2.3), and a workspace's with the list of workspaces.
+      const ofPage = /^\/api\/pages\/[^/]+$/.test(url.pathname)
+      if (url.pathname !== '/api/workspaces' && !ofPage) return response
       state.__permissionChecks = (state.__permissionChecks ?? 0) + 1
-      const workspaces: { role: string }[] = await response.json()
-      return new Response(JSON.stringify(workspaces.map((item) => ({ ...item, role: 'viewer' }))), {
+      const body: { role: string } | { role: string }[] = await response.json()
+      const readOnly = Array.isArray(body)
+        ? body.map((item) => ({ ...item, role: 'viewer' }))
+        : { ...body, role: 'viewer' }
+      return new Response(JSON.stringify(readOnly), {
         status: response.status,
         statusText: response.statusText,
         headers: response.headers,

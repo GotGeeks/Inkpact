@@ -100,6 +100,7 @@ describe('the sync store', () => {
       workspaceId: 'w1',
       inTrash: false,
       tags: [],
+      role: 'owner',
     })
     const fetchMock = stubApi([
       state({ setupRequired: false, user, csrfToken: 't' }),
@@ -167,6 +168,7 @@ describe('the sync store', () => {
             workspaceId: 'w1',
             inTrash: false,
             tags: [],
+            role: 'owner',
           }),
       },
     ])
@@ -189,6 +191,64 @@ describe('the sync store', () => {
     expect(trees.workspaces.map((item) => item.id)).toEqual(['w2'])
     expect(reads()).toBe(before + 1)
     sync.destroy()
+  })
+
+  describe('the role on the page, not in the workspace (run 2.3)', () => {
+    async function openWith(workspaceRole: 'viewer' | null, pageRole: 'viewer' | 'editor') {
+      const user = { id: 'u1', email: 'jos@example.com', displayName: 'Jos', isAdmin: false }
+      const workspace = {
+        id: 'w1',
+        name: 'Club',
+        role: workspaceRole,
+        createdAt: '2026-03-01T00:00:00Z',
+      }
+      const shares = [{ pageId: page, role: pageRole }]
+      stubApi([
+        state({ setupRequired: false, user, csrfToken: 't' }),
+        { method: 'GET', path: '/api/workspaces', respond: () => jsonResponse(200, [workspace]) },
+        {
+          method: 'GET',
+          path: '/api/workspaces/w1/pages',
+          respond: () => jsonResponse(200, { treeVersion: 1, pages: [], shares }),
+        },
+        { method: 'GET', path: '/api/workspaces/w1/trash', respond: () => jsonResponse(200, []) },
+        {
+          method: 'GET',
+          path: `/api/pages/${page}`,
+          respond: () =>
+            jsonResponse(200, {
+              page: { id: page, title: 'Agenda', parentId: null },
+              workspaceId: 'w1',
+              inTrash: false,
+              tags: [],
+              role: pageRole,
+            }),
+        },
+      ])
+      await useAuthStore().load()
+      const trees = useTreeStore()
+      await trees.init()
+      const sync = useSyncStore()
+      sync.open(page)
+      await vi.waitFor(() => expect(sync.pages[page]?.state).toBe('synced'))
+      return { sync, trees }
+    }
+
+    it('opens a page for editing when a share gives the editor role, though the workspace gives viewer', async () => {
+      const { sync, trees } = await openWith('viewer', 'editor')
+
+      expect(sync.pages[page]!.readOnly).toBe(false)
+      expect(trees.openRoles[page]).toBe('editor')
+      sync.destroy()
+    })
+
+    it('opens it read-only for a viewer share, also with no role in the workspace at all', async () => {
+      const { sync, trees } = await openWith(null, 'viewer')
+
+      expect(sync.pages[page]!.readOnly).toBe(true)
+      expect(trees.openRoles[page]).toBe('viewer')
+      sync.destroy()
+    })
   })
 
   it('tells the person about an error that belongs to the connection', async () => {

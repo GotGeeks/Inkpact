@@ -7,6 +7,7 @@ import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import SidebarTree from '../tree/SidebarTree.vue'
 import FavoritesList from './FavoritesList.vue'
+import SharedWithMe from './SharedWithMe.vue'
 import UserMenu from './UserMenu.vue'
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
 
@@ -57,6 +58,8 @@ async function openSearch() {
       @open="emit('open', $event)"
       @created="emit('created', $event)"
     />
+
+    <SharedWithMe :selected-id="selectedId" @navigate="emit('navigate')" />
 
     <nav class="px-space-xs" :aria-label="t('tags.navLabel')">
       <RouterLink

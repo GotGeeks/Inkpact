@@ -682,7 +682,8 @@
     "openCopy": "Open de kopie",
     "openCopyAlt": "Open de kopie van je offline wijzigingen aan “{title}”",
     "dismiss": "Sluiten",
-    "versionRestored": "“{title}” is terug zoals het toen was. Wat het daarvoor was, blijft bewaard in de geschiedenis."
+    "versionRestored": "“{title}” is terug zoals het toen was. Wat het daarvoor was, blijft bewaard in de geschiedenis.",
+    "editsKeptOwn": "Wat je offline in “{title}” typte, is intussen elders weggehaald. Je mag daar geen pagina’s naast zetten, dus het staat in een kopie in je eigen werkruimte."
   },
   "favorites": {
     "navLabel": "Favorieten",
@@ -892,6 +893,18 @@
       "name": "Naam",
       "create": "Werkruimte maken",
       "cancel": "Annuleren"
-    }
+    },
+    "sharedHeading": "Met mij gedeeld",
+    "sharedRole": "Met jou gedeeld"
+  },
+  "shared": {
+    "label": "Met mij gedeeld",
+    "sharedBy": "Gedeeld door {name} · {role}",
+    "open": "“{title}” openen",
+    "leave": "Verlaten",
+    "leaveLabel": "“{title}” verlaten",
+    "leaveTitle": "“{title}” verlaten?",
+    "leaveDescription": "Deze pagina en alles erin verdwijnt uit je zijbalk. {name} kan de pagina opnieuw met je delen.",
+    "cancel": "Annuleren"
   }
 }

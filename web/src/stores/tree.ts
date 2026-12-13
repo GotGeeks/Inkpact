@@ -1,13 +1,15 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError, api } from '../api'
-import { ancestorIds } from '../tree/treeModel'
+import { ancestorIds, mayEdit, pageRole } from '../tree/treeModel'
 import type {
   PageChange,
   PageDetail,
   PageNode,
   Position,
+  Role,
   TreeResponse,
+  TreeShare,
   WorkspaceSummary,
 } from '../tree/types'
 import { useAuthStore } from './auth'
@@ -42,15 +44,21 @@ export const MAX_OWNED_WORKSPACES = 50
 const byAge = (a: WorkspaceSummary, b: WorkspaceSummary) =>
   Date.parse(a.createdAt) - Date.parse(b.createdAt)
 
-/** The person's own workspace: the oldest one they own (setup's, or the one made with their account), else the first. */
+/**
+ * The person's own workspace: the oldest one they own (setup's, or the one made with their account), else the first of
+ * those they are in, else one they only have shares in.
+ */
 export function ownWorkspace(list: WorkspaceSummary[]): WorkspaceSummary | null {
   const owned = list.filter((item) => item.role === 'owner').sort(byAge)
-  return owned[0] ?? list[0] ?? null
+  return owned[0] ?? list.find((item) => !item.shared) ?? list[0] ?? null
 }
 
-/** The list as the switcher shows it: by name, then the oldest first. */
+/** The list as the switcher shows it: the person's workspaces by name, then the oldest first; those shared with them after. */
 function sorted(list: WorkspaceSummary[]): WorkspaceSummary[] {
-  return [...list].sort((a, b) => a.name.localeCompare(b.name) || byAge(a, b))
+  return [...list].sort(
+    (a, b) =>
+      Number(!!a.shared) - Number(!!b.shared) || a.name.localeCompare(b.name) || byAge(a, b),
+  )
 }
 
 const expandedKey = (workspaceId: string) => `inkpact.tree.expanded.${workspaceId}`
@@ -80,6 +88,13 @@ export const useTreeStore = defineStore('tree', () => {
   const workspaces = ref<WorkspaceSummary[]>([])
   const pages = ref<PageNode[]>([])
   const trash = ref<PageNode[]>([])
+  /** The person's shares on pages of this tree (run 2.3): empty for an editor or owner of the workspace. */
+  const shares = ref<TreeShare[]>([])
+  /**
+   * The role the server last gave for a page that is open, which is read again whenever access changes (run 2.2): it is
+   * what the page view goes by, since a share can change while the page is open and the tree is read a moment later.
+   */
+  const openRoles = ref<Record<string, Role>>({})
   const treeVersion = ref(0)
   const loaded = ref(false)
   const expanded = ref<Set<string>>(new Set())
@@ -101,9 +116,27 @@ export const useTreeStore = defineStore('tree', () => {
     listedIds.value = ids
   }
 
-  const canEdit = computed(
-    () => workspace.value?.role === 'owner' || workspace.value?.role === 'editor',
-  )
+  /** Whether the person may change the workspace: its top level, its imports, its tags. A share does not give that. */
+  const canEdit = computed(() => mayEdit(workspace.value?.role))
+  /** The person's role on a page of the tree: the workspace role, raised by a share on it or above it (run 2.3). */
+  function roleOf(id: string): Role | null {
+    return pageRole(pages.value, shares.value, workspace.value?.role ?? null, id)
+  }
+  /** Whether the page and what it holds can be changed: renamed, added to. */
+  function canEditPage(id: string): boolean {
+    return mayEdit(roleOf(id))
+  }
+  /**
+   * Whether pages can be put in this place, or taken out of it, or moved or trashed under it: under a page, an editor's role
+   * on that page; at the top level (null), the workspace role. What a shared notebook's row asks for moving or trashing it.
+   */
+  function canChangePlace(parentId: string | null): boolean {
+    return parentId === null ? canEdit.value : canEditPage(parentId)
+  }
+  /** Remembers the role the server gave for an open page. */
+  function noteOpenRole(pageId: string, role: Role) {
+    if (openRoles.value[pageId] !== role) openRoles.value = { ...openRoles.value, [pageId]: role }
+  }
   const byId = computed(() => new Map(pages.value.map((page) => [page.id, page])))
 
   const userId = () => {
@@ -134,6 +167,7 @@ export const useTreeStore = defineStore('tree', () => {
     workspace.value = next
     pages.value = []
     trash.value = []
+    shares.value = []
     treeVersion.value = 0
     expanded.value = readExpanded(next.id)
   }
@@ -238,6 +272,7 @@ export const useTreeStore = defineStore('tree', () => {
       return false
     }
     pages.value = tree.pages
+    shares.value = tree.shares ?? []
     treeVersion.value = tree.treeVersion
     trash.value = trashed
     return true
@@ -376,6 +411,8 @@ export const useTreeStore = defineStore('tree', () => {
     workspaces.value = []
     pages.value = []
     trash.value = []
+    shares.value = []
+    openRoles.value = {}
     treeVersion.value = 0
     loaded.value = false
     expanded.value = new Set()
@@ -388,10 +425,16 @@ export const useTreeStore = defineStore('tree', () => {
     listedIds,
     pages,
     trash,
+    shares,
+    openRoles,
     treeVersion,
     loaded,
     expanded,
     canEdit,
+    roleOf,
+    canEditPage,
+    canChangePlace,
+    noteOpenRole,
     byId,
     init,
     load,

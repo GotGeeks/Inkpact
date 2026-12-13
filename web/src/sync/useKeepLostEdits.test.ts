@@ -59,12 +59,14 @@ async function typedOfflineIntoAReplacedPage(
   locale: Locale = 'en',
   title = 'Plan',
   otherWorkspaces: OtherWorkspace[] = [],
+  options: Parameters<typeof fakeTree>[0] = {},
 ) {
   server = fakeTree({
     pages: outline(['Work', '  Plan']).map((page) =>
       page.id === 'Plan' ? { ...page, title } : page,
     ),
     otherWorkspaces,
+    ...options,
   })
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -261,6 +263,66 @@ describe('useKeepLostEdits', () => {
 
     await vi.waitFor(() => expect(posts()).toHaveLength(1))
     expect(posts()[0]!.path).toBe('/api/workspaces/w1/pages')
+  })
+
+  describe('when the person may not add a page beside the original (run 2.3)', () => {
+    const mine: OtherWorkspace = {
+      summary: { id: 'w9', name: 'Mine', role: 'owner', createdAt: '2025-01-01T00:00:00Z' },
+    }
+    const editsKept = () =>
+      useNotificationsStore().notices.filter((notice) => notice.type === 'editsKept')
+
+    it('puts the copy beside it for an editor of its parent, as a share on the notebook gives', async () => {
+      await typedOfflineIntoAReplacedPage('en', 'Plan', [mine], {
+        role: 'viewer',
+        pageRoles: { Work: 'editor', Plan: 'editor' },
+      })
+
+      await reconnect()
+
+      await vi.waitFor(() => expect(posts()).toHaveLength(1))
+      expect(posts()[0]!.path).toBe('/api/workspaces/w1/pages')
+      expect(posts()[0]!.body).toMatchObject({ parentId: 'Work', afterId: 'Plan' })
+      await vi.waitFor(() => expect(editsKept()).toHaveLength(1))
+      expect(editsKept()[0]).toMatchObject({ inOwnWorkspace: false })
+    })
+
+    it('puts it at the top of their own workspace for a share on the page alone, and says so', async () => {
+      await typedOfflineIntoAReplacedPage('en', 'Plan', [mine], {
+        role: 'viewer',
+        pageRoles: { Plan: 'editor' },
+      })
+
+      await reconnect()
+
+      await vi.waitFor(() => expect(posts()).toHaveLength(1))
+      expect(posts()[0]!.path).toBe('/api/workspaces/w9/pages')
+      expect(posts()[0]!.body).toMatchObject({ parentId: null, afterId: null })
+      await vi.waitFor(() => expect(editsKept()).toHaveLength(1))
+      expect(editsKept()[0]).toMatchObject({ inOwnWorkspace: true })
+    })
+
+    it('does the same for someone who only has shares in the workspace', async () => {
+      await typedOfflineIntoAReplacedPage('en', 'Plan', [mine], {
+        role: null,
+        pageRoles: { Plan: 'editor' },
+      })
+
+      await reconnect()
+
+      await vi.waitFor(() => expect(posts()).toHaveLength(1))
+      expect(posts()[0]!.path).toBe('/api/workspaces/w9/pages')
+    })
+
+    it('keeps it beside the page for an editor of the workspace, without asking about the parent', async () => {
+      await typedOfflineIntoAReplacedPage('en', 'Plan', [mine])
+
+      await reconnect()
+
+      await vi.waitFor(() => expect(posts()).toHaveLength(1))
+      expect(posts()[0]!.path).toBe('/api/workspaces/w1/pages')
+      expect(server.fetch.mock.calls.map(([path]) => String(path))).not.toContain('/api/pages/Work')
+    })
   })
 
   it('forgets what waited to be kept when the person leaves, so nobody who signs in next gets it', async () => {
