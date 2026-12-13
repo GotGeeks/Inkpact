@@ -116,4 +116,25 @@ public class SecurityHeadersTests(PostgresFixture postgres) : IClassFixture<Post
         response.Headers.GetValues("X-Content-Type-Options").ShouldBe(["nosniff"]);
         (await response.Content.ReadAsStringAsync()).ShouldContain("server_error");
     }
+
+    [Theory]
+    [InlineData("/s", true)]
+    [InlineData("/s/anything", true)]
+    [InlineData("/api/links/open", true)]
+    [InlineData("/api/links/6f9619ff-8b86-d011-b42d-00c04fc964ff/tree", true)]
+    [InlineData("/", false)]
+    [InlineData("/p/6f9619ff-8b86-d011-b42d-00c04fc964ff", false)]
+    [InlineData("/settings", false)]
+    [InlineData("/api/health", false)]
+    [InlineData("/api/auth/state", false)]
+    public async Task What_a_share_link_leads_to_is_not_for_search_engines_and_nothing_else_says_so(string path, bool noindex)
+    {
+        var response = await _client.GetAsync(path);
+
+        response.Headers.TryGetValues("X-Robots-Tag", out var values).ShouldBe(noindex);
+        if (noindex)
+        {
+            values.ShouldBe(["noindex"]);
+        }
+    }
 }

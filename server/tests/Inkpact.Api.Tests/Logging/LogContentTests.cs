@@ -98,6 +98,34 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         (await owner.PostJsonAsync($"/api/pages/{pageId}/shares", new { email = $"{Marker}-nobody@example.com", role = "viewer" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await owner.DeleteJsonAsync($"/api/pages/{pageId}/shares/{shareId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
+        // Share links (run 2.4): made with a password, one refused for its password, the address with the token, opened by someone
+        // without an account with a wrong and a right password and with a token that is none, and a file a guest adds.
+        var madeLink = await owner.PostJsonAsync($"/api/pages/{pageId}/links", new { role = "editor", password = $"{Marker}-link password" });
+        madeLink.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var linkJson = await madeLink.Content.ReadFromJsonAsync<JsonElement>();
+        var linkId = linkJson.GetProperty("id").GetGuid();
+        var linkUrl = linkJson.GetProperty("url").GetString()!;
+        var linkToken = linkUrl[(linkUrl.IndexOf('#') + 1)..];
+        (await owner.PostJsonAsync($"/api/pages/{pageId}/links", new { role = $"{Marker} role", password = $"{Marker}-refused password" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await owner.GetAsync($"/api/pages/{pageId}/links")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        using (var guest = factory.CreateClient())
+        {
+            (await guest.PostJsonAsync("/api/links/open", new { token = linkToken, password = $"{Marker}-wrong password" })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+            (await guest.PostJsonAsync("/api/links/open", new { token = $"{Marker}-not-a-token" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await guest.PostJsonAsync("/api/links/open", new { token = linkToken, password = $"{Marker}-link password" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await guest.GetAsync($"/api/links/{linkId}/tree")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await guest.GetAsync($"/api/links/{linkId}/pages/{pageId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            var guestUpload = new HttpRequestMessage(HttpMethod.Post, $"/api/links/{linkId}/pages/{pageId}/attachments?name={Marker}-guest-file.txt")
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes($"{Marker} in a guest's file")),
+            };
+            guestUpload.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            guestUpload.Headers.Add(CsrfProtection.HeaderName, (await guest.GetStateAsync()).CsrfToken);
+            (await guest.SendAsync(guestUpload)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        }
+
+        (await owner.DeleteJsonAsync($"/api/pages/{pageId}/links/{linkId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
         // A file, by name and by content.
         var upload = new HttpRequestMessage(HttpMethod.Post, $"/api/pages/{pageId}/attachments?name={Marker}-file.txt")
         {
@@ -183,6 +211,8 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             .Where(e => e.Message.Contains(Marker, StringComparison.OrdinalIgnoreCase))
             .Select(e => $"{e.Level} {e.Category}: {e.Message}")
             .ShouldBeEmpty();
+        // A share link's token is a secret like a password, and has no marker in it.
+        factory.Logs.Entries.Where(e => e.Message.Contains(linkToken, StringComparison.Ordinal)).Select(e => e.Category).ShouldBeEmpty();
 
         NpgsqlConnection.ClearAllPools();
     }

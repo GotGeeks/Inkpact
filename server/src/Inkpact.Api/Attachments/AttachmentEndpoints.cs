@@ -44,8 +44,22 @@ public static class AttachmentEndpoints
     }
 
     /// <summary>The raw file is the body; its name is in the query, as headers cannot carry every name a file can have.</summary>
-    private static async Task<IResult> Upload(
+    private static Task<IResult> Upload(
         Guid pageId,
+        string? name,
+        HttpContext http,
+        AttachmentService attachments,
+        AttachmentOptions options,
+        CancellationToken cancellationToken) =>
+        UploadAsync(pageId, http.UserId(), name, http, attachments, options, cancellationToken);
+
+    /// <summary>
+    /// The upload itself. <paramref name="userId"/> is who the file is attributed to: null for a guest of a share link (run 2.4),
+    /// never read from the request here, as a guest's browser may also hold a session of someone else.
+    /// </summary>
+    internal static async Task<IResult> UploadAsync(
+        Guid pageId,
+        Guid? userId,
         string? name,
         HttpContext http,
         AttachmentService attachments,
@@ -73,7 +87,6 @@ public static class AttachmentEndpoints
         AttachmentDto? added;
         try
         {
-            var userId = http.UserId();
             added = await attachments.AddAsync(pageId, userId, name, http.Request.Body, cancellationToken);
         }
         catch (FileTooLargeException)
@@ -105,7 +118,7 @@ public static class AttachmentEndpoints
         return Results.Ok(new AdoptedAttachments(adopted.ToDictionary(pair => pair.Key, pair => pair.Value)));
     }
 
-    private static async Task<IResult> Download(Guid attachmentId, HttpContext http, AttachmentService attachments, CancellationToken cancellationToken)
+    internal static async Task<IResult> Download(Guid attachmentId, HttpContext http, AttachmentService attachments, CancellationToken cancellationToken)
     {
         if (await attachments.OpenAsync(attachmentId, cancellationToken) is not { } opened)
         {
