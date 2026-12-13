@@ -347,6 +347,25 @@ public sealed class YjsCodecContractTests(YjsSidecarFixture yjs, ITestOutputHelp
     }
 
     [Fact]
+    public async Task An_update_that_does_not_apply_is_named_by_its_place_among_the_updates_and_the_codec_keeps_working()
+    {
+        var good = EditStreams.Get(10, 1);
+        byte[] bad = [0xFF, 0xFF, 0xFF, 0xFF];
+
+        var compact = await Should.ThrowAsync<YjsBadUpdateException>(() => Codec.CompactAsync([good[0], bad, .. good.Skip(1)], default));
+        var fingerprint = await Should.ThrowAsync<YjsBadUpdateException>(() => Codec.FingerprintAsync([.. good, bad], default));
+        // The state vector the client sends is not counted, and a broken one is not a bad update.
+        var diff = await Should.ThrowAsync<YjsBadUpdateException>(() => Codec.DiffAsync(Array.Empty<byte>(), [good[0], bad], default));
+        var vector = await Should.ThrowAsync<YjsRejectedException>(() => Codec.DiffAsync(new byte[] { 255, 255, 255 }, good, default));
+
+        compact.Index.ShouldBe(1);
+        fingerprint.Index.ShouldBe(good.Count);
+        diff.Index.ShouldBe(1);
+        vector.ShouldNotBeOfType<YjsBadUpdateException>();
+        (await Codec.CompactAsync(good, default)).State.ShouldNotBeEmpty();
+    }
+
+    [Fact]
     public async Task Ten_thousand_updates_compact_quickly()
     {
         var fixture = YjsFixture.Load("tiptap-10k");

@@ -13,6 +13,11 @@ export const STATUS_OK = 0
 export const STATUS_ERROR = 1
 /** The content given to build or replace a page is not what the editor's schema allows (`InvalidContentError`). */
 export const STATUS_INVALID_CONTENT = 2
+/**
+ * One of the updates to replay does not apply (`BadUpdateError`). The one part of the answer is the position of that update in
+ * the list the server sent to replay, in decimal text (run 2.2b).
+ */
+export const STATUS_BAD_UPDATE = 3
 
 export class FrameTooLargeError extends Error {
   constructor(length: number) {

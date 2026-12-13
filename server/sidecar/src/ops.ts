@@ -6,7 +6,7 @@ import { plainText } from './text.ts'
 import yjsPackage from 'yjs/package.json' with { type: 'json' }
 
 /** Bumped when the frames or the operations change in a way an old server could not follow. */
-export const PROTOCOL_VERSION = '2'
+export const PROTOCOL_VERSION = '3'
 
 export const OP_PING = 0
 export const OP_DIFF = 1
@@ -19,6 +19,22 @@ export const OP_LINKS = 7
 
 const utf8 = (value: string) => Buffer.from(value, 'utf8')
 
+/**
+ * One of the updates to replay does not apply: bytes that are not a Yjs update. `index` is its place in the list that was
+ * replayed (the snapshot first, if the request has one). The sidecar answers it with its own status (`STATUS_BAD_UPDATE`), so
+ * the server can set that one update aside instead of failing the page for good (run 2.2b).
+ */
+export class BadUpdateError extends Error {
+  readonly index: number
+
+  constructor(index: number, cause: unknown) {
+    super(
+      `update ${index} does not apply: ${cause instanceof Error ? cause.message : String(cause)}`,
+    )
+    this.index = index
+  }
+}
+
 /** What separates the page ids of the links parts. */
 const LINE = String.fromCharCode(10)
 
@@ -30,13 +46,29 @@ const LINE = String.fromCharCode(10)
  */
 function replay(updates: readonly Uint8Array[]): Y.Doc {
   const doc = new Y.Doc()
+  let index = 0
   try {
-    for (const update of updates) Y.applyUpdate(doc, update)
+    for (; index < updates.length; index++) Y.applyUpdate(doc, updates[index]!)
   } catch (error) {
     doc.destroy()
-    throw error
+    throw new BadUpdateError(index, error)
   }
   return doc
+}
+
+/**
+ * A replay of something the sidecar made itself (the state it just encoded, or an update it just built), not of the server's
+ * inputs. A failure there is a bug, not a bad update: its index would point at the wrong one of the server's inputs, so it is
+ * a plain error.
+ */
+function ownReplay<T>(run: () => T): T {
+  try {
+    return run()
+  } catch (error) {
+    if (error instanceof BadUpdateError)
+      throw new Error(`the sidecar's own output does not apply: ${error.message}`)
+    throw error
+  }
 }
 
 /** The state vector plus the delete set, both in sorted order: equal for equal CRDT documents, whatever they hold. */
@@ -78,7 +110,7 @@ function compact(inputs: Uint8Array[]): Uint8Array[] {
     const stateVector = Y.encodeStateVector(doc)
     const replayFingerprint = fingerprint(doc)
     // The state read back on its own fresh document: catches an encoding that does not round-trip.
-    const stateFingerprint = withReplay([state], fingerprint)
+    const stateFingerprint = ownReplay(() => withReplay([state], fingerprint))
     const links = utf8(pageLinks(doc).join(LINE))
     return [state, stateVector, replayFingerprint, stateFingerprint, utf8(plainText(doc)), links]
   })
@@ -110,7 +142,7 @@ function replace([json, ...inputs]: Uint8Array[]): Uint8Array[] {
     const before = fingerprint(doc)
     const update = replaceDocument(doc, content)
     const after = fingerprint(doc)
-    if (!Buffer.from(withReplay([...inputs, update], fingerprint)).equals(after))
+    if (!Buffer.from(ownReplay(() => withReplay([...inputs, update], fingerprint))).equals(after))
       throw new Error('the replacement does not read back as the page it was made on')
     return [update, Y.encodeStateVector(doc), after, utf8(plainText(doc)), before]
   })

@@ -23,7 +23,7 @@ internal enum SidecarOp : byte
 /// <summary>
 /// One running sidecar process and the conversation with it. All integers are little-endian u32:
 /// <c>request: [length][id][op: u8][count][count × ([length][bytes])]</c> and
-/// <c>response: [length][id][status: u8, 0 = ok, 1 = error, 2 = invalid content][count][count × ([length][bytes])]</c>, where <c>length</c> counts the
+/// <c>response: [length][id][status: u8, 0 = ok, 1 = error, 2 = invalid content, 3 = bad update][count][count × ([length][bytes])]</c>, where <c>length</c> counts the
 /// bytes after it. Requests are answered in order, but responses are matched by id anyway. When the process is gone
 /// (exited, killed, or its output no longer makes sense) the session is over for good; the supervisor starts a new one.
 /// </summary>
@@ -38,6 +38,9 @@ internal sealed class SidecarSession : IDisposable
 
     /// <summary>The content to build or replace a page with is not what the editor's schema allows.</summary>
     private const byte StatusInvalidContent = 2;
+
+    /// <summary>One of the updates to replay does not apply; the one part is its position in the list that was sent (run 2.2b).</summary>
+    private const byte StatusBadUpdate = 3;
     private const int MaxResponseParts = 16;
     private const int ErrorLinesKept = 20;
 
@@ -158,6 +161,13 @@ internal sealed class SidecarSession : IDisposable
         if (response.Failure is not null)
         {
             throw response.Failure;
+        }
+
+        if (response.Status == StatusBadUpdate
+            && response.Parts is [var position]
+            && int.TryParse(Encoding.UTF8.GetString(position), out var index) && index >= 0)
+        {
+            throw new YjsBadUpdateException(index);
         }
 
         if (response.Status != StatusOk)

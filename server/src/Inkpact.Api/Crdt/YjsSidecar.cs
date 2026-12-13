@@ -14,7 +14,7 @@ namespace Inkpact.Api.Crdt;
 public sealed class YjsSidecar(SidecarOptions options, string contentRoot, TimeProvider time, ILogger<YjsSidecar> logger)
     : BackgroundService, IYjsCodec
 {
-    private const string ProtocolVersion = "2";
+    private const string ProtocolVersion = "3";
 
     private static readonly TimeSpan MinBackoff = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(1);
