@@ -17,9 +17,9 @@ public sealed record ShareSummary(
 
 /// <summary>
 /// A page shared with the person who asks, in a workspace they are not a member of (run 2.3): where it is, who shared it,
-/// the role it gives and since when.
+/// the role it gives and since when. <c>ShareId</c> is what they send to leave it (<c>DELETE .../shares/{shareId}</c>).
 /// </summary>
-public sealed record SharedWithMe(Guid PageId, string Title, Guid WorkspaceId, string WorkspaceName, string Role, string SharedBy, DateTimeOffset SharedAt);
+public sealed record SharedWithMe(Guid ShareId, Guid PageId, string Title, Guid WorkspaceId, string WorkspaceName, string Role, string SharedBy, DateTimeOffset SharedAt);
 
 /// <summary>
 /// Sharing a page with one person (run 2.2): a role on the page and everything below it. Only members of the workspace with
@@ -56,7 +56,7 @@ public static class ShareEndpoints
     {
         var userId = http.UserId();
         var rows = await db.Database.SqlQuery<SharedRow>($"""
-            SELECT c.page_id AS "PageId", p.title AS "Title", c.workspace_id AS "WorkspaceId", w.name AS "WorkspaceName",
+            SELECT c.share_id AS "ShareId", c.page_id AS "PageId", p.title AS "Title", c.workspace_id AS "WorkspaceId", w.name AS "WorkspaceName",
                    c.role AS "Role", u.display_name AS "SharedBy", c.created_at AS "SharedAt"
             FROM counting_shares({userId}) c
             JOIN pages p ON p.id = c.page_id
@@ -73,12 +73,14 @@ public static class ShareEndpoints
             ORDER BY c.created_at DESC, c.share_id
             LIMIT {MaxShared}
             """).ToListAsync(cancellationToken);
-        return Results.Ok(rows.Select(r => new SharedWithMe(r.PageId, r.Title, r.WorkspaceId, r.WorkspaceName, r.Role, r.SharedBy, r.SharedAt)));
+        return Results.Ok(rows.Select(r => new SharedWithMe(r.ShareId, r.PageId, r.Title, r.WorkspaceId, r.WorkspaceName, r.Role, r.SharedBy, r.SharedAt)));
     }
 
     // What the raw query returns; the names match the aliases in the SQL.
     private sealed class SharedRow
     {
+        public Guid ShareId { get; set; }
+
         public Guid PageId { get; set; }
 
         public string Title { get; set; } = "";

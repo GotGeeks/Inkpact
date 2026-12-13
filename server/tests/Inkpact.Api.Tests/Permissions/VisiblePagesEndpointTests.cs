@@ -437,6 +437,7 @@ public class VisiblePagesEndpointTests(PostgresFixture postgres) : IClassFixture
         shared.Select(s => (s.PageId, s.Title, s.WorkspaceName, s.Role, s.SharedBy))
             .ShouldBe([(minutes, "Minutes", "Club", "viewer", "Jos"), (_kitchen, "Kitchen", "Private", "editor", "Jos"), (_private, "Private notes", "Private", "viewer", "Jos")]);
         shared[0].WorkspaceId.ShouldBe(club);
+        shared.Select(s => s.ShareId).Distinct().Count().ShouldBe(3);
     }
 
     [Fact]

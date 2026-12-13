@@ -31,12 +31,17 @@ afterEach(() => {
 async function mountTree(
   options: {
     pages?: typeof pages
-    role?: 'owner' | 'editor' | 'viewer'
+    role?: 'owner' | 'editor' | 'viewer' | null
+    shares?: { pageId: string; role: 'editor' | 'viewer' }[]
     selectedId?: string | null
     open?: string[]
   } = {},
 ) {
-  const server = fakeTree({ pages: options.pages ?? pages, role: options.role })
+  const server = fakeTree({
+    pages: options.pages ?? pages,
+    role: options.role,
+    shares: options.shares,
+  })
   const pinia = createPinia()
   setActivePinia(pinia)
   const tree = useTreeStore()
@@ -618,5 +623,95 @@ describe('SidebarTree: the menu of a row', () => {
     const { row } = await mountTree()
 
     expect(row('B').get('button[aria-label="Actions for B"]').attributes('tabindex')).toBe('-1')
+  })
+})
+
+describe('SidebarTree: with a share (run 2.3)', () => {
+  // A viewer of the workspace with an editor share on A: A and everything in it is theirs to change, nothing else is.
+  const shared = { role: 'viewer' as const, shares: [{ pageId: 'A', role: 'editor' as const }] }
+  const actions = (row: (id: string) => ReturnType<VueWrapper['get']>, id: string) =>
+    row(id).find('button[aria-label^="Actions for"]').exists()
+
+  it('offers the row menu on the shared page and below it, and nowhere else', async () => {
+    const { row } = await mountTree({ ...shared, open: ['A'] })
+
+    expect(actions(row, 'A')).toBe(true)
+    expect(actions(row, 'A1')).toBe(true)
+    expect(actions(row, 'A2')).toBe(true)
+    expect(actions(row, 'B')).toBe(false)
+    expect(wrapper!.findAll('button').map((b) => b.text())).not.toContain('New page')
+  })
+
+  it('lets them rename and add pages in the notebook, but not move or trash the notebook itself', async () => {
+    const { key } = await mountTree({ ...shared, open: ['A'] })
+
+    await key('A', 'ContextMenu')
+    await flushPromises()
+    const own = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
+      el.textContent?.trim(),
+    )
+    expect(own).toEqual(['Rename', 'Add subpage', 'Add to favorites'])
+  })
+
+  it('lets them move and trash what is inside the notebook', async () => {
+    const { key } = await mountTree({ ...shared, open: ['A'] })
+
+    await key('A1', 'ContextMenu')
+    await flushPromises()
+    const inside = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
+      el.textContent?.trim(),
+    )
+    expect(inside).toEqual([
+      'Rename',
+      'Add subpage',
+      'Move to…',
+      'Add to favorites',
+      'Move to trash',
+    ])
+  })
+
+  it('does not trash the notebook with the Delete key, and trashes a page inside it', async () => {
+    const { key, server } = await mountTree({ ...shared, open: ['A'] })
+
+    await key('A', 'Delete')
+    expect(server.writes()).toEqual([])
+    await key('A2', 'Delete')
+
+    expect(server.writes().map((w) => w.path)).toEqual(['/api/pages/A2/trash'])
+  })
+
+  it('does not take a page out of the notebook with the keyboard, nor into it from outside', async () => {
+    const { key, server } = await mountTree({ ...shared, open: ['A'] })
+
+    // Out: A1 outdents to the top level, which asks for the workspace role.
+    await key('A1', 'ArrowLeft', { altKey: true })
+    // Within the notebook it is fine: A2 goes up above A1.
+    await key('A2', 'ArrowUp', { altKey: true })
+
+    expect(server.writes().map((w) => [w.path, w.body.parentId])).toEqual([
+      ['/api/pages/A2/move', 'A'],
+    ])
+  })
+
+  it('drags what is inside the notebook, not the notebook', async () => {
+    const { row } = await mountTree({ ...shared, open: ['A'] })
+
+    expect(row('A1').attributes('draggable')).toBe('true')
+    expect(row('A').attributes('draggable')).toBe('false')
+    expect(row('B').attributes('draggable')).toBe('false')
+  })
+
+  it('shows a workspace that is only shared as its shared pages, with nothing to add at the top', async () => {
+    const { row, tree } = await mountTree({
+      role: null,
+      pages: outline(['A', '  A1']),
+      shares: [{ pageId: 'A', role: 'viewer' }],
+      open: ['A'],
+    })
+
+    expect(tree.canEdit).toBe(false)
+    expect(tree.roleOf('A1')).toBe('viewer')
+    expect(actions(row, 'A')).toBe(false)
+    expect(wrapper!.findAll('button').map((b) => b.text())).not.toContain('New page')
   })
 })

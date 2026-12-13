@@ -5,7 +5,14 @@ import type { OpenInvite } from '../settings/invites'
 import type { Member } from '../settings/members'
 import type { VersionInfo } from '../stores/version'
 import type { TagPagesResponse, TagRef, WorkspaceTag } from '../tags/types'
-import type { PageChange, PageNode, WorkspaceSummary } from '../tree/types'
+import type {
+  PageChange,
+  PageNode,
+  Role,
+  SharedPage,
+  TreeShare,
+  WorkspaceSummary,
+} from '../tree/types'
 
 export const workspace: WorkspaceSummary = {
   id: 'w1',
@@ -18,6 +25,8 @@ export const workspace: WorkspaceSummary = {
 export interface OtherWorkspace {
   summary: WorkspaceSummary
   pages?: PageNode[]
+  /** The person's shares on its pages (run 2.3), as its tree answers them. */
+  shares?: TreeShare[]
 }
 
 /** Builds pages from an outline, two spaces of indent per level, in tree order. Ids are the titles. */
@@ -73,6 +82,10 @@ export interface FakeTree {
   members: () => Member[]
   /** What reading the members answers from now on: a list, or a Response for an error. */
   setMembers: (answer: Member[] | Response) => void
+  /** What `GET /api/shared` answers from now on (run 2.3). */
+  setShared: (items: SharedPage[]) => void
+  /** The open workspace's shares, as its tree answers them from now on. */
+  setShares: (shares: TreeShare[]) => void
 }
 
 /** The person signed in (Jos, `u1`) as a member of the open workspace, with their role in it. */
@@ -122,6 +135,12 @@ export function fakeTree(
     invites?: OpenInvite[]
     /** The open workspace's members; Jos alone, with the role, without it. Removing Jos (leaving) takes it off the list. */
     members?: Member[]
+    /** The person's shares on pages of the open workspace, as its tree answers them; none without it. */
+    shares?: TreeShare[]
+    /** The pages shared with the person in workspaces they are not in (`GET /api/shared`); none without it. */
+    shared?: SharedPage[]
+    /** The role the server gives for a page by its id, when it is not the workspace's role (a share, run 2.3). */
+    pageRoles?: Record<string, Role>
   } = {},
 ): FakeTree {
   let pages = initial.pages ?? []
@@ -141,12 +160,17 @@ export function fakeTree(
     Object.entries(initial.backlinks ?? {}),
   )
   const backlinkReads: string[] = []
-  const others = new Map<string, { summary: WorkspaceSummary; pages: PageNode[] }>(
+  const others = new Map<
+    string,
+    { summary: WorkspaceSummary; pages: PageNode[]; shares: TreeShare[] }
+  >(
     (initial.otherWorkspaces ?? []).map((other) => [
       other.summary.id,
-      { summary: other.summary, pages: other.pages ?? [] },
+      { summary: other.summary, pages: other.pages ?? [], shares: other.shares ?? [] },
     ]),
   )
+  let shares = [...(initial.shares ?? [])]
+  let shared = [...(initial.shared ?? [])]
   let nextWorkspace = 1
 
   // Tags: who has which (by id), and every tag's current name, so a rename or a reused name agrees everywhere.
@@ -188,7 +212,9 @@ export function fakeTree(
       }
       if (path === '/api/workspaces')
         return jsonResponse(200, [
-          ...(left ? [] : [{ ...workspace, role: initial.role ?? 'owner' }]),
+          ...(left
+            ? []
+            : [{ ...workspace, role: initial.role === undefined ? 'owner' : initial.role }]),
           ...[...others.values()].map((other) => other.summary),
         ])
       if (path === `/api/workspaces/${workspace.id}/members`)
@@ -200,18 +226,19 @@ export function fakeTree(
       const other = ofOther ? others.get(ofOther[1]!) : undefined
       if (ofOther && other) {
         return ofOther[2] === 'pages'
-          ? jsonResponse(200, { treeVersion: 1, pages: other.pages })
+          ? jsonResponse(200, { treeVersion: 1, pages: other.pages, shares: other.shares })
           : jsonResponse(200, [])
       }
       if (path === `/api/workspaces/${workspace.id}/invites`)
         return invitesAnswer?.clone() ?? jsonResponse(200, invites)
+      if (path === '/api/shared') return jsonResponse(200, shared)
       if (path === '/api/version')
         return jsonResponse(
           200,
           initial.version ?? { version: '0.1.0', development: false, update: null },
         )
       if (path === `/api/workspaces/${workspace.id}/pages`)
-        return jsonResponse(200, { treeVersion: 1, pages })
+        return jsonResponse(200, { treeVersion: 1, pages, shares })
       if (path === `/api/workspaces/${workspace.id}/trash`) return jsonResponse(200, trash)
       if (path === `/api/workspaces/${workspace.id}/favorites`) return jsonResponse(200, favorites)
       if (path === `/api/workspaces/${workspace.id}/recent`) return jsonResponse(200, recent)
@@ -238,6 +265,11 @@ export function fakeTree(
             inTrash: false,
             workspaceId: elsewhere.summary.id,
             tags: [],
+            role:
+              initial.pageRoles?.[single[1]!] ??
+              elsewhere.summary.role ??
+              elsewhere.shares.find((s) => s.pageId === single[1])?.role ??
+              'viewer',
           })
         }
         const page = [...pages, ...trash].find((p) => p.id === single[1])
@@ -248,6 +280,9 @@ export function fakeTree(
                 trash.some((p) => p.id === page.id) || (initial.hidden ?? []).includes(page.id),
               workspaceId: workspace.id,
               tags: tagsOf(page.id),
+              role:
+                initial.pageRoles?.[page.id] ??
+                (initial.role === undefined ? 'owner' : (initial.role ?? 'viewer')),
             })
           : jsonResponse(404, { code: 'not_found' })
       }
@@ -343,7 +378,7 @@ export function fakeTree(
         role: 'owner',
         createdAt: '2026-12-01T00:00:00Z',
       }
-      others.set(summary.id, { summary, pages: [] })
+      others.set(summary.id, { summary, pages: [], shares: [] })
       return jsonResponse(201, summary)
     }
     const renamed = /^\/api\/workspaces\/([^/]+)$/.exec(path)
@@ -355,6 +390,15 @@ export function fakeTree(
       if (!known) return jsonResponse(404, { code: 'not_found' })
       known.summary = { ...known.summary, name }
       return jsonResponse(200, known.summary)
+    }
+
+    const leaving = /^\/api\/pages\/([^/]+)\/shares\/([^/]+)$/.exec(path)
+    if (leaving && method === 'DELETE') {
+      const known = shared.some((item) => item.shareId === decodeURIComponent(leaving[2]!))
+      shared = shared.filter((item) => item.shareId !== decodeURIComponent(leaving[2]!))
+      return known
+        ? new Response(null, { status: 204 })
+        : jsonResponse(404, { code: 'share_not_found' })
     }
 
     const favoriteOf = /^\/api\/pages\/([^/]+)\/favorite$/.exec(path)
@@ -448,6 +492,12 @@ export function fakeTree(
         invites = [...answer]
         invitesAnswer = null
       }
+    },
+    setShared: (items) => {
+      shared = [...items]
+    },
+    setShares: (next) => {
+      shares = [...next]
     },
     members: () => members,
     setMembers: (answer) => {

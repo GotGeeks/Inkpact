@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import AppIcon from '../components/AppIcon.vue'
+import { useSharedStore } from '../stores/shared'
+import { useTreeStore } from '../stores/tree'
+import type { SharedPage } from '../tree/types'
+import LeaveShareDialog from './LeaveShareDialog.vue'
+
+/**
+ * "Shared with me" (run 2.3): the pages other people shared with the person, in workspaces they are not a member of, in
+ * every workspace's sidebar. A row opens the page, which opens its workspace; "Leave" gives the share up. Nothing shows
+ * when nothing is shared with them.
+ */
+defineProps<{ selectedId: string | null }>()
+const emit = defineEmits<{ navigate: [] }>()
+
+const { t } = useI18n()
+const shared = useSharedStore()
+const tree = useTreeStore()
+const route = useRoute()
+const router = useRouter()
+
+const leaving = ref<SharedPage | null>(null)
+
+const roleName = (role: SharedPage['role']) => t(`workspaces.role.${role}`)
+
+/** The page that was left may be open: the person goes to the start, and the workspace list is read again. */
+async function left(item: SharedPage) {
+  if (route.name === 'page' && route.params.pageId === item.pageId) {
+    await router.push({ name: 'home' })
+  }
+  await tree.refreshWorkspaces().catch(() => undefined)
+}
+</script>
+
+<template>
+  <nav v-if="shared.items.length > 0" :aria-label="t('shared.label')" data-testid="shared-with-me">
+    <h2 class="px-space-md pb-space-xs text-label-xs text-on-surface-variant uppercase">
+      {{ t('shared.label') }}
+    </h2>
+    <ul class="max-h-48 overflow-y-auto px-space-xs">
+      <li v-for="item in shared.items" :key="item.shareId" class="group flex items-center">
+        <RouterLink
+          :to="{ name: 'page', params: { pageId: item.pageId } }"
+          :aria-current="item.pageId === selectedId ? 'page' : undefined"
+          :aria-label="t('shared.open', { title: item.title || t('tree.untitled') })"
+          class="flex min-h-11 min-w-0 flex-1 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface hover:bg-surface-elevated aria-[current=page]:bg-primary-container aria-[current=page]:text-on-primary-container focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
+          @click="emit('navigate')"
+        >
+          <AppIcon name="page" />
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate">{{ item.title || t('tree.untitled') }}</span>
+            <span class="truncate text-label-xs text-on-surface-variant">{{
+              t('shared.sharedBy', { name: item.sharedBy, role: roleName(item.role) })
+            }}</span>
+          </span>
+        </RouterLink>
+        <button
+          type="button"
+          :aria-label="t('shared.leaveLabel', { title: item.title || t('tree.untitled') })"
+          class="flex min-h-11 shrink-0 items-center rounded px-space-sm text-label-md text-on-surface-variant hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-8"
+          data-testid="shared-leave"
+          @click="leaving = item"
+        >
+          {{ t('shared.leave') }}
+        </button>
+      </li>
+    </ul>
+  </nav>
+  <!-- Outside the section: it goes when the last page is left, and the dialog still has to say that it was. -->
+  <LeaveShareDialog :item="leaving" @close="leaving = null" @left="left" />
+</template>

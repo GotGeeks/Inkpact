@@ -59,8 +59,12 @@ function focusRow(id: string) {
 const renamingId = ref<string | null>(null)
 const rowRefs = ref<Record<string, InstanceType<typeof TreeRow> | null>>({})
 
+/** Whether a page can be taken out of where it is: moved or trashed (editor on its parent too, run 2.2). */
+const canMovePage = (id: string) =>
+  tree.canEditPage(id) && tree.canChangePlace(tree.byId.get(id)?.parentId ?? null)
+
 function startRename(id: string) {
-  if (!tree.canEdit) return
+  if (!tree.canEditPage(id)) return
   renamingId.value = id
   void nextTick(() => rowRefs.value[id]?.focusInput())
 }
@@ -88,7 +92,9 @@ async function newPage(parentId: string | null = null) {
 
 async function moveWith(id: string, direction: MoveDirection) {
   const position = keyboardMove(tree.pages, id, direction)
-  if (position && (await tree.move(id, position))) focusRow(id)
+  // The page and the place it goes to must both be the person's to change, as the server asks.
+  if (!position || !canMovePage(id) || !tree.canChangePlace(position.parentId)) return
+  if (await tree.move(id, position)) focusRow(id)
 }
 
 async function trashRow(id: string) {
@@ -123,7 +129,7 @@ function onKeydown(event: KeyboardEvent, row: Row, index: number) {
       ArrowLeft: 'outdent',
     }
     const move = direction[event.key]
-    if (move && tree.canEdit) {
+    if (move && canMovePage(id)) {
       event.preventDefault()
       void moveWith(id, move)
     }
@@ -168,17 +174,17 @@ function onKeydown(event: KeyboardEvent, row: Row, index: number) {
       startRename(id)
       break
     case 'Delete':
-      if (tree.canEdit) {
+      if (canMovePage(id)) {
         event.preventDefault()
         void trashRow(id)
       }
       break
     case 'ContextMenu':
       event.preventDefault()
-      if (tree.canEdit) menuOpenId.value = id
+      if (tree.canEditPage(id)) menuOpenId.value = id
       break
     case 'F10':
-      if (event.shiftKey && tree.canEdit) {
+      if (event.shiftKey && tree.canEditPage(id)) {
         event.preventDefault()
         menuOpenId.value = id
       }
@@ -217,7 +223,8 @@ function onDragOver(event: DragEvent, row: Row) {
     event.clientY - element.getBoundingClientRect().top,
     element.getBoundingClientRect().height,
   )
-  if (!dropPosition(tree.pages, dragged, row.page.id, zone)) {
+  const target = dropPosition(tree.pages, dragged, row.page.id, zone)
+  if (!target || !tree.canChangePlace(target.parentId)) {
     hint.value = null
     return
   }
@@ -240,7 +247,7 @@ async function onDrop(event: DragEvent, row: Row) {
   clearDrag()
   if (!dragged || !zone) return
   const position = dropPosition(tree.pages, dragged, row.page.id, zone)
-  if (!position) return
+  if (!position || !tree.canChangePlace(position.parentId)) return
   event.preventDefault()
   if (await tree.move(dragged, position)) focusRow(dragged)
 }
@@ -289,10 +296,11 @@ defineExpose({ newPage })
         :tabbable="row.page.id === tabbableId"
         :renaming="renamingId === row.page.id"
         :menu-open="menuOpenId === row.page.id"
-        :can-edit="tree.canEdit"
+        :can-edit="tree.canEditPage(row.page.id)"
+        :can-move="canMovePage(row.page.id)"
         :drop-zone="hint?.id === row.page.id ? hint.zone : null"
         :dragging="draggingId === row.page.id"
-        :draggable="canDrag && tree.canEdit"
+        :draggable="canDrag && canMovePage(row.page.id)"
         :favorite="favorites.has(row.page.id)"
         @focusin="focusedId = row.page.id"
         @keydown="onKeydown($event, row, index)"

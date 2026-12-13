@@ -5,10 +5,12 @@ import { ApiError, api } from '../api'
 import { isOfflineIdentityEvent, readOfflineIdentity } from '../offline/identity'
 import type { OfflineDocument } from '../offline/offlineDocument'
 import type { CachedRecovery } from '../offline/types'
+import { mayEdit } from '../tree/treeModel'
 import type { PageDetail, WorkspaceSummary } from '../tree/types'
 import { useAuthStore } from './auth'
 import { useNotificationsStore } from './notifications'
 import { useOfflineStore } from './offline'
+import { useSharedStore } from './shared'
 import { useTreeStore } from './tree'
 import { newPageId } from '../sync/pageCopy'
 import {
@@ -209,9 +211,17 @@ export const useSyncStore = defineStore('sync', () => {
       if (mine !== generation || accountChanged.value) return 'stop'
       tree.updateWorkspaces(workspaces, read.since)
       const workspace = workspaces.find((item) => item.id === detail.workspaceId)
-      if (!workspace) return 'missing'
+      if (!workspace) {
+        void useSharedStore().load()
+        return 'missing'
+      }
       const document = documents.value.get(pageId)
-      const canEdit = workspace.role === 'owner' || workspace.role === 'editor'
+      // The person's role on this page (run 2.3), which counts shares; the workspace role alone would not.
+      const canEdit = mayEdit(detail.role)
+      // A share that changed under an open page changes the tree too: its buttons and its shares are read again.
+      if (tree.workspace?.id === detail.workspaceId && tree.roleOf(pageId) !== detail.role)
+        void tree.load().catch(() => undefined)
+      tree.noteOpenRole(pageId, detail.role)
       document?.refreshMetadata({
         ...document.metadata,
         title: detail.page.title,
@@ -227,8 +237,11 @@ export const useSyncStore = defineStore('sync', () => {
         identityChanged()
         return 'stop'
       }
-      if (error instanceof ApiError && (error.status === 403 || error.status === 404))
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        // A share that was taken away leaves the "Shared with me" list as the page closes (run 2.3).
+        void useSharedStore().load()
         return 'missing'
+      }
       if (!(error instanceof ApiError) || error.code !== 'network_error')
         console.error('The page permission could not be checked', error)
       return 'retry'

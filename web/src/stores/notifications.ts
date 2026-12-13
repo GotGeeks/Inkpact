@@ -10,8 +10,8 @@ export type Notice =
   | { type: 'trashed'; pageId: string; title: string }
   | { type: 'restored'; pageId: string; title: string; toTopLevel: boolean }
   | { type: 'pageCreated'; pageId: string; title: string }
-  /** Offline edits to the page titled `title` were deleted by a change from elsewhere, and kept in the page `pageId`. */
-  | { type: 'editsKept'; pageId: string; title: string }
+  /** Offline edits to the page titled `title` were deleted by a change from elsewhere, and kept in the page `pageId`; `inOwnWorkspace` when it is in the person's own workspace, since they may not add pages beside it (run 2.3). */
+  | { type: 'editsKept'; pageId: string; title: string; inOwnWorkspace?: boolean }
   /** The copy of such edits could not be made yet: it is tried again when the connection is back. */
   | { type: 'editsWaiting'; title: string }
   /** The copy of such edits is larger than the server takes (a page too large to open), so it cannot be made. */

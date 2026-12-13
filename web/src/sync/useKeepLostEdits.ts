@@ -4,6 +4,7 @@ import { ApiError, api } from '../api'
 import { useNotificationsStore } from '../stores/notifications'
 import { useSyncStore, type LostEdits } from '../stores/sync'
 import { ownWorkspace, useTreeStore } from '../stores/tree'
+import { mayEdit } from '../tree/treeModel'
 import type { PageChange, PageDetail } from '../tree/types'
 import { copyUpdate, toBase64 } from './pageCopy'
 
@@ -37,7 +38,9 @@ const tooLarge = (error: unknown) => error instanceof ApiError && error.code ===
  *
  * The page and its content are made by one request, with an id chosen here: when its answer is lost and it is sent again,
  * the server gives the page it made rather than a second one, and there is never a page without its content. When the
- * place beside the page is gone (it or its parent is in the trash), the copy goes to the top level. A copy that cannot be
+ * when the place beside the page is gone (it or its parent is in the trash), the copy goes to the top level. When the person
+XX (a viewer, or someone who has only a share on the page: editor on its parent is what it takes,
+ * run 2.2), it goes to the top level of their own workspace instead, and the notice says so (run 2.3). A copy that cannot be
  * made now is tried again when the connection is back or the workspace has been read, and the person is told once that it
  * is waiting. A copy the server says is too large is not tried again (it would send megabytes for the same answer), and the
  * person is told that once, also after having been told it was waiting. Either way the edits wait in the tab, and they go
@@ -73,6 +76,23 @@ export function useKeepLostEdits() {
     for (const key of [...told]) if (key.startsWith(`${id}:`)) told.delete(key)
   }
 
+  /** Whether the person may add a page under this parent: editor on it. A parent they cannot read, or that is gone, no. */
+  async function mayAddUnder(parentId: string, lost: LostEdits): Promise<boolean> {
+    try {
+      const parent = await api<PageDetail>(
+        'GET',
+        `/api/pages/${encodeURIComponent(parentId)}`,
+        undefined,
+        undefined,
+        lost.userId,
+      )
+      return mayEdit(parent.role)
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return false
+      throw error
+    }
+  }
+
   const stillWaiting = (lost: LostEdits) => sync.lostEdits.some((other) => other.id === lost.id)
 
   /** The page the edits were made on, as the server has it; null when it is gone altogether. */
@@ -99,13 +119,30 @@ export function useKeepLostEdits() {
       const original = await pageOf(lost)
       // A page that is gone has no workspace to ask about: its copy goes to the person's own (run 2.1: not the one that
       // happens to be open, which can be shared).
-      const workspaceId =
+      let workspaceId =
         original?.workspaceId ??
         lost.workspaceId ??
         ownWorkspace(tree.workspaces)?.id ??
         tree.workspace?.id
       if (!workspaceId) return
       title = original?.page.title || title
+
+      // Beside the page, when it is there and not in the trash. Someone who may not change the top level of its workspace
+      // (a viewer, or with shares only) may still add a page beside it when they are an editor of its parent, as with a share
+      // on a notebook; otherwise the copy goes to their own workspace (run 2.3).
+      let beside = original && !original.inTrash ? original.page : null
+      let inOwnWorkspace = false
+      const listed = tree.workspaces.find((workspace) => workspace.id === workspaceId)
+      if (original && listed && !mayEdit(listed.role)) {
+        const placeBeside = beside?.parentId ? await mayAddUnder(beside.parentId, lost) : false
+        const own = ownWorkspace(tree.workspaces)
+        if (!placeBeside && own && own.id !== workspaceId) {
+          workspaceId = own.id
+          beside = null
+          inOwnWorkspace = true
+        }
+      }
+      const target = workspaceId
 
       // As much of the original's title as fits beside the words around it.
       const room = MAX_TITLE_LENGTH - t('sync.offlineCopyTitle', { title: '' }).length
@@ -123,14 +160,13 @@ export function useKeepLostEdits() {
       const create = (parentId: string | null, afterId: string | null) =>
         api<PageChange>(
           'POST',
-          `/api/workspaces/${encodeURIComponent(workspaceId)}/pages`,
+          `/api/workspaces/${encodeURIComponent(target)}/pages`,
           { ...body, parentId, afterId },
           undefined,
           lost.userId,
         )
 
       let made: PageChange
-      const beside = original && !original.inTrash ? original.page : null
       try {
         made = await create(beside?.parentId ?? null, beside?.id ?? null)
       } catch (error) {
@@ -148,7 +184,7 @@ export function useKeepLostEdits() {
       if (!stillWaiting(lost)) return
       if (!(await sync.forgetLostEdits(lost.id))) return
       forget(lost.id)
-      notifications.post({ type: 'editsKept', pageId: made.page.id, title })
+      notifications.post({ type: 'editsKept', pageId: made.page.id, title, inOwnWorkspace })
       await tree.load().catch(() => undefined)
     } catch (error) {
       if (!stillWaiting(lost)) return

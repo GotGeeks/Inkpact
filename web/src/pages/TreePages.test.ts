@@ -121,6 +121,74 @@ describe('PageView', () => {
   })
 })
 
+describe('PageView: the role on the page, not in the workspace (run 2.3)', () => {
+  const title = () => wrapper!.get('[data-testid="page-title"]')
+  const shared = (pageId: string) => ({
+    shareId: 's1',
+    pageId,
+    title: pageId,
+    workspaceId: 'w2',
+    workspaceName: 'Club',
+    role: 'editor' as const,
+    sharedBy: 'Mira',
+    sharedAt: '2026-12-01T10:00:00Z',
+  })
+
+  it('can be edited with an editor share, though the workspace role is viewer', async () => {
+    await open('/p/Notes', {
+      pages: outline(['Notes']),
+      role: 'viewer',
+      pageRoles: { Notes: 'editor' },
+    })
+
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-title"]').exists()).toBe(true))
+    expect(title().attributes('readonly')).toBeUndefined()
+  })
+
+  it('cannot be edited with a viewer share, and for someone with no role in the workspace', async () => {
+    await open('/p/Notes', {
+      pages: outline(['Notes']),
+      role: null,
+      pageRoles: { Notes: 'viewer' },
+    })
+
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-title"]').exists()).toBe(true))
+    expect(title().attributes('readonly')).toBeDefined()
+  })
+
+  it('has no Leave for a page that is not shared with the person', async () => {
+    await open('/p/Notes', { pages: outline(['Notes']) })
+
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-title"]').exists()).toBe(true))
+    expect(wrapper!.find('[data-testid="page-leave"]').exists()).toBe(false)
+  })
+
+  it('gives up a page that was shared with the person, after asking, and goes to the start page', async () => {
+    const { server, router } = await open('/p/Notes', {
+      pages: outline(['Notes']),
+      role: null,
+      pageRoles: { Notes: 'editor' },
+      shared: [shared('Notes')],
+    })
+
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-leave"]').exists()).toBe(true))
+    await wrapper!.get('[data-testid="page-leave"]').trigger('click')
+    await flushPromises()
+    const confirm = [
+      ...document.body.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="leave-share-dialog"] button',
+      ),
+    ].find((button) => button.textContent?.trim() === 'Leave')!
+    confirm.click()
+    await flushPromises()
+
+    expect(server.writes().map((w) => `${w.method} ${w.path}`)).toContain(
+      'DELETE /api/pages/Notes/shares/s1',
+    )
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+  })
+})
+
 describe('the pages in a page', () => {
   const library = outline(['Work', '  Plans', '    Q1', '    Q2', '  Ideas', '  ', 'Home'])
   library[5] = { ...library[5]!, id: 'blank', title: '' }

@@ -1,0 +1,177 @@
+import type { Browser, Page, TestInfo } from '@playwright/test'
+import { SIGNED_OUT } from './credentials'
+import { expect, test } from './fixtures'
+import {
+  closeDrawer,
+  csrf,
+  expectHome,
+  inviteThroughApi,
+  openSidebar,
+  rowFor,
+  workspaceWithPage,
+} from './helpers'
+
+/**
+ * Sharing, seen by the person it is shared with (run 2.3, PR 2). The administrator (the account the specs share) makes a
+ * workspace of its own per test with a notebook and a private page, and shares only the notebook with a fresh account that
+ * is not in that workspace (it joined another one of the administrator's, to have an account). The shares are made through
+ * the API: the dialog is the next PR.
+ */
+
+const stamp = (testInfo: TestInfo) =>
+  `${testInfo.project.name}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+const PASSWORD = 'a long passphrase for the guest'
+
+/** Someone without an account makes one through an invite into another workspace, and is left in the app. */
+async function guestThrough(browser: Browser, admin: Page, testInfo: TestInfo, name: string) {
+  const email = `${name.toLowerCase()}-${stamp(testInfo)}@example.com`
+  const { workspaceId: lobby } = await workspaceWithPage(
+    admin,
+    `Lobby ${stamp(testInfo)}`,
+    'Welcome',
+  )
+  const link = await inviteThroughApi(admin, lobby, email, 'viewer')
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const page = await context.newPage()
+  await page.goto(link)
+  await page.getByLabel('Your name').fill(name)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Create account and join' }).click()
+  await expectHome(page)
+  return { context, page, email }
+}
+
+async function api(admin: Page, method: 'POST' | 'DELETE', path: string, data?: object) {
+  // Every write is JSON, a delete too: the server refuses another content type.
+  const response = await admin.request.fetch(path, {
+    method,
+    headers: await csrf(admin),
+    data: data ?? {},
+  })
+  expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBe(
+    true,
+  )
+  return response
+}
+
+/** The administrator's workspace, with the notebook that is shared and a page that is not. */
+async function household(admin: Page, testInfo: TestInfo) {
+  const name = `Household ${stamp(testInfo)}`
+  const notebook = `Shared notebook ${stamp(testInfo)}`
+  const { workspaceId, pageId } = await workspaceWithPage(admin, name, notebook)
+  const secret = `Private notes ${stamp(testInfo)}`
+  const made = await api(admin, 'POST', `/api/workspaces/${workspaceId}/pages`, {
+    title: secret,
+    parentId: null,
+  })
+  const secretId = ((await made.json()) as { page: { id: string } }).page.id
+  return { name, notebook, notebookId: pageId, secret, secretId, workspaceId }
+}
+
+const sharedSection = (page: Page) => page.getByTestId('shared-with-me')
+
+test('someone finds a shared notebook, reads it, is made editor while it is open, and loses it when the share goes', async ({
+  page: admin,
+  browser,
+}, testInfo) => {
+  const home = await household(admin, testInfo)
+  const guest = await guestThrough(browser, admin, testInfo, 'Anna')
+  const share = await api(admin, 'POST', `/api/pages/${home.notebookId}/shares`, {
+    email: guest.email,
+    role: 'viewer',
+  })
+  const shareId = ((await share.json()) as { id: string }).id
+  const anna = guest.page
+
+  // The section lists it, with who shared it, and opens the page in its workspace.
+  await anna.reload()
+  await openSidebar(anna)
+  await expect(sharedSection(anna)).toContainText(home.notebook)
+  await expect(sharedSection(anna)).toContainText('Shared by E2E Admin · Viewer')
+  await sharedSection(anna)
+    .getByRole('link', { name: new RegExp(home.notebook) })
+    .click()
+  await closeDrawer(anna)
+  await expect(anna.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(home.notebook)
+
+  // Read-only: a viewer share. And only the notebook shows of the workspace.
+  const body = anna.getByTestId('editor').locator('.ProseMirror')
+  await expect(body).toHaveAttribute('contenteditable', 'false')
+  await expect(anna.getByRole('textbox', { name: 'Title', exact: true })).toHaveAttribute(
+    'readonly',
+    '',
+  )
+  await openSidebar(anna)
+  await expect(anna.getByTestId('workspace-name')).toHaveText(home.name)
+  await expect(rowFor(anna, home.notebook)).toBeVisible()
+  await expect(anna.locator('[role="treeitem"]').filter({ hasText: home.secret })).toHaveCount(0)
+  await expect(anna.getByRole('button', { name: 'New page' })).toHaveCount(0)
+  await closeDrawer(anna)
+
+  // The owner makes them editor while the page is open: they can type at once, without a reload.
+  await api(admin, 'POST', `/api/pages/${home.notebookId}/shares`, {
+    email: guest.email,
+    role: 'editor',
+  })
+  await expect(body).toHaveAttribute('contenteditable', 'true')
+  await body.click()
+  await anna.keyboard.type('Milk and eggs')
+  await expect(body).toContainText('Milk and eggs')
+
+  // They add a page inside the notebook, and search finds it.
+  await openSidebar(anna)
+  await rowFor(anna, home.notebook).hover()
+  await anna
+    .getByRole('button', { name: /^Actions for/ })
+    .first()
+    .click()
+  await anna.getByRole('menuitem', { name: 'Add subpage' }).click()
+  const title = `Recipes ${stamp(testInfo)}`
+  const field = anna.getByRole('textbox', { name: 'Page title' })
+  await expect(field).toBeFocused()
+  await field.fill(title)
+  await field.press('Enter')
+  await expect(rowFor(anna, title)).toBeVisible()
+  const found = await anna.request.get(`/api/workspaces/${home.workspaceId}/search?q=Recipes`)
+  expect(((await found.json()) as { results: unknown[] }).results).toHaveLength(1)
+  const hidden = await anna.request.get(`/api/workspaces/${home.workspaceId}/search?q=Private`)
+  expect(((await hidden.json()) as { results: unknown[] }).results).toHaveLength(0)
+
+  // The owner takes the share away: the page closes, and the section empties.
+  await api(admin, 'DELETE', `/api/pages/${home.notebookId}/shares/${shareId}`)
+  await expect(
+    anna.getByRole('heading', { level: 1, name: 'This page could not be found' }),
+  ).toBeVisible()
+  await anna.reload()
+  await openSidebar(anna)
+  await expect(sharedSection(anna)).toHaveCount(0)
+  await guest.context.close()
+})
+
+test('someone gives up a shared page with Leave, after being asked', async ({
+  page: admin,
+  browser,
+}, testInfo) => {
+  const home = await household(admin, testInfo)
+  const guest = await guestThrough(browser, admin, testInfo, 'Bo')
+  await api(admin, 'POST', `/api/pages/${home.notebookId}/shares`, {
+    email: guest.email,
+    role: 'viewer',
+  })
+  const bo = guest.page
+  await bo.reload()
+  await openSidebar(bo)
+
+  await sharedSection(bo)
+    .getByRole('button', { name: /^Leave/ })
+    .click()
+  await expect(bo.getByRole('dialog')).toContainText('can share it with you again')
+  await bo.getByRole('dialog').getByRole('button', { name: 'Leave', exact: true }).click()
+
+  await expect(sharedSection(bo)).toHaveCount(0)
+  const left = await admin.request.get(`/api/pages/${home.notebookId}/shares`)
+  expect(
+    ((await left.json()) as unknown[]).filter((s) => JSON.stringify(s).includes(guest.email)),
+  ).toHaveLength(0)
+  await guest.context.close()
+})

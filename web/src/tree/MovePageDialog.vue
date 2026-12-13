@@ -19,7 +19,12 @@ const { t } = useI18n()
 const tree = useTreeStore()
 
 const page = computed(() => (props.pageId ? tree.byId.get(props.pageId) : undefined))
-const targets = computed(() => (props.pageId ? moveTargets(tree.pages, props.pageId) : []))
+// Only where the person may put pages: the top level needs the workspace role, a page an editor role on it (run 2.2).
+const targets = computed(() =>
+  props.pageId
+    ? moveTargets(tree.pages, props.pageId).filter((row) => tree.canEditPage(row.page.id))
+    : [],
+)
 
 const indent = [
   'ps-3',
@@ -63,7 +68,7 @@ const option =
         }}</DialogDescription>
 
         <ul class="min-h-0 flex-1 overflow-y-auto" role="list">
-          <li>
+          <li v-if="tree.canEdit">
             <button
               type="button"
               :class="[option, page?.parentId === null ? 'text-on-surface-variant' : '']"
