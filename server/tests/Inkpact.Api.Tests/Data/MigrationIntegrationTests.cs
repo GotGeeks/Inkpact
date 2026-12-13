@@ -124,7 +124,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         columns["page_history_state"].ShouldBe(["page_id", "captured_seq", "captured_updates", "failed_attempts", "waiting_attempts", "next_attempt_at", "failure", "failed_at"]);
         columns["page_restores"].ShouldBe(["operation_id", "page_id", "version_id", "user_id", "before_version_id", "restore_version_id", "title", "page_version", "created_at"]);
         columns["page_title_changes"].ShouldBe(["id", "page_id", "title", "page_version", "changed_at", "changed_by"]);
-        columns["attachments"].ShouldBe(["id", "page_id", "file_name", "content_type", "size", "sha256", "created_at", "created_by", "external_id", "external_source_type"]);
+        columns["attachments"].ShouldBe(["id", "page_id", "file_name", "content_type", "size", "sha256", "created_at", "created_by", "external_id", "external_source_type", "adopted_from_id"]);
         columns["tags"].ShouldBe(["id", "workspace_id", "name", "normalized_name", "external_source_type", "external_id", "created_at"]);
         columns["page_tags"].ShouldBe(["page_id", "tag_id"]);
         columns["reminders"].ShouldBe(["id", "page_id", "user_id", "remind_at", "delivered_at", "created_at"]);
