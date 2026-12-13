@@ -80,18 +80,37 @@ async function household(admin: Page, testInfo: TestInfo) {
 
 const sharedSection = (page: Page) => page.getByTestId('shared-with-me')
 
-test('someone finds a shared notebook, reads it, is made editor while it is open, and loses it when the share goes', async ({
+test('the owner shares a notebook in the dialog; the other person finds it, reads it, is made editor while it is open, and loses it when the share goes', async ({
   page: admin,
   browser,
 }, testInfo) => {
   const home = await household(admin, testInfo)
   const guest = await guestThrough(browser, admin, testInfo, 'Anna')
-  const share = await api(admin, 'POST', `/api/pages/${home.notebookId}/shares`, {
-    email: guest.email,
-    role: 'viewer',
-  })
-  const shareId = ((await share.json()) as { id: string }).id
   const anna = guest.page
+
+  // The owner shares the notebook in the dialog, from its row in the sidebar: an address with no account is refused in
+  // words, under the address, and then the person is added (as a viewer, which is the default).
+  await admin.goto(`/p/${home.notebookId}`)
+  await expect(admin.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(
+    home.notebook,
+  )
+  await openSidebar(admin)
+  await rowFor(admin, home.notebook).hover()
+  await admin.getByRole('button', { name: `Actions for ${home.notebook}` }).click()
+  await admin.getByRole('menuitem', { name: 'Share…' }).click()
+  const dialog = admin.getByRole('dialog', { name: `Share “${home.notebook}”` })
+  await expect(dialog).toContainText('Nobody has this page yet.')
+  await dialog.getByLabel('Email').fill(`nobody-${stamp(testInfo)}@example.com`)
+  await dialog.getByTestId('share-add').click()
+  await expect(dialog).toContainText('No account has this address')
+  await dialog.getByLabel('Email').fill(guest.email)
+  await dialog.getByTestId('share-add').click()
+  await expect(dialog.getByTestId('share-done')).toHaveText('Shared with Anna.')
+  const row = dialog.getByTestId('share-row').filter({ hasText: guest.email })
+  await expect(row).toContainText('Can view')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeHidden()
+  await closeDrawer(admin)
 
   // The section lists it, with who shared it, and opens the page in its workspace.
   await anna.reload()
@@ -119,10 +138,12 @@ test('someone finds a shared notebook, reads it, is made editor while it is open
   await closeDrawer(anna)
 
   // The owner makes them editor while the page is open: they can type at once, without a reload.
-  await api(admin, 'POST', `/api/pages/${home.notebookId}/shares`, {
-    email: guest.email,
-    role: 'editor',
-  })
+  await admin.getByTestId('page-share').click()
+  await row.getByTestId('share-role').click()
+  await admin.getByRole('menuitemradio', { name: 'Can edit' }).click()
+  await expect(dialog.getByTestId('share-done')).toHaveText('Anna can now edit this page.')
+  await expect(row).toContainText('Can edit')
+  await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(body).toHaveAttribute('contenteditable', 'true')
   await body.click()
   await anna.keyboard.type('Milk and eggs')
@@ -148,7 +169,13 @@ test('someone finds a shared notebook, reads it, is made editor while it is open
   expect(((await hidden.json()) as { results: unknown[] }).results).toHaveLength(0)
 
   // The owner takes the share away: the page closes, and the section empties.
-  await api(admin, 'DELETE', `/api/pages/${home.notebookId}/shares/${shareId}`)
+  await admin.getByTestId('page-share').click()
+  await row.getByTestId('share-remove').click()
+  await expect(dialog).toContainText('They lose it and everything in it.')
+  await row.getByTestId('share-confirm-remove').click()
+  await expect(dialog.getByTestId('share-done')).toHaveText('Anna no longer has this page.')
+  await expect(dialog.getByTestId('share-row')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(
     anna.getByRole('heading', { level: 1, name: 'This page could not be found' }),
   ).toBeVisible()
@@ -183,70 +210,5 @@ test('someone gives up a shared page with Leave, after being asked', async ({
   expect(
     ((await left.json()) as unknown[]).filter((s) => JSON.stringify(s).includes(guest.email)),
   ).toHaveLength(0)
-  await sendAway(admin, guest)
-})
-
-test('the owner shares a notebook in the dialog, changes the role while it is open, and takes it away', async ({
-  page: admin,
-  browser,
-}, testInfo) => {
-  const home = await household(admin, testInfo)
-  const guest = await guestThrough(browser, admin, testInfo, 'Cleo')
-  const cleo = guest.page
-  await admin.goto(`/p/${home.notebookId}`)
-  await expect(admin.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(
-    home.notebook,
-  )
-
-  // From the row of the notebook in the sidebar: an address with no account is refused in words, under the address.
-  await openSidebar(admin)
-  await rowFor(admin, home.notebook).hover()
-  await admin.getByRole('button', { name: `Actions for ${home.notebook}` }).click()
-  await admin.getByRole('menuitem', { name: 'Share…' }).click()
-  const dialog = admin.getByRole('dialog', { name: `Share “${home.notebook}”` })
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('Nobody has this page yet.')
-  await dialog.getByLabel('Email').fill(`nobody-${stamp(testInfo)}@example.com`)
-  await dialog.getByTestId('share-add').click()
-  await expect(dialog).toContainText('No account has this address')
-  await dialog.getByRole('button', { name: 'Close' }).click()
-  await expect(dialog).toBeHidden()
-  await closeDrawer(admin)
-
-  // From the page itself: viewer is the default, and the person finds the notebook.
-  await admin.getByTestId('page-share').click()
-  await dialog.getByLabel('Email').fill(guest.email)
-  await dialog.getByTestId('share-add').click()
-  await expect(dialog.getByTestId('share-done')).toHaveText('Shared with Cleo.')
-  const row = dialog.getByTestId('share-row').filter({ hasText: guest.email })
-  await expect(row).toContainText('Can view')
-
-  await cleo.reload()
-  await openSidebar(cleo)
-  await expect(sharedSection(cleo)).toContainText(home.notebook)
-  await sharedSection(cleo)
-    .getByRole('link', { name: new RegExp(home.notebook) })
-    .click()
-  await closeDrawer(cleo)
-  const body = cleo.getByTestId('editor').locator('.ProseMirror')
-  await expect(body).toHaveAttribute('contenteditable', 'false')
-
-  // The role changes in the dialog: the open page can be typed in at once.
-  await row.getByTestId('share-role').click()
-  await admin.getByRole('menuitemradio', { name: 'Can edit' }).click()
-  await expect(dialog.getByTestId('share-done')).toHaveText('Cleo can now edit this page.')
-  await expect(row).toContainText('Can edit')
-  await expect(body).toHaveAttribute('contenteditable', 'true')
-
-  // Taking it away asks first, and the page closes for the other person.
-  await row.getByTestId('share-remove').click()
-  await expect(dialog).toContainText('They lose it and everything in it.')
-  await row.getByTestId('share-confirm-remove').click()
-  await expect(dialog.getByTestId('share-done')).toHaveText('Cleo no longer has this page.')
-  await expect(dialog.getByTestId('share-row')).toHaveCount(0)
-  await expect(
-    cleo.getByRole('heading', { level: 1, name: 'This page could not be found' }),
-  ).toBeVisible()
-  await dialog.getByRole('button', { name: 'Close' }).click()
   await sendAway(admin, guest)
 })

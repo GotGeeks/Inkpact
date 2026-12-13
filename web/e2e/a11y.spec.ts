@@ -4,6 +4,7 @@ import { expect, test } from './fixtures'
 import { SIGNED_OUT } from './credentials'
 import {
   closeDrawer,
+  csrf,
   createPageNamed,
   inviteThroughApi,
   openSidebar,
@@ -502,11 +503,14 @@ test('the share dialog: empty, with an error, with a person, the role menu and t
   browser,
 }, testInfo) => {
   const email = `a11y-share-${testInfo.project.name}-${Date.now().toString(36)}@example.com`
-  const { workspaceId, pageId } = await workspaceWithPage(
-    page,
-    unique(testInfo, 'Sharing'),
-    unique(testInfo, 'A shared page'),
-  )
+  // In the workspace setup made: an account may own only so many workspaces, and the specs share one.
+  const workspaceId = await sharedWorkspaceId(page.request)
+  const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+    headers: await csrf(page),
+    data: { title: unique(testInfo, 'A shared page'), parentId: null },
+  })
+  expect(made.status()).toBe(201)
+  const pageId = ((await made.json()) as { page: { id: string } }).page.id
   const link = await inviteThroughApi(page, workspaceId, email, 'viewer')
   const context = await browser.newContext({ storageState: SIGNED_OUT })
   const guest = await context.newPage()
@@ -546,6 +550,18 @@ test('the share dialog: empty, with an error, with a person, the role menu and t
   await row.getByTestId('share-remove').press('Enter')
   await expect(row.getByRole('group')).toContainText('Remove Mira from this page?')
   await scan(page, testInfo, 'share dialog, a removal asked to be confirmed')
+
+  // The guest leaves the workspace again, so that its members stay as they were.
+  const members = (await (
+    await page.request.get(`/api/workspaces/${workspaceId}/members`)
+  ).json()) as { userId: string; email: string }[]
+  const added = members.find((member) => member.email === email)
+  if (added) {
+    await page.request.delete(`/api/workspaces/${workspaceId}/members/${added.userId}`, {
+      headers: await csrf(page),
+      data: {},
+    })
+  }
   await context.close()
 })
 
