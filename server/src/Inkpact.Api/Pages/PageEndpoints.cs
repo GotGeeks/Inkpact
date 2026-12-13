@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Claims;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Crdt;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tags;
@@ -130,7 +131,7 @@ public static class PageEndpoints
 
     private static async Task<IResult> Create(
         Guid workspaceId, CreatePageRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncOptions sync,
-        CancellationToken cancellationToken)
+        IYjsCodec codec, ILoggerFactory loggers, CancellationToken cancellationToken)
     {
         if (request.ExpectedUserId is { } expected
             && (!Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actual) || actual != expected))
@@ -156,6 +157,11 @@ public static class PageEndpoints
                 {
                     return Respond(error);
                 }
+
+                if (content is not null && !await IsYjsUpdateAsync(codec, content, loggers, cancellationToken))
+                {
+                    return Respond(new TreeError(StatusCodes.Status400BadRequest, "content_invalid", "content"));
+                }
             }
 
             Guid? userId = http.UserId();
@@ -170,6 +176,29 @@ public static class PageEndpoints
         var position = new Position(request.ParentId, request.AfterId, request.BeforeId);
         var result = await tree.CreateAsync(workspaceId, request.Title, position, seed, cancellationToken, PlacesOf(http, permissions));
         return Respond(result, StatusCodes.Status201Created);
+    }
+
+    /// <summary>
+    /// Whether the content of a create is something Yjs can apply (run 2.2b). Creating is rare, so it is checked here, which updates
+    /// the hub appends are not. A sidecar that is not available lets it through unchecked: compaction sets a bad one aside later, and
+    /// a copy of someone's offline edits is not lost because Node is restarting.
+    /// </summary>
+    private static async Task<bool> IsYjsUpdateAsync(IYjsCodec codec, byte[] content, ILoggerFactory loggers, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await codec.FingerprintAsync([content], cancellationToken);
+            return true;
+        }
+        catch (YjsRejectedException)
+        {
+            return false;
+        }
+        catch (YjsUnavailableException ex)
+        {
+            loggers.CreateLogger("Inkpact.Api.Pages.PageEndpoints").LogDebug(ex, "The content of a new page was stored unchecked: the Yjs sidecar is not available");
+            return true;
+        }
     }
 
     private static async Task<IResult> Rename(Guid pageId, RenamePageRequest request, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
