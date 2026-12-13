@@ -11,7 +11,7 @@ public sealed record SearchResponse(IReadOnlyList<SearchHit> Results, bool More 
 
 /// <summary>
 /// Full-text search in one workspace (run 1.17). Raw SQL, as the tree's recursive queries are: the pages that count are the
-/// ones <c>live_pages</c> gives, the same function the tree reads, so a page in the trash, or under one, is never found.
+/// ones <c>visible_live_pages</c> gives (the live pages the person may see), the same function the tree reads, so a page in the trash, or under one, is never found.
 /// </summary>
 public sealed class SearchService(InkpactDbContext db)
 {
@@ -36,7 +36,7 @@ public sealed class SearchService(InkpactDbContext db)
     /// those are ranked among the <see cref="TextCandidates"/> that were edited last; a search with more matches than that
     /// (two letters in a large workspace) answers <c>More</c>, as it does whenever the list is not all there is.
     /// </summary>
-    public async Task<SearchResponse> SearchAsync(Guid workspaceId, string? text, CancellationToken cancellationToken = default)
+    public async Task<SearchResponse> SearchAsync(Guid userId, Guid workspaceId, string? text, CancellationToken cancellationToken = default)
     {
         var words = SearchWords.Split(text);
         if (words.Count == 0)
@@ -53,7 +53,7 @@ public sealed class SearchService(InkpactDbContext db)
         // always comes before a text match. The snippet is the text around the first matching word, which the regular
         // expression finds as the index would (case and accents left out) and stops at.
         var rows = await db.Database.SqlQuery<HitRow>($"""
-            WITH live AS MATERIALIZED (SELECT page_id AS id FROM live_pages({workspaceId})),
+            WITH live AS MATERIALIZED (SELECT page_id AS id FROM visible_live_pages({userId}, {workspaceId})),
             q AS (
                 SELECT to_tsquery('inkpact_search', {query}) AS query,
                        to_tsquery('inkpact_search', {inText}) AS in_text

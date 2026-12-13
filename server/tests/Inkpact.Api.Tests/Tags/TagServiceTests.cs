@@ -240,7 +240,7 @@ public class TagServiceTests(PostgresFixture postgres) : TagTestBase(postgres)
         await WithTagsAsync(tags => tags.ChangeTagsAsync(trashed, ["Work", "Gone"], []));
         await TrashPageAsync(trashed);
 
-        var list = await WithTagsAsync(tags => tags.GetWorkspaceTagsAsync(WorkspaceId));
+        var list = await WithTagsAsync(tags => tags.GetWorkspaceTagsAsync(UserId, WorkspaceId));
 
         list.Select(t => (t.Name, t.PageCount)).ShouldBe([("Work", 1)]);
     }
@@ -258,9 +258,9 @@ public class TagServiceTests(PostgresFixture postgres) : TagTestBase(postgres)
         }
 
         await TrashPageAsync(trashed);
-        var tagId = (await WithTagsAsync(tags => tags.GetWorkspaceTagsAsync(WorkspaceId))).Single().Id;
+        var tagId = (await WithTagsAsync(tags => tags.GetWorkspaceTagsAsync(UserId, WorkspaceId))).Single().Id;
 
-        var result = await WithTagsAsync(tags => tags.GetTagPagesAsync(WorkspaceId, tagId));
+        var result = await WithTagsAsync(tags => tags.GetTagPagesAsync(UserId, WorkspaceId, tagId));
 
         result.Value!.Items.ShouldBe(
         [
@@ -329,7 +329,7 @@ public class TagServiceTests(PostgresFixture postgres) : TagTestBase(postgres)
             await db.SaveChangesAsync();
         }
 
-        var result = (await WithTagsAsync(tags => tags.GetTagPagesAsync(WorkspaceId, tagId))).Value!;
+        var result = (await WithTagsAsync(tags => tags.GetTagPagesAsync(UserId, WorkspaceId, tagId))).Value!;
 
         result.Items.Count.ShouldBe(TagService.MaxTagPages);
         result.More.ShouldBeTrue();
@@ -348,7 +348,7 @@ public class TagServiceTests(PostgresFixture postgres) : TagTestBase(postgres)
         }
 
         var tagId = (await AllTagsAsync()).Single().Id;
-        var result = (await WithTagsAsync(tags => tags.GetTagPagesAsync(WorkspaceId, tagId))).Value!;
+        var result = (await WithTagsAsync(tags => tags.GetTagPagesAsync(UserId, WorkspaceId, tagId))).Value!;
 
         result.Items.Select(i => (i.Title, i.ParentTitle)).ShouldBe([("Apple", "Notebook"), ("banana", "Notebook"), ("cherry", "Notebook")]);
     }
@@ -359,7 +359,7 @@ public class TagServiceTests(PostgresFixture postgres) : TagTestBase(postgres)
         var page = await CreatePageAsync();
         var tag = (await SucceededAsync(WithTagsAsync(tags => tags.ChangeTagsAsync(page, ["Work"], [])))).Single();
 
-        var result = await WithTagsAsync(tags => tags.GetTagPagesAsync(Guid.NewGuid(), tag.Id));
+        var result = await WithTagsAsync(tags => tags.GetTagPagesAsync(UserId, Guid.NewGuid(), tag.Id));
 
         result.Error!.Code.ShouldBe("not_found");
     }

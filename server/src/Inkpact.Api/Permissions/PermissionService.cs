@@ -17,6 +17,13 @@ public interface IPermissionService
     Task<WorkspaceRole> GetWorkspaceRoleAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// What the user may open of the workspace: their role when they are a member, else viewer when a share to them in it
+    /// counts, else <see cref="WorkspaceRole.None"/>. Viewer here is not a right to read the workspace, only to ask for the
+    /// pages a share reaches (run 2.3).
+    /// </summary>
+    Task<WorkspaceRole> GetWorkspaceAccessAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Locks and rereads the membership until the current transaction ends, for a commit-time permission check.
     /// A caller that also locks the workspace must take that lock first.
     /// </summary>
@@ -66,6 +73,7 @@ public sealed class PermissionService(InkpactDbContext db) : IPermissionService
     private readonly Dictionary<Guid, Guid?> _pageWorkspaces = [];
     private readonly Dictionary<(Guid User, Guid Page), WorkspaceRole> _pageRoles = [];
     private readonly Dictionary<(Guid User, Guid Workspace), bool> _shares = [];
+    private readonly Dictionary<(Guid User, Guid Workspace), bool> _countingShares = [];
     private readonly Dictionary<Guid, Guid?> _attachmentPages = [];
     private readonly Dictionary<Guid, bool> _admins = [];
 
@@ -77,6 +85,25 @@ public sealed class PermissionService(InkpactDbContext db) : IPermissionService
         }
 
         return await ReadWorkspaceRoleAsync(userId, workspaceId, cancellationToken);
+    }
+
+    public async Task<WorkspaceRole> GetWorkspaceAccessAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+    {
+        var role = await GetWorkspaceRoleAsync(userId, workspaceId, cancellationToken);
+        if (role != WorkspaceRole.None)
+        {
+            return role;
+        }
+
+        if (!_countingShares.TryGetValue((userId, workspaceId), out var counts))
+        {
+            counts = await db.Database
+                .SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM counting_shares({userId}, {workspaceId})) AS "Value" """)
+                .SingleAsync(cancellationToken);
+            _countingShares[(userId, workspaceId)] = counts;
+        }
+
+        return counts ? WorkspaceRole.Viewer : WorkspaceRole.None;
     }
 
     public async Task<WorkspaceRole> LockWorkspaceRoleAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)

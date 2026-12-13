@@ -2,6 +2,7 @@ using Inkpact.Api.Search;
 using Inkpact.Api.Tests.Compaction;
 using Inkpact.Api.Tests.Crdt;
 using Inkpact.Api.Tests.Testing;
+using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.Tests.Search;
@@ -12,7 +13,12 @@ public class SearchCompactionTests(PostgresFixture postgres, YjsSidecarFixture y
     private async Task<Guid[]> FindAsync(string text)
     {
         await using var db = CreateContext();
-        return [.. (await new SearchService(db).SearchAsync(WorkspaceId, text)).Results.Select(r => r.Id)];
+        // The workspace of these tests has no members: a viewer is added, whom the search is for.
+        var viewer = new User { Email = $"viewer-{Guid.NewGuid():N}@example.com", DisplayName = "Viewer", CreatedAt = DateTimeOffset.UtcNow };
+        db.Users.Add(viewer);
+        db.WorkspaceMembers.Add(new WorkspaceMember { WorkspaceId = WorkspaceId, UserId = viewer.Id, Role = WorkspaceRole.Viewer, CreatedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        return [.. (await new SearchService(db).SearchAsync(viewer.Id, WorkspaceId, text)).Results.Select(r => r.Id)];
     }
 
     [Fact]

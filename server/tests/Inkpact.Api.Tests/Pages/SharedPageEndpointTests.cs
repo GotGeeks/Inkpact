@@ -127,9 +127,16 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
     {
         var guest = await GuestAsync(WorkspaceRole.Editor);
 
-        foreach (var path in new[] { "", "/pages", "/trash", "/members", "/tags", "/favorites", "/recent", "/search?q=a" })
+        // The workspace itself, its members and what is for members only stay closed; the lists of pages open, and show the
+        // guest what the share reaches (run 2.3, VisiblePagesEndpointTests).
+        foreach (var path in new[] { "", "/members", "/export", "/export/check", "/imports/open" })
         {
             (await guest.GetAsync($"/api/workspaces/{_workspaceId}{path}")).StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
+        }
+
+        foreach (var path in new[] { "/pages", "/trash", "/tags", "/favorites", "/recent", "/search?q=a" })
+        {
+            (await guest.GetAsync($"/api/workspaces/{_workspaceId}{path}")).StatusCode.ShouldBe(HttpStatusCode.OK, path);
         }
     }
 

@@ -6,8 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.Permissions;
 
-/// <summary>A workspace as one member sees it: their role in it, and when it was made (the client opens the oldest one a person owns when nothing else was chosen).</summary>
-public sealed record WorkspaceSummary(Guid Id, string Name, string Role, DateTimeOffset CreatedAt);
+/// <summary>
+/// A workspace as one person sees it: their role in it, and when it was made (the client opens the oldest one a person owns
+/// when nothing else was chosen). A workspace that someone only has shares in (run 2.3) has no role (<c>null</c>) and
+/// <c>Shared</c> true: they may open it, and see what the shares reach.
+/// </summary>
+public sealed record WorkspaceSummary(Guid Id, string Name, string? Role, DateTimeOffset CreatedAt, bool Shared = false);
 
 /// <summary>The name of a new workspace, or the new name of one.</summary>
 public sealed record WorkspaceNameRequest(string? Name);
@@ -42,7 +46,10 @@ public static class WorkspaceEndpoints
         return app;
     }
 
-    /// <summary>The workspaces the signed-in user belongs to, with the role they have in each.</summary>
+    /// <summary>
+    /// The workspaces the signed-in user belongs to, with the role they have in each, by name; then the workspaces they only
+    /// have shares in (run 2.3), also by name, with no role.
+    /// </summary>
     private static async Task<IResult> ListWorkspaces(HttpContext http, InkpactDbContext db, CancellationToken cancellationToken)
     {
         var userId = http.UserId();
@@ -52,7 +59,16 @@ public static class WorkspaceEndpoints
             .ThenBy(m => m.Workspace!.CreatedAt)
             .Select(m => new { m.Workspace!.Id, m.Workspace.Name, m.Role, m.Workspace.CreatedAt })
             .ToListAsync(cancellationToken);
-        return Results.Ok(memberships.Select(m => new WorkspaceSummary(m.Id, m.Name, RoleName(m.Role), m.CreatedAt)));
+        // A share counts while its creator is still a member (counting_shares); a person who is a member is listed above.
+        var shared = await db.Database.SqlQuery<SharedWorkspaceRow>($"""
+            SELECT w.id AS "Id", w.name AS "Name", w.created_at AS "CreatedAt"
+            FROM workspaces w
+            WHERE w.id IN (SELECT c.workspace_id FROM counting_shares({userId}) c)
+              AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = w.id AND m.user_id = {userId})
+            ORDER BY w.name, w.created_at
+            """).ToListAsync(cancellationToken);
+        return Results.Ok(memberships.Select(m => new WorkspaceSummary(m.Id, m.Name, RoleName(m.Role), m.CreatedAt))
+            .Concat(shared.Select(w => new WorkspaceSummary(w.Id, w.Name, null, w.CreatedAt, Shared: true))));
     }
 
     private static async Task<IResult> GetWorkspace(Guid workspaceId, HttpContext http, InkpactDbContext db, IPermissionService permissions, CancellationToken cancellationToken)
@@ -269,4 +285,14 @@ public static class WorkspaceEndpoints
     }
 
     private static string RoleName(WorkspaceRole role) => role.ToString().ToLowerInvariant();
+
+    // What the raw query returns; the names match the aliases in the SQL.
+    private sealed class SharedWorkspaceRow
+    {
+        public Guid Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public DateTimeOffset CreatedAt { get; set; }
+    }
 }

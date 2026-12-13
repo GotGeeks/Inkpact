@@ -16,6 +16,12 @@ public sealed record ShareSummary(
     Guid Id, Guid PageId, bool Inherited, Guid UserId, string DisplayName, string Email, string Role, string SharedBy, DateTimeOffset CreatedAt, bool Counts);
 
 /// <summary>
+/// A page shared with the person who asks, in a workspace they are not a member of (run 2.3): where it is, who shared it,
+/// the role it gives and since when.
+/// </summary>
+public sealed record SharedWithMe(Guid PageId, string Title, Guid WorkspaceId, string WorkspaceName, string Role, string SharedBy, DateTimeOffset SharedAt);
+
+/// <summary>
 /// Sharing a page with one person (run 2.2): a role on the page and everything below it. Only members of the workspace with
 /// the role editor or owner share, list and take shares away; the person a page is shared with may remove their own share.
 /// After every change, the open pages of the subtree read their access again.
@@ -24,6 +30,9 @@ public static class ShareEndpoints
 {
     /// <summary>How many people one page can be shared with.</summary>
     public const int MaxPerPage = 100;
+
+    /// <summary>How many pages <c>GET /api/shared</c> lists.</summary>
+    public const int MaxShared = 200;
 
     public static IEndpointRouteBuilder MapShareEndpoints(this IEndpointRouteBuilder app)
     {
@@ -34,7 +43,55 @@ public static class ShareEndpoints
         app.MapGet("/api/pages/{pageId}/shares", List).RequirePageRole(WorkspaceRole.Viewer);
         app.MapPost("/api/pages/{pageId}/shares", Share).RequirePageRole(WorkspaceRole.Viewer);
         app.MapDelete("/api/pages/{pageId}/shares/{shareId}", Remove).RequireAuthorization(Policies.SignedIn);
+        app.MapGet("/api/shared", ListShared).RequireAuthorization(Policies.SignedIn);
         return app;
+    }
+
+    /// <summary>
+    /// The pages shared with the signed-in person that count now, in workspaces they are not a member of, newest share first,
+    /// at most <see cref="MaxShared"/>: the "Shared with me" list. A page in the trash, or below something that is, is left
+    /// out; so is one in a workspace the person belongs to, where the tree shows it.
+    /// </summary>
+    private static async Task<IResult> ListShared(HttpContext http, InkpactDbContext db, CancellationToken cancellationToken)
+    {
+        var userId = http.UserId();
+        var rows = await db.Database.SqlQuery<SharedRow>($"""
+            SELECT c.page_id AS "PageId", p.title AS "Title", c.workspace_id AS "WorkspaceId", w.name AS "WorkspaceName",
+                   c.role AS "Role", u.display_name AS "SharedBy", c.created_at AS "SharedAt"
+            FROM counting_shares({userId}) c
+            JOIN pages p ON p.id = c.page_id
+            JOIN workspaces w ON w.id = c.workspace_id
+            JOIN users u ON u.id = c.created_by_id
+            WHERE NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = c.workspace_id AND m.user_id = {userId})
+              AND NOT EXISTS (
+                WITH RECURSIVE above AS (
+                    SELECT id, parent_id, deleted_at FROM pages WHERE id = c.page_id
+                  UNION
+                    SELECT a.id, a.parent_id, a.deleted_at FROM pages a JOIN above x ON a.id = x.parent_id
+                )
+                SELECT 1 FROM above WHERE deleted_at IS NOT NULL)
+            ORDER BY c.created_at DESC, c.share_id
+            LIMIT {MaxShared}
+            """).ToListAsync(cancellationToken);
+        return Results.Ok(rows.Select(r => new SharedWithMe(r.PageId, r.Title, r.WorkspaceId, r.WorkspaceName, r.Role, r.SharedBy, r.SharedAt)));
+    }
+
+    // What the raw query returns; the names match the aliases in the SQL.
+    private sealed class SharedRow
+    {
+        public Guid PageId { get; set; }
+
+        public string Title { get; set; } = "";
+
+        public Guid WorkspaceId { get; set; }
+
+        public string WorkspaceName { get; set; } = "";
+
+        public string Role { get; set; } = "";
+
+        public string SharedBy { get; set; } = "";
+
+        public DateTimeOffset SharedAt { get; set; }
     }
 
     /// <summary>The page's workspace, and whether the caller may share in it: a member with the role editor or owner.</summary>

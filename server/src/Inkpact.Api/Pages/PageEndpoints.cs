@@ -36,8 +36,8 @@ public static class PageEndpoints
 {
     public static IEndpointRouteBuilder MapPageEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/workspaces/{workspaceId}/pages", GetTree).RequireWorkspaceRole(WorkspaceRole.Viewer);
-        app.MapGet("/api/workspaces/{workspaceId}/trash", GetTrash).RequireWorkspaceRole(WorkspaceRole.Viewer);
+        app.MapGet("/api/workspaces/{workspaceId}/pages", GetTree).RequireWorkspaceAccess();
+        app.MapGet("/api/workspaces/{workspaceId}/trash", GetTrash).RequireWorkspaceAccess();
         // Content may be as large as a page. The limit is set here and not in the handler: the JSON body is read while the
         // parameters are bound, before the handler runs. A little over the content, for the rest of the JSON.
         var sync = app.ServiceProvider.GetRequiredService<SyncOptions>();
@@ -102,11 +102,16 @@ public static class PageEndpoints
         return null;
     }
 
-    private static async Task<IResult> GetTree(Guid workspaceId, TreeService tree, CancellationToken cancellationToken) =>
-        Results.Ok(await tree.GetTreeAsync(workspaceId, cancellationToken));
+    private static async Task<IResult> GetTree(
+        Guid workspaceId, HttpContext http, TreeService tree, IPermissionService permissions, CancellationToken cancellationToken)
+    {
+        var userId = http.UserId();
+        var role = await permissions.GetWorkspaceRoleAsync(userId, workspaceId, cancellationToken);
+        return Results.Ok(await tree.GetVisibleTreeAsync(userId, role, workspaceId, cancellationToken));
+    }
 
-    private static async Task<IResult> GetTrash(Guid workspaceId, TreeService tree, CancellationToken cancellationToken) =>
-        Results.Ok(await tree.GetTrashAsync(workspaceId, cancellationToken));
+    private static async Task<IResult> GetTrash(Guid workspaceId, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
+        Results.Ok(await tree.GetVisibleTrashAsync(http.UserId(), workspaceId, cancellationToken));
 
     private static async Task<IResult> GetPage(
         Guid pageId, HttpContext http, TreeService tree, TagService tags, IPermissionService permissions, CancellationToken cancellationToken)
