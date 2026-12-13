@@ -1,4 +1,4 @@
-import type { Browser, Page, TestInfo } from '@playwright/test'
+import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test } from './fixtures'
 import {
@@ -8,13 +8,14 @@ import {
   inviteThroughApi,
   openSidebar,
   rowFor,
+  sharedWorkspaceId,
   workspaceWithPage,
 } from './helpers'
 
 /**
  * Sharing, seen by the person it is shared with (run 2.3, PR 2). The administrator (the account the specs share) makes a
  * workspace of its own per test with a notebook and a private page, and shares only the notebook with a fresh account that
- * is not in that workspace (it joined another one of the administrator's, to have an account). The shares are made through
+ * is not in that workspace (it joined the workspace setup made, to have an account, and leaves it again). The shares are made through
  * the API: the dialog is the next PR.
  */
 
@@ -25,11 +26,8 @@ const PASSWORD = 'a long passphrase for the guest'
 /** Someone without an account makes one through an invite into another workspace, and is left in the app. */
 async function guestThrough(browser: Browser, admin: Page, testInfo: TestInfo, name: string) {
   const email = `${name.toLowerCase()}-${stamp(testInfo)}@example.com`
-  const { workspaceId: lobby } = await workspaceWithPage(
-    admin,
-    `Lobby ${stamp(testInfo)}`,
-    'Welcome',
-  )
+  // The invite is into the workspace setup made: an account may own only so many workspaces, and the specs share one.
+  const lobby = await sharedWorkspaceId(admin.request)
   const link = await inviteThroughApi(admin, lobby, email, 'viewer')
   const context = await browser.newContext({ storageState: SIGNED_OUT })
   const page = await context.newPage()
@@ -38,7 +36,19 @@ async function guestThrough(browser: Browser, admin: Page, testInfo: TestInfo, n
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create account and join' }).click()
   await expectHome(page)
-  return { context, page, email }
+  return { context, page, email, lobby }
+}
+
+/** The guest leaves the workspace the invite was into, so that the members of the shared one stay as they were. */
+async function sendAway(
+  admin: Page,
+  guest: { context: BrowserContext; email: string; lobby: string },
+) {
+  const listed = await admin.request.get(`/api/workspaces/${guest.lobby}/members`)
+  const members = (await listed.json()) as { userId: string; email: string }[]
+  const found = members.find((member) => member.email === guest.email)
+  if (found) await api(admin, 'DELETE', `/api/workspaces/${guest.lobby}/members/${found.userId}`)
+  await guest.context.close()
 }
 
 async function api(admin: Page, method: 'POST' | 'DELETE', path: string, data?: object) {
@@ -145,7 +155,7 @@ test('someone finds a shared notebook, reads it, is made editor while it is open
   await anna.reload()
   await openSidebar(anna)
   await expect(sharedSection(anna)).toHaveCount(0)
-  await guest.context.close()
+  await sendAway(admin, guest)
 })
 
 test('someone gives up a shared page with Leave, after being asked', async ({
@@ -173,5 +183,5 @@ test('someone gives up a shared page with Leave, after being asked', async ({
   expect(
     ((await left.json()) as unknown[]).filter((s) => JSON.stringify(s).includes(guest.email)),
   ).toHaveLength(0)
-  await guest.context.close()
+  await sendAway(admin, guest)
 })
