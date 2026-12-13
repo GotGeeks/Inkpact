@@ -97,7 +97,7 @@ public static class ShareEndpoints
     }
 
     /// <summary>The page's workspace, and whether the caller may share in it: a member with the role editor or owner.</summary>
-    private static async Task<(Guid WorkspaceId, bool MayShare)> SharingAsync(
+    internal static async Task<(Guid WorkspaceId, bool MayShare)> SharingAsync(
         Guid pageId, Guid userId, InkpactDbContext db, IPermissionService permissions, CancellationToken cancellationToken)
     {
         var workspaceId = await db.Pages.AsNoTracking().Where(p => p.Id == pageId).Select(p => p.WorkspaceId).SingleAsync(cancellationToken);

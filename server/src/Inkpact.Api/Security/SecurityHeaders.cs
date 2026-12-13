@@ -27,9 +27,15 @@ public static class SecurityHeaders
         "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), "
         + "magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()";
 
+    /// <summary>The page a share link opens (<c>/s</c>) and the API behind it.</summary>
+    internal static bool IsShareLinkPath(PathString path) =>
+        path.StartsWithSegments("/s") || path.StartsWithSegments("/api/links");
+
     public static IApplicationBuilder UseSecurityHeaders(this IApplicationBuilder app) =>
         app.Use((context, next) =>
         {
+            // Asked now: the fallback that serves the web app's shell rewrites the path to its file before the response starts.
+            var shareLink = IsShareLinkPath(context.Request.Path);
             context.Response.OnStarting(() =>
             {
                 var headers = context.Response.Headers;
@@ -40,6 +46,12 @@ public static class SecurityHeaders
                 headers["Cross-Origin-Opener-Policy"] = "same-origin";
                 headers["Cross-Origin-Resource-Policy"] = "same-origin";
                 headers["X-Frame-Options"] = "DENY";
+                // What a share link leads to is for whoever has the link: no search engine is to index it (run 2.4).
+                if (shareLink)
+                {
+                    headers["X-Robots-Tag"] = "noindex";
+                }
+
                 return Task.CompletedTask;
             });
             return next(context);

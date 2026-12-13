@@ -19,6 +19,10 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<PageShare> PageShares => Set<PageShare>();
 
+    public DbSet<LinkShare> LinkShares => Set<LinkShare>();
+
+    public DbSet<LinkSession> LinkSessions => Set<LinkSession>();
+
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     public DbSet<LoginThrottle> LoginThrottles => Set<LoginThrottle>();
@@ -166,6 +170,31 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             // The shares a person has, which every permission check of someone who is not an editor starts from.
             share.HasIndex(s => s.UserId);
             share.HasIndex(s => s.CreatedById);
+        });
+
+        modelBuilder.Entity<LinkShare>(link =>
+        {
+            link.ToTable("link_shares");
+            link.Property(l => l.Role)
+                .HasConversion(role => role.ToString().ToLowerInvariant(), text => Enum.Parse<WorkspaceRole>(text, true))
+                .HasMaxLength(16);
+            link.Property(l => l.TokenHash).HasMaxLength(32).IsRequired();
+            link.Property(l => l.PasswordHash).HasMaxLength(256);
+            link.HasOne(l => l.Page).WithMany().HasForeignKey(l => l.PageId).OnDelete(DeleteBehavior.Cascade);
+            link.HasOne(l => l.CreatedBy).WithMany().HasForeignKey(l => l.CreatedById).OnDelete(DeleteBehavior.Cascade);
+            link.HasIndex(l => l.TokenHash).IsUnique();
+            link.HasIndex(l => l.PageId);
+            link.HasIndex(l => l.CreatedById);
+        });
+
+        modelBuilder.Entity<LinkSession>(session =>
+        {
+            session.ToTable("link_sessions");
+            session.HasKey(s => s.KeyHash);
+            session.Property(s => s.KeyHash).HasMaxLength(32);
+            session.HasOne(s => s.Link).WithMany().HasForeignKey(s => s.LinkId).OnDelete(DeleteBehavior.Cascade);
+            session.HasIndex(s => s.LinkId);
+            session.HasIndex(s => s.ExpiresAt);
         });
 
         modelBuilder.Entity<AuditEvent>(audit =>

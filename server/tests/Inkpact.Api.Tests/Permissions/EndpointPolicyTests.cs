@@ -28,6 +28,7 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
         "POST /api/auth/login", // throttled per address and per email
         "GET /api/invites/{token}", // run 2.1: what an invite link says, to whoever holds it; throttled per address, unknown and revoked alike
         "POST /api/invites/{token}/sign-up", // run 2.1: an account for the invited address only, an administrator's invite only; throttled
+        "POST /api/links/open", // run 2.4: opens a share link with its token (and password); throttled per address, and a password per link; the session it makes reaches /api/links/{linkId} only
         "ANY /api/{**path}", // JSON 404 for unknown API paths
         "GET,HEAD {*path:nonfile}", // the web app shell: no data in it
     ];
@@ -65,6 +66,13 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
             else if (policies.Any(p => p is null || !Policies.All.Contains(p)))
             {
                 problems.Add($"{name} does not use a named policy (found: {string.Join(", ", policies.Select(p => p ?? "default"))})");
+            }
+
+            if (endpoint.Metadata.GetMetadata<Inkpact.Api.ShareLinks.LinkRoleRequirement>() is { } link
+                && (!endpoint.RoutePattern.Parameters.Any(p => p.Name == "linkId")
+                    || (link.RouteParameter is { } linkParameter && !endpoint.RoutePattern.Parameters.Any(p => p.Name == linkParameter))))
+            {
+                problems.Add($"{name} needs a share link role by route parameters 'linkId' and '{link.RouteParameter}', which its route does not have");
             }
 
             if (endpoint.Metadata.GetMetadata<RoleRequirement>() is { } role

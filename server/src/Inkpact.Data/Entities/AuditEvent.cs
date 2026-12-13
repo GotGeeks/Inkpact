@@ -98,4 +98,16 @@ public static class AuditEventTypes
     /// the workspace and the page; the update's number and size are in the server's log and its bytes in the archive.
     /// </summary>
     public const string UpdateRefused = "update_refused";
+
+    /// <summary>A member made a share link for a page (run 2.4). The row names who made it, the workspace and the page; never the token.</summary>
+    public const string LinkCreated = "link_created";
+
+    /// <summary>A member revoked a share link (run 2.4). As <see cref="LinkCreated"/>.</summary>
+    public const string LinkRevoked = "link_revoked";
+
+    /// <summary>Someone opened a share link, with its password where it has one (run 2.4). No user; the workspace and the page.</summary>
+    public const string LinkOpened = "link_opened";
+
+    /// <summary>A wrong password for a share link (run 2.4). No user, and never the password.</summary>
+    public const string LinkPasswordFailed = "link_password_failed";
 }

@@ -285,17 +285,26 @@ public static class Policies
     public const string SignedIn = "signed-in";
     public const string Admin = "admin";
 
-    public static readonly IReadOnlySet<string> All = new HashSet<string> { SignedIn, Admin };
+    /// <summary>
+    /// Someone who opened the share link in the route (<c>{linkId}</c>) and still holds its session (run 2.4): no account, and
+    /// nothing outside <c>/api/links/{linkId}</c>. The role on a page is asked next, by <c>RequireLinkRole</c>.
+    /// </summary>
+    public const string LinkGuest = "link-guest";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string> { SignedIn, Admin, LinkGuest };
 
     public static IServiceCollection AddInkpactPolicies(this IServiceCollection services)
     {
         services.AddScoped<IPermissionService, PermissionService>();
         services.AddSingleton<IAuthorizationHandler, AdminHandler>();
+        services.AddSingleton<IAuthorizationHandler, Inkpact.Api.ShareLinks.LinkGuestHandler>();
+        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, Inkpact.Api.ShareLinks.LinkAuthorizationResultHandler>();
         services.AddAuthorizationBuilder()
             // Anything that names no policy at all is denied to anonymous callers.
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(SignedIn, policy => policy.RequireAuthenticatedUser())
-            .AddPolicy(Admin, policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement()));
+            .AddPolicy(Admin, policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement()))
+            .AddPolicy(LinkGuest, policy => policy.AddRequirements(new Inkpact.Api.ShareLinks.LinkGuestRequirement()));
         return services;
     }
 }

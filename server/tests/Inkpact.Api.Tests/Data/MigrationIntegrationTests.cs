@@ -110,7 +110,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
             list.Add(reader.GetString(1));
         }
 
-        columns.Keys.Where(t => t != "__EFMigrationsHistory").Order().ShouldBe(["attachments", "audit_events", "favorites", "import_items", "imports", "login_throttles", "page_history_state", "page_links", "page_restores", "page_shares", "page_snapshots", "page_tags", "page_title_changes", "page_updates", "page_updates_archive", "page_versions", "page_visits", "pages", "reminders", "sessions", "tags", "users", "workspace_invites", "workspace_members", "workspaces"]);
+        columns.Keys.Where(t => t != "__EFMigrationsHistory").Order().ShouldBe(["attachments", "audit_events", "favorites", "import_items", "imports", "link_sessions", "link_shares", "login_throttles", "page_history_state", "page_links", "page_restores", "page_shares", "page_snapshots", "page_tags", "page_title_changes", "page_updates", "page_updates_archive", "page_versions", "page_visits", "pages", "reminders", "sessions", "tags", "users", "workspace_invites", "workspace_members", "workspaces"]);
         columns["users"].ShouldBe(["id", "email", "normalized_email", "display_name", "password_hash", "oidc_subject", "created_at", "is_admin"]);
         columns["workspaces"].ShouldBe(["id", "name", "owner_id", "created_at", "tree_version", "history_cap_bytes", "history_daily_days", "history_enabled", "history_expiry_days", "history_granular_hours"]);
         columns["workspace_members"].ShouldBe(["workspace_id", "user_id", "role", "created_at"]);
@@ -132,6 +132,8 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         columns["import_items"].ShouldBe(["id", "workspace_id", "source_type", "external_id", "kind", "inkpact_id", "content_hash", "state_vector", "import_id", "imported_at", "base", "converter_version", "page_fingerprint", "page_seq"]);
         columns["page_snapshots"].ShouldBe(["page_id", "state", "state_vector", "watermark", "version", "update_count", "history_complete", "updated_at"]);
         columns["page_links"].ShouldBe(["source_page_id", "target_page_id"]);
+        columns["link_shares"].ShouldBe(["id", "page_id", "role", "token_hash", "password_hash", "expires_at", "created_by_id", "created_at", "revoked_at"]);
+        columns["link_sessions"].ShouldBe(["key_hash", "link_id", "created_at", "expires_at", "last_seen_at"]);
         columns["page_shares"].ShouldBe(["id", "page_id", "user_id", "role", "created_by_id", "created_at", "updated_at"]);
         columns["favorites"].ShouldBe(["user_id", "page_id", "created_at"]);
         columns["page_visits"].ShouldBe(["user_id", "page_id", "opened_at"]);

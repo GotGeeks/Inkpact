@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213194323_AddAttachmentAdoptedFrom";
+    public override string LastMigrationId => "20261213203902_AddLinkShares";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -418,6 +418,101 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_imports_workspace_id_created_at");
 
                 b.ToTable("imports");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.LinkSession", b =>
+            {
+                b.Property<byte[]>("KeyHash")
+                    .HasMaxLength(32)
+                    .HasColumnType("bytea")
+                    .HasColumnName("key_hash");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<DateTimeOffset>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_seen_at");
+
+                b.Property<Guid>("LinkId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("link_id");
+
+                b.HasKey("KeyHash")
+                    .HasName("pk_link_sessions");
+
+                b.HasIndex("ExpiresAt")
+                    .HasDatabaseName("ix_link_sessions_expires_at");
+
+                b.HasIndex("LinkId")
+                    .HasDatabaseName("ix_link_sessions_link_id");
+
+                b.ToTable("link_sessions");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.LinkShare", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("CreatedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_id");
+
+                b.Property<DateTimeOffset?>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<Guid>("PageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("page_id");
+
+                b.Property<string>("PasswordHash")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("password_hash");
+
+                b.Property<DateTimeOffset?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_at");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("role");
+
+                b.Property<byte[]>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("bytea")
+                    .HasColumnName("token_hash");
+
+                b.HasKey("Id")
+                    .HasName("pk_link_shares");
+
+                b.HasIndex("CreatedById")
+                    .HasDatabaseName("ix_link_shares_created_by_id");
+
+                b.HasIndex("PageId")
+                    .HasDatabaseName("ix_link_shares_page_id");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_link_shares_token_hash");
+
+                b.ToTable("link_shares");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.LoginThrottle", b =>
@@ -1431,6 +1526,39 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_imports_workspace_id");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.LinkSession", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.LinkShare", "Link")
+                    .WithMany()
+                    .HasForeignKey("LinkId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_link_sessions_link_id");
+
+                b.Navigation("Link");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.LinkShare", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.User", "CreatedBy")
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_link_shares_created_by_id");
+
+                b.HasOne("Inkpact.Data.Entities.Page", "Page")
+                    .WithMany()
+                    .HasForeignKey("PageId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_link_shares_page_id");
+
+                b.Navigation("CreatedBy");
+
+                b.Navigation("Page");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.Page", b =>
