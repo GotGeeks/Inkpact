@@ -32,4 +32,11 @@ public class Attachment
 
     /// <summary>The file's id in the other app. A file used by several pages has a row on each, with the same id.</summary>
     public string? ExternalId { get; set; }
+
+    /// <summary>
+    /// The attachment this row is a copy of, when a paste or a drop brought another page's file to this page (run 2.3): the
+    /// copy has the same stored file and its own id, so it shows to everyone who can read this page. Not a foreign key: the
+    /// copy outlives the original, which only tells a second paste that the page has its copy already.
+    /// </summary>
+    public Guid? AdoptedFromId { get; set; }
 }

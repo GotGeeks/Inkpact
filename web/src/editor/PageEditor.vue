@@ -14,7 +14,7 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
 import { formatFileSize } from '../fileSize'
-import { uploadAttachment } from './attachmentApi'
+import { adoptAttachmentIds, uploadAttachment } from './attachmentApi'
 import { editorClasses } from './editorClasses'
 import { useContentOptions } from './contentOptions'
 import { openPageMenu } from './blockCommands'
@@ -317,6 +317,13 @@ const editor = useEditor({
         }),
       onBusyChange: (count) => (uploading.value = count),
     },
+    // Files that come from other pages get a row of their own here (run 2.3); asked only while the server can answer.
+    adopt: {
+      adopt: (ids) =>
+        sync.connection === 'open'
+          ? adoptAttachmentIds(props.pageId, ids)
+          : Promise.reject(new ApiError(0, 'offline_upload')),
+    },
   }),
   editable: editable.value,
   // TipTap would add its stylesheet as a <style> element, which the strict policy blocks (see style.css).
@@ -395,6 +402,22 @@ watch(pagesAvailable, (available) => {
 })
 
 content.keepLinksCurrent(editor)
+
+// A person who can edit the page, with the page up to date and the server there: once per opening, every file in the page
+// is given an id of the page's own. It repairs a paste that was made offline or on another device, and the pages pasted
+// into before sharing existed. A viewer's page is not editable, so nothing is asked of the server (it would refuse).
+let repaired = false
+watch(
+  [editor, editable, () => info.value?.state, () => sync.connection],
+  async ([current, can, state, connection]) => {
+    if (repaired || !current || !can || state !== 'synced' || connection !== 'open') return
+    repaired = true
+    // The editor shows what the sync brought in a moment after the state says so.
+    await nextTick()
+    if (!current.isDestroyed) await current.storage.attachmentAdopt.adoptAll()
+  },
+  { immediate: true },
+)
 
 onBeforeUnmount(() => {
   stopLinkShortcut()

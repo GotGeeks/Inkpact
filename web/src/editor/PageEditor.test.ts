@@ -9,6 +9,7 @@ import { OfflineDocument } from '../offline/offlineDocument'
 import type { CachedPage, OfflineRepository } from '../offline/types'
 import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
+import { jsonResponse } from '../testing/helpers'
 import { typeText } from '../testing/editor'
 import { editorTakesSearchShortcut } from './linkShortcutRegistry'
 import { FakeSyncHub } from '../testing/fakeSyncHub'
@@ -381,6 +382,79 @@ function wireUpdate(page: string, update: Uint8Array): Uint8Array {
   length.push(value)
   return new Uint8Array([2, id.length, ...id, ...length, ...update])
 }
+
+describe('the files of a page, when an editor opens it (run 2.3)', () => {
+  const THEIRS = '01a17c5f-59ca-7a6b-ab64-550260ea03b6'
+  const MINE = '01a17c5f-59ca-7a6b-ab64-550260ea03c1'
+
+  /** A page with a picture that was pasted from another page: it names that page's file. */
+  function pageWithPicture(): Uint8Array {
+    const doc = new Y.Doc()
+    applyFirstParagraph(doc)
+    const image = new Y.XmlElement('image')
+    image.setAttribute('attachmentId', THEIRS)
+    image.setAttribute('alt', '')
+    doc.getXmlFragment(FIELD).insert(1, [image])
+    return Y.encodeStateAsUpdate(doc)
+  }
+  const pictures = (w: VueWrapper) =>
+    editorOf(w)
+      .getJSON()
+      .content!.filter((node) => node.type === 'image')
+      .map((node) => node.attrs!.attachmentId)
+
+  function server(answer: () => Response = () => jsonResponse(200, { ids: { [THEIRS]: MINE } })) {
+    const fetchMock = vi.fn(async () => answer())
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('asks once for the ids of its files, and the page names the ones it is given', async () => {
+    hub.store(pageId, pageWithPicture())
+    const fetchMock = server()
+
+    const w = await mountEditor()
+    await vi.waitFor(() => expect(pictures(w)).toEqual([MINE]))
+
+    expect(fetchMock).toHaveBeenCalledOnce()
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe(`/api/pages/${pageId}/attachments/adopt`)
+    expect(JSON.parse(String(init.body))).toEqual({ ids: [THEIRS] })
+  })
+
+  it('asks nothing of a viewer, whose page cannot be changed', async () => {
+    hub.store(pageId, pageWithPicture())
+    const fetchMock = server()
+
+    const w = await mountEditor({ readOnly: true })
+    await flushPromises()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(pictures(w)).toEqual([THEIRS])
+  })
+
+  it('leaves the page as it is when the server cannot be asked, and shows nothing', async () => {
+    hub.store(pageId, pageWithPicture())
+    const fetchMock = server(() => jsonResponse(500, { code: 'server_error' }))
+
+    const w = await mountEditor()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+    await flushPromises()
+
+    expect(pictures(w)).toEqual([THEIRS])
+    expect(root().getAttribute('contenteditable')).toBe('true')
+  })
+
+  it('asks nothing of a page without files', async () => {
+    hub.store(pageId, pageWithText('hello'))
+    const fetchMock = server()
+
+    await mountEditor()
+    await flushPromises()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
 
 describe('a large page', () => {
   it.each([

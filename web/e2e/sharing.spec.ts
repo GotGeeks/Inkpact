@@ -168,6 +168,54 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   const hidden = await anna.request.get(`/api/workspaces/${home.workspaceId}/search?q=Private`)
   expect(((await hidden.json()) as { results: unknown[] }).results).toHaveLength(0)
 
+  // A picture of a private page is pasted into the shared notebook: it gets a file of its own there, which shows to the
+  // other person, who may not read the private page, and which stays when the private page goes to the trash.
+  const upload = await admin.request.post(
+    `/api/pages/${home.unsharedId}/attachments?name=dot.png`,
+    {
+      headers: { ...(await csrf(admin)), 'Content-Type': 'application/octet-stream' },
+      data: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    },
+  )
+  expect(upload.status()).toBe(201)
+  const original = ((await upload.json()) as { id: string }).id
+  const adminBody = admin.getByTestId('editor').locator('.ProseMirror')
+  await adminBody.click()
+  await adminBody.evaluate((editor, id) => {
+    const data = new DataTransfer()
+    data.setData('text/html', `<img data-attachment-id="${id}" alt="dot">`)
+    editor.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    )
+  }, original)
+  const copy = admin.locator(
+    `.ProseMirror img[data-attachment-id]:not([data-attachment-id="${original}"])`,
+  )
+  await expect(copy).toHaveCount(1)
+  const copyId = (await copy.getAttribute('data-attachment-id'))!
+  // The other person is on the page they made inside the notebook: back to the notebook.
+  await anna.goto(`/p/${home.notebookId}`)
+  const seen = anna.locator(`.ProseMirror img[data-attachment-id="${copyId}"]`)
+  await expect(seen).toHaveCount(1)
+  await expect
+    .poll(() => seen.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0)
+  expect((await anna.request.get(`/api/attachments/${copyId}`)).status()).toBe(200)
+  expect((await anna.request.get(`/api/attachments/${original}`)).status()).toBe(404)
+  await api(admin, 'POST', `/api/pages/${home.unsharedId}/trash`)
+  await anna.reload()
+  await expect(anna.locator(`.ProseMirror img[data-attachment-id="${copyId}"]`)).toHaveCount(1)
+  await expect
+    .poll(() =>
+      anna
+        .locator(`.ProseMirror img[data-attachment-id="${copyId}"]`)
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0)
+
   // The owner takes the share away: the page closes, and the section empties.
   await admin.getByTestId('page-share').click()
   await row.getByTestId('share-remove').click()

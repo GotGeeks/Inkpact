@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCsrfToken } from '../api'
 import { jsonResponse } from '../testing/helpers'
-import { forgetAttachmentLimit, uploadAttachment } from './attachmentApi'
+import { adoptAttachmentIds, forgetAttachmentLimit, uploadAttachment } from './attachmentApi'
 
 beforeEach(() => {
   forgetAttachmentLimit()
@@ -76,5 +76,29 @@ describe('uploadAttachment', () => {
 
     expect(uploads()).toHaveLength(2)
     expect(limitAsks()).toHaveLength(2)
+  })
+})
+
+describe('adoptAttachmentIds', () => {
+  it('sends the ids to the page, and answers the ids the server gives', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { ids: { a: 'b' } }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const answer = await adoptAttachmentIds('page 1', ['a', 'c'])
+
+    expect(answer).toEqual({ a: 'b' })
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe('/api/pages/page%201/attachments/adopt')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ ids: ['a', 'c'] })
+  })
+
+  it('throws what the server refuses with', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(403, { code: 'forbidden' })),
+    )
+
+    await expect(adoptAttachmentIds('p', ['a'])).rejects.toMatchObject({ code: 'forbidden' })
   })
 })
