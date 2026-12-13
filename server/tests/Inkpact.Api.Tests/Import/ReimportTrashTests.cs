@@ -1,4 +1,6 @@
 using Inkpact.Api.Import;
+using Inkpact.Api.ShareLinks;
+using Inkpact.Api.Sync;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -140,6 +142,41 @@ public sealed class ReimportTrashTests(PostgresFixture postgres) : ReimportHarne
         (await PageOfAsync("plan")).DeletedAt.ShouldBeNull();
         (await PageOfAsync("other")).DeletedAt.ShouldBeNull();
         EntriesOf(import).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_note_the_import_puts_in_the_trash_ends_for_a_share_links_guest_who_has_it_open()
+    {
+        await StartAsync();
+        await ImportAsync(Library());
+        var (work, plan) = ((await PageOfAsync("work")).Id, (await PageOfAsync("plan")).Id);
+
+        // An edit link on the notebook, and a guest who opened it (made in the database: the import is what is tested).
+        var key = LinkCookies.NewKey(out var keyHash);
+        var linkId = await UseDbAsync(async db =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var link = new LinkShare { PageId = work, Role = WorkspaceRole.Editor, TokenHash = new byte[32], CreatedById = UserId, CreatedAt = now };
+            db.LinkShares.Add(link);
+            await db.SaveChangesAsync();
+            db.LinkSessions.Add(new LinkSession { KeyHash = keyHash, LinkId = link.Id, CreatedAt = now, ExpiresAt = now.AddDays(1), LastSeenAt = now });
+            await db.SaveChangesAsync();
+            return link.Id;
+        });
+        var socketClient = Factory.Server.CreateWebSocketClient();
+        socketClient.ConfigureRequest = request =>
+        {
+            request.Headers.Cookie = $"{LinkCookies.Name}={key}";
+            request.Headers.Origin = "http://localhost";
+        };
+        await using var guest = new SyncTestClient(
+            await socketClient.ConnectAsync(new Uri($"ws://localhost/api/links/{linkId}/sync"), CancellationToken.None));
+        await guest.JoinAsync(plan);
+
+        await ImportAsync(Library(planDeleted: true));
+
+        var end = await guest.ReceiveAsync(MessageType.Error);
+        (end.Code, end.PageId).ShouldBe((SyncErrors.PageNotFound, plan));
     }
 
     [Fact]

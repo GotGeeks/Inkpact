@@ -1,6 +1,7 @@
 using System.Globalization;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Permissions;
+using Inkpact.Api.Sync;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -143,7 +144,7 @@ public static class LinkShareEndpoints
 
     private static async Task<IResult> Revoke(
         Guid pageId, string linkId, HttpContext http, InkpactDbContext db, IPermissionService permissions, TimeProvider time,
-        CancellationToken cancellationToken)
+        SessionEvents sessionEvents, CancellationToken cancellationToken)
     {
         var notFound = ApiResults.Error(StatusCodes.Status404NotFound, "link_not_found");
         var userId = http.UserId();
@@ -172,6 +173,9 @@ public static class LinkShareEndpoints
         db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.LinkRevoked, userId, email: null, workspaceId, pageId));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        // The sockets of its guests end at once; they would otherwise run until the next check of their session.
+        sessionEvents.LinkEnded(id);
         return Results.NoContent();
     }
 

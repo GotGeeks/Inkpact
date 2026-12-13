@@ -227,8 +227,18 @@ public static class PageEndpoints
     }
 
     private static async Task<IResult> Trash(
-        Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, CancellationToken cancellationToken) =>
-        Respond(await tree.TrashAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions)));
+        Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncHub hub,
+        CancellationToken cancellationToken)
+    {
+        var result = await tree.TrashAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions));
+        if (result.Value is { } trashed)
+        {
+            // A guest of a share link never sees the trash: the sockets they have open on it end at once.
+            await hub.RecheckTrashedAsync(trashed.Page.Id);
+        }
+
+        return Respond(result);
+    }
 
     private static async Task<IResult> Restore(
         Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncHub hub,

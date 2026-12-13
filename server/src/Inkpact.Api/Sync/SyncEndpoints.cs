@@ -80,7 +80,7 @@ public static class SyncEndpoints
         {
             // A browser that asked for a subprotocol fails the handshake unless the answer names it.
             using var socket = await http.WebSockets.AcceptWebSocketAsync(userProtocols.SingleOrDefault());
-            await hub.RunAsync(socket, userId, sessionKey, http.RequestAborted);
+            await hub.RunAsync(socket, SyncPrincipal.User(userId, sessionKey), http.RequestAborted);
         }
         finally
         {

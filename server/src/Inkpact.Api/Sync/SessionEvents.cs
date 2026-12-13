@@ -12,14 +12,19 @@ public sealed class SessionEvents
     private readonly ConcurrentDictionary<Listener, byte> _listeners = new();
 
     /// <summary>Calls <paramref name="ended"/> once when the session ends. Dispose the result to stop listening.</summary>
-    public IDisposable Listen(string sessionKey, Guid userId, Action ended)
+    public IDisposable Listen(string sessionKey, Guid userId, Action ended) => Listen(SyncPrincipal.User(userId, sessionKey), ended);
+
+    public IDisposable Listen(SyncPrincipal principal, Action ended)
     {
-        var listener = new Listener(this, sessionKey, userId, ended);
+        var listener = new Listener(this, principal.SessionKey, principal.UserId, principal.LinkId, ended);
         _listeners.TryAdd(listener, 0);
         return listener;
     }
 
     public void SessionEnded(string sessionKey) => Raise(listener => listener.SessionKey == sessionKey);
+
+    /// <summary>A share link was revoked (run 2.4): every guest socket of it ends.</summary>
+    public void LinkEnded(Guid linkId) => Raise(listener => listener.LinkId == linkId);
 
     public void AllSessionsEnded(Guid userId) => Raise(listener => listener.UserId == userId);
 
@@ -39,11 +44,13 @@ public sealed class SessionEvents
     }
 
     // A class, not a record: two listeners are never the same one, whatever they hold.
-    private sealed class Listener(SessionEvents owner, string sessionKey, Guid userId, Action ended) : IDisposable
+    private sealed class Listener(SessionEvents owner, string sessionKey, Guid? userId, Guid? linkId, Action ended) : IDisposable
     {
         public string SessionKey => sessionKey;
 
-        public Guid UserId => userId;
+        public Guid? UserId => userId;
+
+        public Guid? LinkId => linkId;
 
         public void Ended() => ended();
 

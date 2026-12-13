@@ -19,6 +19,15 @@ public sealed class SyncOptions
     /// <summary>Open sockets per user, over all their browsers and tabs.</summary>
     public int MaxConnectionsPerUser { get; set; } = 20;
 
+    /// <summary>Sockets open at once for one share link (run 2.4), whoever opened them.</summary>
+    public int MaxConnectionsPerLink { get; set; } = 20;
+
+    /// <summary>
+    /// Sockets open at once for one guest's session of a share link (one browser, its tabs), so that one guest does not take all
+    /// of <see cref="MaxConnectionsPerLink"/>.
+    /// </summary>
+    public int MaxConnectionsPerLinkSession { get; set; } = 5;
+
     /// <summary>Messages waiting to go out to one client. A client that falls this far behind is dropped and resyncs.</summary>
     public int MaxQueuedMessages { get; set; } = 1000;
 
