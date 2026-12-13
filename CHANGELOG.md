@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/GotGeeks/Inkpact/compare/v0.7.0...v0.8.0) (2026-12-13)
+
+
+### Features
+
+* **client:** find and use pages shared with you (2.3) ([#235](https://github.com/GotGeeks/Inkpact/issues/235)) ([75a9f5c](https://github.com/GotGeeks/Inkpact/commit/75a9f5c34f25a04a5e691f17836be2c16995d194))
+* **client:** share a page from the sidebar or its header (2.3) ([#237](https://github.com/GotGeeks/Inkpact/issues/237)) ([910dcd3](https://github.com/GotGeeks/Inkpact/commit/910dcd3b8347d6ac085b35c773c774eb88735eb1))
+
 ## [0.7.0](https://github.com/GotGeeks/Inkpact/compare/v0.6.0...v0.7.0) (2026-12-13)
 
 
