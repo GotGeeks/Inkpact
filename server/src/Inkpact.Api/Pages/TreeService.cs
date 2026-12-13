@@ -129,7 +129,10 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         return new TreeDto(treeVersion, InTreeOrder(pages), shares);
     }
 
-    /// <summary>The pages that can be restored: in the trash themselves, with nothing above them in the trash.</summary>
+    /// <summary>
+    /// The pages that can be restored: in the trash themselves, with nothing above them in the trash. All of them, for what
+    /// runs for the workspace; the endpoint answers with <see cref="GetVisibleTrashAsync"/>, whose query must keep the same rules.
+    /// </summary>
     public async Task<IReadOnlyList<PageDto>> GetTrashAsync(Guid workspaceId, CancellationToken cancellationToken = default)
     {
         var rows = await db.Database.SqlQuery<PageRow>($"""
@@ -152,7 +155,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// <summary>
     /// The trash as one person may see it (run 2.3): all of it for a member, and for someone with shares only, what is in the
     /// trash on the pages the shares reach, or on pages below them. A page whose parent is not theirs to see has no parent
-    /// in the answer.
+    /// in the answer. Apart from who may see a page, the rules are those of <see cref="GetTrashAsync"/>: a change to one is a
+    /// change to both, and the endpoint tests read the trash of a member through this one.
     /// </summary>
     public async Task<IReadOnlyList<PageDto>> GetVisibleTrashAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
     {

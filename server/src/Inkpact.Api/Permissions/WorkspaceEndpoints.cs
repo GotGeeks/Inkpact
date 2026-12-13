@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Sync;
 using Inkpact.Data;
@@ -9,9 +10,14 @@ namespace Inkpact.Api.Permissions;
 /// <summary>
 /// A workspace as one person sees it: their role in it, and when it was made (the client opens the oldest one a person owns
 /// when nothing else was chosen). A workspace that someone only has shares in (run 2.3) has no role (<c>null</c>) and
-/// <c>Shared</c> true: they may open it, and see what the shares reach.
+/// <c>Shared</c> true (left out otherwise, so a member's answer is what it was): they may open it, and see what the shares reach.
 /// </summary>
-public sealed record WorkspaceSummary(Guid Id, string Name, string? Role, DateTimeOffset CreatedAt, bool Shared = false);
+public sealed record WorkspaceSummary(
+    Guid Id,
+    string Name,
+    string? Role,
+    DateTimeOffset CreatedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Shared = false);
 
 /// <summary>The name of a new workspace, or the new name of one.</summary>
 public sealed record WorkspaceNameRequest(string? Name);
