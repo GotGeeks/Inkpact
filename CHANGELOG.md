@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/GotGeeks/Inkpact/compare/v0.5.0...v0.6.0) (2026-12-13)
+
+
+### Features
+
+* **permissions:** share a page with one person (2.2) ([#228](https://github.com/GotGeeks/Inkpact/issues/228)) ([59520f8](https://github.com/GotGeeks/Inkpact/commit/59520f8470450c3bac7f6b5a7c5f4bac3cf1e8ae))
+
 ## [0.5.0](https://github.com/GotGeeks/Inkpact/compare/v0.4.0...v0.5.0) (2026-12-12)
 
 
