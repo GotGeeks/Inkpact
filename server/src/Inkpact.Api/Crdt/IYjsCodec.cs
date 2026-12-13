@@ -81,11 +81,25 @@ public interface IYjsCodec
 public sealed class YjsUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>The sidecar answered with an error: the input does not decode. Trying again gives the same answer.</summary>
-public sealed class YjsRejectedException(string message, bool invalidContent = false) : Exception(message)
+public class YjsRejectedException(string message, bool invalidContent = false) : Exception(message)
 {
     /// <summary>
     /// The content given to build or replace a page was refused by the editor's schema (the sidecar's own status for it),
     /// rather than the page or the request: a fault in the conversion.
     /// </summary>
     public bool IsInvalidContent { get; } = invalidContent;
+}
+
+/// <summary>
+/// Some of the updates the codec was asked to replay do not apply: bytes that are not a Yjs update (run 2.2b). It is a
+/// <see cref="YjsRejectedException"/> too, so a caller that does not care which updates they were needs no new <c>catch</c>.
+/// </summary>
+public sealed class YjsBadUpdateException(IReadOnlyList<int> indexes)
+    : YjsRejectedException($"{indexes.Count} update(s) of the list sent to the Yjs sidecar do not apply")
+{
+    /// <summary>
+    /// Where they are in the list of updates the call replayed, in order: the snapshot first when the call had one, and not counting
+    /// the client's state vector or the new content, which the call also carries. Every one, not only the first.
+    /// </summary>
+    public IReadOnlyList<int> Indexes { get; } = indexes;
 }

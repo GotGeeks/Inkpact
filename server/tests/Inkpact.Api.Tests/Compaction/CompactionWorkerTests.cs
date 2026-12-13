@@ -122,7 +122,14 @@ public class CompactionWorkerTests(PostgresFixture postgres, YjsSidecarFixture y
         Options.UpdateThreshold = 1;
         var broken = await AddPageAsync();
         var fine = await AddPageAsync();
-        await AppendBulkAsync(broken, [[0xFF, 0xFF, 0xFF, 0xFF]], Start.AddMinutes(-1));
+        // A snapshot that does not decode: the one thing that fails a page for good (a bad update is set aside, see BadUpdateTests).
+        await AppendBulkAsync(broken, Stream().Take(1), Start.AddMinutes(-1));
+        await using (var db = CreateContext())
+        {
+            db.PageSnapshots.Add(new PageSnapshot { PageId = broken, State = [0xFF, 0xFF, 0xFF, 0xFF], StateVector = [], Version = 1, UpdatedAt = Start });
+            await db.SaveChangesAsync();
+        }
+
         await AppendBulkAsync(fine, Stream().Take(10));
         var worker = CreateWorker();
 

@@ -23,7 +23,7 @@ internal enum SidecarOp : byte
 /// <summary>
 /// One running sidecar process and the conversation with it. All integers are little-endian u32:
 /// <c>request: [length][id][op: u8][count][count × ([length][bytes])]</c> and
-/// <c>response: [length][id][status: u8, 0 = ok, 1 = error, 2 = invalid content][count][count × ([length][bytes])]</c>, where <c>length</c> counts the
+/// <c>response: [length][id][status: u8, 0 = ok, 1 = error, 2 = invalid content, 3 = bad update][count][count × ([length][bytes])]</c>, where <c>length</c> counts the
 /// bytes after it. Requests are answered in order, but responses are matched by id anyway. When the process is gone
 /// (exited, killed, or its output no longer makes sense) the session is over for good; the supervisor starts a new one.
 /// </summary>
@@ -38,6 +38,9 @@ internal sealed class SidecarSession : IDisposable
 
     /// <summary>The content to build or replace a page with is not what the editor's schema allows.</summary>
     private const byte StatusInvalidContent = 2;
+
+    /// <summary>Some of the updates to replay do not apply; the one part is their positions in the list that was sent, with commas between (run 2.2b).</summary>
+    private const byte StatusBadUpdate = 3;
     private const int MaxResponseParts = 16;
     private const int ErrorLinesKept = 20;
 
@@ -160,6 +163,11 @@ internal sealed class SidecarSession : IDisposable
             throw response.Failure;
         }
 
+        if (response.Status == StatusBadUpdate && response.Parts is [var positions] && TryReadPositions(positions, out var indexes))
+        {
+            throw new YjsBadUpdateException(indexes);
+        }
+
         if (response.Status != StatusOk)
         {
             throw new YjsRejectedException(
@@ -168,6 +176,21 @@ internal sealed class SidecarSession : IDisposable
         }
 
         return response.Parts;
+    }
+
+    private static bool TryReadPositions(byte[] part, out int[] indexes)
+    {
+        var numbers = Encoding.UTF8.GetString(part).Split(',');
+        indexes = new int[numbers.Length];
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            if (!int.TryParse(numbers[i], out indexes[i]) || indexes[i] < 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Ends the process: closes its input so it exits by itself, and kills it if it does not within <paramref name="grace"/>.</summary>

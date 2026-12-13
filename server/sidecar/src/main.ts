@@ -4,6 +4,7 @@ import {
   FrameReader,
   FrameTooLargeError,
   MalformedRequestError,
+  STATUS_BAD_UPDATE,
   STATUS_ERROR,
   STATUS_INVALID_CONTENT,
   STATUS_OK,
@@ -12,7 +13,7 @@ import {
   requestId,
 } from './framing.ts'
 import { InvalidContentError } from './build.ts'
-import { handle } from './ops.ts'
+import { BadUpdateError, handle } from './ops.ts'
 
 function respond(body: Buffer): Buffer {
   let id = requestId(body)
@@ -22,6 +23,10 @@ function respond(body: Buffer): Buffer {
     return encodeResponse(id, STATUS_OK, handle(request.op, request.parts))
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+    if (error instanceof BadUpdateError) {
+      // Not worth an error line: the server sets that update aside and says so in its own log.
+      return encodeResponse(id, STATUS_BAD_UPDATE, [Buffer.from(error.indexes.join(','), 'utf8')])
+    }
     if (!(error instanceof MalformedRequestError)) console.error(`request ${id} failed: ${message}`)
     // Refused content is told apart by its status, so the server never has to read the message.
     const status = error instanceof InvalidContentError ? STATUS_INVALID_CONTENT : STATUS_ERROR

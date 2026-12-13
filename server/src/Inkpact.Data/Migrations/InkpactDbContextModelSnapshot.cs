@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212231851_AddPageShares";
+    public override string LastMigrationId => "20261213100122_RefusedUpdates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -49,6 +49,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("PageId")
                     .HasColumnType("uuid")
                     .HasColumnName("page_id");
+
+                b.Property<DateTimeOffset?>("RefusedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("refused_at");
 
                 b.Property<Guid?>("UserId")
                     .HasColumnType("uuid")

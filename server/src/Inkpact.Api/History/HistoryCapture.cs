@@ -164,7 +164,7 @@ internal sealed class HistoryCapture(
             {
                 Page = x,
                 OldestLive = db.PageUpdates.Where(u => u.PageId == x.Id && u.Seq > x.Captured).Min(u => (DateTimeOffset?)u.CreatedAt),
-                OldestArchived = db.ArchivedPageUpdates.Where(u => u.PageId == x.Id && u.Seq > x.Captured).Min(u => (DateTimeOffset?)u.CreatedAt),
+                OldestArchived = db.ArchivedPageUpdates.Where(u => u.PageId == x.Id && u.Seq > x.Captured && u.RefusedAt == null).Min(u => (DateTimeOffset?)u.CreatedAt),
             })
             .Select(x => new
             {

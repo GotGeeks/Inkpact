@@ -2,10 +2,14 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 import {
+  BadUpdateError,
   OP_COMPACT,
   OP_DIFF,
   OP_FINGERPRINT,
+  OP_LINKS,
   OP_PING,
+  OP_READ,
+  OP_REPLACE,
   PROTOCOL_VERSION,
   handle,
 } from '../src/ops.ts'
@@ -191,6 +195,74 @@ describe('fingerprint', () => {
     )
 
     expect(handle(OP_FINGERPRINT, updates)).not.toEqual(handle(OP_FINGERPRINT, updates.slice(0, 1)))
+  })
+})
+
+/** What `handle` throws, so a test can look at it. */
+function thrown(run: () => unknown): unknown {
+  try {
+    run()
+  } catch (error) {
+    return error
+  }
+  throw new Error('it did not throw')
+}
+
+describe('a bad update (run 2.2b)', () => {
+  const garbage = () => bytes(255, 255, 255, 255)
+  // Cut short: a valid update that ends before its structs do.
+  const cutShort = () => sampleUpdates()[1]!.slice(0, 4)
+
+  it.each([
+    ['at the start', (good: Uint8Array[]) => [garbage(), ...good], 0],
+    ['in the middle', (good: Uint8Array[]) => [good[0]!, garbage(), ...good.slice(1)], 1],
+    ['at the end', (good: Uint8Array[]) => [...good, garbage()], 4],
+    ['cut short', (good: Uint8Array[]) => [good[0]!, cutShort(), ...good.slice(2)], 1],
+  ])('compact names it %s', (_where, inputs, index) => {
+    const error = thrown(() => handle(OP_COMPACT, inputs(sampleUpdates())))
+
+    expect(error).toBeInstanceOf(BadUpdateError)
+    expect((error as BadUpdateError).indexes).toEqual([index])
+  })
+
+  it('counts the position among the updates, after the state vector or the content', () => {
+    const good = sampleUpdates()
+    const empty = new Uint8Array()
+
+    const diff = thrown(() => handle(OP_DIFF, [empty, good[0]!, garbage()]))
+    const replace = thrown(() =>
+      handle(OP_REPLACE, [Buffer.from('{"type":"doc"}'), good[0]!, garbage()]),
+    )
+
+    expect((diff as BadUpdateError).indexes).toEqual([1])
+    expect((replace as BadUpdateError).indexes).toEqual([1])
+  })
+
+  it.each([
+    ['fingerprint', OP_FINGERPRINT],
+    ['read', OP_READ],
+    ['links', OP_LINKS],
+  ])('%s names it too', (_name, op) => {
+    const error = thrown(() => handle(op, [...sampleUpdates(), garbage()]))
+
+    expect(error).toBeInstanceOf(BadUpdateError)
+    expect((error as BadUpdateError).indexes).toEqual([4])
+  })
+
+  it('names every one of several, in order, in one pass', () => {
+    const good = sampleUpdates()
+
+    const error = thrown(() =>
+      handle(OP_COMPACT, [garbage(), good[0]!, garbage(), good[1]!, garbage()]),
+    )
+
+    expect((error as BadUpdateError).indexes).toEqual([0, 2, 4])
+  })
+
+  it('is not what a broken state vector is: that stays a plain error', () => {
+    const error = thrown(() => handle(OP_DIFF, [bytes(255, 255, 255), ...sampleUpdates()]))
+
+    expect(error).not.toBeInstanceOf(BadUpdateError)
   })
 })
 

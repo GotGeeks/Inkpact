@@ -92,4 +92,10 @@ public static class AuditEventTypes
 
     /// <summary>Someone removed a share that was given to them (run 2.2). The row names them, the workspace and the page.</summary>
     public const string ShareLeft = "share_left";
+
+    /// <summary>
+    /// Compaction found an update that is not a Yjs update and set it aside (run 2.2b). The row names who sent it (the session's user),
+    /// the workspace and the page; the update's number and size are in the server's log and its bytes in the archive.
+    /// </summary>
+    public const string UpdateRefused = "update_refused";
 }

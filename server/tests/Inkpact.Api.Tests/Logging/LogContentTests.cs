@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.History;
 using Inkpact.Api.Tests.Import;
@@ -169,6 +170,13 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             $"/api/pages/{pageId}/versions/{oldest.Id}/restore",
             new { operationId = Guid.NewGuid(), expectedContent = versions.PageContent, expectedVersion = version.GetProperty("page").GetProperty("version").GetInt32() });
         restored.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Bad updates (run 2.2b): compaction sets the broken page's update aside, and a new page's content that is not an update is refused.
+        (await factory.Services.GetRequiredService<Compactor>().CompactAsync(brokenId, default)).ShouldBe(CompactionResult.Refused);
+        var refusedContent = await owner.PostJsonAsync(
+            $"/api/workspaces/{workspaceId}/pages",
+            new { id = Guid.NewGuid(), title = $"{Marker} copy", content = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Marker} is not an update")) });
+        refusedContent.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         factory.Logs.Entries.ShouldNotBeEmpty();
         factory.Logs.Entries

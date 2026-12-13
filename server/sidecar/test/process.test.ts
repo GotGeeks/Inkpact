@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 import {
   MAX_FRAME_BYTES,
+  STATUS_BAD_UPDATE,
   STATUS_ERROR,
   STATUS_INVALID_CONTENT,
   encodeRequest,
@@ -51,7 +52,23 @@ describe('the sidecar process', () => {
     expect(new Uint8Array(next.parts[0]!)).toEqual(Y.encodeStateAsUpdate(replayed(updates)))
   })
 
-  it('answers content the editor does not allow with a status of its own, and a page it cannot read with the plain error', async () => {
+  it('answers a bad update with a status of its own and the positions of all of them, and keeps serving', async () => {
+    const sidecar = start()
+    const updates = typed((doc) => doc.getText('t').insert(0, 'hello'))
+
+    const bad = await sidecar.call(OP_COMPACT, [
+      bytes(255, 255, 255, 255),
+      ...updates,
+      bytes(255, 255, 255, 255),
+    ])
+    const next = await sidecar.call(OP_COMPACT, updates)
+
+    expect(bad.status).toBe(STATUS_BAD_UPDATE)
+    expect(text(bad.parts[0])).toBe('0,2')
+    expect(next.ok).toBe(true)
+  })
+
+  it('answers content the editor does not allow with a status of its own, and a page that does not replay with the status of a bad update', async () => {
     const sidecar = start()
     const content = (value: unknown) => Buffer.from(JSON.stringify(value), 'utf8')
     const iframe = content({ type: 'doc', content: [{ type: 'iframe' }] })
@@ -68,7 +85,7 @@ describe('the sidecar process', () => {
       STATUS_INVALID_CONTENT,
     ])
     expect(text(refusedBuild.parts[0])).toContain('iframe')
-    expect(brokenPage.status).toBe(STATUS_ERROR)
+    expect(brokenPage.status).toBe(STATUS_BAD_UPDATE)
   })
 
   it('answers a request it cannot read with an error, and keeps serving', async () => {

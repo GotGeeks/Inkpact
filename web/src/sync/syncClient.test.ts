@@ -286,6 +286,68 @@ describe('SyncClient', () => {
       client.destroy()
     })
 
+    it('skips an update that does not apply in a stored log, and the page still syncs, on the same socket (run 2.2b)', async () => {
+      const { hub, client, events } = start()
+      hub.mode = 'log'
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const author = new Y.Doc()
+      hub.store(page, textEdit(author, 'one '))
+      hub.log(page).push(new Uint8Array([255, 255, 255, 255]))
+      hub.store(page, textEdit(author, 'two'))
+      hub.store(other, textEdit(new Y.Doc(), 'other'))
+      await tick()
+      const socket = hub.current
+
+      const handle = client.subscribe(page)
+      const next = client.subscribe(other)
+      await tick()
+
+      expect(handle.state).toBe('synced')
+      expect(text(handle.doc)).toBe('one two')
+      expect(next.state).toBe('synced')
+      expect(text(next.doc)).toBe('other')
+      expect(hub.current).toBe(socket)
+      expect(events.failing).toBe(0)
+      expect(warn).toHaveBeenCalled()
+      client.destroy()
+    })
+
+    it('keeps typing on a page whose stored log has a bad update, and sends what the server lacks', async () => {
+      const { hub, client } = start()
+      hub.mode = 'log'
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      hub.log(page).push(new Uint8Array([255, 255, 255, 255]))
+      hub.store(page, textEdit(new Y.Doc(), 'one'))
+      await tick()
+
+      const handle = client.subscribe(page)
+      await tick()
+      textEdit(handle.doc, ' two')
+
+      expect(handle.state).toBe('synced')
+      expect(hub.sent(MessageType.Update)).toHaveLength(1)
+      client.destroy()
+    })
+
+    it('skips a live update that does not apply and goes on with the next one', async () => {
+      const { hub, client } = start()
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await tick()
+      const handle = client.subscribe(page)
+      await tick()
+      const socket = hub.current
+      const remote = new Y.Doc()
+
+      hub.current.deliver(wire(MessageType.Update, page, new Uint8Array([255, 255, 255, 255])))
+      hub.current.deliver(wire(MessageType.Update, page, textEdit(remote, 'fine')))
+
+      expect(handle.state).toBe('synced')
+      expect(text(handle.doc)).toBe('fine')
+      expect(hub.current).toBe(socket)
+      expect(warn).toHaveBeenCalledTimes(1)
+      client.destroy()
+    })
+
     it('counts the bytes of its first Sync, in log mode and in diff mode, and nothing before it', async () => {
       const { hub, client } = start()
       hub.mode = 'log'
