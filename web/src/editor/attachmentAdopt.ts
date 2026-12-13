@@ -1,7 +1,6 @@
 import { Extension, type Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
-import { ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform'
 import { isAttachmentId } from './attachmentNodes'
 
 /** How many ids the server takes in one request. */
@@ -16,7 +15,7 @@ export interface AttachmentAdoptOptions {
 export interface AttachmentAdoptStorage {
   known: Set<string>
   /** Adopts the files of the whole page (when it is opened). */
-  adoptAll: () => Promise<void>
+  adoptAll: () => Promise<boolean>
 }
 
 declare module '@tiptap/core' {
@@ -44,34 +43,37 @@ export function attachmentIdsIn(content: {
  * Gives every file in the page an id that belongs to the page (run 2.3): a file pasted or dropped from another page keeps
  * that page's id, which shows only to people who can read that page and breaks when it is deleted for good. The server
  * makes a row of its own for the file on this page; the nodes then name that row, in one step that is not added to the
- * undo history. Anything that goes wrong (offline, an error) leaves the ids as they are: the next time an editor opens the
- * page it is tried again.
+ * undo history. Anything that goes wrong (offline, an error) leaves the ids as they are, and the answer is false: the caller
+ * may try again, and an editor's next opening of the page does.
  */
 export async function adoptAttachments(
   editor: Editor,
   options: AttachmentAdoptOptions,
   storage: AttachmentAdoptStorage,
   ids: string[],
-): Promise<void> {
+): Promise<boolean> {
   const wanted = [...new Set(ids.map((id) => id.toLowerCase()))].filter(
     (id) => !storage.known.has(id),
   )
-  if (wanted.length === 0) return
+  if (wanted.length === 0) return true
   const answer: Record<string, string> = {}
+  let asked = true
   try {
     for (let from = 0; from < wanted.length; from += ADOPT_CHUNK) {
       Object.assign(answer, await options.adopt(wanted.slice(from, from + ADOPT_CHUNK)))
     }
   } catch {
     // Kept as they are; nothing to tell the person, who sees the file as before.
+    asked = false
   }
   for (const [from, to] of Object.entries(answer)) {
-    // What the server answers is the page's own, whichever it is: nothing is asked about it again.
-    storage.known.add(from.toLowerCase())
+    // What the server answers is the page's own; an id that was answered with another one is not, and is asked about again
+    // when it comes in again (a second paste of the same picture), which finds the copy that is there.
     storage.known.add(to.toLowerCase())
+    if (from.toLowerCase() === to.toLowerCase()) storage.known.add(from.toLowerCase())
   }
   // The page may have been closed or made read-only while the answer was on its way.
-  if (editor.isDestroyed || !editor.isEditable) return
+  if (editor.isDestroyed || !editor.isEditable) return asked
   const { tr, doc } = editor.state
   doc.descendants((node, pos) => {
     if (!NODES.has(node.type.name) || !isAttachmentId(node.attrs.attachmentId)) return
@@ -81,23 +83,7 @@ export async function adoptAttachments(
     }
   })
   if (tr.docChanged) editor.view.dispatch(tr.setMeta('addToHistory', false))
-}
-
-/** The ids of the files in what a paste or a drop put into the page. */
-function insertedIds(
-  transactions: readonly { steps: readonly unknown[]; getMeta: (key: string) => unknown }[],
-): string[] {
-  const ids: string[] = []
-  for (const tr of transactions) {
-    const from = tr.getMeta('uiEvent')
-    if (from !== 'paste' && from !== 'drop') continue
-    for (const step of tr.steps) {
-      if (step instanceof ReplaceStep || step instanceof ReplaceAroundStep) {
-        ids.push(...attachmentIdsIn(step.slice.content))
-      }
-    }
-  }
-  return ids
+  return asked
 }
 
 /**
@@ -112,7 +98,7 @@ export const AttachmentAdopt = Extension.create<AttachmentAdoptOptions, Attachme
   },
 
   addStorage() {
-    return { known: new Set<string>(), adoptAll: () => Promise.resolve() }
+    return { known: new Set<string>(), adoptAll: () => Promise.resolve(true) }
   },
 
   addProseMirrorPlugins() {
@@ -124,11 +110,22 @@ export const AttachmentAdopt = Extension.create<AttachmentAdoptOptions, Attachme
       adoptAttachments(editor, options, storage, attachmentIdsIn(editor.state.doc))
     return [
       new Plugin({
-        appendTransaction(transactions) {
-          const ids = insertedIds(transactions)
-          if (ids.length > 0)
-            queueMicrotask(() => void adoptAttachments(editor, options, storage, ids))
-          return null
+        props: {
+          // The handlers only look: they return false, and the paste or the drop is made as it would be. What was pasted is
+          // asked about once it is in the page (the microtask), and only from a real event, never from a trial of a change.
+          handlePaste(_view, _event, slice) {
+            const ids = attachmentIdsIn(slice.content)
+            if (ids.length > 0)
+              queueMicrotask(() => void adoptAttachments(editor, options, storage, ids))
+            return false
+          },
+          handleDrop(_view, _event, slice, moved) {
+            // A file moved within this page is the page's own already.
+            const ids = moved ? [] : attachmentIdsIn(slice.content)
+            if (ids.length > 0)
+              queueMicrotask(() => void adoptAttachments(editor, options, storage, ids))
+            return false
+          },
         },
       }),
     ]

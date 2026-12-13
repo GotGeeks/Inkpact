@@ -119,7 +119,7 @@ describe('a paste of a file from another page', () => {
     expect(files(editor)).toEqual([['image', THEIRS]])
   })
 
-  it('does not ask for a file that is on the page already, and not twice for one that was adopted', async () => {
+  it('does not ask for a file that is on the page already, and not twice for one the server said is', async () => {
     const { editor, adopt } = setUp(async (ids) => Object.fromEntries(ids.map((id) => [id, id])))
 
     editor.view.pasteHTML(imageHtml(THEIRS))
@@ -128,6 +128,19 @@ describe('a paste of a file from another page', () => {
     await settle()
 
     expect(adopt).toHaveBeenCalledOnce()
+  })
+
+  it('asks again when the same file is pasted a second time, and finds the copy that is there', async () => {
+    const { editor, adopt } = setUp(async () => ({ [THEIRS]: MINE }))
+
+    editor.view.pasteHTML(imageHtml(THEIRS))
+    await settle()
+    editor.view.pasteHTML(imageHtml(THEIRS))
+    await settle()
+
+    expect(adopt).toHaveBeenCalledTimes(2)
+    expect(files(editor).length).toBeGreaterThan(0)
+    expect(files(editor).every(([, id]) => id === MINE)).toBe(true)
   })
 
   it('does not ask for what was just uploaded to the page', async () => {
@@ -172,21 +185,32 @@ describe('a paste of a file from another page', () => {
 })
 
 describe('a drop of a file from another page', () => {
+  /** What a drop does: the handlers are asked about the slice, then it goes into the page. */
+  function drop(editor: Editor, id: string, moved: boolean) {
+    const { view, schema } = editor
+    const slice = new Slice(Fragment.from(schema.nodes.image!.create({ attachmentId: id })), 0, 0)
+    const event = new Event('drop') as DragEvent
+    view.someProp('handleDrop', (handler) => handler(view, event, slice, moved))
+    view.dispatch(view.state.tr.replaceSelection(slice))
+  }
+
   it('is adopted like a paste', async () => {
     const { editor, adopt } = setUp(async () => ({ [THEIRS]: MINE }))
-    const { view, schema } = editor
-    // What a drop does to the page: the file's node comes in as a slice, in a step the view marks as a drop.
-    const slice = new Slice(
-      Fragment.from(schema.nodes.image!.create({ attachmentId: THEIRS })),
-      0,
-      0,
-    )
 
-    view.dispatch(view.state.tr.replaceSelection(slice).setMeta('uiEvent', 'drop'))
+    drop(editor, THEIRS, false)
     await settle()
 
     expect(adopt).toHaveBeenCalledExactlyOnceWith([THEIRS])
     expect(files(editor)).toEqual([['image', MINE]])
+  })
+
+  it('is not asked about when the file was moved within the page', async () => {
+    const { editor, adopt } = setUp()
+
+    drop(editor, THEIRS, true)
+    await settle()
+
+    expect(adopt).not.toHaveBeenCalled()
   })
 
   it('does not ask about a change that is not a paste or a drop, such as one from another client', async () => {
@@ -218,6 +242,20 @@ describe('the files of a page when it is opened', () => {
     expect(files(editor).map(([, id]) => id)).toEqual([MINE, OTHER, MINE])
   })
 
+  it('says whether the server could be asked, so that a failure can be tried again', async () => {
+    let fail = true
+    const { editor } = setUp(async () =>
+      fail ? Promise.reject(new Error('503')) : { [THEIRS]: MINE },
+    )
+    editor.commands.insertContent([{ type: 'image', attrs: { attachmentId: THEIRS, alt: '' } }])
+
+    expect(await editor.storage.attachmentAdopt.adoptAll()).toBe(false)
+    expect(files(editor)).toEqual([['image', THEIRS]])
+    fail = false
+    expect(await editor.storage.attachmentAdopt.adoptAll()).toBe(true)
+    expect(files(editor)).toEqual([['image', MINE]])
+  })
+
   it('asks for nothing in a page without files', async () => {
     const { editor, adopt } = setUp()
 
@@ -241,7 +279,7 @@ describe('the files of a page when it is opened', () => {
     expect(adopt.mock.calls.map(([asked]) => asked.length)).toEqual([ADOPT_CHUNK, 1])
   })
 
-  it('does not ask again for ids it was answered for', async () => {
+  it("does not ask again for ids that are the page's own now", async () => {
     const { editor, adopt } = setUp(async () => ({ [THEIRS]: MINE }))
     editor.commands.insertContent([{ type: 'image', attrs: { attachmentId: THEIRS, alt: '' } }])
 

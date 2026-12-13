@@ -414,7 +414,9 @@ watch(
     repaired = true
     // The editor shows what the sync brought in a moment after the state says so.
     await nextTick()
-    if (!current.isDestroyed) await current.storage.attachmentAdopt.adoptAll()
+    // A refusal or a dropped connection leaves the repair to be tried again when the connection comes back.
+    if (!current.isDestroyed && !(await current.storage.attachmentAdopt.adoptAll()))
+      repaired = false
   },
   { immediate: true },
 )

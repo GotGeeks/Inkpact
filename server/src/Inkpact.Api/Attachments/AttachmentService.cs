@@ -117,6 +117,9 @@ public sealed class AttachmentService(
             }
             else
             {
+                // The role is read once, without the locks that a write resting on a role takes (`LockPageRoleAsync`). What is
+                // lost to a share removed in the same moment is a copy of a file that person could have downloaded a moment
+                // before; the locks would make every paste of a file wait for the share and membership rows. Accepted.
                 if (!readable.TryGetValue(source.PageId, out var mayRead))
                 {
                     mayRead = await permissions.GetPageRoleAsync(userId, source.PageId, cancellationToken) >= WorkspaceRole.Viewer;
