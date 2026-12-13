@@ -37,6 +37,7 @@ import RefusedChangeNotice from './RefusedChangeNotice.vue'
 import { shownPageIsCurrent } from './pageFreshness'
 import TitleField from './TitleField.vue'
 import LeaveShareDialog from '../layout/LeaveShareDialog.vue'
+import SharePageDialog from '../sharing/SharePageDialog.vue'
 import { useSharedStore } from '../stores/shared'
 import { mayEdit } from '../tree/treeModel'
 import type { PageDetail, SharedPage } from '../tree/types'
@@ -293,6 +294,15 @@ const canEdit = computed(() => {
 const shared = useSharedStore()
 const sharedRoot = computed(() => (detail.value ? shared.forPage(detail.value.page.id) : undefined))
 const leaving = ref<SharedPage | null>(null)
+// Sharing is for the members of the workspace who are editor or owner (run 2.3), whatever a share gives them on this page.
+const sharing = ref(false)
+const maySharePage = computed(
+  () =>
+    !!detail.value &&
+    !detail.value.inTrash &&
+    tree.canEdit &&
+    detail.value.workspaceId === tree.workspace?.id,
+)
 async function leftShare() {
   await router.push({ name: 'home' })
   await tree.refreshWorkspaces().catch(() => undefined)
@@ -505,6 +515,17 @@ watch(
       >
         <AppIcon name="history" class="size-5" />
       </button>
+      <button
+        v-if="!localOnly && maySharePage"
+        type="button"
+        aria-haspopup="dialog"
+        :aria-label="t('sharing.shareLabel', { title: shownTitle || t('tree.untitled') })"
+        data-testid="page-share"
+        class="min-h-11 shrink-0 rounded px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
+        @click="sharing = true"
+      >
+        {{ t('sharing.share') }}
+      </button>
       <!-- A page that was shared with the person can be given up from here (run 2.3). -->
       <button
         v-if="!localOnly && detail && sharedRoot"
@@ -518,6 +539,11 @@ watch(
       <SyncStatus :page-id="shownId" />
     </div>
     <LeaveShareDialog :item="leaving" @close="leaving = null" @left="leftShare" />
+    <SharePageDialog
+      v-if="maySharePage && detail"
+      :page-id="sharing ? detail.page.id : null"
+      @close="sharing = false"
+    />
 
     <div
       v-if="saveError"

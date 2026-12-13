@@ -541,7 +541,7 @@ describe('SidebarTree: the menu of a row', () => {
     return { ...context, items, item }
   }
 
-  it('opens with the context menu key and lists the five actions', async () => {
+  it('opens with the context menu key and lists the six actions', async () => {
     const { items } = await menuOf('B')
 
     expect(items().map((el) => el.textContent?.trim())).toEqual([
@@ -549,8 +549,30 @@ describe('SidebarTree: the menu of a row', () => {
       'Add subpage',
       'Move to…',
       'Add to favorites',
+      'Share…',
       'Move to trash',
     ])
+  })
+
+  it('offers Share to an editor of the workspace, and not to a viewer of it', async () => {
+    const editor = await menuOf('B', { role: 'editor' })
+    expect(editor.items().map((el) => el.textContent?.trim())).toContain('Share…')
+    wrapper!.unmount()
+    document.body.innerHTML = ''
+
+    const viewer = await menuOf('B', { role: 'viewer', shares: [{ pageId: 'B', role: 'editor' }] })
+    expect(viewer.items().map((el) => el.textContent?.trim())).not.toContain('Share…')
+  })
+
+  it('opens the share dialog for the page of the row', async () => {
+    const { item } = await menuOf('B')
+
+    item('Share…').click()
+    await flushPromises()
+
+    expect(document.body.querySelector('[data-testid="share-dialog"]')?.textContent).toContain(
+      'Share “B”',
+    )
   })
 
   it('opens with Shift+F10 too', async () => {
@@ -559,7 +581,7 @@ describe('SidebarTree: the menu of a row', () => {
     await key('B', 'F10', { shiftKey: true })
     await flushPromises()
 
-    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(5)
+    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(6)
   })
 
   it('renames from the menu', async () => {

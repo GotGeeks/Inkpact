@@ -165,8 +165,16 @@ Runs 2.1 to 2.10 add their checks here.
 
 ### 2.3: sharing in the client (PR 2)
 
-- **The household gate, with a share:** share one notebook (not the workspace) with the second person (a `curl` against `POST /api/pages/{id}/shares` until the dialog arrives). On their phone they find it under "Shared with me", and see nothing else of the workspace: the tree, search, tags, favorites and recent pages hold only the notebook.
+- **The household gate, with a share:** share one notebook (not the workspace) with the second person, in the dialog: "Share…" in the notebook's row menu, and "Share" in its page header. On their phone they find it under "Shared with me", and see nothing else of the workspace: the tree, search, tags, favorites and recent pages hold only the notebook.
 - **Viewer then editor:** share as viewer; they cannot type. Make them editor while the page is open on their phone: they can type without a reload, and add a page inside the notebook, but not move or trash the notebook itself.
 - **Taking it away:** remove the share while it is open on their phone: the page closes and the section empties.
 - **Leave:** as the second person, tap "Leave" on the row (and in the page header): they are asked, and the page goes from their sidebar.
 - **Offline copy:** as the second person, edit the shared page offline, have the owner trash it meanwhile, and come back online: the copy is in the second person's own workspace and the notice says so.
+
+### 2.3: the share dialog (PR 3)
+
+- **Two clicks, on the phone too:** "Share…" in a row's menu and "Share" in the page header both open the dialog, with the keyboard open over it and the list scrolling inside it. Only the owner and the editors of the workspace see either.
+- **Wrong addresses:** an address with no account answers in words under the field (and does not reveal more than that); your own address and a 101st person do too. The Dutch text reads well.
+- **A role in the dialog while the other person has the page open:** viewer to editor and back: the other phone follows at once. Removing asks first, and the page closes on the other phone.
+- **A share on a notebook, seen on a page inside it:** the dialog of the inner page lists the person "from <notebook>", with a link that opens the notebook, and no way to change it there.
+- **A share that stopped counting:** make the one who shared a viewer (or remove them from the workspace), open the dialog as an owner: the share says "Not active", and "Make active" brings it back under your name.

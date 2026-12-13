@@ -1,5 +1,6 @@
 import { useI18n } from 'vue-i18n'
 import { MAX_OPEN_INVITES } from './settings/invites'
+import { MAX_SHARES_PER_PAGE } from './sharing/shares'
 import { MAX_OWNED_WORKSPACES } from './stores/tree'
 
 /** "in 45 seconds", "in 15 minutes": the wait, in the language of the page. */
@@ -65,6 +66,18 @@ export function useErrorMessage() {
       case 'too_many_invites':
         return t('errors.too_many_invites', {
           max: new Intl.NumberFormat(locale.value).format(MAX_OPEN_INVITES),
+        })
+      case 'share_no_account':
+        return t('errors.share_no_account')
+      case 'share_self':
+        return t('errors.share_self')
+      case 'share_role_invalid':
+        return t('errors.share_role_invalid')
+      case 'share_not_found':
+        return t('errors.share_not_found')
+      case 'too_many_shares':
+        return t('errors.too_many_shares', {
+          max: new Intl.NumberFormat(locale.value).format(MAX_SHARES_PER_PAGE),
         })
       case 'password_too_short':
         return t('errors.password_too_short')

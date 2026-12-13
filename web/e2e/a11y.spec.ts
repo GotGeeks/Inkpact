@@ -497,6 +497,58 @@ test('the move dialog', async ({ page }, testInfo) => {
   await scan(page, testInfo, 'move dialog')
 })
 
+test('the share dialog: empty, with an error, with a person, the role menu and the question before a removal', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const email = `a11y-share-${testInfo.project.name}-${Date.now().toString(36)}@example.com`
+  const { workspaceId, pageId } = await workspaceWithPage(
+    page,
+    unique(testInfo, 'Sharing'),
+    unique(testInfo, 'A shared page'),
+  )
+  const link = await inviteThroughApi(page, workspaceId, email, 'viewer')
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const guest = await context.newPage()
+  await guest.goto(link)
+  await guest.getByLabel('Your name').fill('Mira')
+  await guest.getByLabel('Password').fill('a long passphrase for the invitee')
+  await guest.getByLabel('Password').press('Enter')
+  await expect(guest.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+
+  await page.goto(`/p/${pageId}`)
+  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
+  await page.getByTestId('page-share').click()
+  const dialog = page.getByRole('dialog', { name: /^Share/ })
+  await expect(dialog).toContainText('Nobody has this page yet.')
+  await scan(page, testInfo, 'share dialog, empty')
+
+  await dialog.getByLabel('Email').fill(`nobody-${Date.now().toString(36)}@example.com`)
+  await dialog.getByTestId('share-add').click()
+  // The pointer is off the button: its hover (90% opacity) is a shade under the contrast in the dark theme, which is
+  // the button's own, in every form (found by this scan, left for its own change).
+  await page.mouse.move(0, 0)
+  await expect(dialog).toContainText('No account has this address')
+  await scan(page, testInfo, 'share dialog, an address with no account')
+
+  await dialog.getByLabel('Email').fill(email)
+  await dialog.getByTestId('share-add').click()
+  await page.mouse.move(0, 0)
+  const row = dialog.getByTestId('share-row').filter({ hasText: 'Mira' })
+  await expect(row).toBeVisible()
+  await scan(page, testInfo, 'share dialog, with a person')
+
+  await row.getByTestId('share-role').press('Enter')
+  await expect(page.getByRole('menuitemradio', { name: 'Can edit' })).toBeVisible()
+  await scan(page, testInfo, 'share dialog, the role menu open')
+  await page.keyboard.press('Escape')
+
+  await row.getByTestId('share-remove').press('Enter')
+  await expect(row.getByRole('group')).toContainText('Remove Mira from this page?')
+  await scan(page, testInfo, 'share dialog, a removal asked to be confirmed')
+  await context.close()
+})
+
 test('the history panel: its versions, one version, and every state it can be in', async ({
   page,
 }, testInfo) => {

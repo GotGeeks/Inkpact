@@ -162,7 +162,12 @@
     "member_role_invalid": "Kies bewerker of lezer.",
     "owner_role_fixed": "De rol van de eigenaar kan niet veranderen.",
     "owner_cannot_leave": "De eigenaar kan de werkruimte niet verlaten.",
-    "too_many_invites": "Een werkruimte kan hooguit {max} openstaande uitnodigingen hebben. Trek er eerst een in."
+    "too_many_invites": "Een werkruimte kan hooguit {max} openstaande uitnodigingen hebben. Trek er eerst een in.",
+    "share_no_account": "Geen account heeft dit adres. Vraag de beheerder om die persoon uit te nodigen.",
+    "share_self": "Je hebt deze pagina al. Deel hem met iemand anders.",
+    "share_role_invalid": "Kies of die persoon mag bewerken of alleen mag lezen.",
+    "share_not_found": "Deze deling is er al niet meer.",
+    "too_many_shares": "Een pagina kan met hooguit {max} mensen gedeeld worden. Verwijder eerst een deling."
   },
   "shell": {
     "sidebar": "Navigatie",
@@ -284,7 +289,8 @@
       "description": "Kies de pagina waaronder hij moet komen. Hij wordt daar de laatste pagina.",
       "topLevel": "Bovenste niveau",
       "cancel": "Annuleren"
-    }
+    },
+    "share": "Delen…"
   },
   "trash": {
     "navLabel": "Prullenbak",
@@ -906,5 +912,41 @@
     "leaveTitle": "“{title}” verlaten?",
     "leaveDescription": "Deze pagina en alles erin verdwijnt uit je zijbalk. {name} kan de pagina opnieuw met je delen.",
     "cancel": "Annuleren"
+  },
+  "sharing": {
+    "share": "Delen",
+    "shareLabel": "“{title}” delen",
+    "title": "“{title}” delen",
+    "description": "De mensen met wie je deelt, zien deze pagina en alles erin. Van de rest van de werkruimte zien ze niets.",
+    "addHeading": "Iemand toevoegen",
+    "role": "Die persoon mag",
+    "editorChoice": "Bewerken",
+    "viewerChoice": "Alleen lezen",
+    "add": "Delen",
+    "shared": "Gedeeld met {name}.",
+    "listHeading": "Mensen met toegang",
+    "loading": "Laden…",
+    "loadFailed": "De mensen met toegang konden niet worden gelezen.",
+    "retry": "Opnieuw proberen",
+    "empty": "Nog niemand heeft deze pagina.",
+    "editor": "Mag bewerken",
+    "viewer": "Mag lezen",
+    "roleFor": "Rol van {name}",
+    "from": "Via “{title}”.",
+    "fromHint": "Gedeeld op een pagina hierboven, dus daar pas je het aan.",
+    "openParent": "“{title}” openen",
+    "inactive": "Niet actief",
+    "inactiveHint": "Wie dit deelde heeft de rol niet meer die ervoor nodig is, dus het geeft nu niets.",
+    "makeActive": "Activeren",
+    "madeActive": "{name} heeft deze pagina weer.",
+    "remove": "Verwijderen",
+    "removeFor": "{name} verwijderen",
+    "confirmRemove": "{name} van deze pagina verwijderen? Die persoon raakt de pagina en alles erin kwijt.",
+    "removed": "{name} heeft deze pagina niet meer.",
+    "alreadyGone": "Die deling was er al niet meer.",
+    "nowEditor": "{name} mag deze pagina nu bewerken.",
+    "nowViewer": "{name} mag deze pagina nu alleen lezen.",
+    "cancel": "Annuleren",
+    "close": "Sluiten"
   }
 }

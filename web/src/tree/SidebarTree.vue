@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import { useMediaQuery } from '../composables/useMediaQuery'
+import SharePageDialog from '../sharing/SharePageDialog.vue'
 import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
 import MovePageDialog from './MovePageDialog.vue'
@@ -108,6 +109,7 @@ async function trashRow(id: string) {
 }
 
 const movingId = ref<string | null>(null)
+const sharingId = ref<string | null>(null)
 
 // ---- the menu of a row -------------------------------------------------------------------------------------------------
 
@@ -298,6 +300,7 @@ defineExpose({ newPage })
         :menu-open="menuOpenId === row.page.id"
         :can-edit="tree.canEditPage(row.page.id)"
         :can-move="canMovePage(row.page.id)"
+        :can-share="tree.canEdit"
         :drop-zone="hint?.id === row.page.id ? hint.zone : null"
         :dragging="draggingId === row.page.id"
         :draggable="canDrag && canMovePage(row.page.id)"
@@ -315,11 +318,13 @@ defineExpose({ newPage })
         @menu-rename="startRename(row.page.id)"
         @menu-add-subpage="newPage(row.page.id)"
         @menu-move="movingId = row.page.id"
+        @menu-share="sharingId = row.page.id"
         @menu-favorite="favorites.toggle(row.page.id)"
         @menu-trash="trashRow(row.page.id)"
       />
     </ul>
 
     <MovePageDialog :page-id="movingId" @close="movingId = null" />
+    <SharePageDialog :page-id="sharingId" @close="sharingId = null" />
   </div>
 </template>

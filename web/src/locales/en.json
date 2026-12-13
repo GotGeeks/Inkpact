@@ -162,7 +162,12 @@
     "member_role_invalid": "Choose editor or viewer.",
     "owner_role_fixed": "The owner's role cannot be changed.",
     "owner_cannot_leave": "The owner cannot leave the workspace.",
-    "too_many_invites": "A workspace can have at most {max} open invites. Revoke one first."
+    "too_many_invites": "A workspace can have at most {max} open invites. Revoke one first.",
+    "share_no_account": "No account has this address. Ask the administrator to invite them.",
+    "share_self": "You already have this page. Share it with someone else.",
+    "share_role_invalid": "Choose whether they can edit or only view.",
+    "share_not_found": "This share is already gone.",
+    "too_many_shares": "A page can be shared with at most {max} people. Remove a share first."
   },
   "shell": {
     "sidebar": "Navigation",
@@ -284,7 +289,8 @@
       "description": "Choose the page it should go under. It becomes the last page there.",
       "topLevel": "Top level",
       "cancel": "Cancel"
-    }
+    },
+    "share": "Share…"
   },
   "trash": {
     "navLabel": "Trash",
@@ -906,5 +912,41 @@
     "leaveTitle": "Leave “{title}”?",
     "leaveDescription": "This page and everything in it leave your sidebar. {name} can share it with you again.",
     "cancel": "Cancel"
+  },
+  "sharing": {
+    "share": "Share",
+    "shareLabel": "Share “{title}”",
+    "title": "Share “{title}”",
+    "description": "The people you share it with see this page and everything in it. They see nothing else of the workspace.",
+    "addHeading": "Add a person",
+    "role": "They can",
+    "editorChoice": "Edit",
+    "viewerChoice": "View only",
+    "add": "Share",
+    "shared": "Shared with {name}.",
+    "listHeading": "People with access",
+    "loading": "Loading…",
+    "loadFailed": "The people with access could not be read.",
+    "retry": "Try again",
+    "empty": "Nobody has this page yet.",
+    "editor": "Can edit",
+    "viewer": "Can view",
+    "roleFor": "Role of {name}",
+    "from": "From “{title}”.",
+    "fromHint": "Shared on a page above this one, so it is changed there.",
+    "openParent": "Open “{title}”",
+    "inactive": "Not active",
+    "inactiveHint": "Whoever shared it no longer has the role it needs, so it gives nothing now.",
+    "makeActive": "Make active",
+    "madeActive": "{name} has this page again.",
+    "remove": "Remove",
+    "removeFor": "Remove {name}",
+    "confirmRemove": "Remove {name} from this page? They lose it and everything in it.",
+    "removed": "{name} no longer has this page.",
+    "alreadyGone": "That share was already gone.",
+    "nowEditor": "{name} can now edit this page.",
+    "nowViewer": "{name} can now only view this page.",
+    "cancel": "Cancel",
+    "close": "Close"
   }
 }
