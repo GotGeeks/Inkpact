@@ -358,9 +358,12 @@ public sealed class YjsCodecContractTests(YjsSidecarFixture yjs, ITestOutputHelp
         var diff = await Should.ThrowAsync<YjsBadUpdateException>(() => Codec.DiffAsync(Array.Empty<byte>(), [good[0], bad], default));
         var vector = await Should.ThrowAsync<YjsRejectedException>(() => Codec.DiffAsync(new byte[] { 255, 255, 255 }, good, default));
 
-        compact.Index.ShouldBe(1);
-        fingerprint.Index.ShouldBe(good.Count);
-        diff.Index.ShouldBe(1);
+        var several = await Should.ThrowAsync<YjsBadUpdateException>(() => Codec.CompactAsync([bad, good[0], bad, good[1], bad], default));
+
+        compact.Indexes.ShouldBe([1]);
+        fingerprint.Indexes.ShouldBe([good.Count]);
+        diff.Indexes.ShouldBe([1]);
+        several.Indexes.ShouldBe([0, 2, 4]);
         vector.ShouldNotBeOfType<YjsBadUpdateException>();
         (await Codec.CompactAsync(good, default)).State.ShouldNotBeEmpty();
     }

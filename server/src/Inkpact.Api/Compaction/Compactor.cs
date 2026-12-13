@@ -23,8 +23,8 @@ public enum CompactionResult
     Failed,
 
     /// <summary>
-    /// One or more updates were not Yjs updates and were set aside in the archive (run 2.2b), and there was nothing left to fold, or the
-    /// limit of such updates in one call was reached. A call that set some aside and then folded the rest is <see cref="Compacted"/>.
+    /// One or more updates were not Yjs updates and were set aside in the archive (run 2.2b), and there was nothing left to fold. A call
+    /// that set some aside and then folded the rest is <see cref="Compacted"/>.
     /// </summary>
     Refused,
 }
@@ -54,6 +54,9 @@ public sealed class Compactor(
     /// </summary>
     internal const int LockClass = 0x434F4D50;
 
+    /// <summary>The most passes of one call: one that sets the bad updates aside, and one that folds the rest, with one to spare.</summary>
+    private const int MaxPasses = 3;
+
     /// <summary>
     /// Takes the page's compaction lock for the current transaction of <paramref name="db"/>, if nobody has it. Whoever writes
     /// what a compaction writes (the link index's job does) takes it too, so that the two never write one page at once.
@@ -67,23 +70,24 @@ public sealed class Compactor(
     {
         try
         {
-            var refused = 0;
-            while (true)
+            // The sidecar names every bad update at once, so one pass sets them all aside and the next folds the rest. A third pass
+            // would mean the sidecar found a bad update that it did not name: the page is left for the next round.
+            var refused = false;
+            for (var pass = 0; pass < MaxPasses; pass++)
             {
                 var result = await CompactCoreAsync(pageId, cancellationToken);
                 if (result != CompactionResult.Refused)
                 {
                     // Setting updates aside was the work of this call when it found nothing more to do.
-                    return refused > 0 && (result is CompactionResult.NothingToDo or CompactionResult.Skipped)
+                    return refused && (result is CompactionResult.NothingToDo or CompactionResult.Skipped)
                         ? CompactionResult.Refused
                         : result;
                 }
 
-                if (++refused >= options.MaxRefusalsPerCompaction)
-                {
-                    return CompactionResult.Refused;
-                }
+                refused = true;
             }
+
+            return CompactionResult.Refused;
         }
         catch (YjsUnavailableException ex)
         {
@@ -140,11 +144,16 @@ public sealed class Compactor(
         {
             merged = await codec.CompactAsync(inputs, cancellationToken);
         }
-        catch (YjsBadUpdateException ex) when (ex.Index >= (snapshot is null ? 0 : 1) && ex.Index - (snapshot is null ? 0 : 1) < batch.Count)
+        catch (YjsBadUpdateException ex) when (ex.Indexes.All(i => i >= (snapshot is null ? 0 : 1) && i - (snapshot is null ? 0 : 1) < batch.Count))
         {
-            // Not a Yjs update. A snapshot that does not apply is not this: it is the server's own output, so it is a bug and falls
+            // Not Yjs updates. A snapshot that does not apply is not this: it is the server's own output, so it is a bug and falls
             // through to Failed below.
-            await SetAsideAsync(db, pageId, batch[ex.Index - (snapshot is null ? 0 : 1)], cancellationToken);
+            var offset = snapshot is null ? 0 : 1;
+            foreach (var index in ex.Indexes.Distinct())
+            {
+                await SetAsideAsync(db, pageId, batch[index - offset], cancellationToken);
+            }
+
             await transaction.CommitAsync(cancellationToken);
             return CompactionResult.Refused;
         }

@@ -31,10 +31,16 @@ export type ConnectionStatus = 'connecting' | 'open' | 'offline'
  * (`page_too_large`, run B.10), so nothing more is sent for this page either. Both keep the change on this device until
  * it is discarded (`SyncClient.discard`), and still receive what others change, also after a reconnect.
  */
+export type PageState = 'syncing' | 'synced' | 'missing' | 'tooLarge' | 'full' | 'blocked'
+
+/** A page holding a change the server will not take: it sends nothing more, not even after a Sync. */
+const holdsRefusedChange = (state: PageState) => state === 'tooLarge' || state === 'full'
+
 /**
- * Applies an update that came from the server. Bytes that are not an update (run 2.2b) are skipped: they carry nothing to apply,
- * and the server's compaction sets the same row aside, so skipping gives the page it will have. Before this a bad update threw out of
- * the message handler, which dropped the socket (every page on it) and, on the reconnect, was sent again with the stored log.
+ * Applies an update that came from the server. Bytes that are not an update (run 2.2b) are skipped: what does not parse changes
+ * nothing, and a fragment that was integrated before the error is valid content, which the next Sync gives to the server. The server's
+ * compaction sets the same row aside, so skipping gives the page it will have. Before this a bad update threw out of the message
+ * handler, which dropped the socket (every page on it) and, on the reconnect, was sent again with the stored log.
  */
 function applyStored(doc: Y.Doc, update: Uint8Array, origin?: unknown) {
   try {
@@ -43,11 +49,6 @@ function applyStored(doc: Y.Doc, update: Uint8Array, origin?: unknown) {
     console.warn('An update from the server could not be applied and was skipped', error)
   }
 }
-
-export type PageState = 'syncing' | 'synced' | 'missing' | 'tooLarge' | 'full' | 'blocked'
-
-/** A page holding a change the server will not take: it sends nothing more, not even after a Sync. */
-const holdsRefusedChange = (state: PageState) => state === 'tooLarge' || state === 'full'
 
 export interface PageHandle {
   readonly pageId: string

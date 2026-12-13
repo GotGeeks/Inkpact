@@ -25,7 +25,7 @@ function respond(body: Buffer): Buffer {
     const message = error instanceof Error ? error.message : String(error)
     if (error instanceof BadUpdateError) {
       // Not worth an error line: the server sets that update aside and says so in its own log.
-      return encodeResponse(id, STATUS_BAD_UPDATE, [Buffer.from(String(error.index), 'utf8')])
+      return encodeResponse(id, STATUS_BAD_UPDATE, [Buffer.from(error.indexes.join(','), 'utf8')])
     }
     if (!(error instanceof MalformedRequestError)) console.error(`request ${id} failed: ${message}`)
     // Refused content is told apart by its status, so the server never has to read the message.

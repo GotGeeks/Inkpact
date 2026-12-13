@@ -91,14 +91,15 @@ public class YjsRejectedException(string message, bool invalidContent = false) :
 }
 
 /// <summary>
-/// One of the updates the codec was asked to replay does not apply: bytes that are not a Yjs update (run 2.2b). It is a
-/// <see cref="YjsRejectedException"/> too, so a caller that does not care which update it was needs no new <c>catch</c>.
+/// Some of the updates the codec was asked to replay do not apply: bytes that are not a Yjs update (run 2.2b). It is a
+/// <see cref="YjsRejectedException"/> too, so a caller that does not care which updates they were needs no new <c>catch</c>.
 /// </summary>
-public sealed class YjsBadUpdateException(int index) : YjsRejectedException($"Update {index} of the list sent to the Yjs sidecar does not apply")
+public sealed class YjsBadUpdateException(IReadOnlyList<int> indexes)
+    : YjsRejectedException($"{indexes.Count} update(s) of the list sent to the Yjs sidecar do not apply")
 {
     /// <summary>
-    /// Where it is in the list of updates the call replayed: the snapshot first when the call had one, and not counting the client's
-    /// state vector or the new content, which the call also carries. The first bad one when there are several.
+    /// Where they are in the list of updates the call replayed, in order: the snapshot first when the call had one, and not counting
+    /// the client's state vector or the new content, which the call also carries. Every one, not only the first.
     /// </summary>
-    public int Index { get; } = index;
+    public IReadOnlyList<int> Indexes { get; } = indexes;
 }

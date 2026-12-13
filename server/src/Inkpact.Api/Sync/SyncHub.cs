@@ -459,10 +459,12 @@ public sealed class SyncHub(
             // Expected while the sidecar restarts, or when there is no Node.
             logger.LogDebug(ex, "No Yjs diff for page {PageId}; sending the stored updates", pageId);
         }
-        catch (YjsBadUpdateException ex)
+        catch (YjsBadUpdateException ex) when (ex.Indexes.Any(i => i >= (content.Snapshot is null ? 0 : 1)))
         {
             // The log holds bytes that are not an update. Compaction sets them aside; asking for it now means a minute, not the idle
-            // wait and perhaps a backoff. The client is sent the log as it is and copes with it (run 2.2b).
+            // wait and perhaps a backoff. The client is sent the log as it is and copes with it (run 2.2b). A snapshot that does not
+            // apply is not this (compaction would only fail on it again, and the request would lift its backoff), so it takes the
+            // catch below.
             logger.LogWarning(ex, "Page {PageId} has an update Yjs cannot apply; sending the stored updates and asking for its compaction", pageId);
             compactionRequests.Request(pageId);
         }

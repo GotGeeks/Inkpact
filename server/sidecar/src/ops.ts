@@ -20,18 +20,18 @@ export const OP_LINKS = 7
 const utf8 = (value: string) => Buffer.from(value, 'utf8')
 
 /**
- * One of the updates to replay does not apply: bytes that are not a Yjs update. `index` is its place in the list that was
- * replayed (the snapshot first, if the request has one). The sidecar answers it with its own status (`STATUS_BAD_UPDATE`), so
- * the server can set that one update aside instead of failing the page for good (run 2.2b).
+ * Some of the updates to replay do not apply: bytes that are not a Yjs update. `indexes` are their places in the list that was
+ * replayed (the snapshot first, if the request has one), all of them, in order. The sidecar answers it with its own status
+ * (`STATUS_BAD_UPDATE`), so the server can set those updates aside in one go instead of failing the page for good (run 2.2b).
  */
 export class BadUpdateError extends Error {
-  readonly index: number
+  readonly indexes: readonly number[]
 
-  constructor(index: number, cause: unknown) {
+  constructor(indexes: readonly number[], firstCause: unknown) {
     super(
-      `update ${index} does not apply: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `updates ${indexes.join(', ')} do not apply: ${firstCause instanceof Error ? firstCause.message : String(firstCause)}`,
     )
-    this.index = index
+    this.indexes = indexes
   }
 }
 
@@ -46,12 +46,21 @@ const LINE = String.fromCharCode(10)
  */
 function replay(updates: readonly Uint8Array[]): Y.Doc {
   const doc = new Y.Doc()
-  let index = 0
-  try {
-    for (; index < updates.length; index++) Y.applyUpdate(doc, updates[index]!)
-  } catch (error) {
+  const bad: number[] = []
+  let firstCause: unknown
+  updates.forEach((update, index) => {
+    try {
+      Y.applyUpdate(doc, update)
+    } catch (error) {
+      // Keep going: the server sets every bad one aside at once, not one for each replay. What the rest gives is not used (the
+      // document is thrown away below), and what the server replays after setting these aside has none of them in it.
+      if (bad.length === 0) firstCause = error
+      bad.push(index)
+    }
+  })
+  if (bad.length > 0) {
     doc.destroy()
-    throw new BadUpdateError(index, error)
+    throw new BadUpdateError(bad, firstCause)
   }
   return doc
 }

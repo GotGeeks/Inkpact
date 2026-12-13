@@ -261,7 +261,7 @@ public class SyncHubDiffTests(PostgresFixture postgres) : IClassFixture<Postgres
     public async Task A_log_with_an_update_that_does_not_apply_is_sent_as_it_is_and_the_pages_compaction_is_asked_for()
     {
         var codec = Substitute.For<IYjsCodec>();
-        codec.DiffAsync(default, default!, default).ThrowsAsyncForAnyArgs(new YjsBadUpdateException(1));
+        codec.DiffAsync(default, default!, default).ThrowsAsyncForAnyArgs(new YjsBadUpdateException([1]));
         await StartAsync(sidecar: false, codec);
         var page = await CreatePageAsync();
         var log = new List<byte[]> { Bytes("one"), Bytes("two") };
@@ -273,6 +273,26 @@ public class SyncHubDiffTests(PostgresFixture postgres) : IClassFixture<Postgres
         ShouldBeTheLog(sync, log);
         requests.Take().ShouldBe([page]);
         requests.Take().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_snapshot_that_does_not_apply_does_not_ask_for_a_compaction_which_could_only_fail_on_it()
+    {
+        var codec = Substitute.For<IYjsCodec>();
+        codec.DiffAsync(default, default!, default).ThrowsAsyncForAnyArgs(new YjsBadUpdateException([0]));
+        await StartAsync(sidecar: false, codec);
+        var page = await CreatePageAsync();
+        await StoreAsync(page, [Bytes("one")]);
+        await UseDbAsync(async db =>
+        {
+            db.PageSnapshots.Add(new PageSnapshot { PageId = page, State = Bytes("snapshot"), StateVector = [], Version = 1, Watermark = 0, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        await (await ConnectAsync()).SyncAsync(page);
+
+        _factory.Services.GetRequiredService<CompactionRequests>().Take().ShouldBeEmpty();
     }
 
     [Fact]

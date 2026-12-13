@@ -39,7 +39,7 @@ internal sealed class SidecarSession : IDisposable
     /// <summary>The content to build or replace a page with is not what the editor's schema allows.</summary>
     private const byte StatusInvalidContent = 2;
 
-    /// <summary>One of the updates to replay does not apply; the one part is its position in the list that was sent (run 2.2b).</summary>
+    /// <summary>Some of the updates to replay do not apply; the one part is their positions in the list that was sent, with commas between (run 2.2b).</summary>
     private const byte StatusBadUpdate = 3;
     private const int MaxResponseParts = 16;
     private const int ErrorLinesKept = 20;
@@ -163,11 +163,9 @@ internal sealed class SidecarSession : IDisposable
             throw response.Failure;
         }
 
-        if (response.Status == StatusBadUpdate
-            && response.Parts is [var position]
-            && int.TryParse(Encoding.UTF8.GetString(position), out var index) && index >= 0)
+        if (response.Status == StatusBadUpdate && response.Parts is [var positions] && TryReadPositions(positions, out var indexes))
         {
-            throw new YjsBadUpdateException(index);
+            throw new YjsBadUpdateException(indexes);
         }
 
         if (response.Status != StatusOk)
@@ -178,6 +176,21 @@ internal sealed class SidecarSession : IDisposable
         }
 
         return response.Parts;
+    }
+
+    private static bool TryReadPositions(byte[] part, out int[] indexes)
+    {
+        var numbers = Encoding.UTF8.GetString(part).Split(',');
+        indexes = new int[numbers.Length];
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            if (!int.TryParse(numbers[i], out indexes[i]) || indexes[i] < 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Ends the process: closes its input so it exits by itself, and kills it if it does not within <paramref name="grace"/>.</summary>

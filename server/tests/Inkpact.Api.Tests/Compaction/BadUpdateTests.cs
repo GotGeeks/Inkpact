@@ -181,22 +181,18 @@ public class BadUpdateTests(PostgresFixture postgres, YjsSidecarFixture yjs) : C
     }
 
     [Fact]
-    public async Task No_more_than_the_limit_is_set_aside_in_one_call_and_the_next_call_goes_on()
+    public async Task Many_bad_updates_are_named_by_one_replay_and_set_aside_in_one_transaction()
     {
-        Options.MaxRefusalsPerCompaction = 2;
         var good = Stream(5);
-        var pageId = await PageWithBadAsync(good, 0, 1, 2, 3, 4);
-        var compactor = CreateCompactor();
+        var pageId = await PageWithBadAsync(good, 0, 1, 2, 3, 4, 5);
+        var codec = new RecordingCodec(Codec);
 
-        (await compactor.CompactAsync(pageId, default)).ShouldBe(CompactionResult.Refused);
-        (await RefusedAsync(pageId)).Count.ShouldBe(2);
-        (await ReadStoredAsync(pageId)).Snapshot.ShouldBeNull();
+        (await CreateCompactor(codec).CompactAsync(pageId, default)).ShouldBe(CompactionResult.Compacted);
 
-        (await compactor.CompactAsync(pageId, default)).ShouldBe(CompactionResult.Refused);
-        (await compactor.CompactAsync(pageId, default)).ShouldBe(CompactionResult.Compacted);
-
-        (await RefusedAsync(pageId)).Count.ShouldBe(5);
+        (await RefusedAsync(pageId)).Count.ShouldBe(6);
         (await StoredFingerprintAsync(pageId)).ShouldBe(await Codec.FingerprintAsync(good, default));
+        // One replay that finds all six, one that folds the rest.
+        codec.Compactions.ShouldBe(2);
     }
 
     [Fact]
@@ -323,6 +319,45 @@ public class BadUpdateTests(PostgresFixture postgres, YjsSidecarFixture yjs) : C
     }
 
     [Fact]
+    public async Task A_page_that_was_asked_for_while_the_sidecar_was_away_is_asked_for_again()
+    {
+        Options.UpdateThreshold = 1_000;
+        var page = await PageWithBadAsync(Stream(3), 1);
+        var away = true;
+        var codec = Substitute.For<IYjsCodec>();
+        codec.CompactAsync(default!, default).ReturnsForAnyArgs(call =>
+            away ? Task.FromException<YjsCompaction>(new YjsUnavailableException("restarting")) : Codec.CompactAsync(call.ArgAt<IReadOnlyList<byte[]>>(0), call.ArgAt<CancellationToken>(1)));
+        var worker = CreateWorker(codec);
+        Requests.Request(page);
+
+        (await worker.RunRoundAsync(default)).SidecarUnavailable.ShouldBeTrue();
+        away = false;
+
+        // Not due by the thresholds, and still taken: the request was kept.
+        (await worker.RunRoundAsync(default)).Compacted.ShouldBe(1);
+        (await RefusedAsync(page)).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_page_that_was_asked_for_and_failed_keeps_its_backoff_when_it_is_not_asked_for_again()
+    {
+        Options.UpdateThreshold = 1;
+        var page = await AddPageAsync();
+        await AppendBulkAsync(page, Stream(3));
+        await using (var db = CreateContext())
+        {
+            db.PageSnapshots.Add(new PageSnapshot { PageId = page, State = Bad, StateVector = [], Version = 1, UpdatedAt = Start });
+            await db.SaveChangesAsync();
+        }
+
+        var worker = CreateWorker();
+        (await worker.RunRoundAsync(default)).Failed.ShouldBe(1);
+
+        // Nothing asks for it again, so the backoff holds.
+        (await worker.RunRoundAsync(default)).Failed.ShouldBe(0);
+    }
+
+    [Fact]
     public void The_page_is_always_what_a_replay_of_its_good_updates_gives()
     {
         // Random logs: a stream of real updates with bad rows put in, compacted at random points. After every step the page as stored
@@ -385,7 +420,6 @@ public class BadUpdateTests(PostgresFixture postgres, YjsSidecarFixture yjs) : C
                     break;
                 default:
                     Options.MaxUpdatesPerCompaction = amount % 2 == 0 ? 3 + amount % 10 : 5_000;
-                    Options.MaxRefusalsPerCompaction = amount % 3 == 0 ? 1 : 100;
                     await compactor.CompactAsync(pageId, default);
                     break;
             }
@@ -402,11 +436,36 @@ public class BadUpdateTests(PostgresFixture postgres, YjsSidecarFixture yjs) : C
 
         // However it went, folding what is left gives the page its good updates and nothing else.
         Options.MaxUpdatesPerCompaction = 5_000;
-        Options.MaxRefusalsPerCompaction = 100;
         await compactor.CompactAsync(pageId, default);
         (await ReadStoredAsync(pageId)).LiveSeqs.ShouldBeEmpty();
         (await RefusedAsync(pageId)).Count.ShouldBe(bad);
         (await StoredFingerprintAsync(pageId)).ShouldBe(await Codec.FingerprintAsync(good, default));
         return true;
+    }
+
+    /// <summary>The real codec, counting the compactions it is asked for.</summary>
+    public class RecordingCodec(IYjsCodec inner) : IYjsCodec
+    {
+        public int Compactions { get; private set; }
+
+        public Task<YjsDiff> DiffAsync(ReadOnlyMemory<byte> stateVector, IReadOnlyList<byte[]> updates, CancellationToken cancellationToken) =>
+            inner.DiffAsync(stateVector, updates, cancellationToken);
+
+        public Task<YjsCompaction> CompactAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken)
+        {
+            Compactions++;
+            return inner.CompactAsync(inputs, cancellationToken);
+        }
+
+        public Task<byte[]> FingerprintAsync(IReadOnlyList<byte[]> updates, CancellationToken cancellationToken) => inner.FingerprintAsync(updates, cancellationToken);
+
+        public Task<byte[]> BuildAsync(ReadOnlyMemory<byte> content, CancellationToken cancellationToken) => inner.BuildAsync(content, cancellationToken);
+
+        public Task<YjsReplacement> ReplaceAsync(IReadOnlyList<byte[]> inputs, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
+            inner.ReplaceAsync(inputs, content, cancellationToken);
+
+        public Task<YjsRead> ReadAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken) => inner.ReadAsync(inputs, cancellationToken);
+
+        public Task<IReadOnlyList<Guid>> LinksAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken) => inner.LinksAsync(inputs, cancellationToken);
     }
 }

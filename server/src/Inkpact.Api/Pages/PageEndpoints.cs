@@ -180,8 +180,9 @@ public static class PageEndpoints
 
     /// <summary>
     /// Whether the content of a create is something Yjs can apply (run 2.2b). Creating is rare, so it is checked here, which updates
-    /// the hub appends are not. A sidecar that is not available lets it through unchecked: compaction sets a bad one aside later, and
-    /// a copy of someone's offline edits is not lost because Node is restarting.
+    /// the hub appends are not. Only bytes the sidecar names as not an update are refused: a sidecar that is not available, or that fails
+    /// in some other way, lets the content through unchecked, since compaction sets a bad one aside later and a copy of someone's offline
+    /// edits is not lost because Node is restarting.
     /// </summary>
     private static async Task<bool> IsYjsUpdateAsync(IYjsCodec codec, byte[] content, ILoggerFactory loggers, CancellationToken cancellationToken)
     {
@@ -190,13 +191,13 @@ public static class PageEndpoints
             await codec.FingerprintAsync([content], cancellationToken);
             return true;
         }
-        catch (YjsRejectedException)
+        catch (YjsBadUpdateException)
         {
             return false;
         }
-        catch (YjsUnavailableException ex)
+        catch (Exception ex) when (ex is YjsUnavailableException or YjsRejectedException)
         {
-            loggers.CreateLogger("Inkpact.Api.Pages.PageEndpoints").LogDebug(ex, "The content of a new page was stored unchecked: the Yjs sidecar is not available");
+            loggers.CreateLogger("Inkpact.Api.Pages.PageEndpoints").LogWarning(ex, "The content of a new page was stored unchecked: the Yjs sidecar could not check it");
             return true;
         }
     }

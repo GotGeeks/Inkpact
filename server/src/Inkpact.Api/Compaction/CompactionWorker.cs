@@ -76,9 +76,18 @@ public sealed class CompactionWorker(
         int compacted = 0, skipped = 0, nothingToDo = 0, failed = 0, refused = 0;
         var unavailable = false;
 
-        foreach (var pageId in await FindCandidatesAsync(cancellationToken))
+        var (candidates, asked) = await FindCandidatesAsync(cancellationToken);
+        for (var next = 0; next < candidates.Count; next++)
         {
-            switch (await compactor.CompactAsync(pageId, cancellationToken))
+            var pageId = candidates[next];
+            var result = await compactor.CompactAsync(pageId, cancellationToken);
+            if (asked.Contains(pageId) && result is CompactionResult.Skipped or CompactionResult.Unavailable)
+            {
+                // Asked for and not done: another compaction held the page, or the sidecar was away. Not forgotten.
+                requests.Request(pageId);
+            }
+
+            switch (result)
             {
                 case CompactionResult.Compacted:
                     compacted++;
@@ -110,6 +119,12 @@ public sealed class CompactionWorker(
 
             if (unavailable)
             {
+                // The rest of the round is not tried; the pages that were asked for are asked for again.
+                foreach (var left in candidates.Skip(next + 1).Where(asked.Contains))
+                {
+                    requests.Request(left);
+                }
+
                 break;
             }
         }
@@ -121,7 +136,7 @@ public sealed class CompactionWorker(
     /// The pages that were asked for (<see cref="CompactionRequests"/>) first, whatever their backoff, then pages with enough live
     /// updates, or enough bytes of them, or whose newest one is old, the one waiting longest first.
     /// </summary>
-    private async Task<List<Guid>> FindCandidatesAsync(CancellationToken cancellationToken)
+    private async Task<(List<Guid> Candidates, HashSet<Guid> Asked)> FindCandidatesAsync(CancellationToken cancellationToken)
     {
         var asked = requests.Take();
         foreach (var pageId in asked)
@@ -144,7 +159,7 @@ public sealed class CompactionWorker(
             .Select(g => g.PageId)
             .Take(options.PagesPerRound)
             .ToListAsync(cancellationToken);
-        return [.. asked, .. due.Where(id => !asked.Contains(id))];
+        return ([.. asked, .. due.Where(id => !asked.Contains(id))], [.. asked]);
     }
 
     private void BackOff(Guid pageId)

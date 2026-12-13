@@ -52,15 +52,19 @@ describe('the sidecar process', () => {
     expect(new Uint8Array(next.parts[0]!)).toEqual(Y.encodeStateAsUpdate(replayed(updates)))
   })
 
-  it('answers a bad update with a status of its own and its position, and keeps serving', async () => {
+  it('answers a bad update with a status of its own and the positions of all of them, and keeps serving', async () => {
     const sidecar = start()
     const updates = typed((doc) => doc.getText('t').insert(0, 'hello'))
 
-    const bad = await sidecar.call(OP_COMPACT, [...updates, bytes(255, 255, 255, 255)])
+    const bad = await sidecar.call(OP_COMPACT, [
+      bytes(255, 255, 255, 255),
+      ...updates,
+      bytes(255, 255, 255, 255),
+    ])
     const next = await sidecar.call(OP_COMPACT, updates)
 
     expect(bad.status).toBe(STATUS_BAD_UPDATE)
-    expect(text(bad.parts[0])).toBe('1')
+    expect(text(bad.parts[0])).toBe('0,2')
     expect(next.ok).toBe(true)
   })
 

@@ -222,7 +222,7 @@ describe('a bad update (run 2.2b)', () => {
     const error = thrown(() => handle(OP_COMPACT, inputs(sampleUpdates())))
 
     expect(error).toBeInstanceOf(BadUpdateError)
-    expect((error as BadUpdateError).index).toBe(index)
+    expect((error as BadUpdateError).indexes).toEqual([index])
   })
 
   it('counts the position among the updates, after the state vector or the content', () => {
@@ -234,8 +234,8 @@ describe('a bad update (run 2.2b)', () => {
       handle(OP_REPLACE, [Buffer.from('{"type":"doc"}'), good[0]!, garbage()]),
     )
 
-    expect((diff as BadUpdateError).index).toBe(1)
-    expect((replace as BadUpdateError).index).toBe(1)
+    expect((diff as BadUpdateError).indexes).toEqual([1])
+    expect((replace as BadUpdateError).indexes).toEqual([1])
   })
 
   it.each([
@@ -246,15 +246,17 @@ describe('a bad update (run 2.2b)', () => {
     const error = thrown(() => handle(op, [...sampleUpdates(), garbage()]))
 
     expect(error).toBeInstanceOf(BadUpdateError)
-    expect((error as BadUpdateError).index).toBe(4)
+    expect((error as BadUpdateError).indexes).toEqual([4])
   })
 
-  it('names the first of several', () => {
+  it('names every one of several, in order, in one pass', () => {
     const good = sampleUpdates()
 
-    const error = thrown(() => handle(OP_COMPACT, [good[0]!, garbage(), good[1]!, garbage()]))
+    const error = thrown(() =>
+      handle(OP_COMPACT, [garbage(), good[0]!, garbage(), good[1]!, garbage()]),
+    )
 
-    expect((error as BadUpdateError).index).toBe(1)
+    expect((error as BadUpdateError).indexes).toEqual([0, 2, 4])
   })
 
   it('is not what a broken state vector is: that stays a plain error', () => {

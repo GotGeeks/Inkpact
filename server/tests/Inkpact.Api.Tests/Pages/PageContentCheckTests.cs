@@ -92,6 +92,34 @@ public class PageContentCheckTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
+    public async Task Content_is_stored_unchecked_when_the_sidecar_fails_in_some_other_way_than_naming_a_bad_update()
+    {
+        var codec = Substitute.For<IYjsCodec>();
+        codec.FingerprintAsync(default!, default).ThrowsAsyncForAnyArgs(new YjsRejectedException("the sidecar failed"));
+        await StartAsync(codec);
+        var id = Guid.NewGuid();
+
+        var response = await CreateAsync(id, [1, 2, 3, 4]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await StoredUpdatesAsync(id)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Content_a_codec_names_as_a_bad_update_is_refused()
+    {
+        var codec = Substitute.For<IYjsCodec>();
+        codec.FingerprintAsync(default!, default).ThrowsAsyncForAnyArgs(new YjsBadUpdateException([0]));
+        await StartAsync(codec);
+        var id = Guid.NewGuid();
+
+        var response = await CreateAsync(id, [1, 2, 3, 4]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await StoredUpdatesAsync(id)).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_page_made_without_content_does_not_ask_the_sidecar()
     {
         var codec = Substitute.For<IYjsCodec>();
