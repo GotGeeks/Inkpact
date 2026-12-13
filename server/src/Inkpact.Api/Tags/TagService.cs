@@ -161,16 +161,17 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
     // ---- the workspace's tags -------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The workspace's tags that are on at least one live page, with that count, by their lower-case name. A tag on no
-    /// live page is left out: it is still there for a name typed again, which uses it rather than making a duplicate.
+    /// The workspace's tags that are on at least one live page the person may see (<c>visible_live_pages</c>, run 2.3), with
+    /// the count of those pages, by their lower-case name. A tag on no such page is left out: it is still there for a name
+    /// typed again, which uses it rather than making a duplicate, and for someone with shares only it does not exist.
     /// </summary>
-    public async Task<IReadOnlyList<WorkspaceTagDto>> GetWorkspaceTagsAsync(Guid workspaceId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<WorkspaceTagDto>> GetWorkspaceTagsAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
     {
         var rows = await db.Database.SqlQuery<WorkspaceTagRow>($"""
             SELECT t.id AS "Id", t.name AS "Name", t.normalized_name AS "NormalizedName", count(pt.page_id) AS "PageCount"
             FROM tags t
             JOIN page_tags pt ON pt.tag_id = t.id
-            JOIN live_pages({workspaceId}) live ON live.page_id = pt.page_id
+            JOIN visible_live_pages({userId}, {workspaceId}) live ON live.page_id = pt.page_id
             WHERE t.workspace_id = {workspaceId}
             GROUP BY t.id, t.name, t.normalized_name
             ORDER BY t.normalized_name
@@ -179,10 +180,11 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
     }
 
     /// <summary>
-    /// The live pages of a tag, by title (case ignored, as the backlinks), at most <see cref="MaxTagPages"/>, sorted and
-    /// cut in the database; <c>not_found</c> for a tag of another workspace or none at all.
+    /// The live pages of a tag that the person may see, by title (case ignored, as the backlinks), at most
+    /// <see cref="MaxTagPages"/>, sorted and cut in the database; <c>not_found</c> for a tag of another workspace or none at
+    /// all, and for someone who is not a member, also for a tag none of their pages has: they do not learn that it exists.
     /// </summary>
-    public async Task<TagResult<TagPagesDto>> GetTagPagesAsync(Guid workspaceId, Guid tagId, CancellationToken cancellationToken = default)
+    public async Task<TagResult<TagPagesDto>> GetTagPagesAsync(Guid userId, Guid workspaceId, Guid tagId, CancellationToken cancellationToken = default)
     {
         var tag = await db.Tags.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tagId && t.WorkspaceId == workspaceId, cancellationToken);
         if (tag is null)
@@ -195,15 +197,24 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
             SELECT p.id AS "Id", p.title AS "Title", p.parent_id AS "ParentId"
             FROM page_tags pt
             JOIN pages p ON p.id = pt.page_id
-            JOIN live_pages({workspaceId}) live ON live.page_id = p.id
+            JOIN visible_live_pages({userId}, {workspaceId}) live ON live.page_id = p.id
             WHERE pt.tag_id = {tagId}
             ORDER BY upper(p.title) COLLATE "C", p.id
             LIMIT {MaxTagPages + 1}
             """).ToListAsync(cancellationToken);
+        if (rows.Count == 0 && !await db.WorkspaceMembers.AsNoTracking().AnyAsync(m => m.WorkspaceId == workspaceId && m.UserId == userId, cancellationToken))
+        {
+            return new TagError(StatusCodes.Status404NotFound, "not_found");
+        }
 
         var more = rows.Count > MaxTagPages;
+        // The parent's title only for someone who may see the parent: a page shared on its own does not show where it is.
+        var shown = await VisiblePages.AmongAsync(
+            db, userId, workspaceId, [.. rows.Take(MaxTagPages).Where(r => r.ParentId is not null).Select(r => r.ParentId!.Value).Distinct()], cancellationToken);
         var pages = await ListedPages.WithParentTitlesAsync(
-            db, [.. rows.Take(MaxTagPages).Select(r => (r.Id, r.Title, r.ParentId))], cancellationToken);
+            db,
+            [.. rows.Take(MaxTagPages).Select(r => (r.Id, r.Title, r.ParentId is { } parent && shown.Contains(parent) ? r.ParentId : null))],
+            cancellationToken);
         return new TagPagesDto(tag.Name, pages, more);
     }
 

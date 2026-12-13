@@ -15,8 +15,15 @@ public sealed record PageDto(
     DateTimeOffset UpdatedAt,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DeletedAt = null);
 
-/// <summary>The live tree of a workspace, flat and in tree order (a parent before its children, siblings by key).</summary>
-public sealed record TreeDto(long TreeVersion, IReadOnlyList<PageDto> Pages);
+/// <summary>
+/// The live tree of a workspace, flat and in tree order (a parent before its children, siblings by key), as one person may
+/// see it. <c>Shares</c>: the shares to that person that count, on pages of this tree, and only for someone who is not an
+/// editor of the workspace, as the client works out from them what they may change (run 2.3).
+/// </summary>
+public sealed record TreeDto(long TreeVersion, IReadOnlyList<PageDto> Pages, IReadOnlyList<TreeShareDto> Shares);
+
+/// <summary>A share to the person who asks, on a page of the tree, with the role it gives.</summary>
+public sealed record TreeShareDto(Guid PageId, string Role);
 
 /// <summary>What a change did. <c>Conflict</c> means the page had changed since the version the client sent.</summary>
 public sealed record PageChange(
@@ -65,7 +72,10 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
     // ---- reading -----------------------------------------------------------------------------------------------------
 
-    /// <summary>The pages that are not in the trash, nor below something that is.</summary>
+    /// <summary>
+    /// The pages that are not in the trash, nor below something that is: all of them, for what runs on the workspace's behalf
+    /// (the import). What a person is shown is <see cref="GetVisibleTreeAsync"/>.
+    /// </summary>
     public async Task<TreeDto> GetTreeAsync(Guid workspaceId, CancellationToken cancellationToken = default)
     {
         // live_pages (migration AddSearch) reaches the pages from the top, and stops at trashed ones, so their children are
@@ -80,10 +90,49 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             .Select(w => w.TreeVersion)
             .SingleOrDefaultAsync(cancellationToken);
 
-        return new TreeDto(treeVersion, InTreeOrder(rows.Select(r => r.ToDto())));
+        return new TreeDto(treeVersion, InTreeOrder(rows.Select(r => r.ToDto())), []);
     }
 
-    /// <summary>The pages a person can restore: in the trash themselves, with nothing above them in the trash.</summary>
+    /// <summary>
+    /// The tree as one person may see it (run 2.3): all of it for a member, and for someone with shares only, the pages the
+    /// shares reach (<c>visible_live_pages</c>). A page whose parent is not shown becomes a top-level page there, so the tree
+    /// never names a page the person may not see. Someone who is not an editor of the workspace also gets their shares.
+    /// </summary>
+    public async Task<TreeDto> GetVisibleTreeAsync(
+        Guid userId, WorkspaceRole workspaceRole, Guid workspaceId, CancellationToken cancellationToken = default)
+    {
+        var rows = await db.Database.SqlQuery<PageRow>($"""
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
+                   p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt"
+            FROM visible_live_pages({userId}, {workspaceId}) live JOIN pages p ON p.id = live.page_id
+            """).ToListAsync(cancellationToken);
+        var treeVersion = await db.Workspaces.AsNoTracking()
+            .Where(w => w.Id == workspaceId)
+            .Select(w => w.TreeVersion)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var shown = rows.Select(r => r.Id).ToHashSet();
+        var pages = rows.Select(r => r.ToDto()).Select(p => p.ParentId is { } parent && !shown.Contains(parent) ? p with { ParentId = null } : p);
+
+        IReadOnlyList<TreeShareDto> shares = [];
+        if (workspaceRole < WorkspaceRole.Editor)
+        {
+            shares = (await db.Database.SqlQuery<ShareRow>($"""
+                SELECT c.page_id AS "PageId", c.role AS "Role" FROM counting_shares({userId}, {workspaceId}) c
+                """).ToListAsync(cancellationToken))
+                .Where(s => shown.Contains(s.PageId))
+                .OrderBy(s => s.PageId)
+                .Select(s => new TreeShareDto(s.PageId, s.Role))
+                .ToList();
+        }
+
+        return new TreeDto(treeVersion, InTreeOrder(pages), shares);
+    }
+
+    /// <summary>
+    /// The pages that can be restored: in the trash themselves, with nothing above them in the trash. All of them, for what
+    /// runs for the workspace; the endpoint answers with <see cref="GetVisibleTrashAsync"/>, whose query must keep the same rules.
+    /// </summary>
     public async Task<IReadOnlyList<PageDto>> GetTrashAsync(Guid workspaceId, CancellationToken cancellationToken = default)
     {
         var rows = await db.Database.SqlQuery<PageRow>($"""
@@ -101,6 +150,36 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             ORDER BY p.deleted_at DESC, p.id
             """).ToListAsync(cancellationToken);
         return rows.Select(r => r.ToDto()).ToList();
+    }
+
+    /// <summary>
+    /// The trash as one person may see it (run 2.3): all of it for a member, and for someone with shares only, what is in the
+    /// trash on the pages the shares reach, or on pages below them. A page whose parent is not theirs to see has no parent
+    /// in the answer. Apart from who may see a page, the rules are those of <see cref="GetTrashAsync"/>: a change to one is a
+    /// change to both, and the endpoint tests read the trash of a member through this one.
+    /// </summary>
+    public async Task<IReadOnlyList<PageDto>> GetVisibleTrashAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+    {
+        var rows = await db.Database.SqlQuery<PageRow>($"""
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
+                   p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt"
+            FROM pages p
+            WHERE p.workspace_id = {workspaceId} AND p.deleted_at IS NOT NULL
+              AND (EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = {workspaceId} AND m.user_id = {userId})
+                   OR p.id IN (SELECT v.page_id FROM visible_pages({userId}, {workspaceId}) v))
+              AND NOT EXISTS (
+                WITH RECURSIVE above AS (
+                    SELECT id, parent_id, deleted_at FROM pages WHERE id = p.parent_id
+                  UNION
+                    SELECT a.id, a.parent_id, a.deleted_at FROM pages a JOIN above c ON a.id = c.parent_id
+                )
+                SELECT 1 FROM above WHERE deleted_at IS NOT NULL)
+            ORDER BY p.deleted_at DESC, p.id
+            """).ToListAsync(cancellationToken);
+
+        var shown = await VisiblePages.AmongAsync(
+            db, userId, workspaceId, [.. rows.Where(r => r.ParentId is not null).Select(r => r.ParentId!.Value).Distinct()], cancellationToken);
+        return rows.Select(r => r.ToDto()).Select(p => p.ParentId is { } parent && !shown.Contains(parent) ? p with { ParentId = null } : p).ToList();
     }
 
     /// <summary>One page, and whether it is in the trash, itself or through something above it.</summary>
@@ -659,6 +738,13 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         public DateTimeOffset? DeletedAt { get; set; }
 
         public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt);
+    }
+
+    private sealed class ShareRow
+    {
+        public Guid PageId { get; set; }
+
+        public string Role { get; set; } = "";
     }
 
     private sealed class ChainLink

@@ -11,7 +11,8 @@ public sealed record RenameTagRequest(string? Name);
 
 /// <summary>
 /// Tags over REST (run B.2). A page's tags change through one set operation; the workspace's tags and a tag's pages are
-/// read for the "Tags" view. Reading needs the viewer role, changing the editor role, as the tree does.
+/// read for the "Tags" view. Changing needs the editor role, as the tree does. Reading is open to someone who has only shares
+/// in the workspace too, and shows them the tags of the pages they may see and nothing else (run 2.3).
 /// </summary>
 public static class TagEndpoints
 {
@@ -19,8 +20,8 @@ public static class TagEndpoints
     {
         app.MapPost("/api/pages/{pageId}/tags", ChangePageTags).RequirePageRole(WorkspaceRole.Editor);
 
-        app.MapGet("/api/workspaces/{workspaceId}/tags", GetWorkspaceTags).RequireWorkspaceRole(WorkspaceRole.Viewer);
-        app.MapGet("/api/workspaces/{workspaceId}/tags/{tagId}/pages", GetTagPages).RequireWorkspaceRole(WorkspaceRole.Viewer);
+        app.MapGet("/api/workspaces/{workspaceId}/tags", GetWorkspaceTags).RequireWorkspaceAccess();
+        app.MapGet("/api/workspaces/{workspaceId}/tags/{tagId}/pages", GetTagPages).RequireWorkspaceAccess();
         app.MapPatch("/api/workspaces/{workspaceId}/tags/{tagId}", RenameTag).RequireWorkspaceRole(WorkspaceRole.Editor);
 
         return app;
@@ -30,11 +31,12 @@ public static class TagEndpoints
         Guid pageId, ChangeTagsRequest request, TagService tags, CancellationToken cancellationToken) =>
         Respond(await tags.ChangeTagsAsync(pageId, request.Add, request.Remove, cancellationToken));
 
-    private static async Task<IResult> GetWorkspaceTags(Guid workspaceId, TagService tags, CancellationToken cancellationToken) =>
-        Results.Ok(await tags.GetWorkspaceTagsAsync(workspaceId, cancellationToken));
+    private static async Task<IResult> GetWorkspaceTags(Guid workspaceId, HttpContext http, TagService tags, CancellationToken cancellationToken) =>
+        Results.Ok(await tags.GetWorkspaceTagsAsync(http.UserId(), workspaceId, cancellationToken));
 
-    private static async Task<IResult> GetTagPages(Guid workspaceId, Guid tagId, TagService tags, CancellationToken cancellationToken) =>
-        Respond(await tags.GetTagPagesAsync(workspaceId, tagId, cancellationToken));
+    private static async Task<IResult> GetTagPages(
+        Guid workspaceId, Guid tagId, HttpContext http, TagService tags, CancellationToken cancellationToken) =>
+        Respond(await tags.GetTagPagesAsync(http.UserId(), workspaceId, tagId, cancellationToken));
 
     private static async Task<IResult> RenameTag(
         Guid workspaceId, Guid tagId, RenameTagRequest request, TagService tags, CancellationToken cancellationToken) =>

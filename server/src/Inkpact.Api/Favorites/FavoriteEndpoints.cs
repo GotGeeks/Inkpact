@@ -20,8 +20,9 @@ public sealed record RecentPageDto(Guid PageId, DateTimeOffset OpenedAt);
 /// same rows at the same moment. Different people never wait for each other.
 /// </para>
 /// <para>
-/// Phase 2: the lists filter by the workspace role only. When page shares come (run 2.3), the list queries must go through
-/// the permission service, as the backlinks do.
+/// The lists show what the person may see (run 2.3): the live pages of the workspace for a member, and for someone who has
+/// only shares in it, the pages the shares reach (<c>visible_live_pages</c>). A star or a visit stays when a share is
+/// removed, but the list stops showing it, and shows it again when the person gets access back.
 /// </para>
 /// </summary>
 public static class FavoriteEndpoints
@@ -33,10 +34,10 @@ public static class FavoriteEndpoints
     {
         app.MapPut("/api/pages/{pageId}/favorite", Star).RequirePageRole(WorkspaceRole.Viewer);
         app.MapDelete("/api/pages/{pageId}/favorite", Unstar).RequirePageRole(WorkspaceRole.Viewer);
-        app.MapGet("/api/workspaces/{workspaceId}/favorites", GetFavorites).RequireWorkspaceRole(WorkspaceRole.Viewer);
+        app.MapGet("/api/workspaces/{workspaceId}/favorites", GetFavorites).RequireWorkspaceAccess();
 
         app.MapPost("/api/pages/{pageId}/visit", Visit).RequirePageRole(WorkspaceRole.Viewer);
-        app.MapGet("/api/workspaces/{workspaceId}/recent", GetRecent).RequireWorkspaceRole(WorkspaceRole.Viewer);
+        app.MapGet("/api/workspaces/{workspaceId}/recent", GetRecent).RequireWorkspaceAccess();
         return app;
     }
 
@@ -86,13 +87,13 @@ public static class FavoriteEndpoints
         return Results.NoContent();
     }
 
-    /// <summary>The ids of the person's favorite live pages (as the tree shows them: <c>live_pages</c>), in starring order.</summary>
+    /// <summary>The ids of the person's favorite live pages (as the tree shows them: <c>visible_live_pages</c>), in starring order.</summary>
     private static async Task<IResult> GetFavorites(Guid workspaceId, HttpContext http, InkpactDbContext db, CancellationToken cancellationToken)
     {
         var userId = http.UserId();
         var ids = await db.Database.SqlQuery<Guid>($"""
             SELECT f.page_id AS "Value"
-            FROM favorites f JOIN live_pages({workspaceId}) live ON live.page_id = f.page_id
+            FROM favorites f JOIN visible_live_pages({userId}, {workspaceId}) live ON live.page_id = f.page_id
             WHERE f.user_id = {userId}
             ORDER BY f.created_at, f.page_id
             """).ToListAsync(cancellationToken);
@@ -133,7 +134,7 @@ public static class FavoriteEndpoints
         var userId = http.UserId();
         var rows = await db.Database.SqlQuery<VisitRow>($"""
             SELECT v.page_id AS "PageId", v.opened_at AS "OpenedAt"
-            FROM page_visits v JOIN live_pages({workspaceId}) live ON live.page_id = v.page_id
+            FROM page_visits v JOIN visible_live_pages({userId}, {workspaceId}) live ON live.page_id = v.page_id
             WHERE v.user_id = {userId}
             ORDER BY v.opened_at DESC, v.page_id
             LIMIT {MaxVisits}

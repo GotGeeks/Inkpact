@@ -504,6 +504,133 @@ public class PageRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
         }
     }
 
+    // ---- what a person sees (run 2.3) --------------------------------------------------------------------------------
+
+    private async Task<Guid[]> VisibleAsync(Guid userId, Guid workspaceId)
+    {
+        await using var db = CreateContext();
+        return await db.Database.SqlQuery<Guid>($"""SELECT page_id AS "Value" FROM visible_pages({userId}, {workspaceId})""").ToArrayAsync();
+    }
+
+    private async Task<Guid[]> VisibleLiveAsync(Guid userId, Guid workspaceId)
+    {
+        await using var db = CreateContext();
+        return await db.Database.SqlQuery<Guid>($"""SELECT page_id AS "Value" FROM visible_live_pages({userId}, {workspaceId})""").ToArrayAsync();
+    }
+
+    private sealed record Notebook(Guid Guest, Guid Workspace, Guid Sharer, Guid Root, Guid Child, Guid Grandchild, Guid Sibling, Guid Elsewhere);
+
+    /// <summary>
+    /// A notebook with a child and a grandchild, a page beside it and a page of its own at the top, and a guest who is not a
+    /// member, with a share (made by a workspace editor) on the child unless <paramref name="shareRole"/> is none.
+    /// </summary>
+    private async Task<Notebook> NotebookAsync(WorkspaceRole shareRole = WorkspaceRole.Viewer, WorkspaceRole sharerRole = WorkspaceRole.Editor)
+    {
+        await using var db = CreateContext();
+        var owner = NewUser(db);
+        var sharer = NewUser(db);
+        var guest = NewUser(db);
+        var workspace = NewWorkspace(db, owner);
+        AddMember(db, workspace, sharer, sharerRole);
+        var root = NewPage(db, workspace, null, "a0");
+        var child = NewPage(db, workspace, root, "a0");
+        var grandchild = NewPage(db, workspace, child, "a0");
+        var sibling = NewPage(db, workspace, root, "a1");
+        var elsewhere = NewPage(db, workspace, null, "a1");
+        Share(db, child, guest, shareRole, sharer);
+        await db.SaveChangesAsync();
+        return new Notebook(guest.Id, workspace.Id, sharer.Id, root.Id, child.Id, grandchild.Id, sibling.Id, elsewhere.Id);
+    }
+
+    [Fact]
+    public async Task A_share_reaches_its_page_and_everything_below_it_and_nothing_above_or_beside()
+    {
+        var n = await NotebookAsync();
+
+        (await VisibleAsync(n.Guest, n.Workspace)).ShouldBe([n.Child, n.Grandchild], ignoreOrder: true);
+        (await VisibleLiveAsync(n.Guest, n.Workspace)).ShouldBe([n.Child, n.Grandchild], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Someone_with_no_share_sees_nothing_and_a_member_sees_the_whole_workspace()
+    {
+        var n = await NotebookAsync(WorkspaceRole.None);
+        Guid member;
+        await using (var db = CreateContext())
+        {
+            member = await db.Users.Where(u => u.Id == n.Guest).Select(u => u.Id).SingleAsync();
+            db.WorkspaceMembers.Add(new WorkspaceMember { WorkspaceId = n.Workspace, UserId = member, Role = WorkspaceRole.Viewer, CreatedAt = Now });
+            await db.SaveChangesAsync();
+        }
+
+        (await VisibleAsync(Guid.NewGuid(), n.Workspace)).ShouldBeEmpty();
+        (await VisibleLiveAsync(Guid.NewGuid(), n.Workspace)).ShouldBeEmpty();
+        (await VisibleLiveAsync(member, n.Workspace)).Length.ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task A_share_whose_creator_lost_the_role_reaches_nothing()
+    {
+        var n = await NotebookAsync(WorkspaceRole.Editor);
+        await using (var db = CreateContext())
+        {
+            await db.WorkspaceMembers.Where(m => m.UserId == n.Sharer).ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, WorkspaceRole.Viewer));
+        }
+
+        (await VisibleAsync(n.Guest, n.Workspace)).ShouldBeEmpty();
+
+        await using (var db = CreateContext())
+        {
+            await db.WorkspaceMembers.Where(m => m.UserId == n.Sharer).ExecuteDeleteAsync();
+        }
+
+        (await VisibleAsync(n.Guest, n.Workspace)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_page_in_the_trash_is_reached_but_not_live_and_neither_is_what_is_below_it()
+    {
+        var n = await NotebookAsync();
+        await using (var db = CreateContext())
+        {
+            await db.Pages.Where(p => p.Id == n.Child).ExecuteUpdateAsync(set => set.SetProperty(p => p.DeletedAt, Now));
+        }
+
+        (await VisibleAsync(n.Guest, n.Workspace)).ShouldBe([n.Child, n.Grandchild], ignoreOrder: true);
+        (await VisibleLiveAsync(n.Guest, n.Workspace)).ShouldBeEmpty();
+
+        await using (var db = CreateContext())
+        {
+            await db.Pages.Where(p => p.Id == n.Child).ExecuteUpdateAsync(set => set.SetProperty(p => p.DeletedAt, (DateTimeOffset?)null));
+            await db.Pages.Where(p => p.Id == n.Grandchild).ExecuteUpdateAsync(set => set.SetProperty(p => p.DeletedAt, Now));
+        }
+
+        (await VisibleLiveAsync(n.Guest, n.Workspace)).ShouldBe([n.Child]);
+    }
+
+    [Fact]
+    public async Task A_page_moved_out_of_the_shared_notebook_is_no_longer_seen_and_one_moved_in_is()
+    {
+        var n = await NotebookAsync();
+        await using (var db = CreateContext())
+        {
+            await db.Pages.Where(p => p.Id == n.Grandchild).ExecuteUpdateAsync(set => set.SetProperty(p => p.ParentId, (Guid?)null).SetProperty(p => p.SortKey, "b0"));
+            await db.Pages.Where(p => p.Id == n.Elsewhere).ExecuteUpdateAsync(set => set.SetProperty(p => p.ParentId, n.Child));
+        }
+
+        (await VisibleLiveAsync(n.Guest, n.Workspace)).ShouldBe([n.Child, n.Elsewhere], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Shares_of_one_workspace_never_show_pages_of_another()
+    {
+        var n = await NotebookAsync();
+        var other = await NotebookAsync(WorkspaceRole.None);
+
+        (await VisibleLiveAsync(n.Guest, other.Workspace)).ShouldBeEmpty();
+        (await VisibleLiveAsync(other.Guest, n.Workspace)).ShouldBeEmpty();
+    }
+
     // ---- against a model ---------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -563,6 +690,7 @@ public class PageRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
 
         var userIds = new Guid[people];
         var pageIds = new Guid[pageCount];
+        Guid workspaceId;
         await using (var db = CreateContext())
         {
             var users = Enumerable.Range(0, people).Select(_ => NewUser(db)).ToArray();
@@ -592,6 +720,7 @@ public class PageRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
             await db.SaveChangesAsync();
             userIds = users.Select(u => u.Id).ToArray();
             pageIds = pages.Select(p => p.Id).ToArray();
+            workspaceId = workspace.Id;
         }
 
         await using var request = CreateContext();
@@ -605,6 +734,24 @@ public class PageRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
                     || await SqlRoleAsync(userIds[person], pageIds[page]) != expected)
                 {
                     throw new ShouldAssertException($"seed {seed}: person {person} on page {page} should be {expected}");
+                }
+            }
+
+            // What the lists show (run 2.3): a member sees every page (none is in the trash here), anyone else exactly the
+            // pages they have a role on.
+            var shown = (await VisibleLiveAsync(userIds[person], workspaceId)).ToHashSet();
+            var reached = (await VisibleAsync(userIds[person], workspaceId)).ToHashSet();
+            for (var page = 0; page < pageCount; page++)
+            {
+                var wanted = members[person] != WorkspaceRole.None || Model(person, page) > WorkspaceRole.None;
+                if (shown.Contains(pageIds[page]) != wanted)
+                {
+                    throw new ShouldAssertException($"seed {seed}: person {person} should{(wanted ? "" : " not")} see page {page}");
+                }
+
+                if (members[person] == WorkspaceRole.None && reached.Contains(pageIds[page]) != wanted)
+                {
+                    throw new ShouldAssertException($"seed {seed}: the shares should{(wanted ? "" : " not")} reach page {page} for person {person}");
                 }
             }
         }

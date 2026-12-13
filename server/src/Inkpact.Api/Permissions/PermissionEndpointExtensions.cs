@@ -10,6 +10,9 @@ public sealed record RoleRequirement(RoleScope Scope, WorkspaceRole MinimumRole,
 public enum RoleScope
 {
     Workspace,
+
+    /// <summary>A member of the workspace, or someone with a share in it that counts: what the lists of visible pages ask.</summary>
+    WorkspaceAccess,
     Page,
     Attachment,
     Import,
@@ -34,6 +37,13 @@ public static class PermissionEndpointExtensions
     /// <summary>Signed in, and at least this role in the workspace whose id is in the route.</summary>
     public static RouteHandlerBuilder RequireWorkspaceRole(this RouteHandlerBuilder builder, WorkspaceRole minimum, string routeParameter = "workspaceId") =>
         builder.RequireRole(new RoleRequirement(RoleScope.Workspace, minimum, routeParameter));
+
+    /// <summary>
+    /// Signed in, and a member of the workspace whose id is in the route, or someone with a share in it that counts (run 2.3).
+    /// The endpoint shows that person only what its queries let through (<c>visible_live_pages</c>), never the workspace.
+    /// </summary>
+    public static RouteHandlerBuilder RequireWorkspaceAccess(this RouteHandlerBuilder builder, string routeParameter = "workspaceId") =>
+        builder.RequireRole(new RoleRequirement(RoleScope.WorkspaceAccess, WorkspaceRole.Viewer, routeParameter));
 
     /// <summary>Signed in, and at least this role on the page whose id is in the route.</summary>
     public static RouteHandlerBuilder RequirePageRole(this RouteHandlerBuilder builder, WorkspaceRole minimum, string routeParameter = "pageId") =>
@@ -65,6 +75,7 @@ public static class PermissionEndpointExtensions
                 var role = requirement.Scope switch
                 {
                     RoleScope.Workspace => await permissions.GetWorkspaceRoleAsync(userId, id, http.RequestAborted),
+                    RoleScope.WorkspaceAccess => await permissions.GetWorkspaceAccessAsync(userId, id, http.RequestAborted),
                     RoleScope.Page => await permissions.GetPageRoleAsync(userId, id, http.RequestAborted),
                     RoleScope.Attachment => await permissions.GetAttachmentRoleAsync(userId, id, http.RequestAborted),
                     RoleScope.Import => await permissions.GetImportRoleAsync(userId, id, http.RequestAborted),

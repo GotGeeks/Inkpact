@@ -14,7 +14,8 @@ public sealed class SearchImportTests(PostgresFixture postgres) : ReimportHarnes
         new JexBuilder().Folder("work", title: "Projects").Note("plan", "work", body: body, title: "Plan");
 
     private async Task<Guid[]> FindAsync(string text) =>
-        [.. (await UseDbAsync(db => new SearchService(db).SearchAsync(WorkspaceId, text))).Results.Select(r => r.Id)];
+        [.. (await UseDbAsync(async db => await new SearchService(db).SearchAsync(
+            await db.WorkspaceMembers.Where(m => m.WorkspaceId == WorkspaceId).Select(m => m.UserId).FirstAsync(), WorkspaceId, text))).Results.Select(r => r.Id)];
 
     private async Task<string> TagTextAsync(string name) =>
         await UseDbAsync(db => db.Pages.AsNoTracking().Where(p => p.ExternalId == JexBuilder.Id(name)).Select(p => p.TagText).SingleAsync());

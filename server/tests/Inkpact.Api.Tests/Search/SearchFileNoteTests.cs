@@ -30,7 +30,8 @@ public sealed class SearchFileNoteTests(PostgresFixture postgres) : ReimportHarn
         new JexBuilder().Folder("work").Note("big", "work", body: body, title: title, html: html);
 
     private async Task<SearchResponse> SearchAsync(string text) =>
-        await UseDbAsync(db => new SearchService(db).SearchAsync(WorkspaceId, text));
+        await UseDbAsync(async db => await new SearchService(db).SearchAsync(
+            await db.WorkspaceMembers.Where(m => m.WorkspaceId == WorkspaceId).Select(m => m.UserId).FirstAsync(), WorkspaceId, text));
 
     private async Task<Guid[]> FindAsync(string text) => [.. (await SearchAsync(text)).Results.Select(r => r.Id)];
 
