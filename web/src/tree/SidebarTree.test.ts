@@ -564,6 +564,19 @@ describe('SidebarTree: the menu of a row', () => {
     expect(viewer.items().map((el) => el.textContent?.trim())).not.toContain('Share…')
   })
 
+  it('closes the share dialog when its page leaves the tree', async () => {
+    const { item, server, tree } = await menuOf('B')
+    item('Share…').click()
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="share-dialog"]')).not.toBeNull()
+
+    server.setPages(pages.filter((page) => page.id !== 'B'))
+    await tree.load()
+    await flushPromises()
+
+    expect(document.body.querySelector('[data-testid="share-dialog"]')).toBeNull()
+  })
+
   it('opens the share dialog for the page of the row', async () => {
     const { item } = await menuOf('B')
 

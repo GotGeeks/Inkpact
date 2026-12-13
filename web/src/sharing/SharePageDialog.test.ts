@@ -41,6 +41,7 @@ function sharesServer(initial: PageShare[], accounts: Record<string, string> = {
   const tree = fakeTree({ pages: outline(['Notebook', '  Notes']) })
   const treeFetch = tree.fetch.getMockImplementation()!
   const failures: Response[] = []
+  const holds: Promise<void>[] = []
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input)
     const method = init?.method ?? 'GET'
@@ -49,7 +50,13 @@ function sharesServer(initial: PageShare[], accounts: Record<string, string> = {
     calls.push(`${method} ${path}${init?.body ? ' ' + String(init.body) : ''}`)
     const failed = method === 'GET' ? undefined : failures.shift()
     if (failed) return failed
-    if (method === 'GET') return jsonResponse(200, shares)
+    if (method === 'GET') {
+      // What the server held when it was asked; a held answer arrives later, as a slow one does.
+      const snapshot = shares.map((s) => ({ ...s }))
+      const hold = holds.shift()
+      if (hold) await hold
+      return jsonResponse(200, snapshot)
+    }
     if (method === 'DELETE') {
       const known = shares.some((s) => s.id === match[2])
       shares = shares.filter((s) => s.id !== match[2])
@@ -76,6 +83,12 @@ function sharesServer(initial: PageShare[], accounts: Record<string, string> = {
   })
   vi.stubGlobal('fetch', fetchMock)
   return {
+    /** The next read is answered only when the returned function is called. */
+    holdNextRead: () => {
+      let release!: () => void
+      holds.push(new Promise<void>((resolve) => (release = resolve)))
+      return () => release()
+    },
     calls,
     failNextWith: (response: Response) => failures.push(response),
     shares: () => shares,
@@ -416,5 +429,56 @@ describe('SharePageDialog', () => {
 
     expect(server.calls.at(-1)).toBe('GET /api/pages/Notebook/shares')
     expect(body().querySelector<HTMLInputElement>('#share-address')!.value).toBe('')
+  })
+
+  it('shows the newest read, though an older one arrives after it', async () => {
+    const server = sharesServer(
+      [share(), share({ id: 's2', displayName: 'Bram', email: 'bram@example.com' })],
+      { 'cleo@example.com': 'Cleo' },
+    )
+    await open()
+
+    // Adding Cleo reads the list again, and that read is slow. Meanwhile Anna is removed, and that read is quick.
+    const release = server.holdNextRead()
+    await type('cleo@example.com')
+    await submit()
+    byTestId(rowOf('Anna'), 'share-remove').click()
+    await flushPromises()
+    byTestId(rowOf('Anna'), 'share-confirm-remove').click()
+    await flushPromises()
+    expect(rows().map((row) => row.querySelector('p')!.textContent)).toEqual(['Bram', 'Cleo'])
+
+    release()
+    await flushPromises()
+
+    expect(rows().map((row) => row.querySelector('p')!.textContent)).toEqual(['Bram', 'Cleo'])
+  })
+
+  it('does not show what a write on the page before did, when it ends on the next one', async () => {
+    const server = sharesServer([share()], { 'bram@example.com': 'Bram' })
+    await open()
+    await type('bram@example.com')
+    let answer!: (response: Response) => void
+    const original = globalThis.fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : original(input, init),
+      ),
+    )
+    await submit()
+
+    await wrapper!.setProps({ pageId: 'Notebook' })
+    await flushPromises()
+    answer(jsonResponse(201, share({ displayName: 'Bram' })))
+    await flushPromises()
+
+    expect(body().querySelector('[data-testid="share-done"]')).toBeNull()
+    expect(body().querySelector<HTMLButtonElement>('[data-testid="share-add"]')!.disabled).toBe(
+      false,
+    )
+    expect(server.calls.at(-1)).toBe('GET /api/pages/Notebook/shares')
   })
 })

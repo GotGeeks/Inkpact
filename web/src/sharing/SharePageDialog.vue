@@ -58,20 +58,28 @@ const form = reactive<{ email: string; role: ShareRole }>({ email: '', role: 'vi
 const fieldErrors = reactive<{ email?: string; role?: string }>({})
 const listHeading = useTemplateRef<HTMLElement>('listHeading')
 
-/** The page the answer is for: a late answer for the page that was open before is dropped. */
+/** Counts the reads, so that only the newest answer is shown; a page that opens (or closes) the dialog starts a new count. */
+let reads = 0
+/** Counts the pages the dialog was opened for: what a write did on the page before must not show on this one. */
+let opened = 0
+
+/** The newest answer wins: a read that was slow and is overtaken by a later one is dropped, as is one for another page. */
 async function load() {
   const id = props.pageId
   if (!id) return
+  const mine = ++reads
   loadError.value = false
   try {
     const list = await api<PageShare[]>('GET', base(id))
-    if (props.pageId === id) shares.value = list
+    if (mine === reads) shares.value = list
   } catch {
-    if (props.pageId === id) loadError.value = true
+    if (mine === reads) loadError.value = true
   }
 }
 
 function reset() {
+  opened++
+  reads++
   shares.value = null
   loadError.value = false
   busy.value = false
@@ -102,6 +110,7 @@ async function put(share: { email: string; role: ShareRole }) {
 
 async function add() {
   if (busy.value || !props.pageId) return
+  const page = opened
   busy.value = true
   done.value = null
   actionError.value = null
@@ -109,34 +118,39 @@ async function add() {
   delete fieldErrors.role
   try {
     const answer = await put({ email: form.email.trim(), role: form.role })
+    if (page !== opened) return
     done.value = t('sharing.shared', { name: answer.displayName })
     form.email = ''
   } catch (error) {
+    if (page !== opened) return
     const field = error instanceof ApiError ? error.field : undefined
     const text = message(codeOf(error))
     if (field === 'email' || field === 'role') fieldErrors[field] = text
     else actionError.value = text
   } finally {
-    busy.value = false
+    if (page === opened) busy.value = false
   }
   await load()
 }
 
 async function changeRole(share: PageShare, role: unknown) {
   if (role === share.role || (role !== 'editor' && role !== 'viewer') || busy.value) return
+  const page = opened
   busy.value = true
   done.value = null
   actionError.value = null
   try {
     await put({ email: share.email, role })
+    if (page !== opened) return
     done.value =
       role === 'editor'
         ? t('sharing.nowEditor', { name: share.displayName })
         : t('sharing.nowViewer', { name: share.displayName })
   } catch (error) {
+    if (page !== opened) return
     actionError.value = message(codeOf(error))
   } finally {
-    busy.value = false
+    if (page === opened) busy.value = false
   }
   // Read again either way: a refused change puts the menu back on the role the person has.
   await load()
@@ -144,16 +158,19 @@ async function changeRole(share: PageShare, role: unknown) {
 
 async function makeActive(share: PageShare) {
   if (busy.value) return
+  const page = opened
   busy.value = true
   done.value = null
   actionError.value = null
   try {
     await put({ email: share.email, role: share.role })
+    if (page !== opened) return
     done.value = t('sharing.madeActive', { name: share.displayName })
   } catch (error) {
+    if (page !== opened) return
     actionError.value = message(codeOf(error))
   } finally {
-    busy.value = false
+    if (page === opened) busy.value = false
   }
   await load()
 }
@@ -176,17 +193,20 @@ async function cancel() {
 async function remove(share: PageShare) {
   const id = props.pageId
   if (!id || busy.value) return
+  const page = opened
   busy.value = true
   actionError.value = null
   try {
     await api('DELETE', `${base(id)}/${encodeURIComponent(share.id)}`)
+    if (page !== opened) return
     done.value = t('sharing.removed', { name: share.displayName })
   } catch (error) {
+    if (page !== opened) return
     const code = codeOf(error)
     if (code === 'share_not_found') done.value = t('sharing.alreadyGone')
     else actionError.value = message(code)
   } finally {
-    busy.value = false
+    if (page === opened) busy.value = false
   }
   confirming.value = null
   await load()

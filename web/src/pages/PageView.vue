@@ -296,6 +296,7 @@ const sharedRoot = computed(() => (detail.value ? shared.forPage(detail.value.pa
 const leaving = ref<SharedPage | null>(null)
 // Sharing is for the members of the workspace who are editor or owner (run 2.3), whatever a share gives them on this page.
 const sharing = ref(false)
+watch(shownId, () => (sharing.value = false))
 const maySharePage = computed(
   () =>
     !!detail.value &&

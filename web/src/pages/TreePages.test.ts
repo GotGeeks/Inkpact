@@ -214,6 +214,20 @@ describe('PageView: sharing (run 2.3)', () => {
     )
   })
 
+  it('closes the dialog when another page is shown', async () => {
+    const { router } = await open('/p/Notes', { pages: outline(['Notes', 'Plans']) })
+    await ready()
+    await shareButton().trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="share-dialog"]')).not.toBeNull()
+
+    await router.push('/p/Plans')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(document.body.querySelector('[data-testid="share-dialog"]')).toBeNull(),
+    )
+  })
+
   it('has no Share for a viewer of the workspace, even with an editor share on the page', async () => {
     await open('/p/Notes', {
       pages: outline(['Notes']),

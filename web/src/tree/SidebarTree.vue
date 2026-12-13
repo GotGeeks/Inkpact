@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import { useMediaQuery } from '../composables/useMediaQuery'
@@ -110,6 +110,13 @@ async function trashRow(id: string) {
 
 const movingId = ref<string | null>(null)
 const sharingId = ref<string | null>(null)
+// The dialog is for a page of the tree: when it leaves (trashed here or by another client), the dialog goes with it.
+watch(
+  () => sharingId.value !== null && !tree.byId.has(sharingId.value),
+  (gone) => {
+    if (gone) sharingId.value = null
+  },
+)
 
 // ---- the menu of a row -------------------------------------------------------------------------------------------------
 
