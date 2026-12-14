@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/GotGeeks/Inkpact/compare/v0.10.0...v0.11.0) (2026-12-13)
+
+
+### Features
+
+* **permissions:** guest sync sockets and ending access for share links (2.4) ([#243](https://github.com/GotGeeks/Inkpact/issues/243)) ([5d4f0df](https://github.com/GotGeeks/Inkpact/commit/5d4f0dffe04a2428f06e687164c87281c7b678fc))
+
 ## [0.10.0](https://github.com/GotGeeks/Inkpact/compare/v0.9.0...v0.10.0) (2026-12-13)
 
 
