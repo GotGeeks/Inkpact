@@ -1,9 +1,10 @@
 name: Auto-merge Dependabot
 
 # Turns on auto-merge for a Dependabot pull request that is a patch or minor update of web dev tooling (lint, types,
-# unit-test tooling, commitlint), whose whole effect the checks of a pull request test. The rule is in
-# .github/scripts/automerge.mjs and is tested there. Everything else (runtime dependencies, NuGet, Playwright, GitHub
-# Actions, the Yjs group, majors) waits for the maintainer. Auto-merge still waits for every required check.
+# unit-test tooling, commitlint) or of the server's test framework (xunit, the test SDK), whose whole effect the checks
+# of a pull request test. The rule is in .github/scripts/automerge.mjs and is tested there. Everything else (runtime
+# dependencies, the other NuGet groups, Playwright, GitHub Actions, the Yjs group, majors) waits for the maintainer.
+# Auto-merge still waits for every required check.
 #
 # pull_request, not pull_request_target: Dependabot's pull requests come from this repository's own branches, and their
 # runs get the write permissions the job asks for below. GitHub blocks pull_request_target on public repositories unless
