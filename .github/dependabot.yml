@@ -5,7 +5,8 @@ version: 2
 # pnpm would refuse to install), labels its pull requests `dependencies` and writes conventional commit messages.
 # Security updates (on in the repository settings) use this file too, so they come grouped and labelled the same way.
 #
-# Only patch and minor updates of the four tooling groups under npm are merged without the maintainer: see
+# Only patch and minor updates of the four tooling groups under npm and of `test-framework` under NuGet are merged
+# without the maintainer: see
 # .github/workflows/auto-merge.yml and .github/scripts/automerge.mjs. A group named here and there must match.
 #
 # A dependency goes to the first group whose pattern matches, so the order of the groups matters.
@@ -92,7 +93,9 @@ updates:
           - '@commitlint/*'
 
   # ── NuGet: central versions in server/Directory.Packages.props ──────────────────────────────────────────────────
-  # Never merged by itself: a pull request does not run the server tests.
+  # A Dependabot pull request runs the whole server suite (ci.yml, the server job's Test step), so the test framework,
+  # which only the tests use, is merged by itself for a patch or a minor. The other groups wait: they ship in the app,
+  # or (test-libraries) change what the tests check.
   - package-ecosystem: nuget
     directory: /server
     schedule:
@@ -119,6 +122,7 @@ updates:
           - 'Microsoft.AspNetCore.*'
           - 'Microsoft.EntityFrameworkCore*'
           - 'Npgsql*'
+      # Merged by itself for a patch or a minor (.github/scripts/automerge.mjs).
       test-framework:
         patterns:
           - 'xunit*'

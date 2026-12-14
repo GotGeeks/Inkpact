@@ -138,11 +138,29 @@ test('automerge: a major or an unknown update type in a tooling group waits', ()
   assert.equal(shouldAutoMerge({ ecosystem: npm, updateType: '', group: 'web-lint' }), false);
 });
 
-test('automerge: NuGet and GitHub Actions wait', () => {
-  assert.equal(shouldAutoMerge({ ecosystem: 'nuget', updateType: patch, group: 'test-framework' }), false);
-  assert.equal(shouldAutoMerge({ ecosystem: 'github_actions', updateType: patch, group: 'actions' }), false);
-  assert.equal(shouldAutoMerge({ ecosystem: 'github_actions', updateType: patch, group: 'web-lint' }), false);
-  assert.equal(shouldAutoMerge({ ecosystem: 'nuget', updateType: minor, group: 'test-framework' }), false);
+test('automerge: a patch or a minor of the server test framework merges, its major waits', () => {
+  assert.equal(shouldAutoMerge({ ecosystem: 'nuget', updateType: patch, group: 'test-framework' }), true);
+  assert.equal(shouldAutoMerge({ ecosystem: 'nuget', updateType: minor, group: 'test-framework' }), true);
+  assert.equal(shouldAutoMerge({ ecosystem: 'nuget', updateType: 'version-update:semver-major', group: 'test-framework' }), false);
+});
+
+test('automerge: other NuGet groups and ungrouped packages wait', () => {
+  for (const group of ['dotnet-platform', 'test-libraries', '']) {
+    assert.equal(shouldAutoMerge({ ecosystem: 'nuget', updateType: patch, group }), false, group);
+  }
+});
+
+test('automerge: a group only merges in its own ecosystem', () => {
+  assert.equal(shouldAutoMerge({ ecosystem: 'nuget', updateType: patch, group: 'web-lint' }), false);
+  assert.equal(shouldAutoMerge({ ecosystem: npm, updateType: patch, group: 'test-framework' }), false);
+  assert.equal(shouldAutoMerge({ ecosystem: 'constructor', updateType: patch, group: 'web-lint' }), false);
+  assert.equal(shouldAutoMerge({ ecosystem: '', updateType: patch, group: 'web-lint' }), false);
+});
+
+test('automerge: GitHub Actions wait, they run with the repository token', () => {
+  for (const group of ['actions', 'docker-actions', 'codeql-action', 'web-lint', 'test-framework']) {
+    assert.equal(shouldAutoMerge({ ecosystem: 'github_actions', updateType: patch, group }), false, group);
+  }
 });
 
 // ---- the shell scripts (run B.8), run as CI runs them: bash, in a throwaway repository or with a fake docker ----------
