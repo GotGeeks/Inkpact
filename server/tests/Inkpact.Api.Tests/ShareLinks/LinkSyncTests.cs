@@ -87,6 +87,26 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         close.CloseReason.ShouldBe(SyncClose.SessionEndedReason);
     }
 
+    /// <summary>
+    /// A link that gives nothing any more, because of a change to its creator's membership, is noticed twice: the recheck of the
+    /// workspace after the change ends the page (<c>page_not_found</c>), and the socket's own check closes the socket. The
+    /// check runs every 200 ms here and may look between the commit and the recheck; then it closes the socket first, and the
+    /// recheck's error is never sent. Either way the guest ends with the close.
+    /// </summary>
+    private async Task ExpectPageEndedAsync(SyncTestClient client, Guid pageId)
+    {
+        var first = await client.ReceiveAsync();
+        if (first.IsClose)
+        {
+            first.CloseStatus.ShouldBe((WebSocketCloseStatus)SyncClose.SessionEnded);
+            first.CloseReason.ShouldBe(SyncClose.SessionEndedReason);
+            return;
+        }
+
+        (first.Type, first.Code, first.PageId).ShouldBe((MessageType.Error, SyncErrors.PageNotFound, pageId));
+        await ExpectEndedAsync(client);
+    }
+
     [Fact]
     public async Task A_guest_with_an_edit_link_reads_and_writes_and_the_update_has_no_user()
     {
@@ -343,8 +363,7 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var response = await Jos.Http.PatchJsonAsync($"/api/workspaces/{WorkspaceId}/members/{creator.Id}", new { role = "viewer" });
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        var ended = await editing.ReceiveAsync();
-        (ended.Type, ended.Code, ended.PageId).ShouldBe((MessageType.Error, SyncErrors.PageNotFound, Child));
+        await ExpectPageEndedAsync(editing, Child);
         await reading.ExpectSilenceAsync();
     }
 
@@ -358,8 +377,7 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
 
         (await Jos.Http.DeleteJsonAsync($"/api/workspaces/{WorkspaceId}/members/{creator.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await guest.ReceiveAsync()).Code.ShouldBe(SyncErrors.PageNotFound);
-        await ExpectEndedAsync(guest);
+        await ExpectPageEndedAsync(guest, Notebook);
     }
 
     [Fact]

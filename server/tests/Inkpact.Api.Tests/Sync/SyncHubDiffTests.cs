@@ -199,9 +199,13 @@ public class SyncHubDiffTests(PostgresFixture postgres) : IClassFixture<Postgres
         var reader = await ConnectAsync();
         var sync = await reader.SyncAsync(page);
         await writing;
-        await WaitUntilAsync(async () => (await StoredAsync(page)).Count == log.Count, "all updates to be stored");
+        // The writer's pong comes after each of its updates is stored and relayed, as its socket's frames are handled in order.
+        // A count of the stored rows is no such barrier: a row is visible before its relay is queued, and a ping is answered
+        // without the page's lock, so the reader's pong could pass the last relays.
+        await writer.ExpectSilenceAsync();
+        (await StoredAsync(page)).Count.ShouldBe(log.Count);
 
-        // Everything stored is relayed before the pong that answers a ping sent after it.
+        // So every relay is queued for the reader before the pong that answers its ping now.
         await reader.SendAsync([(byte)MessageType.Ping]);
         var live = new List<byte[]>();
         for (var next = await reader.ReceiveAsync(); next.Type != MessageType.Pong; next = await reader.ReceiveAsync())
