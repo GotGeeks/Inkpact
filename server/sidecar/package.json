@@ -15,7 +15,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "prettier": "^3.10.2",
     "typescript": "^6.0.3",
     "vitest": "^5.1.1"
