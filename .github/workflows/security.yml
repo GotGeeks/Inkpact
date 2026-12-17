@@ -1,10 +1,11 @@
 name: Security
 
-# Known vulnerabilities and licences in what Inkpact depends on. Runs on every pull request (no path filter: a required
-# check that does not run blocks the merge, and the jobs take about a minute), on main, every day (advisories appear
-# without any change here) and on request. The rules are explained in docs/architecture.md → CI/CD.
+# Known vulnerabilities and licences in what Inkpact depends on. Runs on every pull request and in the merge queue (no
+# path filter: a required check that does not run blocks the merge, and the jobs take about a minute), on main, every day
+# (advisories appear without any change here) and on request. The rules are explained in docs/architecture.md → CI/CD.
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   schedule:

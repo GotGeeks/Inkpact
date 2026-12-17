@@ -426,14 +426,14 @@ Nothing reaches users unless every check is green, and a release is a single mer
 
 **Repository**
 
-- Branch protection on main: pull requests only, required checks, linear history
+- Branch protection on main: pull requests only, required checks, linear history, merged through the merge queue (squash), which tests each pull request on top of main and the ones ahead of it instead of requiring branches to be up to date
 - Conventional commits enforced by commitlint; release-please turns them into versions and changelogs
 - Issue forms, Discussions, CODEOWNERS, CONTRIBUTING, SECURITY.md with private vulnerability reporting, and a DCO sign-off check on every commit
 - Dependabot (part of GitHub, no app to install, as in GarageStack) for npm, NuGet, GitHub Actions, the Docker images and the .NET SDK, grouped, with a 3-day cooldown so it never proposes a version pnpm's `minimumReleaseAge` refuses. Only patch and minor updates of web dev tooling (lint, types, unit-test tooling, commitlint) are merged automatically, since a pull request's checks test all of their effect; runtime dependencies (auth, database, crypto, security libraries), NuGet, Playwright and GitHub Actions always get a manual review
 
 **Every pull request**
 
-To keep waiting short on the free plan, the slow suites do not run on a pull request: the server tests (Testcontainers) and the Playwright run are run locally (`pnpm check:push` before every push, `pnpm check` once per pull request) and by CI on every merge to main and on manual trigger. A pull request gets lint, types, unit tests, format and build, and the commit checks. The list below is the full set; the pull request runs the quick part and main runs all of it. A Dependabot pull request runs all of it too: nobody runs `pnpm check` for it and nobody waits on it, so a dependency update that breaks the server or the editor stops there instead of on main. Playwright runs in Playwright's own container image, which has the browsers and their system libraries, so no package mirror is involved.
+To keep waiting short on the free plan, the slow suites do not run on a pull request: the server tests (Testcontainers) and the Playwright run are run locally (`pnpm check:push` before every push, `pnpm check` once per pull request) and by CI in the merge queue, on every merge to main and on manual trigger. A pull request gets lint, types, unit tests, format and build, and the commit checks. The list below is the full set; the pull request runs the quick part, and the merge queue and main run all of it. The queue is what stops a Dependabot update that breaks the server or the editor: nobody runs `pnpm check` for it, and the queue runs the slow suites before anything reaches main. Playwright runs in Playwright's own container image, which has the browsers and their system libraries, so no package mirror is involved.
 
 - Server: dotnet format check, build, xUnit unit tests, Testcontainers integration tests, migration upgrade test; the tests start the real Yjs sidecar, so the job has Node and the workspace dependencies
 - Client: ESLint (including the vue-i18n rules), Prettier, vue-tsc type check, Vitest; the same checks for the Yjs sidecar package
