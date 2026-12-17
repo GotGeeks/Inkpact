@@ -77,3 +77,5 @@ A release is one merge. On every push to `main`, release-please keeps a pull req
 3. In this repository's Actions secrets, set `RELEASE_APP_CLIENT_ID` (the App's client id) and `RELEASE_APP_KEY` (a private key made on the App's page).
 
 Without them, `release.yml` makes no release pull request and says so in its run.
+
+**Security fixes between releases.** `image.yml` rescans `edge` and `latest` every Monday and lists the findings that have a fix on the Security tab. `edge` gets those fixes with the next merge to main. For `latest`, run the *Image* workflow by hand on `main` with **rebuild release** on (`gh workflow run image.yml --ref main -f rebuild_release=true`). It builds the newest release again from its tag with today's Ubuntu packages, runs the release's checks, and moves `x.y.z`, `x.y` and `latest` to the new, signed digest. The version and the code stay the same. The rescan at the end of the run updates the Security tab.

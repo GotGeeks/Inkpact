@@ -1,7 +1,9 @@
 name: Image
 
 # The container image (runs 1.13 and B.8): built and checked for a change that can affect it, published as `edge` on every
-# merge to main, and as x.y.z, x.y and latest when release.yml calls it for a release. One path for both:
+# merge to main, and as x.y.z, x.y and latest when release.yml calls it for a release. One path for both, and for a
+# manual rebuild of the newest release: its tag built again with today's packages, so latest takes the security fixes
+# Ubuntu published after the release without waiting for the next one (same version, new digest).
 #
 #   version  what is built: the version stamped in it, its tags, whether it is published, the upgrade test's start
 #   check    amd64, loaded into the runner: the image's properties, backup and restore, the upgrade from the newest
@@ -29,9 +31,13 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish edge after the checks (off builds and checks both architectures and pushes nothing)
+        description: Publish after the checks (off builds and checks both architectures and pushes nothing)
         type: boolean
         default: true
+      rebuild_release:
+        description: Build the newest release (latest) again from its tag, instead of edge from main
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       version:
@@ -67,6 +73,7 @@ jobs:
       release: ${{ steps.version.outputs.release }}
       tags: ${{ steps.version.outputs.tags }}
       publish: ${{ steps.version.outputs.publish }}
+      source: ${{ steps.version.outputs.source }}
       from: ${{ steps.version.outputs.from }}
       apt_refresh: ${{ steps.version.outputs.apt_refresh }}
     steps:
@@ -75,6 +82,7 @@ jobs:
         run: bash .github/scripts/image-version.sh
         env:
           RELEASE: ${{ inputs.version }}
+          REBUILD: ${{ inputs.rebuild_release }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           PUBLISH_INPUT: ${{ inputs.publish }}
@@ -92,7 +100,10 @@ jobs:
     env:
       INKPACT_VERSION: ${{ needs.version.outputs.version }}
     steps:
+      # A rebuild's source is the release's tag; otherwise the run's own commit (an empty ref).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.source }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -225,6 +236,8 @@ jobs:
       PUBLISH: ${{ needs.version.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.source }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - if: env.PUBLISH == 'true'
@@ -363,10 +376,11 @@ jobs:
           PUBLISH_TAGS: ${{ needs.version.outputs.tags }}
 
   # The images people actually pull, rescanned every week: the findings with a fix to the Security tab, and a red run on
-  # a HIGH or CRITICAL one.
+  # a HIGH or CRITICAL one. A manual run scans after its publish, so the Security tab describes the images it published.
   scan:
     name: scan ${{ matrix.tag }}
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.version)
+    needs: publish
+    if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.version))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

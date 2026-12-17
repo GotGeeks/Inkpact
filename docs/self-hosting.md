@@ -211,6 +211,8 @@ docker compose up -d
 
 **Which image:** the compose file runs `ghcr.io/gotgeeks/inkpact:latest`, the newest release. Each release is also tagged with its version (`0.1.0`) and its minor version (`0.1`); set `INKPACT_IMAGE` to stay on one. The release notes are on [GitHub](https://github.com/GotGeeks/Inkpact/releases); read them before updating while Inkpact is at 0.x. `edge` is every change merged to `main`, for a test instance; it is checked the same way but has had no use yet.
 
+A release's image can be rebuilt with the operating system's security fixes. It is the same version with the same code, and `latest`, the version and the minor version tags move to the new image, so `docker compose pull` picks it up. An image pinned by its digest (`@sha256:...`) never changes.
+
 A release's images are published a while after the release itself appears, once they have passed their checks: if `pull` finds nothing new, try again in half an hour.
 
 When the new version changes the database, the app writes a `pg_dump` to `/data/backups` first and stops with a clear message if that fails, before it changes anything. Old dumps are not removed; see "The dumps before a migration" for removing them.
