@@ -3,14 +3,19 @@
 # Usage: server-test-filter.sh <shard>/<shards>, such as 1/3.
 #
 # Each shard but the last is a list of test namespaces; the last is every test outside those lists, so a test in a new
-# namespace still runs and no test runs twice. The lists are balanced by the test time each namespace took in one run
-# (Import 29%, Auth 23%, Sync 9%, Security 7%, Compaction, Search 5.5% each, the rest less); move a namespace when a
-# shard's job takes clearly longer than the others. The timing tests (Category=Slow) run at the end of their shard.
+# namespace still runs and no test runs twice. The lists are balanced by the time each namespace's test classes took in
+# one run, from a class's first test starting to its last one ending, so the fixtures and the waits for Postgres count
+# too (the tests' own durations leave those out, and a balance by them left the last shard with half the work): Import
+# 17%, Auth 13%, History 10.5%, Permissions, Sync 9% each, Account 7%, Pages, Search, ShareLinks 5.5% each, Attachments
+# 5%, Security 3%, the rest 2% or less. Each job also spends about a minute and a half on the build and the database
+# template, whatever its share. Move a namespace when a shard's job takes clearly longer than the others. The timing
+# tests (Category=Slow, in Import and Search) run at the end of their shard, alone.
 set -euo pipefail
 
 shards=(
   "Import Crdt Account"
   "Auth Search Security Logging"
+  "History Sync Attachments Compaction"
 )
 count=$((${#shards[@]} + 1))
 
