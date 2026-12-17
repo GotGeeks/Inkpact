@@ -3,9 +3,11 @@ name: CodeQL
 # Code scanning with the security-extended queries, for the C# server, the TypeScript client and sidecar, and the
 # workflows themselves (injection, unpinned actions, token permissions). Findings are on the Security tab. It is not a
 # required check (an analysis takes minutes); the ruleset's code scanning rule blocks a merge that adds a high or
-# critical alert instead.
+# critical alert instead. That rule wants results for the commit being merged, which in the merge queue is the queue's
+# own, so the analysis runs there too.
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   schedule:
