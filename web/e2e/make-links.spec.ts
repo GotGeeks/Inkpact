@@ -33,12 +33,20 @@ async function openPage(page: Page, title: string) {
   await expect(page.getByTestId('page-title')).toHaveValue(title)
 }
 
-/** Selects the last `count` characters before the caret, as a person does with the keyboard. */
-async function selectBack(page: Page, count: number) {
+/** Selects the last `count` characters of the line, as a person does with the keyboard. */
+const selectBack = (page: Page, count: number) =>
+  selectByKeys(page, count, 'End', 'Shift+ArrowLeft')
+
+/** Selects the first `count` characters of the document, as a person does with the keyboard. */
+const selectFromStart = (page: Page, count: number) =>
+  selectByKeys(page, count, 'Control+Home', 'Shift+ArrowRight')
+
+async function selectByKeys(page: Page, count: number, startKey: string, stepKey: string) {
   // The browser moves the selection at once, and the editor reads it a moment later (on `selectionchange`). An update of
   // the editor in between puts the selection it had back, so keys a few milliseconds apart, as a test presses them, can
-  // lose part of the selection: "d" or "ld" instead of "world" (seen on the phone project under load). So each key waits
-  // until its step has landed, and the whole selection is made again from the end of the line when it was reset anyway.
+  // lose part of the selection: "d" or "ld" instead of "world" (seen on the phone project under load), or all of it, and
+  // Ctrl+K then opens search instead of the link picker (seen on the desktop project in CI). So each key waits until its
+  // step has landed, and the whole selection is made again from its start when it was reset anyway.
   const selected = () =>
     page.evaluate(
       () =>
@@ -49,9 +57,9 @@ async function selectBack(page: Page, count: number) {
         ),
     )
   await expect(async () => {
-    await page.keyboard.press('End')
+    await page.keyboard.press(startKey)
     for (let i = 1; i <= count; i++) {
-      await page.keyboard.press('Shift+ArrowLeft')
+      await page.keyboard.press(stepKey)
       await expect.poll(selected, { timeout: 1000 }).toBe(i)
     }
     expect(await selected()).toBe(count)
@@ -203,10 +211,9 @@ test.describe('Ctrl+K on selected text', () => {
     expect(await linksOf(page)).toEqual([['world', `/p/${targetId}`]])
 
     // "hello" selected: a web address.
-    await page.keyboard.press('Control+Home')
-    await page.keyboard.press('Shift+ArrowRight')
-    for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight')
+    await selectFromStart(page, 5)
     await page.keyboard.press('ControlOrMeta+k')
+    await expect(picker).toBeVisible()
     await page.getByTestId('link-picker-input').fill('https://example.com/docs')
     await expect(picker.getByRole('option').first()).toContainText(
       'Link to https://example.com/docs',
