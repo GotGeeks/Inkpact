@@ -274,3 +274,36 @@ test('image version: only main publishes edge; a pull request and another branch
   assert.equal(imageVersion({ EVENT: 'workflow_dispatch', REF: 'refs/heads/feat/x', PUBLISH_INPUT: 'true' }).publish, 'false');
   assert.equal(imageVersion({ EVENT: 'pull_request', REF: 'refs/pull/1/merge' }).publish, 'false');
 });
+
+test('image version: a release and a merge build the commit of the run', () => {
+  assert.equal(imageVersion({ EVENT: 'push', REF: 'refs/heads/main' }).source, '');
+  assert.equal(imageVersion({ EVENT: 'push', REF: 'refs/heads/main', RELEASE: '0.2.1' }).source, '');
+});
+
+test('image version: a manual rebuild builds the newest release again from its tag, with its tags', () => {
+  const manifest = JSON.parse(readFileSync(join(root, '.release-please-manifest.json'), 'utf8'))['.'];
+  const minor = manifest.split('.').slice(0, 2).join('.');
+  const rebuild = imageVersion({ EVENT: 'workflow_dispatch', REF: 'refs/heads/main', REBUILD: 'true', PUBLISH_INPUT: 'true' }, true);
+  assert.equal(rebuild.version, manifest);
+  assert.equal(rebuild.release, 'true');
+  assert.equal(rebuild.source, `v${manifest}`);
+  assert.equal(rebuild.publish, 'true');
+  assert.deepEqual(rebuild.tags, [
+    `ghcr.io/gotgeeks/inkpact:${manifest}`,
+    `ghcr.io/gotgeeks/inkpact:${minor}`,
+    'ghcr.io/gotgeeks/inkpact:latest',
+  ]);
+  assert.equal(rebuild.from, 'ghcr.io/gotgeeks/inkpact:latest');
+});
+
+test('image version: a rebuild publishes only when asked, and only from main', () => {
+  const run = (env) => imageVersion({ EVENT: 'workflow_dispatch', REBUILD: 'true', ...env }, true);
+  assert.equal(run({ REF: 'refs/heads/main', PUBLISH_INPUT: 'false' }).publish, 'false');
+  assert.equal(run({ REF: 'refs/heads/feat/x', PUBLISH_INPUT: 'true' }).publish, 'false');
+});
+
+test('image version: only a manual run rebuilds, and never together with a release', () => {
+  assert.equal(imageVersion({ EVENT: 'push', REF: 'refs/heads/main', REBUILD: 'true' }).status, 1);
+  assert.equal(imageVersion({ EVENT: 'schedule', REF: 'refs/heads/main', REBUILD: 'true' }).status, 1);
+  assert.equal(imageVersion({ EVENT: 'workflow_dispatch', REF: 'refs/heads/main', REBUILD: 'true', RELEASE: '0.2.1' }).status, 1);
+});
