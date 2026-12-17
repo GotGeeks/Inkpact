@@ -104,7 +104,9 @@ public sealed class YjsSidecarTests : IAsyncLifetime
     [Fact]
     public async Task An_input_of_20_MB_round_trips()
     {
-        var sidecar = await StartRealAsync();
+        // The size is what this checks, not the speed: the diff's 2 s deadline (the tests below) is too tight for 20 MB on
+        // a busy two-core runner, where it failed once while the Import tests ran beside it.
+        var sidecar = await StartRealAsync(options => options.DiffTimeout = TimeSpan.FromSeconds(30));
         var update = BigUpdate(20 * 1024 * 1024);
 
         var diff = await sidecar.DiffAsync(ReadOnlyMemory<byte>.Empty, [update], default);
