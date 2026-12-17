@@ -63,8 +63,8 @@ updates:
           - vite
           - '@tailwindcss/vite'
           - tailwindcss
-      # Never merged by itself. The e2e job runs in mcr.microsoft.com/playwright, whose tag in ci.yml Dependabot does
-      # not move: change it to the new version in the same pull request (the e2e job says so when they differ).
+      # Never merged by itself. The e2e tests jobs run in mcr.microsoft.com/playwright, whose tag in ci.yml Dependabot
+      # does not move: change it to the new version in the same pull request (those jobs say so when they differ).
       playwright:
         patterns:
           - '@playwright/test'
@@ -93,7 +93,7 @@ updates:
           - '@commitlint/*'
 
   # ── NuGet: central versions in server/Directory.Packages.props ──────────────────────────────────────────────────
-  # A Dependabot pull request runs the whole server suite (ci.yml, the server job's Test step), so the test framework,
+  # A Dependabot pull request runs the whole server suite (ci.yml, the server-tests jobs), so the test framework,
   # which only the tests use, is merged by itself for a patch or a minor. The other groups wait: they ship in the app,
   # or (test-libraries) change what the tests check.
   - package-ecosystem: nuget

@@ -1,7 +1,7 @@
 // Tests of the CI scripts: `node --test .github/scripts`. No dependency.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -306,4 +306,59 @@ test('image version: only a manual run rebuilds, and never together with a relea
   assert.equal(imageVersion({ EVENT: 'push', REF: 'refs/heads/main', REBUILD: 'true' }).status, 1);
   assert.equal(imageVersion({ EVENT: 'schedule', REF: 'refs/heads/main', REBUILD: 'true' }).status, 1);
   assert.equal(imageVersion({ EVENT: 'workflow_dispatch', REF: 'refs/heads/main', REBUILD: 'true', RELEASE: '0.2.1' }).status, 1);
+});
+
+// ---- the shards of the server tests: every test runs in exactly one of ci.yml's server-tests jobs ------------------------
+
+/** The shard count of ci.yml's server-tests matrix, which it also passes to the script. */
+function serverTestShards() {
+  const ci = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const job = ci.split('\n  server-tests:\n')[1].split(/\n {2}[a-z][\w-]*:\n/)[0];
+  const matrix = job.match(/shard: \[([\d, ]+)\]/)[1].split(',').map(Number);
+  const passed = Number(job.match(/"\$SHARD\/(\d+)"/)[1]);
+  assert.deepEqual(matrix, Array.from({ length: passed }, (_, i) => i + 1), 'the matrix lists 1 to the count it passes');
+  return passed;
+}
+
+const serverTestFilter = (arg) => sh([join(scripts, 'server-test-filter.sh'), arg]);
+
+/** Whether a test's fully qualified name passes a `dotnet test --filter` of the kinds the script writes. */
+function passes(filter, name) {
+  return filter.split('|').some((all) =>
+    all.split('&').every((condition) => {
+      const [, not, value] = condition.match(/^FullyQualifiedName(!?)~(.+)$/);
+      return name.includes(value) === !not;
+    }),
+  );
+}
+
+test('server test shards: every test namespace on disk, the root one and a new one run in exactly one shard', () => {
+  const count = serverTestShards();
+  const filters = Array.from({ length: count }, (_, i) => {
+    const result = serverTestFilter(`${i + 1}/${count}`);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  });
+  const tests = join(root, 'server', 'tests', 'Inkpact.Api.Tests');
+  const namespaces = readdirSync(tests, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !['bin', 'obj'].includes(entry.name))
+    .map((entry) => `Inkpact.Api.Tests.${entry.name}.`);
+  assert.ok(namespaces.includes('Inkpact.Api.Tests.Import.'), tests);
+  for (const namespace of [...namespaces, 'Inkpact.Api.Tests.', 'Inkpact.Api.Tests.Brandnew.', 'Inkpact.Api.Tests.AuthTokens.']) {
+    const name = `${namespace}SomeTests.A_test_runs(value: 1)`;
+    const shards = filters.flatMap((filter, i) => (passes(filter, name) ? [i + 1] : []));
+    assert.equal(shards.length, 1, `${name} runs in shards [${shards}]`);
+  }
+  // A namespace outside the lists, and one that only starts like a listed one, fall to the last shard.
+  assert.ok(passes(filters[count - 1], 'Inkpact.Api.Tests.AuthTokens.SomeTests.A_test'));
+  assert.ok(!passes(filters[count - 1], 'Inkpact.Api.Tests.Auth.SomeTests.A_test'));
+});
+
+test('server test shards: a count other than the matrix has, a shard outside it or no argument fails', () => {
+  const count = serverTestShards();
+  for (const arg of [`1/${count + 1}`, `0/${count}`, `${count + 1}/${count}`, '1', '']) {
+    const result = serverTestFilter(arg);
+    assert.equal(result.status, 2, `${arg}: ${result.stdout}`);
+    assert.equal(result.stdout, '', arg);
+  }
 });
