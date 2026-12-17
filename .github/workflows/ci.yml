@@ -43,13 +43,38 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
-  server:
-    name: server
+  # The server's format and build, on every pull request that touches it.
+  server-build:
+    name: server build
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
-    # The tests take 9 to 14 minutes on a runner, more when Dependabot's pull requests all run at once.
-    timeout-minutes: 25
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Format
+        run: dotnet format server --verify-no-changes
+      - name: Build
+        run: dotnet build server --configuration Release
+
+  # The server tests, split by namespace over parallel jobs (.github/scripts/server-test-filter.sh): in one job they took
+  # 6 to 17 minutes. The matrix has as many entries as the script has shards; the script fails when they differ.
+  server-tests:
+    name: server tests (${{ matrix.shard }}/3)
+    needs: changes
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]') &&
+      needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # Every shard reports its own failures, instead of the first failure cancelling the others.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -57,13 +82,32 @@ jobs:
           global-json-file: global.json
       # Node and the workspace dependencies: the tests start the real Yjs sidecar (server/sidecar).
       - uses: ./.github/actions/setup-web
-      - name: Format
-        run: dotnet format server --verify-no-changes
-      - name: Build
-        run: dotnet build server --configuration Release
       - name: Test
-        if: github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]'
-        run: dotnet test server --configuration Release --no-build
+        run: |
+          set -euo pipefail
+          filter="$(bash .github/scripts/server-test-filter.sh "$SHARD/3")"
+          dotnet test server --configuration Release --filter "$filter"
+        env:
+          SHARD: ${{ matrix.shard }}
+
+  # The required check `server`: passes when the build and every test shard passed or were skipped (a skipped job counts
+  # as passed, see changes above), fails when one failed or was cancelled. It always runs, so a failure upstream fails it
+  # rather than skipping it.
+  server:
+    name: server
+    needs: [changes, server-build, server-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every server job passed or was skipped
+        run: |
+          echo "changes, build, tests: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success | skipped) ;; *) exit 1 ;; esac
+          done
+        env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.server-build.result }} ${{ needs.server-tests.result }}
 
   web:
     name: web
@@ -87,16 +131,22 @@ jobs:
       - name: Yjs sidecar, tests
         run: pnpm --filter sidecar test
 
-  e2e:
-    name: e2e
+  # The Playwright suite in four parallel shards, each with its own server and database: in one job it took 15 to 18
+  # minutes on a runner's two workers.
+  e2e-tests:
+    name: e2e tests (${{ matrix.shard }}/4)
     needs: changes
     if: >-
       (github.event_name != 'pull_request' || github.event.pull_request.user.login == 'dependabot[bot]') &&
       needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
-    # A green run takes 15 to 18 minutes; with 20, one retried test (CI retries once) ran past the limit and the job was
-    # cancelled instead of reporting the test.
-    timeout-minutes: 30
+    # A shard is a quarter of a run that took 15 to 18 minutes in one job. The margin is for retries (CI retries a test
+    # once): a job that runs past its limit is cancelled instead of reporting the test.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     # Playwright's own image: the browsers and every system library they need are in it, so nothing is downloaded from
     # an Ubuntu mirror (one that hung held the job for its whole install timeout). Its version must be the one of
     # @playwright/test in the lockfile; the first step checks that. Dependabot does not move this tag: when its
@@ -141,19 +191,39 @@ jobs:
             exit 1
           fi
 
-      # Builds the bundle and the server, starts the server on :5090 and runs every project against it.
+      # Builds the bundle and the server, starts the server on :5090 and runs this shard's tests of every project against
+      # it. A shard runs the setup project too, as its tests depend on it.
       - name: End-to-end tests
-        run: pnpm --filter web e2e
+        run: pnpm --filter web e2e --shard="$SHARD/4"
+        env:
+          SHARD: ${{ matrix.shard }}
 
       - name: Upload the report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             web/playwright-report
             web/test-results
           retention-days: 7
+
+  # The required check `e2e`, as `server` above for the server.
+  e2e:
+    name: e2e
+    needs: [changes, e2e-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every e2e shard passed or was skipped
+        run: |
+          echo "changes, tests: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success | skipped) ;; *) exit 1 ;; esac
+          done
+        env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.e2e-tests.result }}
 
   commits:
     name: commits

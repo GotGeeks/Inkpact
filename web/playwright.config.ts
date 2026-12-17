@@ -55,8 +55,14 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    // Creates the administrator through the setup page, once, and saves the signed-in browser state.
-    { name: 'setup', testMatch: /auth\.setup\.ts/, use: { ...devices['Desktop Chrome'] } },
+    // Creates the administrator through the setup page, once, and saves the signed-in browser state. Its teardown,
+    // lifecycle, runs when every project that depends on it is done.
+    {
+      name: 'setup',
+      testMatch: /auth\.setup\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+      teardown: 'lifecycle',
+    },
     {
       name: 'desktop',
       testIgnore: ignoredByDeviceProjects,
@@ -101,11 +107,12 @@ export default defineConfig({
       dependencies: ['setup'],
     },
     {
-      // Ends every session of the administrator, so it runs when everything else is done.
+      // Ends every session of the administrator, so it runs when everything else is done: as the teardown of setup,
+      // not as a project that depends on the others, which would make them its dependencies, and a sharded run (CI)
+      // runs every dependency whole in each shard. A shard runs setup and this teardown itself.
       name: 'lifecycle',
       testMatch: /logout-everywhere\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
-      dependencies: ['desktop', 'phone', 'iphone', 'narrow', 'plain-http'],
     },
   ],
   webServer: externalURL
