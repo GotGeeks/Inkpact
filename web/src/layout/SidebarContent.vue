@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { nextTick } from 'vue'
+import { computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
+import { todoSections } from '../todos/overview'
+import { useNow } from '../todos/useNow'
 import SidebarTree from '../tree/SidebarTree.vue'
 import FavoritesList from './FavoritesList.vue'
 import SharedWithMe from './SharedWithMe.vue'
@@ -17,6 +19,9 @@ const emit = defineEmits<{ open: [id: string]; created: [id: string]; navigate: 
 const { t, n } = useI18n()
 const tree = useTreeStore()
 const search = useSearchStore()
+const now = useNow()
+/** The open workspace's to-dos that are overdue (run 2.5), for the count beside the overview's entry. */
+const overdue = computed(() => todoSections(tree.pages, now.value).overdue.length)
 
 // The shortcut is written as the person's keyboard has it.
 const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
@@ -69,6 +74,25 @@ async function openSearch() {
       >
         <AppIcon name="tag" />
         <span class="flex-1">{{ t('tags.link') }}</span>
+      </RouterLink>
+    </nav>
+
+    <nav class="px-space-xs" :aria-label="t('todos.navLabel')">
+      <RouterLink
+        :to="{ name: 'todos' }"
+        class="flex min-h-11 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface-variant hover:bg-surface-elevated aria-[current=page]:bg-surface-elevated aria-[current=page]:text-on-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
+        @click="emit('navigate')"
+      >
+        <AppIcon name="todoDone" />
+        <span class="flex-1">{{ t('todos.link') }}</span>
+        <span
+          v-if="overdue > 0"
+          class="rounded-full bg-error-container px-space-sm text-label-xs text-on-error-container"
+          data-testid="todos-overdue-count"
+        >
+          <span aria-hidden="true">{{ n(overdue) }}</span>
+          <span class="sr-only">{{ t('todos.overdueCount', { count: n(overdue) }, overdue) }}</span>
+        </span>
       </RouterLink>
     </nav>
 

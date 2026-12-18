@@ -715,7 +715,26 @@
     "make": "Maak er een taak van",
     "makeNormal": "Maak er een gewone pagina van",
     "stateOpen": ", taak",
-    "stateDone": ", taak, klaar"
+    "stateDone": ", taak, klaar",
+    "navLabel": "Taken",
+    "link": "Taken",
+    "title": "Taken",
+    "intro": "Alle taken in deze werkruimte, op volgorde van deadline. Vink een taak af als die klaar is.",
+    "loading": "De taken worden gelezen…",
+    "empty": "Hier zijn nog geen taken. Maak er een met Nieuwe taak, of maak van een pagina een taak met de knop naast de ster.",
+    "notebookLabel": "Notitieboek:",
+    "allNotebooks": "Alle notitieboeken",
+    "new": "Nieuwe taak",
+    "sections": {
+      "overdue": "Te laat",
+      "today": "Vandaag",
+      "upcoming": "Binnenkort",
+      "noDate": "Zonder deadline",
+      "completed": "Klaar"
+    },
+    "inNotebook": "in {notebook}",
+    "showMore": "Meer tonen",
+    "overdueCount": "{count} te laat | {count} te laat"
   },
   "favorites": {
     "navLabel": "Favorieten",

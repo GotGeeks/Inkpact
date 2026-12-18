@@ -341,13 +341,19 @@ export const useTreeStore = defineStore('tree', () => {
     }
   }
 
-  async function create(title: string, position: Position = { parentId: null }) {
+  /** Makes a page; with `isTodo`, a to-do (run 2.5). */
+  async function create(
+    title: string,
+    position: Position = { parentId: null },
+    options: { isTodo?: boolean } = {},
+  ) {
     const workspaceId = workspace.value?.id
     if (!workspaceId) return null
     const result = await change(() =>
       api<PageChange>('POST', `/api/workspaces/${workspaceId}/pages`, {
         title,
         ...positionBody(position),
+        ...(options.isTodo ? { isTodo: true } : {}),
       }),
     )
     if (result && position.parentId) setExpanded(position.parentId, true)

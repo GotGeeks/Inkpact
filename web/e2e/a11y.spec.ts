@@ -1138,7 +1138,7 @@ test('a share link: its password, the guest view with the pages in it, and the p
   await context.close()
 })
 
-test('a notebook’s list with to-dos, and a to-do’s page with its line under the title', async ({
+test('a notebook’s list with to-dos, a to-do’s page with its line under the title, and the overview', async ({
   page,
 }, testInfo) => {
   const workspaceId = await sharedWorkspaceId(page.request)
@@ -1172,4 +1172,14 @@ test('a notebook’s list with to-dos, and a to-do’s page with its line under 
   await page.goto(`/p/${open}`)
   await expect(page.getByTestId('page-todo')).toBeVisible()
   await scan(page, testInfo, 'a to-do’s page')
+
+  await page.goto(`/todos?notebook=${notebook}`)
+  await expect(page.getByTestId('todos-overdue')).toBeVisible()
+  await page.getByTestId('todos-completed-toggle').click()
+  await expect(page.getByTestId('todos-completed').getByRole('checkbox')).toHaveCount(1)
+  await scan(page, testInfo, 'the to-do overview, with the done ones open')
+
+  await page.getByTestId('todos-notebook').click()
+  await expect(page.getByRole('menuitemradio', { name: 'All notebooks' })).toBeVisible()
+  await scan(page, testInfo, 'the to-do overview’s notebook menu')
 })

@@ -10,6 +10,8 @@ import { isDone } from './todo'
  * Someone who may only read the page sees whether it is done and cannot change it.
  */
 const props = defineProps<{ page: PageNode; readOnly?: boolean }>()
+/** Said as soon as the tree shows the change, before the server answers: a list may move the row away. */
+const emit = defineEmits<{ toggled: [] }>()
 
 const { t } = useI18n()
 const tree = useTreeStore()
@@ -18,7 +20,9 @@ const done = computed(() => isDone(props.page))
 
 async function toggle(event: Event) {
   const box = event.target as HTMLInputElement
-  await tree.setTodo(props.page.id, { completed: box.checked })
+  const saved = tree.setTodo(props.page.id, { completed: box.checked })
+  emit('toggled')
+  await saved
   // The box shows what the page is now: after a refusal the binding may not have changed, so the box is set here.
   box.checked = done.value
 }
