@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/GotGeeks/Inkpact/compare/v0.11.0...v0.12.0) (2026-12-18)
+
+
+### Features
+
+* **client:** make and revoke share links in the share dialog (2.4) ([#280](https://github.com/GotGeeks/Inkpact/issues/280)) ([aa6acba](https://github.com/GotGeeks/Inkpact/commit/aa6acbac5cf08e9913e2723bcae7e21fc74fac83))
+* **client:** open a share link without an account, and read or edit through it (2.4) ([#281](https://github.com/GotGeeks/Inkpact/issues/281)) ([942a7ec](https://github.com/GotGeeks/Inkpact/commit/942a7ecf5271248e486b945b208d9389e2bb57d0))
+
 ## [0.11.0](https://github.com/GotGeeks/Inkpact/compare/v0.10.0...v0.11.0) (2026-12-13)
 
 
