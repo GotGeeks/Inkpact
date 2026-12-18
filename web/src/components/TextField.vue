@@ -2,13 +2,16 @@
 defineProps<{
   id: string
   label: string
-  type?: 'text' | 'email' | 'password'
+  type?: 'text' | 'email' | 'password' | 'date'
   autocomplete?: string
   hint?: string
   error?: string
   required?: boolean
   /** Shown, not changed: the address an invite is for. */
   readonly?: boolean
+  /** The first and last day a date field offers (`yyyy-mm-dd`). */
+  min?: string
+  max?: string
 }>()
 
 const model = defineModel<string>({ required: true })
@@ -24,6 +27,8 @@ const model = defineModel<string>({ required: true })
       :autocomplete="autocomplete"
       :required="required"
       :readonly="readonly"
+      :min="min"
+      :max="max"
       :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="error ? `${id}-error` : hint ? `${id}-hint` : undefined"
       spellcheck="false"

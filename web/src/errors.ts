@@ -1,5 +1,6 @@
 import { useI18n } from 'vue-i18n'
 import { MAX_OPEN_INVITES } from './settings/invites'
+import { MAX_LINK_PASSWORD, MAX_LINKS_PER_PAGE, MIN_LINK_PASSWORD } from './sharing/links'
 import { MAX_SHARES_PER_PAGE } from './sharing/shares'
 import { MAX_OWNED_WORKSPACES } from './stores/tree'
 
@@ -78,6 +79,22 @@ export function useErrorMessage() {
       case 'too_many_shares':
         return t('errors.too_many_shares', {
           max: new Intl.NumberFormat(locale.value).format(MAX_SHARES_PER_PAGE),
+        })
+      case 'link_role_invalid':
+        return t('errors.link_role_invalid')
+      case 'link_expiry_invalid':
+        return t('errors.link_expiry_invalid')
+      case 'link_password_too_short':
+        return t('errors.link_password_too_short', {
+          min: new Intl.NumberFormat(locale.value).format(MIN_LINK_PASSWORD),
+        })
+      case 'link_password_too_long':
+        return t('errors.link_password_too_long', {
+          max: new Intl.NumberFormat(locale.value).format(MAX_LINK_PASSWORD),
+        })
+      case 'too_many_links':
+        return t('errors.too_many_links', {
+          max: new Intl.NumberFormat(locale.value).format(MAX_LINKS_PER_PAGE),
         })
       case 'password_too_short':
         return t('errors.password_too_short')

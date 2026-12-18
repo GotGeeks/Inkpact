@@ -167,7 +167,12 @@
     "share_self": "Je hebt deze pagina al. Deel hem met iemand anders.",
     "share_role_invalid": "Kies of die persoon mag bewerken of alleen mag lezen.",
     "share_not_found": "Deze deling is er al niet meer.",
-    "too_many_shares": "Een pagina kan met hooguit {max} mensen gedeeld worden. Verwijder eerst een deling."
+    "too_many_shares": "Een pagina kan met hooguit {max} mensen gedeeld worden. Verwijder eerst een deling.",
+    "link_role_invalid": "Kies alleen lezen of bewerken.",
+    "link_expiry_invalid": "Kies een dag van vandaag tot over een jaar.",
+    "link_password_too_short": "Het wachtwoord moet minstens {min} tekens hebben.",
+    "link_password_too_long": "Het wachtwoord mag hooguit {max} tekens hebben.",
+    "too_many_links": "Een pagina kan hooguit {max} werkende links hebben. Trek er eerst een in."
   },
   "shell": {
     "sidebar": "Navigatie",
@@ -947,6 +952,39 @@
     "nowEditor": "{name} mag deze pagina nu bewerken.",
     "nowViewer": "{name} mag deze pagina nu alleen lezen.",
     "cancel": "Annuleren",
-    "close": "Sluiten"
+    "close": "Sluiten",
+    "links": {
+      "heading": "Links",
+      "description": "Iedereen met een link kan deze pagina en de pagina’s erin openen zonder account. Stuur hem zoals je een wachtwoord zou sturen.",
+      "makeHeading": "Een link maken",
+      "role": "Wie de link heeft, mag",
+      "ends": "Eindigt op (niet verplicht)",
+      "endsHint": "De link werkt niet meer na het einde van die dag. Laat het leeg voor een link zonder einde.",
+      "password": "Wachtwoord (niet verplicht)",
+      "passwordHint": "Minstens {min} tekens. Wie de link opent, moet het intypen.",
+      "make": "Link maken",
+      "address": "De nieuwe link",
+      "addressNote": "Kopieer hem nu: hij wordt alleen deze keer getoond. Kwijt? Trek hem in en maak een nieuwe.",
+      "copy": "Link kopiëren",
+      "copied": "Gekopieerd.",
+      "copyByHand": "Kopiëren lukte niet. De link is geselecteerd: kopieer hem zelf.",
+      "listHeading": "Links naar deze pagina",
+      "loadFailed": "De links konden niet worden gelezen.",
+      "empty": "Deze pagina heeft geen links.",
+      "withPassword": "Met wachtwoord",
+      "noPassword": "Zonder wachtwoord",
+      "endsOn": "Eindigt {date}",
+      "ended": "Geëindigd {date}",
+      "details": "{password} · {end}",
+      "noEnd": "Geen einddatum",
+      "madeBy": "Gemaakt door {name} op {date}",
+      "inactiveHint": "Hij is verlopen, wie hem maakte heeft de rol niet meer die ervoor nodig is, of een pagina erboven ligt in de prullenbak.",
+      "fromHint": "Gemaakt op een pagina hierboven, dus daar trek je hem in.",
+      "revoke": "Intrekken",
+      "revokeFor": "De link “{role}” van {date} intrekken",
+      "confirmRevoke": "Deze link intrekken? Wie hem heeft, raakt deze pagina en alles erin meteen kwijt.",
+      "revoked": "De link is ingetrokken.",
+      "alreadyGone": "Die link was al ingetrokken."
+    }
   }
 }

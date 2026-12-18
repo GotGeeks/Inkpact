@@ -316,6 +316,8 @@ export function fakeTree(
         const answer: TagPagesResponse = { tagName: tagNames.get(tagId) ?? '', items, more: false }
         return jsonResponse(200, answer)
       }
+      // The share dialog's links (run 2.4): none, unless a test answers them itself.
+      if (/^\/api\/pages\/[^/]+\/links$/.test(path)) return jsonResponse(200, [])
       throw new Error(`Unexpected read: ${path}`)
     }
 

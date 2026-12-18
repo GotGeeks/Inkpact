@@ -260,3 +260,65 @@ test('someone gives up a shared page with Leave, after being asked', async ({
   ).toHaveLength(0)
   await sendAway(admin, guest)
 })
+
+test('the owner makes a link with a password in the dialog, its address opens it, and revoking it ends it', async ({
+  page: admin,
+  browser,
+}, testInfo) => {
+  // In the workspace setup made: an account may own only so many workspaces, and the specs share one.
+  const workspaceId = await sharedWorkspaceId(admin.request)
+  const title = `Linked page ${stamp(testInfo)}`
+  const made = await api(admin, 'POST', `/api/workspaces/${workspaceId}/pages`, {
+    title,
+    parentId: null,
+  })
+  const pageId = ((await made.json()) as { page: { id: string } }).page.id
+
+  await admin.goto(`/p/${pageId}`)
+  await expect(admin.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
+  await admin.getByTestId('page-share').click()
+  const dialog = admin.getByRole('dialog', { name: `Share “${title}”` })
+  const links = dialog.getByTestId('share-links')
+  await expect(links).toContainText('This page has no links.')
+
+  // A password that is too short is refused under its field; then an edit link with a good one.
+  await links.getByLabel('Edit', { exact: true }).check()
+  await links.getByLabel('Password (optional)').fill('short')
+  await links.getByTestId('link-make').click()
+  await expect(links).toContainText('The password needs at least 8 characters.')
+  await links.getByLabel('Password (optional)').fill(PASSWORD)
+  await links.getByTestId('link-make').click()
+
+  // The address is shown once, on this origin, with the token in the fragment.
+  const address = await links.getByLabel('The new link').inputValue()
+  expect(address).toMatch(new RegExp(`^${new URL(admin.url()).origin}/s#[A-Za-z0-9_-]{43}$`))
+  const row = links.getByTestId('link-row')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('Can edit')
+  await expect(row).toContainText('With a password')
+  await expect(row).toContainText('No end date')
+  await expect(row).not.toContainText(address.split('#')[1]!)
+
+  // Someone without an account opens it with the address's token and the password.
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const guest = await context.newPage()
+  const open = async () =>
+    guest.request.post('/api/links/open', {
+      headers: await csrf(guest),
+      data: { token: address.split('#')[1], password: PASSWORD },
+    })
+  const opened = await open()
+  expect(opened.status()).toBe(200)
+  expect(((await opened.json()) as { pageId: string; role: string }).role).toBe('editor')
+
+  // Revoked after a question, the link no longer opens.
+  await row.getByTestId('link-revoke').click()
+  await expect(row.getByRole('group')).toContainText('Revoke this link?')
+  await row.getByTestId('link-confirm-revoke').click()
+  await expect(links.getByTestId('link-done')).toHaveText('The link was revoked.')
+  await expect(links.getByTestId('link-row')).toHaveCount(0)
+  await expect(links.getByTestId('link-created')).toHaveCount(0)
+  const refused = await open()
+  expect(refused.status()).toBe(404)
+  await context.close()
+})

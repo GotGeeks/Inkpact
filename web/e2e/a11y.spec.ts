@@ -565,6 +565,45 @@ test('the share dialog: empty, with an error, with a person, the role menu and t
   await context.close()
 })
 
+test('the share dialog’s links: none, a refused password, a new link, the list and the question before a revoke', async ({
+  page,
+}, testInfo) => {
+  // In the workspace setup made: an account may own only so many workspaces, and the specs share one.
+  const workspaceId = await sharedWorkspaceId(page.request)
+  const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+    headers: await csrf(page),
+    data: { title: unique(testInfo, 'A linked page'), parentId: null },
+  })
+  expect(made.status()).toBe(201)
+  const pageId = ((await made.json()) as { page: { id: string } }).page.id
+
+  await page.goto(`/p/${pageId}`)
+  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
+  await page.getByTestId('page-share').click()
+  const links = page.getByRole('dialog', { name: /^Share/ }).getByTestId('share-links')
+  await expect(links).toContainText('This page has no links.')
+  await links.scrollIntoViewIfNeeded()
+  await scan(page, testInfo, 'share dialog, no links')
+
+  await links.getByLabel('Password (optional)').fill('short')
+  await links.getByTestId('link-make').click()
+  // The pointer is off the button: its hover is a shade under the contrast in the dark theme (see the test above).
+  await page.mouse.move(0, 0)
+  await expect(links).toContainText('The password needs at least 8 characters.')
+  await scan(page, testInfo, 'share dialog, a link’s password refused')
+
+  await links.getByLabel('Password (optional)').fill('a long passphrase for the link')
+  await links.getByTestId('link-make').click()
+  await page.mouse.move(0, 0)
+  await expect(links.getByTestId('link-created')).toBeVisible()
+  await expect(links.getByTestId('link-row')).toHaveCount(1)
+  await scan(page, testInfo, 'share dialog, a new link and the list')
+
+  await links.getByTestId('link-revoke').press('Enter')
+  await expect(links.getByTestId('link-row').getByRole('group')).toContainText('Revoke this link?')
+  await scan(page, testInfo, 'share dialog, a revoke asked to be confirmed')
+})
+
 test('the history panel: its versions, one version, and every state it can be in', async ({
   page,
 }, testInfo) => {
