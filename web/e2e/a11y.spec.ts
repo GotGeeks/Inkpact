@@ -1137,3 +1137,39 @@ test('a share link: its password, the guest view with the pages in it, and the p
   await scan(guest, testInfo, 'share link, no longer works')
   await context.close()
 })
+
+test('a notebook’s list with to-dos, and a to-do’s page with its line under the title', async ({
+  page,
+}, testInfo) => {
+  const workspaceId = await sharedWorkspaceId(page.request)
+  const make = async (title: string, parentId: string | null, todo?: Record<string, unknown>) => {
+    const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+      headers: await csrf(page),
+      data: { title, parentId, isTodo: todo !== undefined },
+    })
+    expect(made.status()).toBe(201)
+    const id = ((await made.json()) as { page: { id: string } }).page.id
+    if (todo) {
+      const changed = await page.request.patch(`/api/pages/${id}/todo`, {
+        headers: await csrf(page),
+        data: todo,
+      })
+      expect(changed.status()).toBe(200)
+    }
+    return id
+  }
+  await page.goto('/')
+  const notebook = await make(unique(testInfo, 'To-dos'), null)
+  await make('Overdue errand', notebook, { dueAt: '2020-01-06T09:30:00Z' })
+  await make('Done errand', notebook, { completed: true, dueAt: '2099-03-01T09:30:00Z' })
+  const open = await make('Open errand', notebook, { dueAt: '2099-03-01T09:30:00Z' })
+  await make('A note', notebook)
+
+  await page.goto(`/p/${notebook}`)
+  await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(3)
+  await scan(page, testInfo, 'a notebook’s list with to-dos')
+
+  await page.goto(`/p/${open}`)
+  await expect(page.getByTestId('page-todo')).toBeVisible()
+  await scan(page, testInfo, 'a to-do’s page')
+})

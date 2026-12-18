@@ -136,6 +136,12 @@ export function useErrorMessage() {
         return t('errors.move_cycle')
       case 'page_in_trash':
         return t('errors.page_in_trash')
+      case 'todo_invalid':
+        return t('errors.todo_invalid')
+      case 'todo_due_invalid':
+        return t('errors.todo_due_invalid')
+      case 'page_not_todo':
+        return t('errors.page_not_todo')
       case 'tag_name_empty':
         return t('errors.tag_name_empty')
       case 'tag_name_too_long':

@@ -5,6 +5,7 @@ import type { OpenInvite } from '../settings/invites'
 import type { Member } from '../settings/members'
 import type { VersionInfo } from '../stores/version'
 import type { TagPagesResponse, TagRef, WorkspaceTag } from '../tags/types'
+import { withTodoFields } from '../todos/todo'
 import type {
   PageChange,
   PageNode,
@@ -454,8 +455,12 @@ export function fakeTree(
         version: 1,
         updatedAt: '',
       }
+    // A change to the to-do fields (run 2.5) answers them as the server would, and leaves the version.
+    const todo = path.endsWith('/todo')
     const change: PageChange = {
-      page: { ...page, version: page.version + 1 },
+      page: todo
+        ? withTodoFields(page, body, '2026-12-18T10:00:00.000Z')
+        : { ...page, version: page.version + 1 },
       conflict: false,
       ...(path.endsWith('/restore') ? { restoredTo: initial.restoredTo ?? 'original' } : {}),
     }

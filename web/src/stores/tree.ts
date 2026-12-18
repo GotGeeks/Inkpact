@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, toRaw } from 'vue'
 import { ApiError, api } from '../api'
 import { ancestorIds, mayEdit, pageRole } from '../tree/treeModel'
 import type {
@@ -9,9 +9,11 @@ import type {
   Position,
   Role,
   TreeResponse,
+  TodoFields,
   TreeShare,
   WorkspaceSummary,
 } from '../tree/types'
+import { withTodoFields, withTodoFieldsOf } from '../todos/todo'
 import { useAuthStore } from './auth'
 import { useNotificationsStore } from './notifications'
 
@@ -394,6 +396,28 @@ export const useTreeStore = defineStore('tree', () => {
     return result
   }
 
+  /** Puts another object in the tree for a page, so the lists computed from it follow. */
+  function replacePage(next: PageNode) {
+    pages.value = pages.value.map((page) => (page.id === next.id ? next : page))
+  }
+
+  /**
+   * Changes a page's to-do fields (run 2.5): only those named, last write wins per field. The tree shows the change at
+   * once. When the server refuses it, the tree is read again, as after any change; when that cannot be read either (the
+   * device is offline), the page's fields go back to what they were, so the screen never shows a change the server does
+   * not have. A page the tree has been read again for since is left as that read gave it.
+   */
+  async function setTodo(id: string, fields: TodoFields): Promise<PageChange | null> {
+    const before = byId.value.get(id)
+    const shown = before ? withTodoFields(before, fields, new Date().toISOString()) : undefined
+    if (shown) replacePage(shown)
+    const result = await change(() => api<PageChange>('PATCH', `/api/pages/${id}/todo`, fields))
+    // Only the to-do fields are taken: the tree may show a page in another place than its row has (a share's top).
+    if (shown && toRaw(byId.value.get(id)) === shown)
+      replacePage(withTodoFieldsOf(shown, result?.page ?? before!))
+    return result
+  }
+
   /** One page and whether it is in the trash. Null when it does not exist or is not the person's to see. */
   async function fetchPage(id: string): Promise<PageDetail | null> {
     try {
@@ -452,6 +476,7 @@ export const useTreeStore = defineStore('tree', () => {
     move,
     trashPage,
     restore,
+    setTodo,
     fetchPage,
   }
 })

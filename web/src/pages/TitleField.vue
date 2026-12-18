@@ -3,7 +3,8 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useTreeStore } from '../stores/tree'
 
-const props = defineProps<{ pageId: string; title: string; readOnly: boolean }>()
+/** `done`: the page is a to-do that is done (run 2.5), and its title is crossed out, as in the lists. */
+const props = defineProps<{ pageId: string; title: string; readOnly: boolean; done?: boolean }>()
 const emit = defineEmits<{ enter: [] }>()
 
 const { t } = useI18n()
@@ -83,7 +84,8 @@ defineExpose({ focus: () => field.value?.focus() })
     :aria-label="t('title.label')"
     :placeholder="t('tree.untitled')"
     data-testid="page-title"
-    class="field-sizing-content w-full pointer-coarse:min-h-11 resize-none overflow-hidden bg-transparent text-headline-xl-mobile text-on-surface rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary placeholder:text-on-surface-variant md:text-headline-xl"
+    class="field-sizing-content w-full pointer-coarse:min-h-11 resize-none overflow-hidden bg-transparent text-headline-xl-mobile rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary placeholder:text-on-surface-variant md:text-headline-xl"
+    :class="done ? 'text-outline line-through' : 'text-on-surface'"
     @input="onInput"
     @blur="save"
     @keydown.enter.prevent="onEnter"

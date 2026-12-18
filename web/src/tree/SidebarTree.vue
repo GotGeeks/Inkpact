@@ -327,6 +327,7 @@ defineExpose({ newPage })
         @menu-move="movingId = row.page.id"
         @menu-share="sharingId = row.page.id"
         @menu-favorite="favorites.toggle(row.page.id)"
+        @menu-todo="tree.setTodo(row.page.id, { isTodo: !row.page.isTodo })"
         @menu-trash="trashRow(row.page.id)"
       />
     </ul>

@@ -126,6 +126,9 @@
     "position_invalid": "Die plek is niet meer geldig. De pagina’s zijn vernieuwd.",
     "move_cycle": "Een pagina kan niet onder zichzelf worden verplaatst.",
     "page_in_trash": "Die pagina staat in de prullenbak. Zet hem eerst terug.",
+    "todo_invalid": "Die wijziging van de taak kon niet worden gemaakt. Laad de pagina opnieuw en probeer het nog eens.",
+    "todo_due_invalid": "De deadline moet een volledige datum en tijd zijn, vanaf 1970.",
+    "page_not_todo": "Die pagina is geen taak meer.",
     "restore_the_parent": "Zet eerst de pagina erboven terug.",
     "tag_name_empty": "Een label heeft een naam nodig.",
     "tag_name_too_long": "Die labelnaam is te lang.",
@@ -696,6 +699,23 @@
     "dismiss": "Sluiten",
     "versionRestored": "“{title}” is terug zoals het toen was. Wat het daarvoor was, blijft bewaard in de geschiedenis.",
     "editsKeptOwn": "Wat je offline in “{title}” typte, is intussen elders weggehaald. Je mag daar geen pagina’s naast zetten, dus het staat in een kopie in je eigen werkruimte."
+  },
+  "todos": {
+    "doneLabel": "Klaar: {title}",
+    "done": "Klaar",
+    "due": "Deadline",
+    "clearDue": "Deadline weghalen",
+    "dueInvalid": "Kies een volledige datum en tijd.",
+    "overdueHint": "De deadline van deze taak is voorbij.",
+    "overdue": "Te laat: {when}",
+    "dueToday": "Vandaag, {time}",
+    "dueTomorrow": "Morgen, {time}",
+    "dueYesterday": "Gisteren, {time}",
+    "toggle": "Taak",
+    "make": "Maak er een taak van",
+    "makeNormal": "Maak er een gewone pagina van",
+    "stateOpen": ", taak",
+    "stateDone": ", taak, klaar"
   },
   "favorites": {
     "navLabel": "Favorieten",
