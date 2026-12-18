@@ -65,6 +65,45 @@ describe('attachment ids and addresses', () => {
   })
 })
 
+describe('a guest’s files (run 2.4)', () => {
+  const base = '/api/links/5b7e2c1a-0000-4000-8000-0000000000aa/attachments'
+
+  it('makes the address under the base it is given, from an id only', () => {
+    expect(attachmentUrl(ID, base)).toBe(`${base}/${ID}`)
+    expect(attachmentUrl('https://evil.example/x.png', base)).toBeNull()
+  })
+
+  it('shows images and files, and downloads, under the link', () => {
+    const doc = new Y.Doc()
+    applyFirstParagraph(doc)
+    const editor = makeEditor({
+      doc,
+      files: { base, formatSize: (bytes) => `${bytes} B`, downloadLabel: (name) => name },
+    })
+    editor.commands.insertContent({
+      type: 'attachment',
+      attrs: { attachmentId: ID, fileName: 'manual.pdf', size: 1234 },
+    })
+    editor.commands.insertContentAt(editor.state.doc.content.size, {
+      type: 'image',
+      attrs: { attachmentId: ID, alt: 'A cat' },
+    })
+
+    const image = editor.view.dom.querySelector('img[data-attachment-id]')!
+    expect(image.getAttribute('src')).toBe(`${base}/${ID}`)
+    const link = editor.view.dom.querySelector('a[data-attachment-id]')!
+    expect(link.getAttribute('href')).toBe(`${base}/${ID}`)
+    const clicked: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(this.getAttribute('href') ?? '')
+    })
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
+    expect(clicked).toEqual([`${base}/${ID}`])
+  })
+})
+
 describe('the image node', () => {
   it('shows an attachment by its id', () => {
     const { editor } = sharedEditor()

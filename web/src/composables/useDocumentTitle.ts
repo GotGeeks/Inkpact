@@ -19,6 +19,12 @@ export function useDocumentTitle() {
         if (current.id !== String(route.params.pageId)) return null
         return current.missing ? t('page.notFound') : current.title || t('tree.untitled')
       }
+      case 'link':
+        return t('guest.openTitle')
+      case 'linkPage':
+        // A share link's page as the guest view read it, or the link that no longer works.
+        if (current.id === null) return null
+        return current.missing ? t('guest.endedTitle') : current.title || t('tree.untitled')
       case 'trash':
         return t('trash.title')
       case 'import':

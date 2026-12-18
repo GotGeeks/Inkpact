@@ -122,6 +122,17 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
         (await stranger.GetAsync($"/api/links/{link.Id}/tree")).Headers.GetValues("X-Robots-Tag").ShouldBe(["noindex"]);
     }
 
+    [Fact]
+    public async Task A_guest_is_told_the_largest_file_they_may_add()
+    {
+        var link = await MakeLinkAsync(Child, "editor");
+        using var guest = await GuestAsync(link);
+
+        var limits = await ReadAsync<AttachmentLimits>(await GetAsync(guest, link, "attachments/limits"));
+
+        limits.MaxFileSize.ShouldBe(Factory.Services.GetRequiredService<AttachmentOptions>().MaxFileSize);
+    }
+
     // ---- who is a guest ------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -130,7 +141,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var link = await MakeLinkAsync(Child);
         using var stranger = Factory.CreateClient();
 
-        foreach (var path in new[] { "tree", $"pages/{Child}", $"attachments/{Guid.NewGuid()}" })
+        foreach (var path in new[] { "tree", $"pages/{Child}", $"attachments/{Guid.NewGuid()}", "attachments/limits" })
         {
             var response = await GetAsync(stranger, link, path);
             response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -402,7 +413,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/links/{linkId}"))
             .ToList();
 
-        endpoints.Count.ShouldBe(5); // tree, page, file, upload
+        endpoints.Count.ShouldBe(6); // tree, page, file, the file size limit, upload, socket
         foreach (var endpoint in endpoints)
         {
             var name = endpoint.RoutePattern.RawText;

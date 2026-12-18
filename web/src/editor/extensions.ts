@@ -126,7 +126,7 @@ export function createExtensions({
     TableHeader,
     TableCell,
     // In every editor, so every client's schema knows them; only adding files needs `upload`.
-    AttachmentImage,
+    files?.base ? AttachmentImage.configure({ base: files.base }) : AttachmentImage,
     files ? AttachmentFile.configure(files) : AttachmentFile,
     ...(upload ? [AttachmentUpload.configure(upload)] : []),
     ...(adopt ? [AttachmentAdopt.configure(adopt)] : []),

@@ -36,6 +36,17 @@ async function collect(page: Page, violations: CspViolation[], errors: string[])
   page.on('pageerror', (error) => errors.push(error.message))
 }
 
+/**
+ * The same watch on a page of another browser context, such as a second person's or a guest's: the test checks what it
+ * collected itself, as the fixture only knows its own page.
+ */
+export async function watchPage(page: Page) {
+  const violations: CspViolation[] = []
+  const errors: string[] = []
+  await collect(page, violations, errors)
+  return { violations, errors }
+}
+
 export const test = base.extend<{ cspViolations: CspViolation[]; pageErrors: string[] }>({
   cspViolations: [
     async ({ page, pageErrors }, use, testInfo) => {

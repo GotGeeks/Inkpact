@@ -2,7 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.vue'
 import { useTreeStore } from '../stores/tree'
-import { mountAt } from '../testing/helpers'
+import { jsonResponse, mountAt, signedOut, state, stubApi } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
 
 let wrapper: VueWrapper | null = null
@@ -87,5 +87,35 @@ describe('the tab title', () => {
     await app('/p/missing')
 
     expect(document.title).toBe('This page could not be found – Inkpact')
+  })
+
+  it('names a share link’s page, and says when the link no longer works', async () => {
+    const link = '5b7e2c1a-0000-4000-8000-0000000000aa'
+    const root = '0a1b2c3d-0000-4000-8000-000000000001'
+    let works = true
+    stubApi([
+      state(signedOut),
+      {
+        method: 'GET',
+        path: `/api/links/${link}/tree`,
+        respond: () =>
+          works
+            ? jsonResponse(200, {
+                role: 'viewer',
+                pages: [
+                  { id: root, parentId: null, title: 'Groceries', sortKey: 'a', updatedAt: '' },
+                ],
+              })
+            : jsonResponse(401, { code: 'link_session_invalid' }),
+      },
+    ])
+    const mounted = await mountAt(App, `/s/${link}/${root}`)
+    wrapper = mounted.wrapper
+    await vi.waitFor(() => expect(document.title).toBe('Groceries – Inkpact'))
+
+    works = false
+    wrapper.unmount()
+    wrapper = (await mountAt(App, `/s/${link}/${root}`)).wrapper
+    await vi.waitFor(() => expect(document.title).toBe('This link no longer works – Inkpact'))
   })
 })

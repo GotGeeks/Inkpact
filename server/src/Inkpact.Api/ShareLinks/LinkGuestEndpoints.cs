@@ -29,6 +29,11 @@ public static class LinkGuestEndpoints
     {
         app.MapGet("/api/links/{linkId}/tree", GetTree).RequireLinkRole(WorkspaceRole.Viewer, routeParameter: null);
         app.MapGet("/api/links/{linkId}/pages/{pageId}", GetPage).RequireLinkRole(WorkspaceRole.Viewer);
+        // The largest file a guest may add, for the client to check before it sends one, as /api/attachments/limits does for
+        // people: a large body the server refuses unread often reaches the browser as a reset connection, not as the 413. A
+        // literal segment, so it is never read as an attachment's id.
+        app.MapGet("/api/links/{linkId}/attachments/limits", (AttachmentOptions options) => Results.Ok(new AttachmentLimits(options.MaxFileSize)))
+            .RequireLinkRole(WorkspaceRole.Viewer, routeParameter: null);
         app.MapGet("/api/links/{linkId}/attachments/{attachmentId}", AttachmentEndpoints.Download)
             .RequireLinkAttachmentRole(WorkspaceRole.Viewer)
             .ServesUserFile();
