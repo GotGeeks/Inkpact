@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.Pages;
 
-/// <summary>A page as the tree shows it.</summary>
+/// <summary>
+/// A page as the tree shows it. The to-do fields (run 2.5) are written only for a to-do, so a tree without to-dos is no
+/// larger than before them: a page that is not a to-do has no due date and no completion.
+/// </summary>
 public sealed record PageDto(
     Guid Id,
     Guid? ParentId,
@@ -13,7 +16,16 @@ public sealed record PageDto(
     string SortKey,
     int Version,
     DateTimeOffset UpdatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DeletedAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DeletedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsTodo = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CompletedAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DueAt = null);
+
+/// <summary>
+/// A change to a page's to-do fields (run 2.5): only the fields given change. <c>DueGiven</c> tells a due date that is
+/// cleared (<c>Due</c> null) from one that is left as it is.
+/// </summary>
+public sealed record TodoChange(bool? IsTodo, bool? Completed, bool DueGiven, DateTimeOffset? Due);
 
 /// <summary>
 /// The live tree of a workspace, flat and in tree order (a parent before its children, siblings by key), as one person may
@@ -82,7 +94,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         // not reached either. Search reads the same function, so it can never find a page this hides.
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
-                   p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt"
+                   p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt"
             FROM live_pages({workspaceId}) live JOIN pages p ON p.id = live.page_id
             """).ToListAsync(cancellationToken);
         var treeVersion = await db.Workspaces.AsNoTracking()
@@ -103,7 +116,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     {
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
-                   p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt"
+                   p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt"
             FROM visible_live_pages({userId}, {workspaceId}) live JOIN pages p ON p.id = live.page_id
             """).ToListAsync(cancellationToken);
         var treeVersion = await db.Workspaces.AsNoTracking()
@@ -137,7 +151,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     {
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
-                   p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt"
+                   p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt"
             FROM pages p
             WHERE p.workspace_id = {workspaceId} AND p.deleted_at IS NOT NULL
               AND NOT EXISTS (
@@ -162,7 +177,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     {
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
-                   p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt"
+                   p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt"
             FROM pages p
             WHERE p.workspace_id = {workspaceId} AND p.deleted_at IS NOT NULL
               AND (EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = {workspaceId} AND m.user_id = {userId})
@@ -209,9 +225,11 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// is there already in this workspace, the same request came again (its answer was lost), and that page is the answer.
     /// With <paramref name="place"/>, the caller needs editor where the page goes, asked before the workspace is locked, so
     /// that someone without a role there cannot hold up its tree: no role at all is 404, as for a workspace that is not there.
+    /// With <paramref name="isTodo"/>, the new page is a to-do (run 2.5).
     /// </summary>
     public async Task<TreeResult<PageChange>> CreateAsync(
-        Guid workspaceId, string? title, Position position, PageSeed? seed, CancellationToken cancellationToken = default, PlaceRole? place = null)
+        Guid workspaceId, string? title, Position position, PageSeed? seed, CancellationToken cancellationToken = default, PlaceRole? place = null,
+        bool isTodo = false)
     {
         var cleanTitle = CleanTitle(title);
         if (cleanTitle is null)
@@ -259,6 +277,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             SortKey = key.Value!,
             CreatedAt = now,
             UpdatedAt = now,
+            IsTodo = isTodo,
         };
         if (seed is not null)
         {
@@ -341,6 +360,91 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         Touch(page);
         return true;
     }
+
+    /// <summary>
+    /// Changes a page's to-do fields (run 2.5). Last write wins per field, as the conflict table says: there is no expected
+    /// version, and a field the change does not name is left as it is, so a tick on one device and a new due date on another
+    /// both stay. It takes the tree's lock, which raises the workspace's tree version, and raises the page's time of change,
+    /// but not its version: that counts changes to the place and the title, as the re-import has it, so a tick never shows
+    /// as a conflict to a rename. A page that is not a to-do has no due date and no completion (the re-import's rule too), so
+    /// setting one on such a page is <c>page_not_todo</c>; clearing one is not, as it leaves what it asks for. Completing a
+    /// done to-do keeps the time it was done. An undelivered reminder at the old due date follows it, or goes with it; a page
+    /// that stops being a to-do loses every reminder not yet delivered.
+    /// </summary>
+    public async Task<TreeResult<PageChange>> ChangeTodoAsync(Guid pageId, TodoChange change, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var page = await LockAndLoadAsync(pageId, cancellationToken);
+        if (page is null)
+        {
+            return new TreeError(StatusCodes.Status404NotFound, "not_found");
+        }
+
+        if (await IsInTrashAsync(pageId, cancellationToken))
+        {
+            return new TreeError(StatusCodes.Status409Conflict, "page_in_trash");
+        }
+
+        var isTodo = change.IsTodo ?? page.IsTodo;
+        if (!isTodo && (change.Completed == true || change.Due is not null))
+        {
+            return new TreeError(StatusCodes.Status409Conflict, "page_not_todo");
+        }
+
+        var (wasTodo, oldCompleted, oldDue) = (page.IsTodo, page.CompletedAt, page.DueAt);
+        page.IsTodo = isTodo;
+        if (!isTodo)
+        {
+            page.CompletedAt = null;
+            page.DueAt = null;
+        }
+        else
+        {
+            if (change.Completed == true && page.CompletedAt is null)
+            {
+                page.CompletedAt = ToMilliseconds(time.GetUtcNow());
+            }
+            else if (change.Completed == false)
+            {
+                page.CompletedAt = null;
+            }
+
+            if (change.DueGiven)
+            {
+                page.DueAt = change.Due is { } due ? ToMilliseconds(due) : null;
+            }
+        }
+
+        if (page.IsTodo != wasTodo || page.CompletedAt != oldCompleted || page.DueAt != oldDue)
+        {
+            page.UpdatedAt = time.GetUtcNow();
+            if (wasTodo && !page.IsTodo)
+            {
+                // A normal page reminds of nothing: every reminder not yet delivered goes, at whatever time it is.
+                await db.Reminders.Where(r => r.PageId == page.Id && r.DeliveredAt == null).ExecuteDeleteAsync(cancellationToken);
+            }
+            else if (oldDue is { } old && page.DueAt != oldDue)
+            {
+                var reminders = db.Reminders.Where(r => r.PageId == page.Id && r.DeliveredAt == null && r.RemindAt == old);
+                if (page.DueAt is { } newDue)
+                {
+                    await reminders.ExecuteUpdateAsync(set => set.SetProperty(r => r.RemindAt, newDue), cancellationToken);
+                }
+                else
+                {
+                    await reminders.ExecuteDeleteAsync(cancellationToken);
+                }
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new PageChange(ToDto(page), Conflict: false);
+    }
+
+    /// <summary>A time in whole milliseconds and in UTC: what Joplin and a browser hold, and what the re-import compares.</summary>
+    private static DateTimeOffset ToMilliseconds(DateTimeOffset value) =>
+        new(value.UtcTicks - value.UtcTicks % TimeSpan.TicksPerMillisecond, TimeSpan.Zero);
 
     /// <summary>
     /// Moves a page. With <paramref name="place"/>, the caller needs editor on the page's parent and on the new one (the top
@@ -718,7 +822,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     }
 
     private static PageDto ToDto(Page page) =>
-        new(page.Id, page.ParentId, page.Title, page.SortKey, page.Version, page.UpdatedAt, page.DeletedAt);
+        new(page.Id, page.ParentId, page.Title, page.SortKey, page.Version, page.UpdatedAt, page.DeletedAt, page.IsTodo, page.CompletedAt, page.DueAt);
 
     // What a raw query returns; the names match the aliases in the SQL.
     private sealed class PageRow
@@ -737,7 +841,13 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         public DateTimeOffset? DeletedAt { get; set; }
 
-        public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt);
+        public bool IsTodo { get; set; }
+
+        public DateTimeOffset? CompletedAt { get; set; }
+
+        public DateTimeOffset? DueAt { get; set; }
+
+        public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt, IsTodo, CompletedAt, DueAt);
     }
 
     private sealed class ShareRow

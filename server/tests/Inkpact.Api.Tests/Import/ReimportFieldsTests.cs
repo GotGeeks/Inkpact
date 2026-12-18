@@ -1,5 +1,6 @@
 using Inkpact.Api.Auth;
 using Inkpact.Api.Import;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tags;
 using Inkpact.Api.Tests.Testing;
@@ -414,6 +415,44 @@ public sealed class ReimportFieldsTests(PostgresFixture postgres) : ReimportHarn
         var entry = EntryOf(import, "plan");
         entry.Status.ShouldBe(ReportStatus.Updated);
         entry.Reasons.Select(r => r.Code).ShouldBe([NoteCodes.CompletedKept]);
+    }
+
+    [Fact]
+    public async Task A_to_do_ticked_here_stays_ticked_when_Joplin_did_not_change_it_and_is_kept_when_Joplin_completes_it_too()
+    {
+        await StartAsync();
+        await ImportAsync(Library(todo: true, due: DueOne));
+        var page = await PageOfAsync("plan");
+        // Run 2.5: ticked by a person, through the tree's own change.
+        var ticked = await UseScopeAsync<TreeService, TreeResult<PageChange>>(
+            tree => tree.ChangeTodoAsync(page.Id, new TodoChange(IsTodo: null, Completed: true, DueGiven: false, Due: null)));
+        var doneHere = ticked.Value!.Page.CompletedAt;
+        doneHere.ShouldNotBeNull();
+
+        var same = await ImportAsync(Library(todo: true, due: DueOne));
+        (await PageOfAsync("plan")).CompletedAt.ShouldBe(doneHere);
+        EntriesOf(same).ShouldBeEmpty();
+
+        var completedThere = await ImportAsync(Library(todo: true, due: DueOne, completed: DoneOne));
+        (await PageOfAsync("plan")).CompletedAt.ShouldBe(doneHere);
+        EntryOf(completedThere, "plan").Reasons.Select(r => r.Code).ShouldBe([NoteCodes.CompletedKept]);
+    }
+
+    [Fact]
+    public async Task A_due_date_moved_here_stays_and_takes_the_reminder_with_it()
+    {
+        await StartAsync();
+        await ImportAsync(Library(todo: true, due: DueOne));
+        var page = await PageOfAsync("plan");
+
+        await UseScopeAsync<TreeService, TreeResult<PageChange>>(
+            tree => tree.ChangeTodoAsync(page.Id, new TodoChange(IsTodo: null, Completed: null, DueGiven: true, Due: At(DueTwo))));
+        (await RemindersAsync(page.Id)).Select(r => r.RemindAt).ShouldBe([At(DueTwo)]);
+
+        var import = await ImportAsync(Library(todo: true, due: DueOne));
+        (await PageOfAsync("plan")).DueAt.ShouldBe(At(DueTwo));
+        EntriesOf(import).ShouldBeEmpty();
+        (await RemindersAsync(page.Id)).Select(r => r.RemindAt).ShouldBe([At(DueTwo)]);
     }
 
     [Fact]

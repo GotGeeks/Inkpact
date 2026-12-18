@@ -85,6 +85,9 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         created.StatusCode.ShouldBe(HttpStatusCode.Created);
         var pageId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("page").GetProperty("id").GetGuid();
         (await owner.PatchJsonAsync($"/api/pages/{pageId}", new { title = $"{Marker} renamed" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        // Run 2.5: a to-do whose title holds the marker is changed, and a due date that is not one is refused.
+        (await owner.PatchJsonAsync($"/api/pages/{pageId}/todo", new { isTodo = true, completed = true, dueAt = "2027-03-01T09:30:00Z" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await owner.PatchJsonAsync($"/api/pages/{pageId}/todo", new { dueAt = $"{Marker} tomorrow" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await owner.PostJsonAsync($"/api/pages/{pageId}/tags", new { add = new[] { $"{Marker} tag" }, remove = Array.Empty<Guid>() })).IsSuccessStatusCode.ShouldBeTrue();
         (await owner.GetAsync($"/api/workspaces/{workspaceId}/search?q={Marker}search")).StatusCode.ShouldBe(HttpStatusCode.OK);
 

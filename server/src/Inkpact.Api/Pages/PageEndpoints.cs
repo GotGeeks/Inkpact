@@ -1,5 +1,8 @@
 using System.Buffers.Text;
+using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Permissions;
@@ -14,15 +17,24 @@ namespace Inkpact.Api.Pages;
 /// A new page. <c>Id</c> and <c>Content</c> are for a client that makes a page with content in one step (a copy of edits
 /// that would be lost): the id it chose, so that sending the same request again gives the same page rather than a second
 /// one, and the page's first Yjs update, in base64, stored with the page. <c>ExpectedUserId</c> binds an offline copy
-/// to the account it belongs to if the browser's session changes before the request arrives.
+/// to the account it belongs to if the browser's session changes before the request arrives. <c>IsTodo</c> makes the new
+/// page a to-do (run 2.5).
 /// </summary>
-public sealed record CreatePageRequest(string? Title, Guid? ParentId, Guid? AfterId, Guid? BeforeId, Guid? Id = null, string? Content = null, Guid? ExpectedUserId = null);
+public sealed record CreatePageRequest(
+    string? Title, Guid? ParentId, Guid? AfterId, Guid? BeforeId, Guid? Id = null, string? Content = null, Guid? ExpectedUserId = null,
+    bool? IsTodo = null);
 
 public sealed record RenamePageRequest(string? Title, int? ExpectedVersion);
 
 public sealed record MovePageRequest(Guid? ParentId, Guid? AfterId, Guid? BeforeId, int? ExpectedVersion);
 
 public sealed record VersionedRequest(int? ExpectedVersion);
+
+/// <summary>
+/// A change to a page's to-do fields (run 2.5), naming only the fields that change. <c>DueAt</c> is read as it came, so that
+/// a field that is not there (left as it is) and <c>null</c> (cleared) differ: a time with its offset, in ISO 8601.
+/// </summary>
+public sealed record TodoRequest(bool? IsTodo, bool? Completed, JsonElement DueAt);
 
 /// <summary>A page with what the caller may do with it: <c>Role</c> is their role on this page (run 2.2).</summary>
 public sealed record PageDetail(PageDto Page, bool InTrash, Guid WorkspaceId, IReadOnlyList<TagDto> Tags, string Role);
@@ -51,6 +63,7 @@ public static class PageEndpoints
         app.MapPost("/api/pages/{pageId}/move", Move).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/trash", Trash).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/restore", Restore).RequirePageRole(WorkspaceRole.Editor);
+        app.MapPatch("/api/pages/{pageId}/todo", ChangeTodo).RequirePageRole(WorkspaceRole.Editor);
 
         return app;
     }
@@ -179,7 +192,8 @@ public static class PageEndpoints
         }
 
         var position = new Position(request.ParentId, request.AfterId, request.BeforeId);
-        var result = await tree.CreateAsync(workspaceId, request.Title, position, seed, cancellationToken, PlacesOf(http, permissions));
+        var result = await tree.CreateAsync(
+            workspaceId, request.Title, position, seed, cancellationToken, PlacesOf(http, permissions), isTodo: request.IsTodo == true);
         return Respond(result, StatusCodes.Status201Created);
     }
 
@@ -252,6 +266,50 @@ public static class PageEndpoints
         }
 
         return Respond(result);
+    }
+
+    private static async Task<IResult> ChangeTodo(Guid pageId, TodoRequest request, TreeService tree, CancellationToken cancellationToken) =>
+        Respond(ReadTodo(request, out var change) is { } error ? error : await tree.ChangeTodoAsync(pageId, change, cancellationToken));
+
+    /// <summary>A due date: a date and a time with its offset (a <c>Z</c> or <c>+01:00</c>), never one the server would have to place.</summary>
+    private static readonly Regex DueFormat = new(
+        @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?(Z|[+-]\d{2}:\d{2})$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    /// <summary>The earliest due date, the start of 1970: what a browser's date field and a JavaScript date both hold.</summary>
+    internal static readonly DateTimeOffset EarliestDue = new(1970, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// What a to-do request changes, or why it is refused: <c>todo_invalid</c> when it names no field, <c>todo_due_invalid</c>
+    /// when its due date is not a time with an offset, or is before 1970 or after the year 9999.
+    /// </summary>
+    internal static TreeError? ReadTodo(TodoRequest request, out TodoChange change)
+    {
+        change = new TodoChange(request.IsTodo, request.Completed, DueGiven: false, Due: null);
+        DateTimeOffset? due = null;
+        switch (request.DueAt.ValueKind)
+        {
+            case JsonValueKind.Undefined:
+                if (request.IsTodo is null && request.Completed is null)
+                {
+                    return new TreeError(StatusCodes.Status400BadRequest, "todo_invalid");
+                }
+
+                return null;
+            case JsonValueKind.Null:
+                break;
+            case JsonValueKind.String
+                when request.DueAt.GetString() is { } text
+                     && DueFormat.IsMatch(text)
+                     && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+                     && parsed >= EarliestDue:
+                due = parsed;
+                break;
+            default:
+                return new TreeError(StatusCodes.Status400BadRequest, "todo_due_invalid", "dueAt");
+        }
+
+        change = change with { DueGiven = true, Due = due };
+        return null;
     }
 
     private static IResult Respond(TreeResult<PageChange> result, int successStatus = StatusCodes.Status200OK) =>
