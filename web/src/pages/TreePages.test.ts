@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 import { mountAt } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
+import { toLocalInput } from '../todos/todo'
 
 let wrapper: VueWrapper | null = null
 
@@ -288,6 +289,161 @@ describe('the pages in a page', () => {
     await wrapper!.get('[data-testid="child-pages"] a').trigger('click')
 
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/p/Plans'))
+  })
+})
+
+describe('To-dos (run 2.5)', () => {
+  const PAST = '2020-01-06T09:30:00.000Z'
+  const FUTURE = '2099-03-01T09:30:00.000Z'
+  const groceries = outline(['Home', '  Milk', '  Bread', '  Notes']).map((page) =>
+    page.id === 'Milk'
+      ? { ...page, isTodo: true, dueAt: PAST }
+      : page.id === 'Bread'
+        ? { ...page, isTodo: true, completedAt: '2026-12-01T10:00:00Z', dueAt: FUTURE }
+        : page,
+  )
+
+  const listRow = (title: string) =>
+    wrapper!
+      .get('[data-testid="child-pages"]')
+      .findAll('li')
+      .find((li) => li.find('a').text().startsWith(title))!
+
+  it('puts a box in front of each to-do in the list, ticked and crossed out when done, and none in front of a page', async () => {
+    await open('/p/Home', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+
+    const milk = listRow('Milk').get<HTMLInputElement>('[data-testid="todo-checkbox"]')
+    expect(milk.element.checked).toBe(false)
+    expect(milk.attributes('aria-label')).toBe('Done: Milk')
+    const bread = listRow('Bread').get<HTMLInputElement>('[data-testid="todo-checkbox"]')
+    expect(bread.element.checked).toBe(true)
+    expect(listRow('Bread').find('.line-through').text()).toBe('Bread')
+    expect(listRow('Notes').find('[data-testid="todo-checkbox"]').exists()).toBe(false)
+  })
+
+  it('says in words, and in the error colour, that a to-do is overdue; a done one is not', async () => {
+    await open('/p/Home', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+
+    const milkDue = listRow('Milk').get('[data-testid="todo-due"]')
+    expect(milkDue.text()).toMatch(/^Overdue: Jan 6, 2020/)
+    expect(milkDue.classes()).toContain('text-error')
+    const breadDue = listRow('Bread').get('[data-testid="todo-due"]')
+    expect(breadDue.text()).toMatch(/^Mar 1, 2099/)
+    expect(breadDue.classes()).not.toContain('text-error')
+    expect(listRow('Notes').find('[data-testid="todo-due"]').exists()).toBe(false)
+  })
+
+  it('ticks a to-do from the list', async () => {
+    const { server } = await open('/p/Home', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+
+    const box = listRow('Milk').get<HTMLInputElement>('[data-testid="todo-checkbox"]')
+    box.element.checked = true
+    await box.trigger('change')
+    await flushPromises()
+
+    expect(server.writes().filter((write) => write.method === 'PATCH')).toEqual([
+      { method: 'PATCH', path: '/api/pages/Milk/todo', body: { completed: true } },
+    ])
+  })
+
+  it('shows the box to someone who may only read, and does not let them tick it', async () => {
+    await open('/p/Home', { pages: groceries, role: 'viewer' })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+
+    expect(
+      listRow('Milk').get('[data-testid="todo-checkbox"]').attributes('disabled'),
+    ).toBeDefined()
+  })
+
+  it('makes a page a to-do with the button beside the star, and a to-do a page again', async () => {
+    const { server } = await open('/p/Notes', { pages: groceries })
+    await vi.waitFor(() =>
+      expect(wrapper!.find('[data-testid="page-todo-toggle"]').exists()).toBe(true),
+    )
+
+    const toggle = wrapper!.get('[data-testid="page-todo-toggle"]')
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    expect(toggle.attributes('aria-label')).toBe('To-do')
+    expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(false)
+    await toggle.trigger('click')
+    await flushPromises()
+
+    expect(server.writes().filter((write) => write.method === 'PATCH')).toEqual([
+      { method: 'PATCH', path: '/api/pages/Notes/todo', body: { isTodo: true } },
+    ])
+  })
+
+  it("shows a to-do's line under its title: done, and its due date as this browser's time", async () => {
+    await open('/p/Bread', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    expect(wrapper!.get('[data-testid="page-todo-toggle"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper!.get<HTMLInputElement>('[data-testid="page-todo-done"]').element.checked).toBe(
+      true,
+    )
+    const due = wrapper!.get<HTMLInputElement>('#page-todo-due')
+    expect(due.attributes('type')).toBe('datetime-local')
+    expect(due.element.value).toBe(toLocalInput(FUTURE))
+    expect(wrapper!.get('[data-testid="page-title"]').classes()).toContain('line-through')
+  })
+
+  it('sets the due date when the field is left with a whole date and time, and clears it', async () => {
+    const { server } = await open('/p/Bread', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    const due = wrapper!.get<HTMLInputElement>('#page-todo-due')
+    await due.setValue('2099-04-02T08:15')
+    await due.trigger('change')
+    await flushPromises()
+    await wrapper!.get('[data-testid="page-todo-clear"]').trigger('click')
+    await flushPromises()
+
+    expect(server.writes().filter((write) => write.method === 'PATCH')).toEqual([
+      {
+        method: 'PATCH',
+        path: '/api/pages/Bread/todo',
+        body: { dueAt: new Date(2099, 3, 2, 8, 15).toISOString() },
+      },
+      { method: 'PATCH', path: '/api/pages/Bread/todo', body: { dueAt: null } },
+    ])
+  })
+
+  it('unticks a to-do on its page, and says when its time has passed', async () => {
+    const { server } = await open('/p/Milk', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    expect(wrapper!.get('[data-testid="page-todo"]').text()).toContain('This to-do is overdue.')
+    const done = wrapper!.get<HTMLInputElement>('[data-testid="page-todo-done"]')
+    done.element.checked = true
+    await done.trigger('change')
+    await flushPromises()
+
+    expect(server.writes().filter((write) => write.method === 'PATCH')).toEqual([
+      { method: 'PATCH', path: '/api/pages/Milk/todo', body: { completed: true } },
+    ])
+  })
+
+  it('lets someone who may only read see a to-do, not change it', async () => {
+    await open('/p/Bread', { pages: groceries, role: 'viewer' })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    expect(wrapper!.find('[data-testid="page-todo-toggle"]').exists()).toBe(false)
+    expect(wrapper!.get('[data-testid="page-todo-done"]').attributes('disabled')).toBeDefined()
+    expect(wrapper!.get('#page-todo-due').attributes('readonly')).toBeDefined()
+    expect(wrapper!.find('[data-testid="page-todo-clear"]').exists()).toBe(false)
+  })
+
+  it('says it in Dutch', async () => {
+    await open('/p/Home', { pages: groceries }, 'nl')
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+
+    expect(listRow('Milk').get('[data-testid="todo-checkbox"]').attributes('aria-label')).toBe(
+      'Klaar: Milk',
+    )
+    expect(listRow('Milk').get('[data-testid="todo-due"]').text()).toMatch(/^Te laat: /)
   })
 })
 

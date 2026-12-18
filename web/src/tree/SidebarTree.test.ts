@@ -541,7 +541,7 @@ describe('SidebarTree: the menu of a row', () => {
     return { ...context, items, item }
   }
 
-  it('opens with the context menu key and lists the six actions', async () => {
+  it('opens with the context menu key and lists the seven actions', async () => {
     const { items } = await menuOf('B')
 
     expect(items().map((el) => el.textContent?.trim())).toEqual([
@@ -549,6 +549,7 @@ describe('SidebarTree: the menu of a row', () => {
       'Add subpage',
       'Move to…',
       'Add to favorites',
+      'Make a to-do',
       'Share…',
       'Move to trash',
     ])
@@ -594,7 +595,7 @@ describe('SidebarTree: the menu of a row', () => {
     await key('B', 'F10', { shiftKey: true })
     await flushPromises()
 
-    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(6)
+    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(7)
   })
 
   it('renames from the menu', async () => {
@@ -685,7 +686,7 @@ describe('SidebarTree: with a share (run 2.3)', () => {
     const own = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
       el.textContent?.trim(),
     )
-    expect(own).toEqual(['Rename', 'Add subpage', 'Add to favorites'])
+    expect(own).toEqual(['Rename', 'Add subpage', 'Add to favorites', 'Make a to-do'])
   })
 
   it('lets them move and trash what is inside the notebook', async () => {
@@ -701,6 +702,7 @@ describe('SidebarTree: with a share (run 2.3)', () => {
       'Add subpage',
       'Move to…',
       'Add to favorites',
+      'Make a to-do',
       'Move to trash',
     ])
   })
@@ -748,5 +750,60 @@ describe('SidebarTree: with a share (run 2.3)', () => {
     expect(tree.roleOf('A1')).toBe('viewer')
     expect(actions(row, 'A')).toBe(false)
     expect(wrapper!.findAll('button').map((b) => b.text())).not.toContain('New page')
+  })
+})
+
+describe('SidebarTree: to-dos (run 2.5)', () => {
+  const withTodos = pages.map((page) =>
+    page.id === 'B'
+      ? { ...page, isTodo: true }
+      : page.id === 'C'
+        ? { ...page, isTodo: true, completedAt: '2026-12-01T10:00:00Z' }
+        : page,
+  )
+
+  it("shows a to-do's state as an icon, not a control, and says it to a screen reader", async () => {
+    const { row } = await mountTree({ pages: withTodos })
+
+    expect(row('A').find('[data-testid="todo-state"]').exists()).toBe(false)
+    expect(row('B').find('[data-testid="todo-state"]').exists()).toBe(true)
+    expect(row('B').find('input').exists()).toBe(false)
+    expect(row('B').text()).toBe('B, to-do')
+    expect(row('C').text()).toBe('C, to-do, done')
+    expect(row('C').find('.line-through').exists()).toBe(true)
+    expect(row('B').find('.line-through').exists()).toBe(false)
+  })
+
+  it('makes a page a to-do from its menu', async () => {
+    const context = await mountTree({ pages: withTodos })
+    await context.key('A', 'ContextMenu')
+    await flushPromises()
+    const item = (text: string) =>
+      [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (el) => el.textContent?.trim() === text,
+      )
+
+    item('Make a to-do')!.click()
+    await flushPromises()
+
+    expect(context.server.writes()).toEqual([
+      { method: 'PATCH', path: '/api/pages/A/todo', body: { isTodo: true } },
+    ])
+  })
+
+  it('makes a to-do a normal page from its menu', async () => {
+    const { key, server } = await mountTree({ pages: withTodos })
+    await key('C', 'ContextMenu')
+    await flushPromises()
+    const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (el) => el.textContent?.trim() === 'Make a normal page',
+    )
+
+    item!.click()
+    await flushPromises()
+
+    expect(server.writes()).toEqual([
+      { method: 'PATCH', path: '/api/pages/C/todo', body: { isTodo: false } },
+    ])
   })
 })

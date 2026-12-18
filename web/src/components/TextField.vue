@@ -2,14 +2,14 @@
 defineProps<{
   id: string
   label: string
-  type?: 'text' | 'email' | 'password' | 'date'
+  type?: 'text' | 'email' | 'password' | 'date' | 'datetime-local'
   autocomplete?: string
   hint?: string
   error?: string
   required?: boolean
   /** Shown, not changed: the address an invite is for. */
   readonly?: boolean
-  /** The first and last day a date field offers (`yyyy-mm-dd`). */
+  /** The first and last day a date field offers (`yyyy-mm-dd`; `yyyy-mm-ddThh:mm` for a date and a time). */
   min?: string
   max?: string
 }>()

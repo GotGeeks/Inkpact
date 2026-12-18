@@ -126,6 +126,9 @@
     "position_invalid": "That place is no longer valid. The pages have been refreshed.",
     "move_cycle": "A page cannot be moved below itself.",
     "page_in_trash": "That page is in the trash. Restore it first.",
+    "todo_invalid": "That change to the to-do could not be made. Reload the page and try again.",
+    "todo_due_invalid": "The due date must be a whole date and time, from 1970 on.",
+    "page_not_todo": "That page is not a to-do any more.",
     "restore_the_parent": "Restore the page above it first.",
     "tag_name_empty": "A tag needs a name.",
     "tag_name_too_long": "That tag name is too long.",
@@ -696,6 +699,23 @@
     "dismiss": "Dismiss",
     "versionRestored": "“{title}” is back as it was then. What it was before is kept in its history.",
     "editsKeptOwn": "What you typed offline in “{title}” was removed by a change made elsewhere meanwhile. You may not add pages beside it, so it is kept in a copy in your own workspace."
+  },
+  "todos": {
+    "doneLabel": "Done: {title}",
+    "done": "Done",
+    "due": "Due",
+    "clearDue": "Remove due date",
+    "dueInvalid": "Choose a whole date and time.",
+    "overdueHint": "This to-do is overdue.",
+    "overdue": "Overdue: {when}",
+    "dueToday": "Today, {time}",
+    "dueTomorrow": "Tomorrow, {time}",
+    "dueYesterday": "Yesterday, {time}",
+    "toggle": "To-do",
+    "make": "Make a to-do",
+    "makeNormal": "Make a normal page",
+    "stateOpen": ", to-do",
+    "stateDone": ", to-do, done"
   },
   "favorites": {
     "navLabel": "Favorites",

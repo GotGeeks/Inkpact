@@ -38,9 +38,12 @@ import { shownPageIsCurrent } from './pageFreshness'
 import TitleField from './TitleField.vue'
 import LeaveShareDialog from '../layout/LeaveShareDialog.vue'
 import SharePageDialog from '../sharing/SharePageDialog.vue'
+import PageTodo from '../todos/PageTodo.vue'
+import TodoButton from '../todos/TodoButton.vue'
+import { withTodoFieldsOf } from '../todos/todo'
 import { useSharedStore } from '../stores/shared'
 import { mayEdit } from '../tree/treeModel'
-import type { PageDetail, SharedPage } from '../tree/types'
+import type { PageChange, PageDetail, SharedPage } from '../tree/types'
 
 type PageEditorComponent = typeof import('../editor/PageEditor.vue').default
 
@@ -77,6 +80,19 @@ const loadFailed = ref(false)
 const missing = ref(false)
 // As in the shell: offline for real, not a socket that is reconnecting, so the title and tags do not come and go with it.
 const localOnly = computed(() => auth.offline || !browserOnline.value)
+/**
+ * The page's to-do fields (run 2.5), from the tree, which every change to them updates at once (the list of pages, the
+ * overview); from the page's own read when the tree does not have it.
+ */
+const todoPage = computed(() =>
+  detail.value ? (tree.byId.get(detail.value.page.id) ?? detail.value.page) : null,
+)
+/** A change to the to-do fields of a page the tree does not hold: the page's own read takes the answer. */
+function todoChanged(change: PageChange) {
+  const shown = detail.value
+  if (!shown || shown.page.id !== change.page.id || tree.byId.has(shown.page.id)) return
+  detail.value = { ...shown, page: withTodoFieldsOf(shown.page, change.page) }
+}
 const canReachApi = computed(() => browserOnline.value && !auth.offline)
 const retryCount = ref(0)
 /** A refused change is being discarded (run B.10): no load starts meanwhile. */
@@ -502,6 +518,12 @@ watch(
         :page-id="detail.page.id"
         :in-trash="detail.inTrash"
       />
+      <TodoButton
+        v-if="!localOnly && todoPage && canEdit && !detail?.inTrash"
+        :page-id="todoPage.id"
+        :is-todo="todoPage.isTodo === true"
+        @changed="todoChanged"
+      />
       <!-- Every member can look at a page's history, also of a page in the trash; it needs the server. -->
       <button
         v-if="!localOnly && detail"
@@ -585,11 +607,19 @@ watch(
       :page-id="detail.page.id"
       :title="detail.page.title"
       :read-only="localOnly || !canEdit || detail.inTrash"
+      :done="todoPage?.isTodo === true && todoPage.completedAt !== undefined"
       @enter="editor?.focus()"
     />
     <h1 v-else class="text-headline-xl-mobile md:text-headline-xl">
       {{ shownTitle || t('tree.untitled') }}
     </h1>
+    <PageTodo
+      v-if="detail && todoPage?.isTodo"
+      :key="`todo-${detail.page.id}`"
+      :page="todoPage"
+      :read-only="localOnly || !canEdit || detail.inTrash"
+      @changed="todoChanged"
+    />
     <PageTags
       v-if="detail"
       :key="`tags-${detail.page.id}`"

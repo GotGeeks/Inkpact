@@ -9,6 +9,7 @@ import {
 import { nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import { isDone } from '../todos/todo'
 import type { Row, DropZone } from './treeModel'
 
 const props = defineProps<{
@@ -41,6 +42,7 @@ const emit = defineEmits<{
   'menu-add-subpage': []
   'menu-move': []
   'menu-favorite': []
+  'menu-todo': []
   'menu-share': []
   'menu-trash': []
 }>()
@@ -68,6 +70,7 @@ const menuItem =
   'flex min-h-11 cursor-pointer items-center rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
 
 const label = () => props.row.page.title || t('tree.untitled')
+const done = () => isDone(props.row.page)
 
 const input = useTemplateRef<HTMLInputElement>('input')
 const draft = ref(props.row.page.title)
@@ -159,12 +162,27 @@ function cancel() {
       @keydown.stop
       @blur="commit"
     />
-    <span
-      v-else
-      class="min-w-0 flex-1 truncate"
-      :class="row.page.title ? '' : 'text-on-surface-variant italic'"
-      >{{ label() }}</span
-    >
+    <template v-else>
+      <!-- A to-do's state, not a control (run 2.5): a row is a drag target walked with the arrow keys, and a tap meant to
+           open the page must not tick it. Ticking is in the list of pages, on the page and in the overview. -->
+      <AppIcon
+        v-if="row.page.isTodo"
+        :name="done() ? 'todoDone' : 'todo'"
+        :class="selected ? '' : 'text-on-surface-variant'"
+        data-testid="todo-state"
+      />
+      <span
+        class="min-w-0 flex-1 truncate"
+        :class="[
+          row.page.title ? '' : 'text-on-surface-variant italic',
+          done() && !selected ? 'text-outline line-through' : done() ? 'line-through' : '',
+        ]"
+        >{{ label()
+        }}<span v-if="row.page.isTodo" class="sr-only">{{
+          done() ? t('todos.stateDone') : t('todos.stateOpen')
+        }}</span></span
+      >
+    </template>
 
     <DropdownMenuRoot
       v-if="canEdit && !renaming"
@@ -205,6 +223,9 @@ function cancel() {
           }}</DropdownMenuItem>
           <DropdownMenuItem :class="menuItem" @select="emit('menu-favorite')">{{
             favorite ? t('favorites.remove') : t('favorites.add')
+          }}</DropdownMenuItem>
+          <DropdownMenuItem :class="menuItem" @select="emit('menu-todo')">{{
+            row.page.isTodo ? t('todos.makeNormal') : t('todos.make')
           }}</DropdownMenuItem>
           <DropdownMenuItem v-if="canShare" :class="menuItem" @select="emit('menu-share')">{{
             t('tree.share')

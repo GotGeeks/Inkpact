@@ -196,3 +196,10 @@ Runs 2.1 to 2.10 add their checks here.
 - **The end date:** pick a day from the date field on the phone (iPhone and Android) and on the laptop; a date typed by hand that the browser cannot read is refused under the field, not made into a link without an end.
 - **Nothing else:** from the guest's phone, try another page's address under the link (`/api/links/<id>/pages/<other>`) and the member's `/api/...` addresses: nothing answers.
 
+
+### 2.5: to-dos (PR 2)
+
+- **Joplin's to-dos:** after importing a JEX with to-dos (some done, some with a due date), a notebook's list shows a box in front of each to-do, ticked for the done ones, and none in front of a note; the sidebar shows the same state as an icon. Tick one on the phone; on the laptop it is ticked after opening its notebook again.
+- **The due date field:** pick a date and a time on the phone (iPhone and Android) and on the laptop; the same wall-clock time shows on both in the same zone. A to-do due a minute from now says it is overdue on its open page within a minute.
+- **A re-import after ticking here:** the tick stays, and the import's report says Joplin's state was not taken when it differs.
+- **Offline:** tick a to-do with the network off: the box goes back and a notice says why.

@@ -10,6 +10,19 @@ export interface PageNode {
   updatedAt: string
   /** Only for pages in the trash. */
   deletedAt?: string
+  /** A to-do (run 2.5); the server leaves the three out for a page that is not one. */
+  isTodo?: boolean
+  /** When a to-do was done (ISO 8601); absent while it is not. */
+  completedAt?: string
+  /** When a to-do is due (ISO 8601, a date and a time); absent when it has no due date. */
+  dueAt?: string
+}
+
+/** A change to a page's to-do fields: only the fields named change, and `dueAt: null` clears the due date. */
+export interface TodoFields {
+  isTodo?: boolean
+  completed?: boolean
+  dueAt?: string | null
 }
 
 /**

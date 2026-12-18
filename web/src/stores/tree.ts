@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, toRaw } from 'vue'
 import { ApiError, api } from '../api'
 import { ancestorIds, mayEdit, pageRole } from '../tree/treeModel'
 import type {
@@ -9,9 +9,11 @@ import type {
   Position,
   Role,
   TreeResponse,
+  TodoFields,
   TreeShare,
   WorkspaceSummary,
 } from '../tree/types'
+import { withTodoFields, withTodoFieldsOf } from '../todos/todo'
 import { useAuthStore } from './auth'
 import { useNotificationsStore } from './notifications'
 
@@ -312,12 +314,7 @@ export const useTreeStore = defineStore('tree', () => {
     try {
       result = await call()
     } catch (error) {
-      const code = error instanceof ApiError ? error.code : 'unknown'
-      notifications.post({
-        type: 'error',
-        code,
-        retryAfterSeconds: error instanceof ApiError ? error.retryAfterSeconds : undefined,
-      })
+      tellFailure(error)
       // Whatever went wrong, the screen may no longer match the server: read it again.
       await load().catch(() => undefined)
       return null
@@ -325,6 +322,15 @@ export const useTreeStore = defineStore('tree', () => {
     // A tree that cannot be read now is read again by the next change or reload.
     await load().catch(() => undefined)
     return result
+  }
+
+  /** Tells the person why a change did not work. */
+  function tellFailure(error: unknown) {
+    notifications.post({
+      type: 'error',
+      code: error instanceof ApiError ? error.code : 'unknown',
+      retryAfterSeconds: error instanceof ApiError ? error.retryAfterSeconds : undefined,
+    })
   }
 
   function positionBody(position: Position) {
@@ -394,6 +400,67 @@ export const useTreeStore = defineStore('tree', () => {
     return result
   }
 
+  /** Puts another object in the tree for a page, so the lists computed from it follow. */
+  function replacePage(next: PageNode) {
+    pages.value = pages.value.map((page) => (page.id === next.id ? next : page))
+  }
+
+  /**
+   * The to-do changes of one page that are on their way (run 2.5): sent one after another, so that a tick and an untick in
+   * quick succession reach the server in the order they were made, and the tree is read again once, after the last.
+   * `base` is the page before the first of them, `shown` what the tree shows now, `last` the server's latest answer.
+   */
+  interface TodoQueue {
+    pending: number
+    tail: Promise<unknown>
+    base: PageNode | undefined
+    shown: PageNode | undefined
+    last: PageChange | null
+  }
+  const todoQueues = new Map<string, TodoQueue>()
+
+  /**
+   * Changes a page's to-do fields (run 2.5): only those named, last write wins per field. The tree shows the change at
+   * once. After the last change on its way, the tree is read again, as after any change; when that cannot be read (the
+   * device is offline), the page shows the server's latest answer, or what it was before when the server took none, so
+   * the screen never keeps a change the server does not have. Only the to-do fields are taken from an answer: the tree may
+   * show a page in another place than its row has (a share's top). Returns the server's answer, or null after telling the
+   * person why there is none.
+   */
+  async function setTodo(id: string, fields: TodoFields): Promise<PageChange | null> {
+    const current = byId.value.get(id)
+    let queue = todoQueues.get(id)
+    if (!queue) {
+      const base = current ? toRaw(current) : undefined
+      queue = { pending: 0, tail: Promise.resolve(), base, shown: undefined, last: null }
+      todoQueues.set(id, queue)
+    }
+    if (current) {
+      queue.shown = withTodoFields(toRaw(current), fields, new Date().toISOString())
+      replacePage(queue.shown)
+    }
+    queue.pending++
+    const request = queue.tail.then(() => api<PageChange>('PATCH', `/api/pages/${id}/todo`, fields))
+    queue.tail = request.catch(() => undefined)
+    let result: PageChange | null = null
+    try {
+      result = await request
+      queue.last = result
+    } catch (error) {
+      tellFailure(error)
+    }
+    if (--queue.pending > 0) return result
+
+    todoQueues.delete(id)
+    await load().catch(() => undefined)
+    const { shown, last, base } = queue
+    if (shown && toRaw(byId.value.get(id)) === shown) {
+      const truth = last?.page ?? base
+      if (truth) replacePage(withTodoFieldsOf(shown, truth))
+    }
+    return result
+  }
+
   /** One page and whether it is in the trash. Null when it does not exist or is not the person's to see. */
   async function fetchPage(id: string): Promise<PageDetail | null> {
     try {
@@ -452,6 +519,7 @@ export const useTreeStore = defineStore('tree', () => {
     move,
     trashPage,
     restore,
+    setTodo,
     fetchPage,
   }
 })

@@ -36,6 +36,8 @@ defineProps<{
     | 'tag'
     | 'star'
     | 'history'
+    | 'todo'
+    | 'todoDone'
 }>()
 
 const paths = {
@@ -72,6 +74,8 @@ const paths = {
   tag: 'M12.6 3H6a2 2 0 0 0-2 2v6.6a2 2 0 0 0 .6 1.4l8.4 8.4a2 2 0 0 0 2.8 0l6-6a2 2 0 0 0 0-2.8L13.4 3.6A2 2 0 0 0 12.6 3ZM7.5 8h.01',
   star: 'm12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
   history: 'M3 12a9 9 0 1 0 2.6-6.4M3 4v4h4M12 7v5l3 2',
+  todo: 'M5 5h14v14H5z',
+  todoDone: 'M5 5h14v14H5zM8.5 12l2.5 2.5 4.5-5',
 } as const
 </script>
 
