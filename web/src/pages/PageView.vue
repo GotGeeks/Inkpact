@@ -40,9 +40,10 @@ import LeaveShareDialog from '../layout/LeaveShareDialog.vue'
 import SharePageDialog from '../sharing/SharePageDialog.vue'
 import PageTodo from '../todos/PageTodo.vue'
 import TodoButton from '../todos/TodoButton.vue'
+import { withTodoFieldsOf } from '../todos/todo'
 import { useSharedStore } from '../stores/shared'
 import { mayEdit } from '../tree/treeModel'
-import type { PageDetail, SharedPage } from '../tree/types'
+import type { PageChange, PageDetail, SharedPage } from '../tree/types'
 
 type PageEditorComponent = typeof import('../editor/PageEditor.vue').default
 
@@ -86,6 +87,12 @@ const localOnly = computed(() => auth.offline || !browserOnline.value)
 const todoPage = computed(() =>
   detail.value ? (tree.byId.get(detail.value.page.id) ?? detail.value.page) : null,
 )
+/** A change to the to-do fields of a page the tree does not hold: the page's own read takes the answer. */
+function todoChanged(change: PageChange) {
+  const shown = detail.value
+  if (!shown || shown.page.id !== change.page.id || tree.byId.has(shown.page.id)) return
+  detail.value = { ...shown, page: withTodoFieldsOf(shown.page, change.page) }
+}
 const canReachApi = computed(() => browserOnline.value && !auth.offline)
 const retryCount = ref(0)
 /** A refused change is being discarded (run B.10): no load starts meanwhile. */
@@ -515,6 +522,7 @@ watch(
         v-if="!localOnly && todoPage && canEdit && !detail?.inTrash"
         :page-id="todoPage.id"
         :is-todo="todoPage.isTodo === true"
+        @changed="todoChanged"
       />
       <!-- Every member can look at a page's history, also of a page in the trash; it needs the server. -->
       <button
@@ -610,6 +618,7 @@ watch(
       :key="`todo-${detail.page.id}`"
       :page="todoPage"
       :read-only="localOnly || !canEdit || detail.inTrash"
+      @changed="todoChanged"
     />
     <PageTags
       v-if="detail"

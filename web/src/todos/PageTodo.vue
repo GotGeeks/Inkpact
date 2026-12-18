@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
 import TextField from '../components/TextField.vue'
 import { useTreeStore } from '../stores/tree'
-import type { PageNode } from '../tree/types'
+import type { PageChange, PageNode, TodoFields } from '../tree/types'
 import { DUE_MAX, DUE_MIN, fromLocalInput, isDone, isOverdue, toLocalInput } from './todo'
 import { useNow } from './useNow'
 
@@ -13,6 +13,8 @@ import { useNow } from './useNow'
  * read the page sees both and changes neither. The fields come from the tree, so a tick elsewhere shows here at once.
  */
 const props = defineProps<{ page: PageNode; readOnly?: boolean }>()
+/** The server's answer, for a page the tree does not hold (one shared from another workspace). */
+const emit = defineEmits<{ changed: [change: PageChange] }>()
 
 const { t } = useI18n()
 const tree = useTreeStore()
@@ -32,8 +34,16 @@ watch(
   },
 )
 
-function toggleDone(event: Event) {
-  void tree.setTodo(props.page.id, { completed: (event.target as HTMLInputElement).checked })
+async function send(fields: TodoFields) {
+  const change = await tree.setTodo(props.page.id, fields)
+  if (change) emit('changed', change)
+}
+
+async function toggleDone(event: Event) {
+  const box = event.target as HTMLInputElement
+  await send({ completed: box.checked })
+  // The box shows what the page is now: after a refusal the binding may not have changed, so the box is set here.
+  box.checked = done.value
 }
 
 /** Saved when the field is left with a whole date and time, or emptied; never while the person is still picking. */
@@ -45,7 +55,7 @@ function saveDue(event: Event) {
   }
   if (draft.value === '') {
     dueError.value = ''
-    if (props.page.dueAt) void tree.setTodo(props.page.id, { dueAt: null })
+    if (props.page.dueAt) void send({ dueAt: null })
     return
   }
   const dueAt = fromLocalInput(draft.value)
@@ -54,13 +64,13 @@ function saveDue(event: Event) {
     return
   }
   dueError.value = ''
-  if (dueAt !== props.page.dueAt) void tree.setTodo(props.page.id, { dueAt })
+  if (dueAt !== props.page.dueAt) void send({ dueAt })
 }
 
 function clearDue() {
   draft.value = ''
   dueError.value = ''
-  void tree.setTodo(props.page.id, { dueAt: null })
+  void send({ dueAt: null })
 }
 </script>
 

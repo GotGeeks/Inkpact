@@ -16,9 +16,11 @@ const tree = useTreeStore()
 
 const done = computed(() => isDone(props.page))
 
-function toggle(event: Event) {
-  const checked = (event.target as HTMLInputElement).checked
-  void tree.setTodo(props.page.id, { completed: checked })
+async function toggle(event: Event) {
+  const box = event.target as HTMLInputElement
+  await tree.setTodo(props.page.id, { completed: box.checked })
+  // The box shows what the page is now: after a refusal the binding may not have changed, so the box is set here.
+  box.checked = done.value
 }
 </script>
 

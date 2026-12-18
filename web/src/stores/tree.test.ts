@@ -821,6 +821,47 @@ describe('tree store: to-dos (run 2.5)', () => {
     })
   })
 
+  it('sends a tick and an untick in the order they were made, and reads the tree once, after the last', async () => {
+    const { server, tree } = await started({ pages: todos })
+    const answer = server.fetch.getMockImplementation()!
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const sent: string[] = []
+    let reads = 0
+    server.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        sent.push(String(init.body))
+        if (sent.length === 1) await held
+      } else if (String(input).endsWith('/pages')) reads++
+      return answer(input, init)
+    })
+
+    const tick = tree.setTodo('A1', { completed: true })
+    const untick = tree.setTodo('A1', { completed: false })
+    await flushPromises()
+    // The untick waits for the tick's answer, and the screen shows the last wish meanwhile.
+    expect(sent).toEqual(['{"completed":true}'])
+    expect(tree.byId.get('A1')?.completedAt).toBeUndefined()
+
+    release()
+    await Promise.all([tick, untick])
+
+    expect(sent).toEqual(['{"completed":true}', '{"completed":false}'])
+    expect(reads).toBe(1)
+  })
+
+  it('goes back to the page before the first of several changes when none reached the server', async () => {
+    const { tree } = await started({ pages: todos })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+    await Promise.all([
+      tree.setTodo('A1', { completed: true }),
+      tree.setTodo('A1', { dueAt: '2027-03-01T09:30:00.000Z' }),
+    ])
+
+    expect(tree.byId.get('A1')).toEqual(todos[1])
+  })
+
   it('makes a page a to-do and a normal page again', async () => {
     const { server, tree } = await started({ pages: todos })
 

@@ -2,15 +2,19 @@
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import { useTreeStore } from '../stores/tree'
+import type { PageChange } from '../tree/types'
 
 /** Makes the page a to-do, or a normal page again (run 2.5); pressed while it is one. */
 const props = defineProps<{ pageId: string; isTodo: boolean }>()
+/** The server's answer, for a page the tree does not hold (one shared from another workspace). */
+const emit = defineEmits<{ changed: [change: PageChange] }>()
 
 const { t } = useI18n()
 const tree = useTreeStore()
 
-function toggle() {
-  void tree.setTodo(props.pageId, { isTodo: !props.isTodo })
+async function toggle() {
+  const change = await tree.setTodo(props.pageId, { isTodo: !props.isTodo })
+  if (change) emit('changed', change)
 }
 </script>
 
