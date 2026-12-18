@@ -167,7 +167,12 @@
     "share_self": "You already have this page. Share it with someone else.",
     "share_role_invalid": "Choose whether they can edit or only view.",
     "share_not_found": "This share is already gone.",
-    "too_many_shares": "A page can be shared with at most {max} people. Remove a share first."
+    "too_many_shares": "A page can be shared with at most {max} people. Remove a share first.",
+    "link_role_invalid": "Choose view only or edit.",
+    "link_expiry_invalid": "Choose a day from today up to a year from now.",
+    "link_password_too_short": "The password needs at least {min} characters.",
+    "link_password_too_long": "The password can have at most {max} characters.",
+    "too_many_links": "A page can have at most {max} links that work. Revoke one first."
   },
   "shell": {
     "sidebar": "Navigation",
@@ -947,6 +952,39 @@
     "nowEditor": "{name} can now edit this page.",
     "nowViewer": "{name} can now only view this page.",
     "cancel": "Cancel",
-    "close": "Close"
+    "close": "Close",
+    "links": {
+      "heading": "Links",
+      "description": "Anyone with a link can open this page and the pages in it without an account. Send it as you would send a password.",
+      "makeHeading": "Make a link",
+      "role": "Whoever has the link can",
+      "ends": "Ends on (optional)",
+      "endsHint": "The link stops working at the end of that day. Leave it empty for a link without an end.",
+      "password": "Password (optional)",
+      "passwordHint": "At least {min} characters. Whoever opens the link has to type it.",
+      "make": "Make link",
+      "address": "The new link",
+      "addressNote": "Copy it now: this is the only time it is shown. Lost it? Revoke it and make another.",
+      "copy": "Copy link",
+      "copied": "Copied.",
+      "copyByHand": "Copying did not work. The link is selected: copy it by hand.",
+      "listHeading": "Links to this page",
+      "loadFailed": "The links could not be read.",
+      "empty": "This page has no links.",
+      "withPassword": "With a password",
+      "noPassword": "No password",
+      "endsOn": "Ends {date}",
+      "ended": "Ended {date}",
+      "details": "{password} · {end}",
+      "noEnd": "No end date",
+      "madeBy": "Made by {name} on {date}",
+      "inactiveHint": "It has ended, whoever made it no longer has the role it needs, or a page above it is in the trash.",
+      "fromHint": "Made on a page above this one, so it is revoked there.",
+      "revoke": "Revoke",
+      "revokeFor": "Revoke the link “{role}” made on {date}",
+      "confirmRevoke": "Revoke this link? Whoever has it loses this page and everything in it at once.",
+      "revoked": "The link was revoked.",
+      "alreadyGone": "That link was already revoked."
+    }
   }
 }

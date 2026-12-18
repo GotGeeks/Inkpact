@@ -22,6 +22,7 @@ import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
 import { useTreeStore } from '../stores/tree'
+import ShareLinks from './ShareLinks.vue'
 import type { PageShare, ShareRole } from './shares'
 
 /**
@@ -29,6 +30,7 @@ import type { PageShare, ShareRole } from './shares'
  * It lists who has the page, also through a page above it, adds a person by address with a role, changes a role and takes
  * a share away, the removal behind a confirmation in the row. A share on a page above is changed on that page: its row
  * says so and links there. A share that stopped counting (whoever made it lost the role) can be made active again.
+ * Below the people, the page's links for people without an account (`ShareLinks`, run 2.4).
  */
 const props = defineProps<{ pageId: string | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -422,6 +424,8 @@ const menuItem =
             </li>
           </ul>
         </section>
+
+        <ShareLinks v-if="pageId" :key="pageId" :page-id="pageId" @close="emit('close')" />
 
         <div class="flex justify-end">
           <AppButton @click="emit('close')">{{ t('sharing.close') }}</AppButton>
