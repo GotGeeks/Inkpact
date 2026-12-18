@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCsrfToken } from '../api'
 import { jsonResponse } from '../testing/helpers'
-import { adoptAttachmentIds, forgetAttachmentLimit, uploadAttachment } from './attachmentApi'
+import {
+  adoptAttachmentIds,
+  forgetAttachmentLimit,
+  uploadAttachment,
+  uploadGuestAttachment,
+} from './attachmentApi'
 
 beforeEach(() => {
   forgetAttachmentLimit()
@@ -100,5 +105,39 @@ describe('adoptAttachmentIds', () => {
     )
 
     await expect(adoptAttachmentIds('p', ['a'])).rejects.toMatchObject({ code: 'forbidden' })
+  })
+})
+
+describe('uploadGuestAttachment', () => {
+  const base = '/api/links/5b7e2c1a-0000-4000-8000-0000000000aa'
+
+  function linkServer(limit: number) {
+    const fetchMock = vi.fn(async (path: string) =>
+      path === `${base}/attachments/limits`
+        ? jsonResponse(200, { maxFileSize: limit })
+        : jsonResponse(201, { id: 'a', fileName: 'x', contentType: 'x', size: 1, inline: false }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    return () => fetchMock.mock.calls.map(([path]) => path)
+  }
+
+  it('asks the link’s limit and sends the file under the link, never to a member’s address', async () => {
+    const paths = linkServer(1000)
+
+    await uploadGuestAttachment(base, 'page-1', sized(10, 'foto.png'))
+
+    expect(paths()).toEqual([
+      `${base}/attachments/limits`,
+      `${base}/pages/page-1/attachments?name=foto.png`,
+    ])
+  })
+
+  it('refuses a file over the link’s limit without sending it', async () => {
+    const paths = linkServer(100)
+
+    await expect(uploadGuestAttachment(base, 'p', sized(101))).rejects.toMatchObject({
+      code: 'attachment_too_large',
+    })
+    expect(paths().some((path) => path.includes('?name='))).toBe(false)
   })
 })

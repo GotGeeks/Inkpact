@@ -62,6 +62,19 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
         component: () => import('./pages/InvitePage.vue'),
       },
       {
+        // A share link (run 2.4): `/s#<token>`, the token in the fragment, which the browser never sends. Open to everyone:
+        // whoever has the link needs no account.
+        path: '/s',
+        name: 'link',
+        component: () => import('./sharing/LinkOpenPage.vue'),
+      },
+      {
+        // What the link shows once it is open, by the link's cookie: a reload or a return within its session needs no token.
+        path: '/s/:linkId/:pageId?',
+        name: 'linkPage',
+        component: () => import('./sharing/GuestView.vue'),
+      },
+      {
         path: '/offline',
         name: 'offline',
         component: () => import('./offline/OfflineUnavailable.vue'),
@@ -80,6 +93,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
         auth.enterOffline()
       }
     }
+
+    // A share link is the same for everyone, signed in or not, and online only: its pages say what to do in each case.
+    if (to.name === 'link' || to.name === 'linkPage') return true
 
     // The cached identity only selects a local partition. Offline routes never grant access to server operations.
     if (auth.offline) {

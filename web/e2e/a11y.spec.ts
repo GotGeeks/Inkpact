@@ -1089,3 +1089,51 @@ test('the same screens in Dutch have names too', async ({ page }, testInfo) => {
   await openUserMenu(page)
   await page.getByRole('menuitemradio', { name: 'English' }).click()
 })
+
+test('a share link: its password, the guest view with the pages in it, and the page when it no longer works', async ({
+  page,
+  browser,
+}, testInfo) => {
+  // In the workspace setup made: an account may own only so many workspaces, and the specs share one.
+  const workspaceId = await sharedWorkspaceId(page.request)
+  const created = async (title: string, parentId: string | null) => {
+    const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+      headers: await csrf(page),
+      data: { title, parentId },
+    })
+    expect(made.status()).toBe(201)
+    return ((await made.json()) as { page: { id: string } }).page.id
+  }
+  const pageId = await created(unique(testInfo, 'A linked notebook'), null)
+  await created('Below it', pageId)
+  const made = await page.request.post(`/api/pages/${pageId}/links`, {
+    headers: await csrf(page),
+    data: { role: 'editor', password: 'a long passphrase for the link' },
+  })
+  expect(made.status()).toBe(201)
+  const link = (await made.json()) as { id: string; url: string }
+
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const guest = await context.newPage()
+  await guest.goto(`/s${new URL(link.url).hash}`)
+  await expect(guest.getByLabel('Password')).toBeVisible()
+  await scan(guest, testInfo, 'share link, its password')
+
+  await guest.getByLabel('Password').fill('a long passphrase for the link')
+  await guest.getByRole('button', { name: 'Open' }).click()
+  await expect(guest.getByTestId('guest-title')).toBeVisible()
+  await expect(guest.getByTestId('editor').locator('.ProseMirror')).toHaveAttribute(
+    'contenteditable',
+    'true',
+  )
+  await scan(guest, testInfo, 'share link, the guest view')
+
+  const revoked = await page.request.delete(`/api/pages/${pageId}/links/${link.id}`, {
+    headers: await csrf(page),
+    data: {},
+  })
+  expect(revoked.status()).toBe(204)
+  await expect(guest.getByRole('heading', { name: 'This link no longer works' })).toBeVisible()
+  await scan(guest, testInfo, 'share link, no longer works')
+  await context.close()
+})

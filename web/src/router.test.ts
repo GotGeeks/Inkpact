@@ -6,6 +6,9 @@ import { freshInstall, signedIn, signedOut, state, stubApi } from './testing/hel
 
 afterEach(() => vi.unstubAllGlobals())
 
+// Where a link goes is what is tested here: the guest view would load the whole editor.
+vi.mock('./sharing/GuestView.vue', () => ({ default: { template: '<div />' } }))
+
 describe('loginRoute', () => {
   it('remembers where to come back to', () => {
     expect(loginRoute('/p/abc?x=1')).toEqual({ name: 'login', query: { redirect: '/p/abc?x=1' } })
@@ -110,6 +113,25 @@ describe('navigation guard', () => {
     router = createAppRouter(createMemoryHistory())
     stubApi([state(signedIn)])
     expect((await go('/invite/a-token')).name).toBe('invite')
+  })
+
+  it('opens a share link for everyone, signed out, signed in and even on a fresh install', async () => {
+    const link = '/s/5b7e2c1a-0000-4000-8000-0000000000aa/0a1b2c3d-0000-4000-8000-000000000001'
+    for (const who of [signedOut, signedIn, freshInstall]) {
+      setActivePinia(createPinia())
+      router = createAppRouter(createMemoryHistory())
+      stubApi([state(who)])
+      expect((await go('/s#a-token')).name).toBe('link')
+      expect((await go(link)).name).toBe('linkPage')
+    }
+  })
+
+  it('leaves a share link where it is when the server cannot be reached: it says so itself', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+    expect((await go('/s#a-token')).name).toBe('link')
   })
 
   it('comes back to the invite after signing in', async () => {

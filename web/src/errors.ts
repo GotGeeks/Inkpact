@@ -68,6 +68,8 @@ export function useErrorMessage() {
         return t('errors.too_many_invites', {
           max: new Intl.NumberFormat(locale.value).format(MAX_OPEN_INVITES),
         })
+      case 'guest_edits_lost':
+        return t('errors.guest_edits_lost')
       case 'share_no_account':
         return t('errors.share_no_account')
       case 'share_self':

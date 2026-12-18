@@ -14,7 +14,10 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
 import { formatFileSize } from '../fileSize'
-import { adoptAttachmentIds, uploadAttachment } from './attachmentApi'
+import type { EditorSync, GuestEditorContext } from '../sharing/guestSync'
+import { adoptAttachmentIds, uploadAttachment, uploadGuestAttachment } from './attachmentApi'
+import { refreshBrokenLinks, type BrokenLinksOptions } from './brokenLinks'
+import { pageIdOfLink } from './links'
 import { editorClasses } from './editorClasses'
 import { useContentOptions } from './contentOptions'
 import { openPageMenu } from './blockCommands'
@@ -40,16 +43,23 @@ const props = defineProps<{
   pageId: string
   readOnly: boolean
   document?: OfflineDocument | null
+  /**
+   * Someone who opened a share link (run 2.4): the page comes through the link's sync, files through the link's addresses,
+   * and a link in the text opens only a page of the subtree. Fixed for the editor's life.
+   */
+  guest?: GuestEditorContext | null
 }>()
 
 const { t, locale } = useI18n()
-const sync = useSyncStore()
+const guest = props.guest ?? null
+const sync: EditorSync = guest ? guest.sync : useSyncStore()
 const auth = useAuthStore()
 const tree = useTreeStore()
 const notifications = useNotificationsStore()
 // Linking to a page needs the workspace tree, which a page reopened offline from local storage does not have. A tree read
 // before the connection went keeps working: a link is only the page's id.
-const pagesAvailable = computed(() => !auth.offline)
+// A guest links to no page: the menu of pages would need the workspace's tree, which is not theirs.
+const pagesAvailable = computed(() => !guest && !auth.offline)
 
 // The sync client makes the document, so that it can keep it alive while changes are still on their way after the
 // person left. The first paragraph is applied once, before the subscribe.
@@ -91,6 +101,8 @@ const contentError = ref(false)
 const editable = computed(() => {
   const page = info.value
   if (!page || props.readOnly || page.readOnly || contentError.value) return false
+  // A guest's edits are never offline (there is no copy on the device to keep them in): only while the socket is open.
+  if (guest && sync.connection !== 'open') return false
   if (
     page.state === 'missing' ||
     page.state === 'tooLarge' ||
@@ -258,10 +270,35 @@ function keepCaretAboveToolbar(view: EditorView): boolean {
 /** Files on their way to the server; they go into the page once they are there. */
 const uploading = ref(0)
 const router = useRouter()
-const openLink = openLinkIn(router)
+const openAnyLink = openLinkIn(router)
+/** A guest's link to a page opens it in the guest view when it is in the subtree; any other page is not theirs. */
+const openLink = guest
+  ? (href: string, newTab: boolean) => {
+      const pageId = pageIdOfLink(href)
+      if (!pageId) openAnyLink(href, newTab)
+      else if (guest.pageIds.includes(pageId)) guest.openPage(pageId, newTab)
+      // A page made in the subtree since it was read may be there after all.
+      else
+        void guest.lookFor?.(pageId).then(() => {
+          if (guest.pageIds.includes(pageId)) guest.openPage(pageId, newTab)
+        })
+    }
+  : openAnyLink
 
 // The labels, the files and the links to pages that are gone: the same as in a version's preview (the history).
 const content = useContentOptions()
+/** For a guest, a link to a page outside the subtree is marked as not available, whatever the page is. */
+const brokenLinks: BrokenLinksOptions = guest
+  ? {
+      ...content.brokenLinks,
+      stateOf: (pageId) => {
+        if (guest.pageIds.includes(pageId)) return 'live'
+        // Looked for once; when the subtree has it after all, the links are looked at again (below).
+        void guest.lookFor?.(pageId)
+        return 'unavailable'
+      },
+    }
+  : content.brokenLinks
 
 function attributes() {
   return {
@@ -296,7 +333,7 @@ const editor = useEditor({
     // the document invalid.
     onInvalidContent: () => (contentError.value = true),
     openLink,
-    brokenLinks: content.brokenLinks,
+    brokenLinks,
     onBlockMoved: announceMove,
     dragHandle: {
       element: handleElement, // Leaving the block for the handle reports no block; the handle still belongs to the one it was next to.
@@ -304,12 +341,14 @@ const editor = useEditor({
         if (pos >= 0) hoveredBlock = pos
       },
     },
-    files: content.files,
+    files: guest ? { ...content.files, base: `${guest.base}/attachments` } : content.files,
     upload: {
       upload: (file) =>
-        sync.connection === 'open'
-          ? uploadAttachment(props.pageId, file)
-          : Promise.reject(new ApiError(0, 'offline_upload')),
+        sync.connection !== 'open'
+          ? Promise.reject(new ApiError(0, 'offline_upload'))
+          : guest
+            ? uploadGuestAttachment(guest.base, props.pageId, file)
+            : uploadAttachment(props.pageId, file),
       onError: (error) =>
         notifications.post({
           type: 'error',
@@ -317,13 +356,16 @@ const editor = useEditor({
         }),
       onBusyChange: (count) => (uploading.value = count),
     },
-    // Files that come from other pages get a row of their own here (run 2.3); asked only while the server can answer.
-    adopt: {
-      adopt: (ids) =>
-        sync.connection === 'open'
-          ? adoptAttachmentIds(props.pageId, ids)
-          : Promise.reject(new ApiError(0, 'offline_upload')),
-    },
+    // Files that come from other pages get a row of their own here (run 2.3); asked only while the server can answer. Not
+    // for a guest: every page of the subtree is theirs to read, so a file pasted from one to another still shows.
+    adopt: guest
+      ? undefined
+      : {
+          adopt: (ids) =>
+            sync.connection === 'open'
+              ? adoptAttachmentIds(props.pageId, ids)
+              : Promise.reject(new ApiError(0, 'offline_upload')),
+        },
   }),
   editable: editable.value,
   // TipTap would add its stylesheet as a <style> element, which the strict policy blocks (see style.css).
@@ -402,6 +444,13 @@ watch(pagesAvailable, (available) => {
 })
 
 content.keepLinksCurrent(editor)
+if (guest)
+  watch(
+    () => guest.pageIds,
+    () => {
+      if (editor.value && !editor.value.isDestroyed) refreshBrokenLinks(editor.value.view)
+    },
+  )
 
 // A person who can edit the page, with the page up to date and the server there: once per opening, every file in the page
 // is given an id of the page's own. It repairs a paste that was made offline or on another device, and the pages pasted
@@ -410,7 +459,7 @@ let repaired = false
 watch(
   [editor, editable, () => info.value?.state, () => sync.connection],
   async ([current, can, state, connection]) => {
-    if (repaired || !current || !can || state !== 'synced' || connection !== 'open') return
+    if (guest || repaired || !current || !can || state !== 'synced' || connection !== 'open') return
     repaired = true
     // The editor shows what the sync brought in a moment after the state says so.
     await nextTick()

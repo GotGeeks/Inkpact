@@ -9,24 +9,36 @@ export function isAttachmentId(value: unknown): value is string {
   return typeof value === 'string' && ATTACHMENT_ID.test(value)
 }
 
+/** Where a member's files are. A guest's are under their link (`linkBase` + `/attachments`, run 2.4). */
+export const ATTACHMENTS = '/api/attachments'
+
 /**
  * The address of an attachment, or null when the id is not one. The document holds only the id, and it comes from
  * other clients through Yjs without passing any paste handler, so it is checked every time it becomes an address:
- * nothing in a document can point anywhere but at the app's own attachments.
+ * nothing in a document can point anywhere but at the app's own attachments. `base` is the app's, never the document's.
  */
-export function attachmentUrl(id: unknown): string | null {
-  return isAttachmentId(id) ? `/api/attachments/${id.toLowerCase()}` : null
+export function attachmentUrl(id: unknown, base: string = ATTACHMENTS): string | null {
+  return isAttachmentId(id) ? `${base}/${id.toLowerCase()}` : null
+}
+
+export interface AttachmentAddressOptions {
+  /** Where the files are: {@link ATTACHMENTS}, or a guest's under their link. */
+  base: string
 }
 
 /**
  * An image on its own line, shown from an attachment. Not TipTap's image extension: that one stores an address, and an
  * address in a shared document is one more thing someone could point elsewhere.
  */
-export const AttachmentImage = Node.create({
+export const AttachmentImage = Node.create<AttachmentAddressOptions>({
   name: 'image',
   group: 'block',
   atom: true,
   draggable: true,
+
+  addOptions() {
+    return { base: ATTACHMENTS }
+  },
 
   addAttributes() {
     return {
@@ -48,7 +60,7 @@ export const AttachmentImage = Node.create({
   },
 
   renderHTML({ node }) {
-    const src = attachmentUrl(node.attrs.attachmentId)
+    const src = attachmentUrl(node.attrs.attachmentId, this.options.base)
     // A bad id makes an image without an address: the browser shows the description, and nothing is loaded.
     return [
       'img',
@@ -64,6 +76,8 @@ export const AttachmentImage = Node.create({
 })
 
 export interface AttachmentFileOptions {
+  /** Where the files are: {@link ATTACHMENTS} when left out. */
+  base?: string
   /** The size as people read it, in the language of the page. */
   formatSize: (bytes: number) => string
   /** What a screen reader says for the link. */
@@ -108,7 +122,7 @@ export const AttachmentFile = Node.create<AttachmentFileOptions>({
   },
 
   renderHTML({ node }) {
-    const href = attachmentUrl(node.attrs.attachmentId)
+    const href = attachmentUrl(node.attrs.attachmentId, this.options.base)
     const fileName = String(node.attrs.fileName ?? '')
     const size = this.options.formatSize(Number(node.attrs.size) || 0)
     return [
@@ -134,12 +148,13 @@ export const AttachmentFile = Node.create<AttachmentFileOptions>({
         const { selection } = editor.state
         if (!(selection instanceof NodeSelection) || selection.node.type.name !== this.name)
           return false
-        return download(selection.node.attrs)
+        return download(selection.node.attrs, this.options.base)
       },
     }
   },
 
   addProseMirrorPlugins() {
+    const base = this.options.base
     return [
       new Plugin({
         props: {
@@ -151,10 +166,13 @@ export const AttachmentFile = Node.create<AttachmentFileOptions>({
               const link = target?.closest('a[data-attachment-id]')
               if (!link || !view.dom.contains(link) || event.button !== 0) return false
               event.preventDefault()
-              download({
-                attachmentId: link.getAttribute('data-attachment-id'),
-                fileName: link.getAttribute('data-file-name'),
-              })
+              download(
+                {
+                  attachmentId: link.getAttribute('data-attachment-id'),
+                  fileName: link.getAttribute('data-file-name'),
+                },
+                base,
+              )
               return true
             },
           },
@@ -165,8 +183,11 @@ export const AttachmentFile = Node.create<AttachmentFileOptions>({
 })
 
 /** Downloads through a link that is not in the page, so a failed download never sends the page away. */
-function download(attrs: { attachmentId?: unknown; fileName?: unknown }): boolean {
-  const href = attachmentUrl(attrs.attachmentId)
+function download(
+  attrs: { attachmentId?: unknown; fileName?: unknown },
+  base: string | undefined,
+): boolean {
+  const href = attachmentUrl(attrs.attachmentId, base)
   if (!href) return false
   const link = document.createElement('a')
   link.href = href

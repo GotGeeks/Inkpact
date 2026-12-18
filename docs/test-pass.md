@@ -185,3 +185,14 @@ Runs 2.1 to 2.10 add their checks here.
 - **Pasted offline:** paste a picture from another page while offline, then come back online and reopen the page: the picture is the page's own now (the second person sees it).
 - **Old pages:** a page that had a picture pasted into it before this run, opened by an editor once, shows to the second person afterwards.
 - **A viewer:** a viewer opening such a page changes nothing and sees no error.
+
+### 2.4: share links (PRs 3 and 4)
+
+- **A link to someone without an account:** in the share dialog, make an edit link with a password to one notebook, copy it, send it to a phone that is not signed in. It asks for the password, shows the notebook and its pages, and lets them type; the laptop sees it live, and the phone sees the laptop's typing.
+- **Behind Traefik:** the link opens over HTTPS, the cookie is `__Secure-inkpact-link` with the path `/api/links/<id>/`, and Traefik's access log has `/s` without the token. After opening, the phone's address bar shows `/s/<link>/<page>`, never the token; a reload there needs no password.
+- **Ending it:** revoke the link while it is open on the phone: the page closes and says the link no longer works. A link that ended (pick today as its end date and wait past midnight): the same, at the latest after the session check's interval. Moving the page out of the notebook, or putting it in the trash: the same.
+- **A view link:** the phone reads and cannot type, and the files and pictures show.
+- **Someone with an account:** opening a link to a page they already have (as a member, or shared to them) takes them to it with their own role.
+- **The end date:** pick a day from the date field on the phone (iPhone and Android) and on the laptop; a date typed by hand that the browser cannot read is refused under the field, not made into a link without an end.
+- **Nothing else:** from the guest's phone, try another page's address under the link (`/api/links/<id>/pages/<other>`) and the member's `/api/...` addresses: nothing answers.
+
