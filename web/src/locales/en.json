@@ -715,7 +715,26 @@
     "make": "Make a to-do",
     "makeNormal": "Make a normal page",
     "stateOpen": ", to-do",
-    "stateDone": ", to-do, done"
+    "stateDone": ", to-do, done",
+    "navLabel": "To-dos",
+    "link": "To-dos",
+    "title": "To-dos",
+    "intro": "Every to-do in this workspace, by when it is due. Tick one when it is done.",
+    "loading": "Reading the to-dos…",
+    "empty": "There are no to-dos here yet. Make one with New to-do, or make a page a to-do with the button beside its star.",
+    "notebookLabel": "Notebook:",
+    "allNotebooks": "All notebooks",
+    "new": "New to-do",
+    "sections": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "upcoming": "Upcoming",
+      "noDate": "No due date",
+      "completed": "Completed"
+    },
+    "inNotebook": "in {notebook}",
+    "showMore": "Show more",
+    "overdueCount": "{count} overdue | {count} overdue"
   },
   "favorites": {
     "navLabel": "Favorites",

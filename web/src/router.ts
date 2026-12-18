@@ -40,6 +40,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
           { path: 'trash', name: 'trash', component: () => import('./pages/TrashView.vue') },
           { path: 'tags', name: 'tags', component: () => import('./tags/TagsView.vue') },
           { path: 'tags/:tagId', name: 'tag', component: () => import('./tags/TagView.vue') },
+          { path: 'todos', name: 'todos', component: () => import('./todos/TodosView.vue') },
           {
             path: 'settings',
             name: 'settings',

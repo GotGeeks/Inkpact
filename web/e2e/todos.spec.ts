@@ -77,3 +77,65 @@ test('a page is made a to-do with a due date, ticked in its notebook’s list, a
     .poll(async () => await todoOf(page, id))
     .toEqual(expect.not.objectContaining({ isTodo: true }))
 })
+
+test('the overview lists a notebook’s to-dos by when they are due, ticks one and makes a new one there', async ({
+  page,
+}, testInfo) => {
+  const notebookTitle = `Chores-${suffix(testInfo)}`
+  await page.goto('/')
+  const notebook = await makePage(page, notebookTitle)
+  const late = await makePage(page, `Late-${suffix(testInfo)}`, notebook)
+  const someday = await makePage(page, `Someday-${suffix(testInfo)}`, notebook)
+  for (const [id, fields] of [
+    [late, { isTodo: true, dueAt: '2020-01-06T09:30:00Z' }],
+    [someday, { isTodo: true }],
+  ] as const) {
+    const changed = await page.request.patch(`/api/pages/${id}/todo`, {
+      headers: await csrf(page),
+      data: fields,
+    })
+    expect(changed.status()).toBe(200)
+  }
+
+  // Narrowed to the notebook through the address, as the menu leaves it.
+  await page.goto(`/todos?notebook=${notebook}`)
+  await expect(page.getByRole('heading', { name: 'To-dos', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('todos-notebook')).toContainText(notebookTitle)
+  const overdue = page.getByTestId('todos-overdue')
+  await expect(overdue.getByRole('link')).toHaveText([new RegExp(`^Late-`)])
+  await expect(page.getByTestId('todos-noDate').getByRole('link')).toHaveText([/^Someday-/])
+
+  // Ticked here, it is done: Overdue empties, and it is among the done ones.
+  // A click, not check(): the row leaves the section at once, so its box is never seen ticked.
+  await overdue.getByRole('checkbox').click()
+  await expect(page.getByTestId('todos-overdue')).toHaveCount(0)
+  await expect.poll(async () => (await todoOf(page, late)).completedAt).toBeDefined()
+  await page.getByTestId('todos-completed-toggle').click()
+  await expect(page.getByTestId('todos-completed').getByRole('link')).toHaveText([/^Late-/])
+
+  // A new to-do goes into the notebook and opens with its title to type.
+  await page.getByTestId('todos-new').click()
+  const title = page.getByTestId('page-title')
+  await expect(title).toBeFocused()
+  const newTitle = `Fresh-${suffix(testInfo)}`
+  await title.fill(newTitle)
+  await title.press('Enter')
+  await expect(page.getByTestId('page-todo')).toBeVisible()
+  // The title is saved a moment after the typing stops: the server has it before the overview is read again.
+  const fresh = page.url().split('/p/')[1]!
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (await page.request.get(`/api/pages/${fresh}`)).json()) as {
+            page: { title: string }
+          }
+        ).page.title,
+    )
+    .toBe(newTitle)
+  await page.goto(`/todos?notebook=${notebook}`)
+  await expect(page.getByTestId('todos-noDate').getByRole('link')).toHaveText([
+    /^Someday-/,
+    new RegExp(`^${newTitle}`),
+  ])
+})
