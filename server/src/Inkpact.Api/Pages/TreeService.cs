@@ -368,7 +368,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// but not its version: that counts changes to the place and the title, as the re-import has it, so a tick never shows
     /// as a conflict to a rename. A page that is not a to-do has no due date and no completion (the re-import's rule too), so
     /// setting one on such a page is <c>page_not_todo</c>; clearing one is not, as it leaves what it asks for. Completing a
-    /// done to-do keeps the time it was done. An undelivered reminder at the old due date follows it, or goes with it.
+    /// done to-do keeps the time it was done. An undelivered reminder at the old due date follows it, or goes with it; a page
+    /// that stops being a to-do loses every reminder not yet delivered.
     /// </summary>
     public async Task<TreeResult<PageChange>> ChangeTodoAsync(Guid pageId, TodoChange change, CancellationToken cancellationToken = default)
     {
@@ -417,7 +418,12 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         if (page.IsTodo != wasTodo || page.CompletedAt != oldCompleted || page.DueAt != oldDue)
         {
             page.UpdatedAt = time.GetUtcNow();
-            if (oldDue is { } old && page.DueAt != oldDue)
+            if (wasTodo && !page.IsTodo)
+            {
+                // A normal page reminds of nothing: every reminder not yet delivered goes, at whatever time it is.
+                await db.Reminders.Where(r => r.PageId == page.Id && r.DeliveredAt == null).ExecuteDeleteAsync(cancellationToken);
+            }
+            else if (oldDue is { } old && page.DueAt != oldDue)
             {
                 var reminders = db.Reminders.Where(r => r.PageId == page.Id && r.DeliveredAt == null && r.RemindAt == old);
                 if (page.DueAt is { } newDue)

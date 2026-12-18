@@ -364,10 +364,23 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     }
 
     [Fact]
-    public async Task A_to_do_made_a_normal_page_loses_its_reminder()
+    public async Task A_to_do_made_a_normal_page_loses_every_undelivered_reminder()
     {
         var page = await CreateAsync("Plan", isTodo: true);
         await ChangedAsync(page.Id, new { dueAt = "2027-03-01T09:30:00Z" });
+        await AddReminderAsync(page.Id, Due);
+        await AddReminderAsync(page.Id, Due.AddHours(-1));
+        await AddReminderAsync(page.Id, Due.AddDays(-1), deliveredAt: Due.AddDays(-1));
+
+        await ChangedAsync(page.Id, new { isTodo = false });
+
+        (await RemindersAsync(page.Id)).Select(r => r.DeliveredAt).ShouldBe([Due.AddDays(-1)]);
+    }
+
+    [Fact]
+    public async Task A_to_do_without_a_due_date_made_a_normal_page_loses_its_reminder()
+    {
+        var page = await CreateAsync("Plan", isTodo: true);
         await AddReminderAsync(page.Id, Due);
 
         await ChangedAsync(page.Id, new { isTodo = false });
