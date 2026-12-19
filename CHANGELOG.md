@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0](https://github.com/GotGeeks/Inkpact/compare/v0.12.0...v0.13.0) (2026-12-18)
+
+
+### Features
+
+* **client:** the to-do overview, by when each is due, per notebook (2.5) ([#286](https://github.com/GotGeeks/Inkpact/issues/286)) ([05a4d8c](https://github.com/GotGeeks/Inkpact/commit/05a4d8c28221e2831c03b173151313e36f0b056c))
+* **client:** to-dos in a notebook's list, on the page and in the sidebar (2.5) ([#285](https://github.com/GotGeeks/Inkpact/issues/285)) ([44c2e2c](https://github.com/GotGeeks/Inkpact/commit/44c2e2ce1ff4ceb785f1014f12211e99175761c1))
+* **server:** to-do fields in the tree and an endpoint that changes them (2.5) ([#284](https://github.com/GotGeeks/Inkpact/issues/284)) ([ca71c0c](https://github.com/GotGeeks/Inkpact/commit/ca71c0ce39ad9285a6775f327216a28b8be913f8))
+
 ## [0.12.0](https://github.com/GotGeeks/Inkpact/compare/v0.11.0...v0.12.0) (2026-12-18)
 
 
