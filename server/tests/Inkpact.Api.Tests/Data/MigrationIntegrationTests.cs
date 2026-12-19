@@ -110,7 +110,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
             list.Add(reader.GetString(1));
         }
 
-        columns.Keys.Where(t => t != "__EFMigrationsHistory").Order().ShouldBe(["attachments", "audit_events", "favorites", "import_items", "imports", "link_sessions", "link_shares", "login_throttles", "page_history_state", "page_links", "page_restores", "page_shares", "page_snapshots", "page_tags", "page_title_changes", "page_updates", "page_updates_archive", "page_versions", "page_visits", "pages", "reminders", "sessions", "tags", "users", "workspace_invites", "workspace_members", "workspaces"]);
+        columns.Keys.Where(t => t != "__EFMigrationsHistory").Order().ShouldBe(["attachments", "audit_events", "favorites", "import_items", "imports", "link_sessions", "link_shares", "login_throttles", "page_history_state", "page_links", "page_restores", "page_shares", "page_snapshots", "page_tags", "page_title_changes", "page_updates", "page_updates_archive", "page_versions", "page_visits", "pages", "push_keys", "push_subscriptions", "reminders", "sessions", "tags", "users", "workspace_invites", "workspace_members", "workspaces"]);
         columns["users"].ShouldBe(["id", "email", "normalized_email", "display_name", "password_hash", "oidc_subject", "created_at", "is_admin"]);
         columns["workspaces"].ShouldBe(["id", "name", "owner_id", "created_at", "tree_version", "history_cap_bytes", "history_daily_days", "history_enabled", "history_expiry_days", "history_granular_hours"]);
         columns["workspace_members"].ShouldBe(["workspace_id", "user_id", "role", "created_at"]);
@@ -128,6 +128,8 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         columns["tags"].ShouldBe(["id", "workspace_id", "name", "normalized_name", "external_source_type", "external_id", "created_at"]);
         columns["page_tags"].ShouldBe(["page_id", "tag_id"]);
         columns["reminders"].ShouldBe(["id", "page_id", "user_id", "remind_at", "delivered_at", "created_at"]);
+        columns["push_subscriptions"].ShouldBe(["id", "user_id", "session_id", "endpoint", "p256dh", "auth", "locale", "origin", "created_at", "last_delivered_at"]);
+        columns["push_keys"].ShouldBe(["id", "public_key", "private_key", "created_at"]);
         columns["imports"].ShouldBe(["id", "workspace_id", "user_id", "source_type", "file_name", "file_size", "state", "error_code", "total_items", "processed_items", "created_at", "started_at", "finished_at", "counts", "report", "copy_title"]);
         columns["import_items"].ShouldBe(["id", "workspace_id", "source_type", "external_id", "kind", "inkpact_id", "content_hash", "state_vector", "import_id", "imported_at", "base", "converter_version", "page_fingerprint", "page_seq"]);
         columns["page_snapshots"].ShouldBe(["page_id", "state", "state_vector", "watermark", "version", "update_count", "history_complete", "updated_at"]);
