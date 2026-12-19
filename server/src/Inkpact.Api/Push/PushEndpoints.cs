@@ -117,7 +117,8 @@ public static partial class PushEndpoints
                 await transaction.CommitAsync(cancellationToken);
                 break;
             }
-            catch (DbUpdateException exception) when (attempt == 1 && AuthEndpoints.IsSerializationOrUniqueViolation(exception))
+            // A unique index from SaveChanges, or a deadlock from one of the deletes, which arrives as a bare PostgresException.
+            catch (Exception exception) when (attempt == 1 && AuthEndpoints.IsSerializationOrUniqueViolation(exception))
             {
                 await transaction.RollbackAsync(cancellationToken);
                 db.ChangeTracker.Clear();
@@ -164,7 +165,7 @@ public static partial class PushEndpoints
             return NotSignedIn();
         }
 
-        var subscription = await db.PushSubscriptions.SingleOrDefaultAsync(s => s.SessionId == session, cancellationToken);
+        var subscription = await db.PushSubscriptions.AsNoTracking().SingleOrDefaultAsync(s => s.SessionId == session, cancellationToken);
         if (subscription is null)
         {
             return NoSubscription();
@@ -175,8 +176,11 @@ public static partial class PushEndpoints
         switch (await sender.SendAsync(target, message, cancellationToken))
         {
             case PushOutcome.Delivered:
-                subscription.LastDeliveredAt = time.GetUtcNow();
-                await db.SaveChangesAsync(cancellationToken);
+                // The row may be gone by now (signed out, or subscribed again while the push service answered): then nothing
+                // is written, and the notification still went.
+                var deliveredAt = time.GetUtcNow();
+                await db.PushSubscriptions.Where(s => s.Id == subscription.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastDeliveredAt, deliveredAt), cancellationToken);
                 return Results.NoContent();
             case PushOutcome.Gone:
                 await db.PushSubscriptions.Where(s => s.Id == subscription.Id).ExecuteDeleteAsync(cancellationToken);

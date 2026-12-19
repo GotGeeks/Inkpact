@@ -376,6 +376,22 @@ public class PushSubscriptionEndpointTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task A_test_that_arrives_after_its_subscription_was_deleted_still_answers_that_it_went()
+    {
+        await SubscribeAsync(_jos, Browser());
+        _pushService.Answer = _ =>
+        {
+            // Signed out from another device while the push service was answering.
+            UseDbAsync(db => db.PushSubscriptions.ExecuteDeleteAsync()).GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.Created);
+        };
+
+        (await _jos.PostJsonAsync("/api/push/test")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await SubscriptionsAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Without_a_subscription_there_is_nothing_to_test()
     {
         var response = await _jos.PostJsonAsync("/api/push/test");
