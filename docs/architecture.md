@@ -237,12 +237,12 @@ The smallest version you can use daily instead of Joplin. Build login, tree, edi
 | 2.3 | User shares in the client: share dialog on any notebook or note in two clicks (on the endpoints of run 2.2), "Shared with me" section in the sidebar, the lists (favorites, recent, search, tags) for shared pages, editability per page (the page's own role), an offline copy beside a shared page going to the person's own workspace; and a pasted or dropped attachment from another page getting a row of its own on its new page (see "Attachments"). The card is [`docs/runs/2.3.md`](runs/2.3.md) | S·high |
 | 2.4 | Share links for people without an account: view-only or edit, optional expiry and password, revocable. The card is [`docs/runs/2.4.md`](runs/2.4.md) | O·high → S·high |
 | 2.5 | To-do notes and the to-do overview: overdue, today, upcoming, completed, filterable per notebook. The card is [`docs/runs/2.5.md`](runs/2.5.md) | S·med |
-| 2.6 | Reminders at a chosen time, delivered as web push (PWA) and optionally by email | S·high |
+| 2.6 | Reminders at a to-do's due time, delivered as web push (PWA); by email from run 2.10. The card is [`docs/runs/2.6.md`](runs/2.6.md) | S·high |
 | 2.7 | Live cursors and presence via Yjs awareness; per-user history: who changed what, and when | S·med |
 | 2.8 | Optional OIDC login (Authentik, Authelia, Keycloak) | O·high → S·med |
 | 2.9 | Admin page: users, storage use, backups; per-user quotas and storage reports; the updates compaction refused (run 2.2b), with their page and user | S·med |
 | 2.9b | Deleting for good (added by the review of 2026-11-11; both were deferred without a run): trash retention (30 days by default, configurable) with "delete now" in the trash, and the daily job that removes stored files no page refers to after 30 days. Before it (run 2.3 does it): a pasted attachment gets a row of its own on the page it is pasted into (see "Attachments"). A file that a page version names counts as used for as long as that version can still be restored (run B.5b): a restore refuses a version whose file is gone | O·high → S·high |
-| 2.10 | Before the first release: metrics endpoint, password reset by email, threat model document | O·high (threat model), S·med (rest) |
+| 2.10 | Before the first release: metrics endpoint, password reset by email, reminders by email (on the same mail settings as the reset, run 2.6), threat model document | O·high (threat model), S·med (rest) |
 | 2.10b | Manual test pass: every check in `docs/test-pass.md` and the gates of phases 1A, 1B and 2, on the Unraid box behind Traefik, a phone and the laptop; what it finds becomes bug-fix runs before 2.11. Then Joplin is retired | S·low to plan the pass; the fixes as 1.21+ |
 | 2.11 | First public release (v0.x): self-hosting docs, demo mode with screenshots, performance targets checked against the seeded data set | S·med |
 
