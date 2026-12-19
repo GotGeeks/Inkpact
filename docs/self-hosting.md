@@ -25,6 +25,15 @@ Browser storage is not a backup. Browsers may deny or evict it, private browsing
 
 Application updates do not force open tabs to reload. When an update is ready, Inkpact says so and offers **Update now** once nothing waits to reach the server; it updates only when that is the only Inkpact tab (another tab still runs the old version and needs its files), otherwise it asks you to close the others. Old shell caches are retained while any other Inkpact window is open, including a first-visit tab not yet controlled by a worker, and cleaned up when the update activates without them. Closing all Inkpact tabs and opening the app again also updates it.
 
+## Reminders on your devices
+
+To-dos remind you through **web push**: the browser's own notifications, which arrive with Inkpact closed. They need HTTPS (as installing does) and a server that can reach the browsers' push services over HTTPS: `fcm.googleapis.com` (Chrome, Edge and other Chromium browsers), `updates.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari) and `*.notify.windows.com`. On an iPhone or iPad, push works only in the app added to the home screen. A device takes reminders once someone turns them on in its settings, and stops when it signs out.
+
+Two settings, both optional:
+
+- `Push__Subject`: an address the push services can reach you by, `mailto:you@example.org` or an `https://` page. Without it, the server names itself by the address the device used. Apple refuses `localhost`.
+- `Push__AllowedHosts__0`, `__1` and so on: the push services the server may send to. A list you set replaces the four above, so it can also leave one out. `*.example.org` allows any host below example.org.
+
 ## Backup and restore
 
 Two things hold everything, and they belong together: a page refers to its files by id, and a file is only found again through the database.

@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213203902_AddLinkShares";
+    public override string LastMigrationId => "20261219165316_AddPushSubscriptions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1063,6 +1063,109 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("page_visits");
             });
 
+        modelBuilder.Entity("Inkpact.Data.Entities.PushKey", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<byte[]>("PrivateKey")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("bytea")
+                    .HasColumnName("private_key");
+
+                b.Property<byte[]>("PublicKey")
+                    .IsRequired()
+                    .HasMaxLength(65)
+                    .HasColumnType("bytea")
+                    .HasColumnName("public_key");
+
+                b.HasKey("Id")
+                    .HasName("pk_push_keys");
+
+                b.ToTable("push_keys", t =>
+                    {
+                        t.HasCheckConstraint("ck_push_keys_single", "id = 1");
+                    });
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PushSubscription", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<byte[]>("Auth")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("bytea")
+                    .HasColumnName("auth");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Endpoint")
+                    .IsRequired()
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("endpoint");
+
+                b.Property<DateTimeOffset?>("LastDeliveredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_delivered_at");
+
+                b.Property<string>("Locale")
+                    .IsRequired()
+                    .HasMaxLength(35)
+                    .HasColumnType("character varying(35)")
+                    .HasColumnName("locale");
+
+                b.Property<string>("Origin")
+                    .IsRequired()
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("origin");
+
+                b.Property<byte[]>("P256dh")
+                    .IsRequired()
+                    .HasMaxLength(65)
+                    .HasColumnType("bytea")
+                    .HasColumnName("p256dh");
+
+                b.Property<string>("SessionId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("session_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_push_subscriptions");
+
+                b.HasIndex("Endpoint")
+                    .IsUnique()
+                    .HasDatabaseName("ix_push_subscriptions_endpoint");
+
+                b.HasIndex("SessionId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_push_subscriptions_session_id");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_push_subscriptions_user_id");
+
+                b.ToTable("push_subscriptions");
+            });
+
         modelBuilder.Entity("Inkpact.Data.Entities.Reminder", b =>
             {
                 b.Property<Guid>("Id")
@@ -1737,6 +1840,23 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_page_visits_user_id");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PushSubscription", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.Session", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_push_subscriptions_session_id");
+
+                b.HasOne("Inkpact.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_push_subscriptions_user_id");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.Reminder", b =>

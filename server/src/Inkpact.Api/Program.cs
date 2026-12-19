@@ -8,6 +8,7 @@ using Inkpact.Api.Import;
 using Inkpact.Api.Links;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
+using Inkpact.Api.Push;
 using Inkpact.Api.Search;
 using Inkpact.Api.Security;
 using Inkpact.Api.ShareLinks;
@@ -67,6 +68,7 @@ builder.Services.AddImport(builder.Configuration);
 builder.Services.AddExport();
 builder.Services.AddHealth();
 builder.Services.AddVersions(builder.Configuration);
+builder.Services.AddPush(builder.Configuration);
 
 var app = builder.Build();
 
@@ -135,6 +137,7 @@ app.MapHealthEndpoints();
 app.MapVersionEndpoints();
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
+app.MapPushEndpoints();
 app.MapWorkspaceEndpoints();
 app.MapInviteEndpoints();
 app.MapShareEndpoints();
