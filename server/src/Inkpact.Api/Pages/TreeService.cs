@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Inkpact.Api.Reminders;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,8 @@ namespace Inkpact.Api.Pages;
 
 /// <summary>
 /// A page as the tree shows it. The to-do fields (run 2.5) are written only for a to-do, so a tree without to-dos is no
-/// larger than before them: a page that is not a to-do has no due date and no completion.
+/// larger than before them: a page that is not a to-do has no due date and no completion. <c>Reminder</c> (run 2.6): the
+/// person who asks has turned on the reminder of this to-do; only in what is read for one person.
 /// </summary>
 public sealed record PageDto(
     Guid Id,
@@ -19,7 +21,8 @@ public sealed record PageDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DeletedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsTodo = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CompletedAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DueAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DueAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Reminder = false);
 
 /// <summary>
 /// A change to a page's to-do fields (run 2.5): only the fields given change. <c>DueGiven</c> tells a due date that is
@@ -95,7 +98,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
-                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt"
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
             FROM live_pages({workspaceId}) live JOIN pages p ON p.id = live.page_id
             """).ToListAsync(cancellationToken);
         var treeVersion = await db.Workspaces.AsNoTracking()
@@ -117,7 +120,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
-                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt"
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt",
+                   p.is_todo AND EXISTS (SELECT 1 FROM reminders r WHERE r.page_id = p.id AND r.user_id = {userId}) AS "Reminder"
             FROM visible_live_pages({userId}, {workspaceId}) live JOIN pages p ON p.id = live.page_id
             """).ToListAsync(cancellationToken);
         var treeVersion = await db.Workspaces.AsNoTracking()
@@ -152,7 +156,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
-                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt"
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
             FROM pages p
             WHERE p.workspace_id = {workspaceId} AND p.deleted_at IS NOT NULL
               AND NOT EXISTS (
@@ -178,7 +182,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
-                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt"
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
             FROM pages p
             WHERE p.workspace_id = {workspaceId} AND p.deleted_at IS NOT NULL
               AND (EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = {workspaceId} AND m.user_id = {userId})
@@ -368,10 +372,12 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// but not its version: that counts changes to the place and the title, as the re-import has it, so a tick never shows
     /// as a conflict to a rename. A page that is not a to-do has no due date and no completion (the re-import's rule too), so
     /// setting one on such a page is <c>page_not_todo</c>; clearing one is not, as it leaves what it asks for. Completing a
-    /// done to-do keeps the time it was done. An undelivered reminder at the old due date follows it, or goes with it; a page
-    /// that stops being a to-do loses every reminder not yet delivered.
+    /// done to-do keeps the time it was done. The page's reminders follow the change (<see cref="ReminderRules.FollowTodoAsync"/>):
+    /// a due date where there was none reminds <paramref name="actorId"/>, who set it. The answer says whether the actor has a
+    /// reminder of the page.
     /// </summary>
-    public async Task<TreeResult<PageChange>> ChangeTodoAsync(Guid pageId, TodoChange change, CancellationToken cancellationToken = default)
+    public async Task<TreeResult<PageChange>> ChangeTodoAsync(
+        Guid pageId, TodoChange change, Guid? actorId = null, CancellationToken cancellationToken = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var page = await LockAndLoadAsync(pageId, cancellationToken);
@@ -415,31 +421,63 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             }
         }
 
+        var now = time.GetUtcNow();
         if (page.IsTodo != wasTodo || page.CompletedAt != oldCompleted || page.DueAt != oldDue)
         {
-            page.UpdatedAt = time.GetUtcNow();
-            if (wasTodo && !page.IsTodo)
-            {
-                // A normal page reminds of nothing: every reminder not yet delivered goes, at whatever time it is.
-                await db.Reminders.Where(r => r.PageId == page.Id && r.DeliveredAt == null).ExecuteDeleteAsync(cancellationToken);
-            }
-            else if (oldDue is { } old && page.DueAt != oldDue)
-            {
-                var reminders = db.Reminders.Where(r => r.PageId == page.Id && r.DeliveredAt == null && r.RemindAt == old);
-                if (page.DueAt is { } newDue)
-                {
-                    await reminders.ExecuteUpdateAsync(set => set.SetProperty(r => r.RemindAt, newDue), cancellationToken);
-                }
-                else
-                {
-                    await reminders.ExecuteDeleteAsync(cancellationToken);
-                }
-            }
+            page.UpdatedAt = now;
+            await db.SaveChangesAsync(cancellationToken);
+            await ReminderRules.FollowTodoAsync(
+                db, page.Id, new TodoState(wasTodo, oldDue), new TodoState(page.IsTodo, page.DueAt), actorId, now, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        var reminder = actorId is { } actor && page.IsTodo
+            && await db.Reminders.AnyAsync(r => r.PageId == page.Id && r.UserId == actor, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new PageChange(ToDto(page), Conflict: false);
+        return new PageChange(ToDto(page) with { Reminder = reminder }, Conflict: false);
+    }
+
+    /// <summary>
+    /// Turns a person's reminder of a to-do on or off (run 2.6). On: at the to-do's due date, also set to go off again when it
+    /// went off already and the date is still to come; a to-do without a due date, a page that is not one, or one in the trash
+    /// is refused. Off: their reminder goes, whatever the page is now. It takes the tree's lock, as the tree says whether the
+    /// person has a reminder, and so that a due date that moves at the same moment moves this reminder too.
+    /// </summary>
+    public async Task<TreeError?> SetReminderAsync(Guid pageId, Guid userId, bool on, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var page = await LockAndLoadAsync(pageId, cancellationToken);
+        if (page is null)
+        {
+            return new TreeError(StatusCodes.Status404NotFound, "not_found");
+        }
+
+        if (on)
+        {
+            if (await IsInTrashAsync(pageId, cancellationToken))
+            {
+                return new TreeError(StatusCodes.Status409Conflict, "page_in_trash");
+            }
+
+            if (!page.IsTodo)
+            {
+                return new TreeError(StatusCodes.Status409Conflict, "page_not_todo");
+            }
+
+            if (page.DueAt is not { } due)
+            {
+                return new TreeError(StatusCodes.Status409Conflict, "reminder_no_due");
+            }
+
+            await ReminderRules.SetAsync(db, pageId, userId, due, time.GetUtcNow(), cancellationToken);
+        }
+        else
+        {
+            await db.Reminders.Where(r => r.PageId == pageId && r.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return null;
     }
 
     /// <summary>A time in whole milliseconds and in UTC: what Joplin and a browser hold, and what the re-import compares.</summary>
@@ -847,7 +885,9 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         public DateTimeOffset? DueAt { get; set; }
 
-        public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt, IsTodo, CompletedAt, DueAt);
+        public bool Reminder { get; set; }
+
+        public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt, IsTodo, CompletedAt, DueAt, Reminder);
     }
 
     private sealed class ShareRow

@@ -75,6 +75,25 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             pushService.Answer = _ => throw new HttpRequestException($"No connection to {browser.Endpoint}");
             (await owner.PostJsonAsync("/api/push/test")).StatusCode.ShouldBe(HttpStatusCode.BadGateway);
             pushService.Requests.Count.ShouldBe(3);
+
+            // A reminder of a to-do (run 2.6), sent to that device; one of a to-do that is done goes without a message.
+            pushService.Answer = _ => new HttpResponseMessage(HttpStatusCode.Created);
+            (await owner.PostJsonAsync("/api/push/subscriptions", browser.Subscription())).StatusCode.ShouldBe(HttpStatusCode.OK);
+            foreach (var done in new[] { false, true })
+            {
+                var madeTodo = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title = $"{Marker} to-do", isTodo = true });
+                var todoId = (await madeTodo.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("page").GetProperty("id").GetGuid();
+                (await owner.PatchJsonAsync($"/api/pages/{todoId}/todo", new { dueAt = DateTimeOffset.UtcNow.AddHours(1), completed = done })).StatusCode.ShouldBe(HttpStatusCode.OK);
+                (await owner.PutJsonAsync($"/api/pages/{todoId}/reminder")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+                await using var scope = factory.Services.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
+                var due = DateTimeOffset.UtcNow.AddMinutes(-1);
+                await db.Pages.Where(p => p.Id == todoId).ExecuteUpdateAsync(set => set.SetProperty(p => p.DueAt, due));
+                await db.Reminders.Where(r => r.PageId == todoId).ExecuteUpdateAsync(set => set.SetProperty(r => r.RemindAt, due));
+            }
+
+            var round = await factory.Services.GetRequiredService<Inkpact.Api.Reminders.ReminderDelivery>().DeliverDueAsync();
+            (round.Sent, round.NotSent).ShouldBe((1, 1));
         }
 
         // A workspace (run 2.1): made, renamed, and a name that is refused.

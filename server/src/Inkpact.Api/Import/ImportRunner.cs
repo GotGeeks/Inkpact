@@ -7,6 +7,7 @@ using Inkpact.Api.Crdt;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tags;
+using Inkpact.Api.Reminders;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -1020,10 +1021,11 @@ public sealed partial class ImportRunner(
             db.PageTags.Add(new PageTag { PageId = pageId, TagId = tag });
         }
 
-        // To-dos with a due date get a reminder for the person who imports; Joplin's alarms are not in an export.
+        // To-dos with a due date get a reminder for the person who imports; Joplin's alarms are not in an export. One for a
+        // time already past is stored as delivered (run 2.6), so importing old to-dos sets nothing off.
         if (note.IsTodo && note.Due is { } due && run.UserId is { } userId)
         {
-            db.Reminders.Add(new Reminder { PageId = pageId, UserId = userId, RemindAt = due, CreatedAt = now });
+            db.Reminders.Add(ReminderRules.New(pageId, userId, due, now));
         }
 
         var row = NewItem(

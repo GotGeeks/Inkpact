@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219165316_AddPushSubscriptions";
+    public override string LastMigrationId => "20261219195321_ReminderPerPersonAndRetries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1173,6 +1173,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<int>("Attempts")
+                    .HasColumnType("integer")
+                    .HasColumnName("attempts");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -1180,6 +1184,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("DeliveredAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("delivered_at");
+
+                b.Property<DateTimeOffset?>("NextAttemptAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_attempt_at");
 
                 b.Property<Guid>("PageId")
                     .HasColumnType("uuid")
@@ -1196,15 +1204,16 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_reminders");
 
-                b.HasIndex("PageId")
-                    .HasDatabaseName("ix_reminders_page_id");
-
                 b.HasIndex("RemindAt")
                     .HasDatabaseName("ix_reminders_remind_at")
                     .HasFilter("delivered_at IS NULL");
 
                 b.HasIndex("UserId")
                     .HasDatabaseName("ix_reminders_user_id");
+
+                b.HasIndex("PageId", "UserId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_reminders_page_id_user_id");
 
                 b.ToTable("reminders");
             });

@@ -385,8 +385,10 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             reminder.ToTable("reminders");
             reminder.HasOne<Page>().WithMany().HasForeignKey(r => r.PageId).OnDelete(DeleteBehavior.Cascade);
             reminder.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
-            reminder.HasIndex(r => r.PageId);
-            // What the delivery job (phase 2) looks for: undelivered reminders by time.
+            // One per person per page (run 2.6): the bell is on or off.
+            reminder.HasIndex(r => new { r.PageId, r.UserId }).IsUnique();
+            reminder.HasIndex(r => r.UserId);
+            // What the reminder job looks for: undelivered reminders by time.
             reminder.HasIndex(r => r.RemindAt).HasFilter("delivered_at IS NULL");
         });
 

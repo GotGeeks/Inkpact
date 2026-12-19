@@ -100,12 +100,21 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
         return client;
     }
 
-    private async Task AddReminderAsync(Guid pageId, DateTimeOffset at, DateTimeOffset? deliveredAt = null) =>
+    private async Task AddReminderAsync(Guid pageId, DateTimeOffset at, DateTimeOffset? deliveredAt = null, Guid? userId = null) =>
         await UseDbAsync(async db =>
         {
-            db.Reminders.Add(new Reminder { PageId = pageId, UserId = _ownerId, RemindAt = at, DeliveredAt = deliveredAt, CreatedAt = DateTimeOffset.UtcNow });
+            db.Reminders.Add(new Reminder { PageId = pageId, UserId = userId ?? _ownerId, RemindAt = at, DeliveredAt = deliveredAt, CreatedAt = DateTimeOffset.UtcNow });
             return await db.SaveChangesAsync();
         });
+
+    /// <summary>Another account, only to hold a reminder of its own (one per person per page, run 2.6).</summary>
+    private Task<Guid> OtherUserAsync() => UseDbAsync(async db =>
+    {
+        var user = new User { Email = $"other-{Guid.NewGuid():N}@example.com", DisplayName = "Other", PasswordHash = "x", CreatedAt = DateTimeOffset.UtcNow };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        return user.Id;
+    });
 
     private Task<List<Reminder>> RemindersAsync(Guid pageId) =>
         UseDbAsync(db => db.Reminders.AsNoTracking().Where(r => r.PageId == pageId).OrderBy(r => r.RemindAt).ToListAsync());
@@ -333,48 +342,50 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     // ---- reminders -----------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task An_undelivered_reminder_at_the_due_date_follows_it_and_others_stay()
+    public async Task Every_reminder_at_the_old_due_date_follows_it_and_goes_off_again_and_one_at_another_time_stays()
     {
         var page = await CreateAsync("Plan", isTodo: true);
-        await ChangedAsync(page.Id, new { dueAt = "2027-03-01T09:30:00Z" });
-        await AddReminderAsync(page.Id, Due);
-        await AddReminderAsync(page.Id, Due, deliveredAt: Due);
-        await AddReminderAsync(page.Id, Due.AddHours(-1));
+        await ChangedAsync(page.Id, new { dueAt = "2027-03-01T09:30:00Z" }); // the owner's reminder, at the due date
+        var (delivered, drifted) = (await OtherUserAsync(), await OtherUserAsync());
+        await AddReminderAsync(page.Id, Due, deliveredAt: Due, userId: delivered);
+        await AddReminderAsync(page.Id, Due.AddHours(-1), userId: drifted);
 
         await ChangedAsync(page.Id, new { dueAt = "2027-03-02T09:30:00Z" });
 
         var reminders = await RemindersAsync(page.Id);
-        reminders.Single(r => r.DeliveredAt is null && r.RemindAt != Due.AddHours(-1)).RemindAt.ShouldBe(Due.AddDays(1));
-        reminders.Single(r => r.DeliveredAt is not null).RemindAt.ShouldBe(Due);
-        reminders.ShouldContain(r => r.RemindAt == Due.AddHours(-1));
+        reminders.Single(r => r.UserId == _ownerId).RemindAt.ShouldBe(Due.AddDays(1));
+        reminders.Single(r => r.UserId == delivered).ShouldSatisfyAllConditions(
+            r => r.RemindAt.ShouldBe(Due.AddDays(1)),
+            r => r.DeliveredAt.ShouldBeNull("moved to a time still to come, it goes off again"));
+        reminders.Single(r => r.UserId == drifted).RemindAt.ShouldBe(Due.AddHours(-1));
+        reminders.Where(r => r.UserId != drifted).ShouldAllBe(r => r.DeliveredAt == null);
     }
 
     [Fact]
-    public async Task A_completion_leaves_the_reminder_and_a_cleared_due_date_deletes_it()
+    public async Task A_completion_leaves_the_reminders_and_a_cleared_due_date_deletes_them_delivered_too()
     {
         var page = await CreateAsync("Plan", isTodo: true);
         await ChangedAsync(page.Id, new { dueAt = "2027-03-01T09:30:00Z" });
-        await AddReminderAsync(page.Id, Due);
+        await AddReminderAsync(page.Id, Due, deliveredAt: Due, userId: await OtherUserAsync());
 
         await ChangedAsync(page.Id, new { completed = true });
-        (await RemindersAsync(page.Id)).Select(r => r.RemindAt).ShouldBe([Due]);
+        (await RemindersAsync(page.Id)).Select(r => r.RemindAt).ShouldBe([Due, Due]);
 
         await ChangedAsync(page.Id, new { dueAt = (string?)null });
         (await RemindersAsync(page.Id)).ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task A_to_do_made_a_normal_page_loses_every_undelivered_reminder()
+    public async Task A_to_do_made_a_normal_page_loses_every_reminder_delivered_too()
     {
         var page = await CreateAsync("Plan", isTodo: true);
         await ChangedAsync(page.Id, new { dueAt = "2027-03-01T09:30:00Z" });
-        await AddReminderAsync(page.Id, Due);
-        await AddReminderAsync(page.Id, Due.AddHours(-1));
-        await AddReminderAsync(page.Id, Due.AddDays(-1), deliveredAt: Due.AddDays(-1));
+        await AddReminderAsync(page.Id, Due.AddHours(-1), userId: await OtherUserAsync());
+        await AddReminderAsync(page.Id, Due.AddDays(-1), deliveredAt: Due.AddDays(-1), userId: await OtherUserAsync());
 
         await ChangedAsync(page.Id, new { isTodo = false });
 
-        (await RemindersAsync(page.Id)).Select(r => r.DeliveredAt).ShouldBe([Due.AddDays(-1)]);
+        (await RemindersAsync(page.Id)).ShouldBeEmpty();
     }
 
     [Fact]

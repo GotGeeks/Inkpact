@@ -367,23 +367,24 @@ public sealed class ReimportFieldsTests(PostgresFixture postgres) : ReimportHarn
     }
 
     [Fact]
-    public async Task A_reminder_that_was_delivered_stays_and_the_new_date_gets_a_reminder_of_its_own()
+    public async Task A_delivered_reminder_moves_with_the_due_date_and_goes_off_again_only_for_a_time_still_to_come()
     {
+        // DueOne and DueTwo are in the past: the import stores the reminder as delivered, so it never goes off late (run 2.6).
+        const string Later = "4102444800000"; // 2100-01-01
         await StartAsync();
         await ImportAsync(Library(todo: true, due: DueOne));
         var page = await PageOfAsync("plan");
-        await UseDbAsync(async db =>
-        {
-            await db.Reminders.ExecuteUpdateAsync(set => set.SetProperty(r => r.DeliveredAt, DateTimeOffset.UtcNow));
-            return 0;
-        });
+        (await RemindersAsync(page.Id)).ShouldHaveSingleItem().DeliveredAt.ShouldNotBeNull();
 
         await ImportAsync(Library(todo: true, due: DueTwo));
+        var moved = (await RemindersAsync(page.Id)).ShouldHaveSingleItem();
+        moved.RemindAt.ShouldBe(At(DueTwo));
+        moved.DeliveredAt.ShouldNotBeNull("a time that has passed sets nothing off");
 
-        var reminders = await RemindersAsync(page.Id);
-        reminders.Count.ShouldBe(2);
-        reminders.Single(r => r.DeliveredAt is not null).RemindAt.ShouldBe(At(DueOne));
-        reminders.Single(r => r.DeliveredAt is null).RemindAt.ShouldBe(At(DueTwo));
+        await ImportAsync(Library(todo: true, due: Later));
+        var again = (await RemindersAsync(page.Id)).ShouldHaveSingleItem();
+        again.RemindAt.ShouldBe(At(Later));
+        again.DeliveredAt.ShouldBeNull("a time still to come: it goes off then");
     }
 
     [Fact]

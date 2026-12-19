@@ -1,8 +1,10 @@
 namespace Inkpact.Data.Entities;
 
 /// <summary>
-/// A time at which a person wants to be reminded of a page. The Joplin import makes one for every to-do that has a due
-/// date. Nothing delivers them yet (phase 2); they are stored so that nothing is lost before that exists.
+/// A person's wish to be reminded of a to-do at its due date (run 2.6): one per person per page at most. Setting a due date
+/// makes one for whoever sets it (the Joplin import for whoever imports), the bell turns it on and off, and moving the due
+/// date moves it and sets it to go off again. The reminder job sends it once, as web push, when its time comes; one set for a
+/// time already past is stored as delivered, so it never goes off late.
 /// </summary>
 public class Reminder
 {
@@ -18,4 +20,13 @@ public class Reminder
     public DateTimeOffset? DeliveredAt { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Tries that no push service took, for want of a connection or an answer (run 2.6).</summary>
+    public int Attempts { get; set; }
+
+    /// <summary>
+    /// Not before then: the next try after a failed one, or the end of the lease of the round that is sending it now.
+    /// Null: when its time comes.
+    /// </summary>
+    public DateTimeOffset? NextAttemptAt { get; set; }
 }

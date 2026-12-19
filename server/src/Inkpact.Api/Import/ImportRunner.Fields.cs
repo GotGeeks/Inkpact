@@ -1,5 +1,6 @@
 using Inkpact.Api.Pages;
 using Inkpact.Api.Tags;
+using Inkpact.Api.Reminders;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -288,7 +289,7 @@ public sealed partial class ImportRunner
     {
         var page = await db.Pages.SingleAsync(p => p.Id == existing.InkpactId, cancellationToken);
         var now = time.GetUtcNow();
-        var oldDue = page.DueAt;
+        var before = new TodoState(page.IsTodo, page.DueAt);
 
         var retitled = plan.Title is { } newTitle && newTitle.Value != page.Title;
         if (plan.Title is { } title)
@@ -350,30 +351,12 @@ public sealed partial class ImportRunner
             await db.PageTags.Where(t => t.PageId == page.Id && remove.Contains(t.TagId)).ExecuteDeleteAsync(cancellationToken);
         }
 
-        if (plan.Due is not null && page.DueAt != oldDue && run.UserId is { } userId)
+        var after = new TodoState(page.IsTodo, page.DueAt);
+        if (after != before)
         {
-            // The reminder follows the due date: only the importing person's, and only one that has not been delivered.
-            var reminder = oldDue is { } old
-                ? await db.Reminders.FirstOrDefaultAsync(
-                    r => r.PageId == page.Id && r.UserId == userId && r.DeliveredAt == null && r.RemindAt == old, cancellationToken)
-                : null;
-            if (reminder is not null)
-            {
-                if (page.DueAt is { } moved)
-                {
-                    reminder.RemindAt = moved;
-                }
-                else
-                {
-                    db.Reminders.Remove(reminder);
-                }
-            }
-            else if (page.DueAt is { } added)
-            {
-                db.Reminders.Add(new Reminder { PageId = page.Id, UserId = userId, RemindAt = added, CreatedAt = now });
-            }
-
-            await db.SaveChangesAsync(cancellationToken);
+            // The reminders follow the due date as for a person's change (run 2.6): a due date where there was none reminds
+            // whoever imports.
+            await ReminderRules.FollowTodoAsync(db, page.Id, before, after, run.UserId, now, cancellationToken);
         }
     }
 

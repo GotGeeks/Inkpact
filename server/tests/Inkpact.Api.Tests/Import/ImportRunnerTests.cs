@@ -205,7 +205,10 @@ public sealed class ImportRunnerTests(PostgresFixture postgres) : IClassFixture<
         (await UseDbAsync(db => db.PageTags.AsNoTracking().Select(t => new { t.PageId, t.TagId }).ToListAsync()))
             .ShouldBe([new { PageId = plan.Id, TagId = tags.Single(t => t.Name == "urgent").Id }]);
         var reminder = (await UseDbAsync(db => db.Reminders.AsNoTracking().ToListAsync())).ShouldHaveSingleItem();
-        (reminder.PageId, reminder.UserId, reminder.RemindAt, reminder.DeliveredAt).ShouldBe((plan.Id, _userId, plan.DueAt!.Value, null));
+        (reminder.PageId, reminder.UserId, reminder.RemindAt).ShouldBe((plan.Id, _userId, plan.DueAt!.Value));
+        // The fixture's due date has passed: stored as delivered, so importing old to-dos sets nothing off (run 2.6).
+        plan.DueAt!.Value.ShouldBeLessThan(DateTimeOffset.UtcNow);
+        reminder.DeliveredAt.ShouldNotBeNull();
 
         // What a later import compares with: one row per item, and for a note the state of its document.
         var items = await UseDbAsync(db => db.ImportItems.AsNoTracking().ToListAsync());
