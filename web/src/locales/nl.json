@@ -176,7 +176,11 @@
     "link_expiry_invalid": "Kies een dag van vandaag tot over een jaar.",
     "link_password_too_short": "Het wachtwoord moet minstens {min} tekens hebben.",
     "link_password_too_long": "Het wachtwoord mag hooguit {max} tekens hebben.",
-    "too_many_links": "Een pagina kan hooguit {max} werkende links hebben. Trek er eerst een in."
+    "too_many_links": "Een pagina kan hooguit {max} werkende links hebben. Trek er eerst een in.",
+    "push_endpoint_not_allowed": "De pushdienst van deze browser staat niet op de lijst van de server. De beheerder kan hem toevoegen.",
+    "push_subscription_invalid": "De browser gaf de server een abonnement dat hij niet kan gebruiken.",
+    "push_subscription_not_found": "Herinneringen staan nu uit op dit apparaat. Zet ze weer aan om ze te krijgen.",
+    "push_failed": "De pushdienst nam de melding niet aan. Probeer het later nog eens."
   },
   "shell": {
     "sidebar": "Navigatie",
@@ -927,6 +931,20 @@
       "revokeFor": "Intrekken: de uitnodiging voor {email}",
       "revoked": "De uitnodiging voor {email} is ingetrokken: de link werkt niet meer.",
       "alreadyGone": "Die uitnodiging was al gebruikt of ingetrokken."
+    },
+    "reminders": {
+      "title": "Herinneringen op dit apparaat",
+      "description": "Een melding als een taak van je de deadline bereikt, ook als Inkpact dicht is. Alleen voor deze browser, tot je hier uitlogt.",
+      "switch": "Herinneringen tonen op dit apparaat",
+      "working": "Even geduld…",
+      "dismissed": "Herinneringen blijven uit: de browser kreeg geen toestemming om meldingen te tonen.",
+      "notReady": "Inkpact wordt nog klaargezet op dit apparaat. Probeer het zo nog eens.",
+      "test": "Stuur een testmelding",
+      "testSent": "Verstuurd. Hij verschijnt zo.",
+      "loadFailed": "Kon niet lezen of herinneringen aan staan.",
+      "unsupported": "Deze browser kan geen herinneringen tonen.",
+      "homeScreen": "Op een iPhone of iPad werken herinneringen alleen in Inkpact op het beginscherm: tik op Deel, dan Zet op beginscherm, en open het van daar.",
+      "blocked": "Meldingen zijn geblokkeerd voor Inkpact. Sta ze toe in de instellingen van de browser en open dit scherm opnieuw."
     }
   },
   "workspaces": {
@@ -1052,5 +1070,11 @@
       "revoked": "De link is ingetrokken.",
       "alreadyGone": "Die link was al ingetrokken."
     }
+  },
+  "push": {
+    "untitled": "Zonder titel",
+    "due": "Deadline {time}",
+    "testTitle": "Inkpact",
+    "testBody": "Herinneringen komen aan op dit apparaat."
   }
 }

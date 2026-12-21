@@ -1,4 +1,5 @@
 import { ApiError } from '../api'
+import { browserEnvironment, forgetDevice } from '../push/devicePush'
 import { useAuthStore } from '../stores/auth'
 import { useOfflineStore } from '../stores/offline'
 import { useSyncStore } from '../stores/sync'
@@ -12,7 +13,8 @@ export interface SignOutResult {
 
 /**
  * Signing this device out (the account menu, and the invite page for someone signed in as another account). Edits that
- * are not stored safely yet keep the person signed in. Once signed out, the pages the server has leave this device too.
+ * are not stored safely yet keep the person signed in. Once signed out, the pages the server has leave this device too,
+ * and so do its reminders (run 2.6).
  */
 export function useSignOut() {
   const auth = useAuthStore()
@@ -36,6 +38,9 @@ export function useSignOut() {
         .forgetAccount(userId)
         .catch((caught: unknown) => console.error('Cached pages could not be removed', caught))
     }
+    await forgetDevice(browserEnvironment()).catch((caught: unknown) =>
+      console.error('Reminders could not be turned off on this device', caught),
+    )
     return { signedOut: true, error }
   }
 }

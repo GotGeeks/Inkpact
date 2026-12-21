@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createAppI18n } from '../i18n'
+import { followLocale, forgetDevice } from '../push/devicePush'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
 import { useOfflineStore } from '../stores/offline'
@@ -10,9 +11,18 @@ import { useTreeStore } from '../stores/tree'
 import { fakeTree } from '../testing/treeFixtures'
 import UserMenu from './UserMenu.vue'
 
+// This device's reminders: the browser's subscription, which jsdom has none of.
+vi.mock('../push/devicePush', async (original) => ({
+  ...(await original<typeof import('../push/devicePush')>()),
+  followLocale: vi.fn(),
+  forgetDevice: vi.fn(),
+}))
+
 let wrapper: VueWrapper | null = null
 
 beforeEach(() => {
+  vi.mocked(followLocale).mockReset().mockResolvedValue(undefined)
+  vi.mocked(forgetDevice).mockReset().mockResolvedValue(undefined)
   localStorage.clear()
   document.documentElement.removeAttribute('data-theme')
 })
@@ -88,6 +98,7 @@ describe('UserMenu', () => {
     expect(i18n.global.locale.value).toBe('nl')
     expect(localStorage.getItem('inkpact.locale')).toBe('nl')
     expect(document.documentElement.lang).toBe('nl')
+    expect(followLocale).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'nl')
   })
 
   it('offers System, Light and Dark, with System marked until one is chosen', async () => {
@@ -290,6 +301,21 @@ describe('UserMenu', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
 
     expect(forget).toHaveBeenCalledExactlyOnceWith('u1')
+  })
+
+  it('turns reminders off on this device once signed out, and still goes on when that fails', async () => {
+    const { item, router } = await menu()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(forgetDevice).mockRejectedValue(new Error('no worker'))
+
+    item('Sign out').click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+
+    expect(forgetDevice).toHaveBeenCalledOnce()
+    expect(logged).toHaveBeenCalledWith(
+      'Reminders could not be turned off on this device',
+      expect.any(Error),
+    )
   })
 
   it('still goes to the login page when the device could not be cleared', async () => {

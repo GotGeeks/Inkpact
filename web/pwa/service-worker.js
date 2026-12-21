@@ -1,7 +1,11 @@
-/* The build replaces these values with the version and the complete list of static files. */
+/*
+ * The build replaces these values with the version, the complete list of static files, and the texts of a notification
+ * in each language (the push.* keys of the app's translations).
+ */
 const cacheName = 'inkpact-shell-__INKPACT_VERSION__'
 const files = __INKPACT_FILES__
 const staticFiles = new Set(files)
+const pushTexts = __INKPACT_PUSH_TEXTS__
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(files)))
@@ -79,4 +83,96 @@ self.addEventListener('fetch', (event) => {
       })(),
     )
   }
+})
+
+/** The texts in the language the device asked for, else English. */
+function textsFor(locale) {
+  return pushTexts[locale] ?? pushTexts.en
+}
+
+/**
+ * A reminder of a to-do, or the test from Settings (run 2.6). The message says only what the notification shows; a page
+ * id that is not one is left out, so a click never opens an address the message made up.
+ */
+function notificationFor(message) {
+  const locale = typeof message?.locale === 'string' ? message.locale : 'en'
+  const texts = textsFor(locale)
+  const options = { icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', lang: locale }
+  if (message?.type === 'test') {
+    return {
+      title: texts.testTitle,
+      options: { ...options, body: texts.testBody, tag: 'inkpact-test' },
+    }
+  }
+  if (message?.type !== 'reminder') return null
+
+  const pageId =
+    typeof message.pageId === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.pageId)
+      ? message.pageId
+      : null
+  const title =
+    typeof message.title === 'string' && message.title.trim() !== ''
+      ? message.title
+      : texts.untitled
+  const due = new Date(message.dueAt)
+  const body = Number.isNaN(due.getTime())
+    ? undefined
+    : texts.due.replace(
+        '{time}',
+        new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(due),
+      )
+  // One notification per page: a reminder of the same to-do again replaces the one still showing.
+  return {
+    title,
+    options: { ...options, body, tag: pageId ?? 'inkpact-reminder', data: { pageId } },
+  }
+}
+
+self.addEventListener('push', (event) => {
+  let message = null
+  try {
+    message = event.data?.json() ?? null
+  } catch {
+    // Not a message of this server's: nothing to show.
+  }
+  const notification = notificationFor(message)
+  if (!notification) return
+  event.waitUntil(self.registration.showNotification(notification.title, notification.options))
+})
+
+/**
+ * A window running the app: of this origin, and not an attachment, an API answer or a static file opened on its own,
+ * which would not hear the message.
+ */
+function isAppWindow(client) {
+  const url = new URL(client.url)
+  return (
+    url.origin === self.location.origin &&
+    !/^\/(?:api|assets|icons)(?:\/|$)/.test(url.pathname) &&
+    !staticFiles.has(url.pathname)
+  )
+}
+
+/**
+ * A tap on a notification: an open Inkpact window comes forward and its router opens the page (keeping what it has
+ * loaded), or a new window opens there. A browser may refuse to focus a window; the page opens in it all the same.
+ */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const pageId = event.notification.data?.pageId ?? null
+  event.waitUntil(
+    (async () => {
+      const windows = (
+        await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      ).filter(isAppWindow)
+      const open = windows.find((client) => client.focused) ?? windows[0]
+      if (!open) {
+        await self.clients.openWindow(pageId ? `/p/${pageId}` : '/')
+        return
+      }
+      if (pageId) open.postMessage({ type: 'open-page', pageId })
+      await open.focus().catch(() => undefined)
+    })(),
+  )
 })

@@ -24,9 +24,10 @@ export default tseslint.config(
       '@intlify/vue-i18n/no-raw-text': 'error',
       '@intlify/vue-i18n/no-missing-keys': 'error',
       // export.readme.* is read by the server (built into it), which writes the README of an export in the person's language.
+      // push.* is read by pwa/build.ts, which puts a notification's texts into the service worker.
       '@intlify/vue-i18n/no-unused-keys': [
         'error',
-        { extensions: ['.ts', '.vue'], ignores: ['/^export\\.readme\\./'] },
+        { extensions: ['.ts', '.vue'], ignores: ['/^export\\.readme\\./', '/^push\\./'] },
       ],
       '@intlify/vue-i18n/no-missing-keys-in-other-locales': 'error',
       '@intlify/vue-i18n/no-v-html': 'error',

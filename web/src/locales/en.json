@@ -176,7 +176,11 @@
     "link_expiry_invalid": "Choose a day from today up to a year from now.",
     "link_password_too_short": "The password needs at least {min} characters.",
     "link_password_too_long": "The password can have at most {max} characters.",
-    "too_many_links": "A page can have at most {max} links that work. Revoke one first."
+    "too_many_links": "A page can have at most {max} links that work. Revoke one first.",
+    "push_endpoint_not_allowed": "This browser’s push service is not one the server sends to. Its administrator can add it.",
+    "push_subscription_invalid": "The browser gave the server a subscription it cannot use.",
+    "push_subscription_not_found": "Reminders are off on this device now. Turn them on again to get them.",
+    "push_failed": "The push service did not take the notification. Try again later."
   },
   "shell": {
     "sidebar": "Navigation",
@@ -927,6 +931,20 @@
       "revokeFor": "Revoke the invite for {email}",
       "revoked": "The invite for {email} is revoked: its link no longer works.",
       "alreadyGone": "That invite was already used or revoked."
+    },
+    "reminders": {
+      "title": "Reminders on this device",
+      "description": "A notification when a to-do of yours is due, also when Inkpact is closed. It is for this browser only, until you sign out here.",
+      "switch": "Show reminders on this device",
+      "working": "One moment…",
+      "dismissed": "Reminders stay off: the browser did not get permission to show notifications.",
+      "notReady": "Inkpact is still being set up on this device. Try again in a moment.",
+      "test": "Send a test notification",
+      "testSent": "Sent. It should appear in a moment.",
+      "loadFailed": "Whether reminders are on could not be read.",
+      "unsupported": "This browser cannot show reminders.",
+      "homeScreen": "On an iPhone or iPad, reminders work only in Inkpact added to the home screen: tap Share, then Add to Home Screen, and open it from there.",
+      "blocked": "Notifications are blocked for Inkpact. Allow them in the browser’s settings, then open this screen again."
     }
   },
   "workspaces": {
@@ -1052,5 +1070,11 @@
       "revoked": "The link was revoked.",
       "alreadyGone": "That link was already revoked."
     }
+  },
+  "push": {
+    "untitled": "Untitled",
+    "due": "Due {time}",
+    "testTitle": "Inkpact",
+    "testBody": "Reminders reach this device."
   }
 }
