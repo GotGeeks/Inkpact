@@ -29,8 +29,8 @@ const on = ref<boolean | null>(null)
 const loadFailed = ref(false)
 const busy = ref(false)
 const testing = ref(false)
-/** What the last action came to, said in a status line: permission not given, or a test sent. */
-const notice = ref<'dismissed' | 'testSent' | null>(null)
+/** What the last action came to, said in a status line: permission not given, the worker not running yet, a test sent. */
+const notice = ref<'dismissed' | 'notReady' | 'testSent' | null>(null)
 const actionError = ref<string | null>(null)
 
 const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : 'unknown')
@@ -62,7 +62,7 @@ async function toggle(event: Event) {
     if (wanted) {
       const result = await turnOn(env, locale.value)
       if (result === 'on') on.value = true
-      else if (result === 'dismissed') notice.value = 'dismissed'
+      else if (result === 'dismissed' || result === 'notReady') notice.value = result
       else support.value = result
     } else {
       await turnOff(env)
@@ -142,6 +142,9 @@ async function test() {
       <p v-if="busy" role="status" class="text-body-sm">{{ t('settings.reminders.working') }}</p>
       <p v-if="notice === 'dismissed'" role="status" class="text-body-sm">
         {{ t('settings.reminders.dismissed') }}
+      </p>
+      <p v-else-if="notice === 'notReady'" role="status" class="text-body-sm">
+        {{ t('settings.reminders.notReady') }}
       </p>
 
       <div v-if="on" class="flex flex-wrap items-center gap-space-md">

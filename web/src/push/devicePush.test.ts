@@ -8,10 +8,14 @@ import {
   sendTest,
   turnOff,
   turnOn,
+  WORKER_WAIT_MS,
 } from './devicePush'
 import { endpoint, fakeBrowser, fakeSubscription, serverKey, serverKeyBytes } from './fakeBrowser'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 const key: Route = {
   method: 'GET',
@@ -152,6 +156,25 @@ describe('turnOn', () => {
     expect(denied.pushManager.subscribe).not.toHaveBeenCalled()
     expect(dismissed.pushManager.subscribe).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('waits for a worker that is still starting, and says to try again when it does not run in time', async () => {
+    vi.useFakeTimers()
+    const fetchMock = stubApi([])
+    const { env, pushManager } = fakeBrowser({ permission: 'granted', running: false })
+
+    const result = turnOn(env, 'en')
+    await vi.advanceTimersByTimeAsync(WORKER_WAIT_MS)
+
+    expect(await result).toBe('notReady')
+    expect(pushManager.subscribe).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('cannot without a service worker at all', async () => {
+    expect(await turnOn(fakeBrowser({ permission: 'granted', worker: false }).env, 'en')).toBe(
+      'unsupported',
+    )
   })
 
   it('unsubscribes the browser again when the server refuses the subscription', async () => {

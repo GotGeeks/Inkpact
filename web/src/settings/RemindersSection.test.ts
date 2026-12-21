@@ -109,6 +109,17 @@ describe('RemindersSection', () => {
     expect(section.text()).toContain('did not get permission')
   })
 
+  it('stays off and says to try again while the device is still being set up', async () => {
+    vi.mocked(turnOn).mockResolvedValue('notReady')
+    const { section, switchInput, flip } = await open()
+    await flip(true)
+
+    expect(switchInput().element.checked).toBe(false)
+    expect(section.get('[role="status"]').text()).toBe(
+      'Inkpact is still being set up on this device. Try again in a moment.',
+    )
+  })
+
   it('says they are blocked once the person refused permission', async () => {
     vi.mocked(turnOn).mockResolvedValue('blocked')
     const { section, switchInput, flip } = await open()

@@ -25,13 +25,19 @@ const amsterdamIntl = {
 interface FakeWindow {
   id: string
   url: string
+  focused?: boolean
   focus: ReturnType<typeof vi.fn>
   postMessage: ReturnType<typeof vi.fn>
 }
 
 function startWorker(
   windows: FakeWindow[] = [
-    { id: 'tab', url: `${appOrigin}/`, focus: vi.fn(), postMessage: vi.fn() },
+    {
+      id: 'tab',
+      url: `${appOrigin}/`,
+      focus: vi.fn().mockResolvedValue(undefined),
+      postMessage: vi.fn(),
+    },
   ],
 ) {
   const listeners = new Map<string, (event: unknown) => void>()
@@ -172,7 +178,12 @@ describe('push', () => {
 
 describe('a tap on a notification', () => {
   it('brings an open Inkpact window forward and asks it to open the page', async () => {
-    const tab = { id: 'tab', url: `${appOrigin}/todos`, focus: vi.fn(), postMessage: vi.fn() }
+    const tab = {
+      id: 'tab',
+      url: `${appOrigin}/todos`,
+      focus: vi.fn().mockResolvedValue(undefined),
+      postMessage: vi.fn(),
+    }
     const { self, click } = startWorker([tab])
 
     const notification = await click({ pageId })
@@ -183,6 +194,58 @@ describe('a tap on a notification', () => {
     expect(self.clients.openWindow).not.toHaveBeenCalled()
   })
 
+  it('takes the focused window of several', async () => {
+    const other = {
+      id: 'a',
+      url: `${appOrigin}/trash`,
+      focus: vi.fn().mockResolvedValue(undefined),
+      postMessage: vi.fn(),
+    }
+    const focused = {
+      id: 'b',
+      url: `${appOrigin}/todos`,
+      focused: true,
+      focus: vi.fn().mockResolvedValue(undefined),
+      postMessage: vi.fn(),
+    }
+    const { click } = startWorker([other, focused])
+    await click({ pageId })
+    expect(focused.postMessage).toHaveBeenCalledOnce()
+    expect(other.postMessage).not.toHaveBeenCalled()
+  })
+
+  it('opens the page in the window when the browser refuses to focus it', async () => {
+    const tab = {
+      id: 'tab',
+      url: `${appOrigin}/`,
+      focus: vi.fn().mockRejectedValue(new Error('InvalidAccessError')),
+      postMessage: vi.fn(),
+    }
+    const { click } = startWorker([tab])
+    await click({ pageId })
+    expect(tab.postMessage).toHaveBeenCalledWith({ type: 'open-page', pageId })
+  })
+
+  it('passes over a tab that is not the app, such as an attachment, and opens a new window', async () => {
+    const attachment = {
+      id: 'file',
+      url: `${appOrigin}/api/attachments/0190a4c2-0000-7000-8000-000000000000`,
+      focus: vi.fn().mockResolvedValue(undefined),
+      postMessage: vi.fn(),
+    }
+    const elsewhere = {
+      id: 'x',
+      url: 'https://elsewhere.example/',
+      focus: vi.fn().mockResolvedValue(undefined),
+      postMessage: vi.fn(),
+    }
+    const { self, click } = startWorker([attachment, elsewhere])
+    await click({ pageId })
+    expect(attachment.focus).not.toHaveBeenCalled()
+    expect(elsewhere.focus).not.toHaveBeenCalled()
+    expect(self.clients.openWindow).toHaveBeenCalledWith(`/p/${pageId}`)
+  })
+
   it('opens a new window on the page when none is open', async () => {
     const { self, click } = startWorker([])
     await click({ pageId })
@@ -190,7 +253,12 @@ describe('a tap on a notification', () => {
   })
 
   it('brings the window forward and opens nothing for the test notification', async () => {
-    const tab = { id: 'tab', url: `${appOrigin}/settings`, focus: vi.fn(), postMessage: vi.fn() }
+    const tab = {
+      id: 'tab',
+      url: `${appOrigin}/settings`,
+      focus: vi.fn().mockResolvedValue(undefined),
+      postMessage: vi.fn(),
+    }
     const { self, click } = startWorker([tab])
     await click(undefined)
     expect(tab.focus).toHaveBeenCalledOnce()

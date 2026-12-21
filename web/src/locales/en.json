@@ -938,6 +938,7 @@
       "switch": "Show reminders on this device",
       "working": "One moment…",
       "dismissed": "Reminders stay off: the browser did not get permission to show notifications.",
+      "notReady": "Inkpact is still being set up on this device. Try again in a moment.",
       "test": "Send a test notification",
       "testSent": "Sent. It should appear in a moment.",
       "loadFailed": "Whether reminders are on could not be read.",

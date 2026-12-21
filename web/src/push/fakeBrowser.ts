@@ -29,6 +29,8 @@ export function fakeBrowser(
     asked?: NotificationPermission
     subscription?: FakeSubscription | null
     worker?: boolean
+    /** Whether the worker runs; false is a first visit, while it is still storing the app. */
+    running?: boolean
     push?: boolean
     appleMobile?: boolean
     standalone?: boolean
@@ -57,6 +59,8 @@ export function fakeBrowser(
         ? undefined
         : ({
             getRegistration: vi.fn(async () => ({ pushManager })),
+            ready:
+              options.running === false ? new Promise(() => {}) : Promise.resolve({ pushManager }),
           } as unknown as PushEnvironment['serviceWorker']),
     notification: options.push === false ? undefined : notification,
     hasPushManager: options.push !== false,

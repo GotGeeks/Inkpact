@@ -6,7 +6,7 @@ import { api, ApiError } from '../api'
  */
 export interface PushEnvironment {
   /** The service worker container; undefined where the browser has none. */
-  readonly serviceWorker: Pick<ServiceWorkerContainer, 'getRegistration'> | undefined
+  readonly serviceWorker: Pick<ServiceWorkerContainer, 'getRegistration' | 'ready'> | undefined
   /** The notification permission; undefined where the browser has no notifications. */
   readonly notification:
     | {
@@ -105,8 +105,29 @@ async function store(subscription: PushSubscription, locale: string) {
   })
 }
 
-/** What turning reminders on came to: `on`, or the permission refused for good (`blocked`) or for now (`dismissed`). */
-export type TurnOnResult = 'on' | 'blocked' | 'dismissed' | 'unsupported'
+/**
+ * What turning reminders on came to: `on`; the permission refused for good (`blocked`) or for now (`dismissed`); or
+ * `notReady`, the service worker not running yet (the first visit, while it stores the app), so try again in a moment.
+ */
+export type TurnOnResult = 'on' | 'blocked' | 'dismissed' | 'notReady' | 'unsupported'
+
+/** How long turning on waits for the service worker to run, on a first visit while it stores the app. */
+export const WORKER_WAIT_MS = 10_000
+
+/** The worker's registration once it runs: subscribing needs an active worker. Null when it does not run in time. */
+async function activeRegistration(
+  container: NonNullable<PushEnvironment['serviceWorker']>,
+): Promise<ServiceWorkerRegistration | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), WORKER_WAIT_MS)
+  })
+  try {
+    return await Promise.race([container.ready, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /**
  * Turns reminders on: asks for permission first (browsers allow it only while handling the click, so nothing is awaited
@@ -121,8 +142,9 @@ export async function turnOn(env: PushEnvironment, locale: string): Promise<Turn
   if (permission === 'denied') return 'blocked'
   if (permission !== 'granted') return 'dismissed'
 
-  const registration = await env.serviceWorker?.getRegistration()
-  if (!registration) return 'unsupported'
+  if (!env.serviceWorker) return 'unsupported'
+  const registration = await activeRegistration(env.serviceWorker)
+  if (!registration) return 'notReady'
   const { publicKey } = await api<{ publicKey: string }>('GET', '/api/push/key')
   const key = fromBase64Url(publicKey)
   let subscription = await registration.pushManager.getSubscription()

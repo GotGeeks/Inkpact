@@ -142,22 +142,37 @@ self.addEventListener('push', (event) => {
 })
 
 /**
+ * A window running the app: of this origin, and not an attachment, an API answer or a static file opened on its own,
+ * which would not hear the message.
+ */
+function isAppWindow(client) {
+  const url = new URL(client.url)
+  return (
+    url.origin === self.location.origin &&
+    !/^\/(?:api|assets|icons)(?:\/|$)/.test(url.pathname) &&
+    !staticFiles.has(url.pathname)
+  )
+}
+
+/**
  * A tap on a notification: an open Inkpact window comes forward and its router opens the page (keeping what it has
- * loaded), or a new window opens there.
+ * loaded), or a new window opens there. A browser may refuse to focus a window; the page opens in it all the same.
  */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const pageId = event.notification.data?.pageId ?? null
   event.waitUntil(
     (async () => {
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      const open = windows.find((client) => new URL(client.url).origin === self.location.origin)
-      if (open) {
-        await open.focus()
-        if (pageId) open.postMessage({ type: 'open-page', pageId })
+      const windows = (
+        await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      ).filter(isAppWindow)
+      const open = windows.find((client) => client.focused) ?? windows[0]
+      if (!open) {
+        await self.clients.openWindow(pageId ? `/p/${pageId}` : '/')
         return
       }
-      await self.clients.openWindow(pageId ? `/p/${pageId}` : '/')
+      if (pageId) open.postMessage({ type: 'open-page', pageId })
+      await open.focus().catch(() => undefined)
     })(),
   )
 })

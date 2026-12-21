@@ -938,6 +938,7 @@
       "switch": "Herinneringen tonen op dit apparaat",
       "working": "Even geduld…",
       "dismissed": "Herinneringen blijven uit: de browser kreeg geen toestemming om meldingen te tonen.",
+      "notReady": "Inkpact wordt nog klaargezet op dit apparaat. Probeer het zo nog eens.",
       "test": "Stuur een testmelding",
       "testSent": "Verstuurd. Hij verschijnt zo.",
       "loadFailed": "Kon niet lezen of herinneringen aan staan.",
