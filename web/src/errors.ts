@@ -142,6 +142,8 @@ export function useErrorMessage() {
         return t('errors.todo_due_invalid')
       case 'page_not_todo':
         return t('errors.page_not_todo')
+      case 'reminder_no_due':
+        return t('errors.reminder_no_due')
       case 'tag_name_empty':
         return t('errors.tag_name_empty')
       case 'tag_name_too_long':

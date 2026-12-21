@@ -38,6 +38,7 @@ defineProps<{
     | 'history'
     | 'todo'
     | 'todoDone'
+    | 'bell'
 }>()
 
 const paths = {
@@ -76,6 +77,7 @@ const paths = {
   history: 'M3 12a9 9 0 1 0 2.6-6.4M3 4v4h4M12 7v5l3 2',
   todo: 'M5 5h14v14H5z',
   todoDone: 'M5 5h14v14H5zM8.5 12l2.5 2.5 4.5-5',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
 } as const
 </script>
 

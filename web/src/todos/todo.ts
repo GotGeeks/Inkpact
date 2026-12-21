@@ -1,39 +1,58 @@
 import type { PageNode, TodoFields } from '../tree/types'
 
-/** A page's to-do fields with a change applied, as the server applies it (run 2.5), for the tree to show at once. */
-export function withTodoFields(page: PageNode, fields: TodoFields, now: string): PageNode {
-  const isTodo = fields.isTodo ?? page.isTodo ?? false
-  // The server leaves the three out for a page that is not a to-do: so does this.
+/** A page without its to-do fields, as the server sends a page that is not a to-do. */
+function withoutTodoFields(page: PageNode): PageNode {
   const rest: PageNode = { ...page }
   delete rest.isTodo
   delete rest.completedAt
   delete rest.dueAt
+  delete rest.reminder
+  return rest
+}
+
+/**
+ * A page's to-do fields with a change applied, as the server applies it (run 2.5), for the tree to show at once. The
+ * person's reminder follows the server's rules (run 2.6): a due date where there was none reminds the one who set it, a
+ * due date that moves keeps it, and without a due date, or no longer a to-do, there is none.
+ */
+export function withTodoFields(page: PageNode, fields: TodoFields, now: string): PageNode {
+  const isTodo = fields.isTodo ?? page.isTodo ?? false
+  // The server leaves these out for a page that is not a to-do: so does this.
+  const rest = withoutTodoFields(page)
   if (!isTodo) return rest
   let completedAt = page.completedAt
   if (fields.completed === true) completedAt ??= now
   else if (fields.completed === false) completedAt = undefined
   const dueAt = fields.dueAt === undefined ? page.dueAt : (fields.dueAt ?? undefined)
+  const hadDue = page.isTodo === true && page.dueAt !== undefined
+  const reminder = dueAt !== undefined && (hadDue ? page.reminder === true : true)
   return {
     ...rest,
     isTodo: true,
     ...(completedAt ? { completedAt } : {}),
     ...(dueAt ? { dueAt } : {}),
+    ...(reminder ? { reminder } : {}),
   }
 }
 
-/** A page with the to-do fields of another version of it, and nothing else of that version. */
+/** A page with the to-do fields of another version of it (the person's reminder too), and nothing else of that version. */
 export function withTodoFieldsOf(page: PageNode, from: PageNode): PageNode {
-  const next: PageNode = { ...page }
-  delete next.isTodo
-  delete next.completedAt
-  delete next.dueAt
+  const next = withoutTodoFields(page)
   if (!from.isTodo) return next
   return {
     ...next,
     isTodo: true,
     ...(from.completedAt ? { completedAt: from.completedAt } : {}),
     ...(from.dueAt ? { dueAt: from.dueAt } : {}),
+    ...(from.reminder ? { reminder: true } : {}),
   }
+}
+
+/** A page with the person's reminder on or off (run 2.6). */
+export function withReminder(page: PageNode, on: boolean): PageNode {
+  const next: PageNode = { ...page }
+  delete next.reminder
+  return on ? { ...next, reminder: true } : next
 }
 
 export function isDone(page: Pick<PageNode, 'isTodo' | 'completedAt'>): boolean {

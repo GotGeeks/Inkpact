@@ -272,8 +272,26 @@ describe('TodosView', () => {
     expect(count.get('[aria-hidden="true"]').text()).toBe('2')
   })
 
+  it('shows a small bell, in words for a screen reader, on the to-dos with a reminder (run 2.6)', async () => {
+    await open('/todos', {
+      pages: library({ Soon: { isTodo: true, dueAt: at(18, 17), reminder: true } }),
+    })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="todos-today"]').exists()).toBe(true))
+
+    const marks = wrapper!.findAll('[data-testid="todo-reminder"]')
+    expect(marks).toHaveLength(1)
+    expect(marks[0]!.element.closest('li')!.textContent).toContain('Soon')
+    expect(marks[0]!.text()).toBe('Reminder on')
+    // Part of the row's link, so the link says it too.
+    expect(marks[0]!.element.closest('a')).not.toBeNull()
+  })
+
   it('says it in Dutch', async () => {
-    await open('/todos', { pages: library() }, 'nl')
+    await open(
+      '/todos',
+      { pages: library({ Soon: { isTodo: true, dueAt: at(18, 17), reminder: true } }) },
+      'nl',
+    )
     await vi.waitFor(() =>
       expect(wrapper!.find('[data-testid="todos-overdue"]').exists()).toBe(true),
     )
@@ -283,5 +301,6 @@ describe('TodosView', () => {
     expect(wrapper!.get('[data-testid="todos-today"] [data-testid="todo-due"]').text()).toBe(
       'Vandaag, 17:00',
     )
+    expect(wrapper!.get('[data-testid="todo-reminder"]').text()).toBe('Herinnering aan')
   })
 })

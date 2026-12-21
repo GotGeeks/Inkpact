@@ -5,9 +5,19 @@ import { mountAt } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import { toLocalInput } from '../todos/todo'
 
+// Whether this device shows reminders (run 2.6): the bell's hint asks it; the rest of the module is the real one.
+const devicePush = vi.hoisted(() => ({ showsReminders: vi.fn() }))
+vi.mock('../push/devicePush', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../push/devicePush')>()),
+  showsReminders: devicePush.showsReminders,
+}))
+
 let wrapper: VueWrapper | null = null
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  devicePush.showsReminders.mockReset().mockResolvedValue(true)
+})
 afterEach(() => {
   wrapper?.unmount()
   wrapper = null
@@ -444,6 +454,166 @@ describe('To-dos (run 2.5)', () => {
       'Klaar: Milk',
     )
     expect(listRow('Milk').get('[data-testid="todo-due"]').text()).toMatch(/^Te laat: /)
+  })
+})
+
+describe('the bell (run 2.6)', () => {
+  const FUTURE = '2099-03-01T09:30:00.000Z'
+  const home = outline(['Home', '  Milk', '  Eggs', '  Bread']).map((page) =>
+    page.id === 'Milk'
+      ? { ...page, isTodo: true, dueAt: FUTURE }
+      : page.id === 'Eggs'
+        ? { ...page, isTodo: true }
+        : page.id === 'Bread'
+          ? { ...page, isTodo: true, dueAt: FUTURE, reminder: true }
+          : page,
+  )
+  const bell = () => wrapper!.get('[data-testid="page-todo-reminder"]')
+  const hint = () => wrapper!.find('[data-testid="page-todo-device-off"]')
+  const reminderWrites = (server: { writes: () => { method: string; path: string }[] }) =>
+    server.writes().filter((write) => write.path.endsWith('/reminder'))
+
+  it('is on a to-do with a due date, pressed when the person has a reminder, and on none without one', async () => {
+    await open('/p/Bread', { pages: home })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+    expect(bell().attributes('aria-pressed')).toBe('true')
+    expect(bell().text()).toBe('Remind me')
+    wrapper!.unmount()
+
+    await open('/p/Milk', { pages: home })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+    expect(bell().attributes('aria-pressed')).toBe('false')
+    wrapper!.unmount()
+
+    await open('/p/Eggs', { pages: home })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+    expect(wrapper!.find('[data-testid="page-todo-reminder"]').exists()).toBe(false)
+  })
+
+  it('turns the reminder on and off, and says nothing more when this device shows reminders', async () => {
+    const { server } = await open('/p/Milk', { pages: home })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    await bell().trigger('click')
+    await flushPromises()
+    expect(bell().attributes('aria-pressed')).toBe('true')
+    expect(devicePush.showsReminders).toHaveBeenCalledOnce()
+    expect(hint().exists()).toBe(false)
+    await bell().trigger('click')
+    await flushPromises()
+
+    expect(bell().attributes('aria-pressed')).toBe('false')
+    expect(reminderWrites(server)).toEqual([
+      { method: 'PUT', path: '/api/pages/Milk/reminder', body: {} },
+      { method: 'DELETE', path: '/api/pages/Milk/reminder', body: {} },
+    ])
+  })
+
+  it('leads to Settings when it is turned on and this device shows no reminders, until it is off', async () => {
+    devicePush.showsReminders.mockResolvedValue(false)
+    const { router } = await open('/p/Milk', { pages: home })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    await bell().trigger('click')
+    await flushPromises()
+    expect(hint().text()).toContain('This device does not show reminders.')
+    const link = hint().get('a')
+    expect(link.text()).toBe('Turn them on in Settings')
+    expect(link.attributes('href')).toBe(router.resolve({ name: 'settings' }).href)
+
+    await bell().trigger('click')
+    await flushPromises()
+    expect(hint().exists()).toBe(false)
+  })
+
+  it('does not ask the device when the page opens with the bell on', async () => {
+    devicePush.showsReminders.mockResolvedValue(false)
+    await open('/p/Bread', { pages: home })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+    await flushPromises()
+
+    expect(devicePush.showsReminders).not.toHaveBeenCalled()
+    expect(hint().exists()).toBe(false)
+  })
+
+  it('says nothing when whether the device shows reminders cannot be told', async () => {
+    devicePush.showsReminders.mockRejectedValue(new TypeError('Failed to fetch'))
+    await open('/p/Milk', { pages: home })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    await bell().trigger('click')
+    await flushPromises()
+
+    expect(bell().attributes('aria-pressed')).toBe('true')
+    expect(hint().exists()).toBe(false)
+  })
+
+  it('comes on with a first due date, which reminds the one who sets it, and asks the device then', async () => {
+    devicePush.showsReminders.mockResolvedValue(false)
+    const { server } = await open('/p/Eggs', { pages: home })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+    const dueAt = new Date(2099, 3, 2, 8, 15).toISOString()
+    // What the tree reads after the change: the server turned the reminder on for the one who set the date.
+    server.setPages(
+      home.map((page) => (page.id === 'Eggs' ? { ...page, dueAt, reminder: true } : page)),
+    )
+
+    const due = wrapper!.get<HTMLInputElement>('#page-todo-due')
+    await due.setValue('2099-04-02T08:15')
+    await due.trigger('change')
+    await flushPromises()
+
+    expect(bell().attributes('aria-pressed')).toBe('true')
+    expect(hint().exists()).toBe(true)
+  })
+
+  it('is there for someone who may only read the page, who may turn it on', async () => {
+    const { server } = await open('/p/Milk', { pages: home, role: 'viewer' })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    await bell().trigger('click')
+    await flushPromises()
+
+    expect(reminderWrites(server)).toEqual([
+      { method: 'PUT', path: '/api/pages/Milk/reminder', body: {} },
+    ])
+  })
+
+  it('is not there for a to-do in the trash', async () => {
+    await open('/p/Old', {
+      pages: home,
+      trash: [{ ...outline(['Old'])[0]!, isTodo: true, dueAt: FUTURE }],
+    })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    expect(wrapper!.find('[data-testid="page-todo-reminder"]').exists()).toBe(false)
+  })
+
+  it('shows a small bell, in words for a screen reader, on the rows of open to-dos with a reminder', async () => {
+    const lists = home.map((page) =>
+      page.id === 'Milk' ? { ...page, completedAt: '2026-12-01T10:00:00Z', reminder: true } : page,
+    )
+    await open('/p/Home', { pages: lists })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+
+    const marks = wrapper!
+      .get('[data-testid="child-pages"]')
+      .findAll('[data-testid="todo-reminder"]')
+    expect(marks).toHaveLength(1)
+    expect(marks[0]!.element.closest('li')!.textContent).toContain('Bread')
+    expect(marks[0]!.text()).toBe('Reminder on')
+  })
+
+  it('says it in Dutch', async () => {
+    devicePush.showsReminders.mockResolvedValue(false)
+    await open('/p/Milk', { pages: home }, 'nl')
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    expect(bell().text()).toBe('Herinner me')
+    await bell().trigger('click')
+    await flushPromises()
+    expect(hint().text()).toContain('Dit apparaat toont geen herinneringen.')
+    expect(hint().get('a').text()).toBe('Zet ze aan in Instellingen')
   })
 })
 

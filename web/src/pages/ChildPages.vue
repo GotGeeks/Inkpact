@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useTreeStore } from '../stores/tree'
+import ReminderMark from '../todos/ReminderMark.vue'
 import TodoCheckbox from '../todos/TodoCheckbox.vue'
 import { isDone, isOverdue } from '../todos/todo'
 import { useDueText } from '../todos/useDueText'
@@ -61,6 +62,7 @@ const dues = computed(() => new Map(children.value.map((child) => [child.id, due
             data-testid="todo-due"
             >{{ dues.get(child.id)!.text }}</span
           >
+          <ReminderMark v-if="child.isTodo && child.reminder && !isDone(child)" />
           <!-- A page with pages of its own (a notebook) says how many, which is how it is told from a note here. -->
           <span v-if="countOf(child.id) > 0" class="shrink-0 text-label-md text-on-surface-variant">
             {{ t('page.childCount', { count: n(countOf(child.id)) }, countOf(child.id)) }}
