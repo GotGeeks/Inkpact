@@ -476,23 +476,29 @@ export const useTreeStore = defineStore('tree', () => {
     tail: Promise<unknown>
     truth: boolean
     shown: PageNode | undefined
-    failed: boolean
   }
   const reminderQueues = new Map<string, ReminderQueue>()
 
   /**
-   * Turns the person's reminder of a to-do on or off (run 2.6). The tree shows it at once; after the last change on its
-   * way, a page the tree still shows as this left it gets what the server has, so a refused change is taken back, with
-   * the tree's notice. After a refusal the tree is read again, as the page may have changed (no longer a to-do, no due
-   * date, in the trash). A change the server took needs no new read: a reminder changes nothing else in the tree.
-   * Returns whether the server took this change.
+   * Turns the person's reminder of a to-do on or off (run 2.6). The tree shows it at once. After the last change on its
+   * way, the tree is read again, as after a to-do change: that read is newer than any read started before the server
+   * took the change, so none of those can bring the old bell back, and a refused change is taken back (with the tree's
+   * notice). When the tree cannot be read, a page it still shows as this left it gets what the server last said. That
+   * starts from the server's word, not the tree's: while a to-do change is on its way, the tree may show a bell that
+   * change only guessed (a first due date turns it on). Returns whether the server took this change.
    */
   async function setReminder(id: string, on: boolean): Promise<boolean> {
     const current = byId.value.get(id)
     let queue = reminderQueues.get(id)
     if (!queue) {
-      const truth = current?.reminder === true
-      queue = { pending: 0, tail: Promise.resolve(), truth, shown: undefined, failed: false }
+      const todo = todoQueues.get(id)
+      const known = todo ? (todo.last?.page ?? todo.base) : current
+      queue = {
+        pending: 0,
+        tail: Promise.resolve(),
+        truth: known?.reminder === true,
+        shown: undefined,
+      }
       reminderQueues.set(id, queue)
     }
     if (current) {
@@ -510,15 +516,15 @@ export const useTreeStore = defineStore('tree', () => {
       queue.truth = on
       taken = true
     } catch (error) {
-      queue.failed = true
       tellFailure(error)
     }
     if (--queue.pending > 0) return taken
 
     reminderQueues.delete(id)
-    const { shown, truth, failed } = queue
-    if (shown && toRaw(byId.value.get(id)) === shown) replacePage(withReminder(shown, truth))
-    if (failed) await load().catch(() => undefined)
+    const read = await load().catch(() => false)
+    const { shown, truth } = queue
+    if (!read && shown && toRaw(byId.value.get(id)) === shown)
+      replacePage(withReminder(shown, truth))
     return taken
   }
 

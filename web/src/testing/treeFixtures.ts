@@ -411,8 +411,18 @@ export function fakeTree(
       if (method === 'PUT') favorites.push(pageId)
       return new Response(null, { status: 204 })
     }
-    // The bell (run 2.6): taken, without changing what reading gives.
-    if (/^\/api\/pages\/[^/]+\/reminder$/.test(path)) return new Response(null, { status: 204 })
+    // The bell (run 2.6): taken, and the tree read next says so, as the server's tree is read for the one who asks.
+    const bellOf = /^\/api\/pages\/([^/]+)\/reminder$/.exec(path)
+    if (bellOf) {
+      const pageId = decodeURIComponent(bellOf[1]!)
+      pages = pages.map((p) => {
+        if (p.id !== pageId) return p
+        const next: PageNode = { ...p }
+        delete next.reminder
+        return method === 'PUT' ? { ...next, reminder: true } : next
+      })
+      return new Response(null, { status: 204 })
+    }
     const visited = /^\/api\/pages\/([^/]+)\/visit$/.exec(path)
     if (visited) {
       const pageId = decodeURIComponent(visited[1]!)

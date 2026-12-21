@@ -883,7 +883,7 @@ describe('tree store: the bell (run 2.6)', () => {
   const reads = (server: { fetch: { mock: { calls: unknown[][] } } }) =>
     server.fetch.mock.calls.filter(([input]) => String(input).endsWith('/pages')).length
 
-  it('shows the bell on at once, turns it on with a PUT, and does not read the tree again', async () => {
+  it('shows the bell on at once, turns it on with a PUT, and reads the tree once after', async () => {
     const { server, tree } = await started({ pages: todos })
     const before = reads(server)
 
@@ -892,13 +892,57 @@ describe('tree store: the bell (run 2.6)', () => {
 
     expect(await turned).toBe(true)
     expect(server.writes()).toEqual([{ method: 'PUT', path: '/api/pages/A1/reminder', body: {} }])
-    expect(tree.byId.get('A1')?.reminder).toBe(true)
-    expect(reads(server)).toBe(before)
+    expect(reads(server)).toBe(before + 1)
+  })
+
+  it('cannot have its change undone by a read of the tree started before the server took it', async () => {
+    const on = todos.map((page) => (page.id === 'A1' ? { ...page, reminder: true } : page))
+    const { server, tree } = await started({ pages: on })
+    const answer = server.fetch.getMockImplementation()!
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let first = true
+    server.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await answer(input, init)
+      if (first && String(input).endsWith('/pages')) {
+        // Read while the bell was still on, and answered after it went off (the read after a to-do change, say).
+        first = false
+        await held
+      }
+      if (init?.method === 'DELETE') server.setPages(todos)
+      return response
+    })
+
+    const earlier = tree.load()
+    await flushPromises()
+    await tree.setReminder('A1', false)
+    release()
+    await earlier
+
+    expect(tree.byId.get('A1')).not.toHaveProperty('reminder')
+  })
+
+  it("goes back to the server's bell, not one a to-do change on its way only guessed", async () => {
+    const noDue = todos.map((page) => (page.id === 'A1' ? { ...page, dueAt: undefined } : page))
+    const { server, tree } = await started({ pages: noDue })
+    // Neither change is taken, and the tree cannot be read after them.
+    server.fetch.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') throw new TypeError('Failed to fetch')
+      return jsonResponse(409, { code: 'page_in_trash' })
+    })
+
+    // A first due date shows the bell on before the server answers; the bell then goes off and is refused.
+    const due = tree.setTodo('A1', { dueAt: DUE })
+    const bell = tree.setReminder('A1', false)
+    await Promise.all([due, bell])
+
+    expect(tree.byId.get('A1')).not.toHaveProperty('reminder')
   })
 
   it('turns it off with a DELETE', async () => {
     const on = todos.map((page) => (page.id === 'A1' ? { ...page, reminder: true } : page))
     const { server, tree } = await started({ pages: on })
+    server.setPages(todos)
 
     expect(await tree.setReminder('A1', false)).toBe(true)
 
