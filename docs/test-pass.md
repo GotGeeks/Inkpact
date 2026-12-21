@@ -204,3 +204,13 @@ Runs 2.1 to 2.10 add their checks here.
 - **A re-import after ticking here:** the tick stays, and the import's report says Joplin's state was not taken when it differs.
 - **Offline:** tick a to-do with the network off: the box goes back and a notice says why.
 - **The overview:** on the phone and the laptop, `/todos` shows the to-dos of the open workspace in their sections; a to-do due a minute from now moves to Overdue while the overview is open, and the count beside the sidebar's To-dos goes up. Narrow it to one notebook, reload: it stays narrowed. New to-do makes one in that notebook and opens it with the title to type.
+
+
+### 2.6: reminders (PRs 2 and 3)
+
+- **Devices:** turn reminders on in Settings and send a test notification from Chrome on Android (the installed app), an iPhone (added to the home screen), and Firefox and Chrome on the laptop. Each arrives with every Inkpact tab closed. On the iPhone in Safari without the home-screen app, Settings says to add it.
+- **Behind Traefik on Unraid:** the container can reach the push services. `Push__Subject` is set, or the origin is the real HTTPS address (Apple refuses `localhost`).
+- **A to-do:** set a due date two minutes ahead; at that time every device with reminders on shows its title. Tapping the notification opens the page, in the app if it is open. The time in the text is the device's local time, in Dutch when the app was in Dutch when reminders were turned on, and after switching the language in the account menu.
+- **Stopping:** sign out on the phone, or sign it out from the laptop's Settings, and it gets no more reminders; its Settings show them off after signing in again. Tick the to-do before its time, and nothing arrives.
+- **The import's reminders:** on the day this ships, the old Joplin to-dos do not all go off. A Joplin to-do due tomorrow reminds you tomorrow.
+- **A shared notebook:** the second person in the household gets no reminder of your to-dos until they turn on their own bell (PR 4). When the share is taken away, their reminder does not arrive.

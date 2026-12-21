@@ -198,6 +198,14 @@ export function useErrorMessage() {
         return t('errors.network_error')
       case 'server_error':
         return t('errors.server_error')
+      case 'push_endpoint_not_allowed':
+        return t('errors.push_endpoint_not_allowed')
+      case 'push_subscription_invalid':
+        return t('errors.push_subscription_invalid')
+      case 'push_subscription_not_found':
+        return t('errors.push_subscription_not_found')
+      case 'push_failed':
+        return t('errors.push_failed')
       default:
         return t('errors.unknown')
     }

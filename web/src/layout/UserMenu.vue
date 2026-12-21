@@ -22,6 +22,7 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useSettingsStore } from '../stores/settings'
 import { useTreeStore } from '../stores/tree'
 import { useVersionStore } from '../stores/version'
+import { browserEnvironment, followLocale } from '../push/devicePush'
 import { useSignOut } from './signOut'
 
 const emit = defineEmits<{ navigate: [] }>()
@@ -50,6 +51,10 @@ function chooseLocale(next: unknown) {
   settings.setLocale(next as Locale)
   locale.value = next
   applyLocale(next as Locale)
+  // This device's reminders come in the new language from now on.
+  void followLocale(browserEnvironment(), next).catch((caught: unknown) =>
+    console.error('The language of reminders could not be changed', caught),
+  )
 }
 
 const themeNames = computed(() => ({
