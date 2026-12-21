@@ -97,6 +97,9 @@ public class InkpactFactory(
         // The same for the job that indexes the links of pages that exist from before (run B.1): tests call it themselves.
         builder.UseSetting("Links:BackfillEnabled", "False");
 
+        // And for the reminder job (run 2.6): tests run a round themselves.
+        builder.UseSetting("Reminders:DeliveryEnabled", "False");
+
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);

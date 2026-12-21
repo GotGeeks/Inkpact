@@ -64,6 +64,9 @@ public static class PageEndpoints
         app.MapPost("/api/pages/{pageId}/trash", Trash).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/restore", Restore).RequirePageRole(WorkspaceRole.Editor);
         app.MapPatch("/api/pages/{pageId}/todo", ChangeTodo).RequirePageRole(WorkspaceRole.Editor);
+        // A person's own reminder of a to-do (run 2.6): anyone who may see the to-do may be reminded of it.
+        app.MapPut("/api/pages/{pageId}/reminder", TurnReminderOn).RequirePageRole(WorkspaceRole.Viewer);
+        app.MapDelete("/api/pages/{pageId}/reminder", TurnReminderOff).RequirePageRole(WorkspaceRole.Viewer);
 
         return app;
     }
@@ -268,8 +271,15 @@ public static class PageEndpoints
         return Respond(result);
     }
 
-    private static async Task<IResult> ChangeTodo(Guid pageId, TodoRequest request, TreeService tree, CancellationToken cancellationToken) =>
-        Respond(ReadTodo(request, out var change) is { } error ? error : await tree.ChangeTodoAsync(pageId, change, cancellationToken));
+    private static async Task<IResult> ChangeTodo(
+        Guid pageId, TodoRequest request, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
+        Respond(ReadTodo(request, out var change) is { } error ? error : await tree.ChangeTodoAsync(pageId, change, http.UserId(), cancellationToken));
+
+    private static async Task<IResult> TurnReminderOn(Guid pageId, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
+        Respond(await tree.SetReminderAsync(pageId, http.UserId(), on: true, cancellationToken));
+
+    private static async Task<IResult> TurnReminderOff(Guid pageId, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
+        Respond(await tree.SetReminderAsync(pageId, http.UserId(), on: false, cancellationToken));
 
     /// <summary>A due date: a date and a time with its offset (a <c>Z</c> or <c>+01:00</c>), never one the server would have to place.</summary>
     private static readonly Regex DueFormat = new(
@@ -311,6 +321,9 @@ public static class PageEndpoints
         change = change with { DueGiven = true, Due = due };
         return null;
     }
+
+    private static IResult Respond(TreeError? error) =>
+        error is null ? Results.NoContent() : ApiResults.Error(error.Status, error.Code, error.Field);
 
     private static IResult Respond(TreeResult<PageChange> result, int successStatus = StatusCodes.Status200OK) =>
         result.Error is { } error

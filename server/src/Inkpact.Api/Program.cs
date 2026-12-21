@@ -9,6 +9,7 @@ using Inkpact.Api.Links;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Push;
+using Inkpact.Api.Reminders;
 using Inkpact.Api.Search;
 using Inkpact.Api.Security;
 using Inkpact.Api.ShareLinks;
@@ -69,6 +70,7 @@ builder.Services.AddExport();
 builder.Services.AddHealth();
 builder.Services.AddVersions(builder.Configuration);
 builder.Services.AddPush(builder.Configuration);
+builder.Services.AddReminders(builder.Configuration);
 
 var app = builder.Build();
 
