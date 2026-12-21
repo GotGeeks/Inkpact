@@ -21,7 +21,7 @@ public static class ReminderRules
     /// <item>no longer a to-do, or no due date: the page's reminders go, delivered or not;</item>
     /// <item>a due date where there was none: <paramref name="actor"/>, who set it, is reminded (as Joplin's due date is its
     /// alarm), and nobody else;</item>
-    /// <item>a due date moved: every reminder at the old time moves with it, and goes off again when the new time is still to
+    /// <item>a due date moved: every reminder of the page moves with it, and goes off again when the new time is still to
     /// come, also one that went off already, so moving an overdue to-do to tomorrow reminds you tomorrow.</item>
     /// </list>
     /// </summary>
@@ -45,10 +45,12 @@ public static class ReminderRules
                 return;
             }
 
-            var atOldTime = db.Reminders.Where(r => r.PageId == pageId && r.RemindAt == old);
+            // Every reminder of the page, not only those at the old time: one that is not at the due date would keep its bell on
+            // and never go off.
+            var reminders = db.Reminders.Where(r => r.PageId == pageId);
             if (due > now)
             {
-                await atOldTime.ExecuteUpdateAsync(set => set
+                await reminders.ExecuteUpdateAsync(set => set
                     .SetProperty(r => r.RemindAt, due)
                     .SetProperty(r => r.DeliveredAt, (DateTimeOffset?)null)
                     .SetProperty(r => r.Attempts, 0)
@@ -56,7 +58,7 @@ public static class ReminderRules
             }
             else
             {
-                await atOldTime.ExecuteUpdateAsync(set => set
+                await reminders.ExecuteUpdateAsync(set => set
                     .SetProperty(r => r.RemindAt, due)
                     .SetProperty(r => r.DeliveredAt, r => r.DeliveredAt ?? now)
                     .SetProperty(r => r.NextAttemptAt, (DateTimeOffset?)null), cancellationToken);

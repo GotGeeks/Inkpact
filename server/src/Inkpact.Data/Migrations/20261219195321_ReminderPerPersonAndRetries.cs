@@ -37,6 +37,20 @@ public partial class ReminderPerPersonAndRetries : Migration
               AND (newer.created_at, newer.id) > (r.created_at, r.id);
             """);
 
+        // A reminder is at its to-do's due date from now on, and only a to-do with a due date has one. One that drifted goes
+        // to the due date, and off only when that is still to come; nothing was ever sent before this run.
+        migrationBuilder.Sql("""
+            DELETE FROM reminders r
+            USING pages p
+            WHERE p.id = r.page_id AND (NOT p.is_todo OR p.due_at IS NULL);
+
+            UPDATE reminders r
+            SET remind_at = p.due_at,
+                delivered_at = CASE WHEN p.due_at > now() THEN NULL ELSE coalesce(r.delivered_at, now()) END
+            FROM pages p
+            WHERE p.id = r.page_id AND r.remind_at <> p.due_at;
+            """);
+
         migrationBuilder.CreateIndex(
             name: "ix_reminders_page_id_user_id",
             table: "reminders",

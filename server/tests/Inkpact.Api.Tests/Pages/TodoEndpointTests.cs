@@ -342,7 +342,7 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     // ---- reminders -----------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Every_reminder_at_the_old_due_date_follows_it_and_goes_off_again_and_one_at_another_time_stays()
+    public async Task Every_reminder_follows_a_moved_due_date_and_goes_off_again_also_one_that_had_drifted()
     {
         var page = await CreateAsync("Plan", isTodo: true);
         await ChangedAsync(page.Id, new { dueAt = "2027-03-01T09:30:00Z" }); // the owner's reminder, at the due date
@@ -357,8 +357,8 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
         reminders.Single(r => r.UserId == delivered).ShouldSatisfyAllConditions(
             r => r.RemindAt.ShouldBe(Due.AddDays(1)),
             r => r.DeliveredAt.ShouldBeNull("moved to a time still to come, it goes off again"));
-        reminders.Single(r => r.UserId == drifted).RemindAt.ShouldBe(Due.AddHours(-1));
-        reminders.Where(r => r.UserId != drifted).ShouldAllBe(r => r.DeliveredAt == null);
+        reminders.Single(r => r.UserId == drifted).RemindAt.ShouldBe(Due.AddDays(1), "not at the due date, its bell would stay on and never ring");
+        reminders.ShouldAllBe(r => r.DeliveredAt == null);
     }
 
     [Fact]

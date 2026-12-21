@@ -387,10 +387,10 @@ public class ReminderDeliveryTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
-    public async Task A_round_takes_batch_after_batch_until_none_is_left()
+    public async Task A_round_takes_every_reminder_whose_time_has_come()
     {
         var pageIds = new List<Guid>();
-        for (var i = 0; i < ReminderDelivery.BatchSize + 20; i++)
+        for (var i = 0; i < 30; i++)
         {
             var made = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = $"To-do {i}", isTodo = true });
             pageIds.Add((await made.Content.ReadFromJsonAsync<PageChange>())!.Page.Id);
@@ -404,8 +404,101 @@ public class ReminderDeliveryTests(PostgresFixture postgres) : IClassFixture<Pos
         });
         _clock.Advance(TimeSpan.FromHours(1));
 
-        (await RoundAsync()).NotSent.ShouldBe(ReminderDelivery.BatchSize + 20, "no device: each goes without a message");
+        (await RoundAsync()).NotSent.ShouldBe(30, "no device: each goes without a message");
 
         (await UseDbAsync(db => db.Reminders.CountAsync(r => r.DeliveredAt == null))).ShouldBe(0);
+    }
+
+    // ---- changed while it is sent ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_reminder_moved_while_it_is_sent_keeps_its_new_time_and_goes_off_then()
+    {
+        await DeviceAsync(_owner, "laptop");
+        var page = await TodoAsync();
+        _clock.Advance(TimeSpan.FromHours(1));
+        _pushService.WhileSending = async _ =>
+        {
+            _pushService.WhileSending = null;
+            (await _owner.PatchJsonAsync($"/api/pages/{page.Id}/todo", new { dueAt = Iso(Due.AddDays(1)) })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        };
+
+        (await RoundAsync()).Sent.ShouldBe(1);
+
+        var moved = await ReminderAsync(page.Id);
+        (moved.RemindAt, moved.DeliveredAt, moved.NextAttemptAt).ShouldBe((Due.AddDays(1), null, null), "not closed over the new time");
+        _clock.Advance(TimeSpan.FromDays(1));
+        (await RoundAsync()).Sent.ShouldBe(1);
+        _pushService.Requests.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_reminder_set_again_while_a_failed_try_is_written_is_not_counted_as_a_try()
+    {
+        await DeviceAsync(_owner, "laptop");
+        var page = await TodoAsync();
+        _clock.Advance(TimeSpan.FromHours(1));
+        _pushService.Answer = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        _pushService.WhileSending = async _ =>
+        {
+            _pushService.WhileSending = null;
+            (await _owner.PatchJsonAsync($"/api/pages/{page.Id}/todo", new { dueAt = Iso(Due.AddHours(2)) })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        };
+
+        (await RoundAsync()).ToTryAgain.ShouldBe(1);
+
+        var again = await ReminderAsync(page.Id);
+        (again.RemindAt, again.Attempts, again.NextAttemptAt).ShouldBe((Due.AddHours(2), 0, null));
+    }
+
+    [Fact]
+    public async Task A_reminder_turned_off_or_deleted_while_it_is_sent_leaves_the_rest_of_the_round()
+    {
+        var browser = await DeviceAsync(_owner, "laptop");
+        var off = await TodoAsync("Turned off", Due);
+        var cleared = await TodoAsync("Cleared", Due.AddMinutes(1));
+        var kept = await TodoAsync("Kept", Due.AddMinutes(2));
+        _clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromMinutes(2));
+        _pushService.WhileSending = async request =>
+        {
+            var pageId = Message(browser, request).GetProperty("pageId").GetGuid();
+            if (pageId == off.Id)
+            {
+                (await _owner.DeleteJsonAsync($"/api/pages/{off.Id}/reminder")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            }
+            else if (pageId == cleared.Id)
+            {
+                (await _owner.PatchJsonAsync($"/api/pages/{cleared.Id}/todo", new { dueAt = (string?)null })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            }
+        };
+
+        (await RoundAsync()).Sent.ShouldBe(3, "each was sent before it went");
+
+        (await ReminderAsync(kept.Id)).DeliveredAt.ShouldNotBeNull("the round went on");
+        (await UseDbAsync(db => db.Reminders.CountAsync())).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_reminder_that_fails_unexpectedly_is_tried_again_later_and_the_others_still_go()
+    {
+        await DeviceAsync(_owner, "laptop");
+        var first = await TodoAsync("First", Due);
+        var second = await TodoAsync("Second", Due.AddMinutes(1));
+        _clock.Advance(TimeSpan.FromHours(2));
+        _pushService.WhileSending = _ =>
+        {
+            _pushService.WhileSending = null;
+            throw new InvalidOperationException("broken");
+        };
+
+        (await RoundAsync()).ShouldBe(new ReminderRound(Sent: 1, NotSent: 0, ToTryAgain: 1, GivenUp: 0));
+        (await ReminderAsync(first.Id)).ShouldSatisfyAllConditions(
+            r => r.Attempts.ShouldBe(1),
+            r => r.DeliveredAt.ShouldBeNull());
+        (await ReminderAsync(second.Id)).DeliveredAt.ShouldNotBeNull();
+
+        _clock.Advance(ReminderDelivery.RetryAfter[0]);
+        (await RoundAsync()).Sent.ShouldBe(1);
+        (await ReminderAsync(first.Id)).DeliveredAt.ShouldNotBeNull();
     }
 }

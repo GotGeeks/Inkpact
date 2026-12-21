@@ -23,6 +23,9 @@ public sealed class FakePushService : HttpMessageHandler
     /// <summary>The answer to a request; throw from it to fail the way a network does.</summary>
     public Func<PushRequest, HttpResponseMessage> Answer { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.Created);
 
+    /// <summary>Runs before each answer, as something a person does while the push service takes its time.</summary>
+    public Func<PushRequest, Task>? WhileSending { get; set; }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
@@ -30,6 +33,11 @@ public sealed class FakePushService : HttpMessageHandler
         var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
         var received = new PushRequest(request.Method, request.RequestUri!, headers, body);
         Requests.Enqueue(received);
+        if (WhileSending is { } whileSending)
+        {
+            await whileSending(received);
+        }
+
         return Answer(received);
     }
 
