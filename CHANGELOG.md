@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.14.0](https://github.com/GotGeeks/Inkpact/compare/v0.13.0...v0.14.0) (2026-12-21)
+
+
+### Features
+
+* **server:** reminders at a to-do's due date, sent by web push (2.6) ([#300](https://github.com/GotGeeks/Inkpact/issues/300)) ([c463d04](https://github.com/GotGeeks/Inkpact/commit/c463d04af4722e1a267ea3a152107db19514deb1))
+* **server:** web push subscriptions, encryption and a test notification (2.6) ([#290](https://github.com/GotGeeks/Inkpact/issues/290)) ([d19e2ac](https://github.com/GotGeeks/Inkpact/commit/d19e2ac468230396b1f767c9c0a7c021dcb8d003))
+* **web:** a bell on a to-do's line turns your reminder on or off (2.6) ([#302](https://github.com/GotGeeks/Inkpact/issues/302)) ([c559d5d](https://github.com/GotGeeks/Inkpact/commit/c559d5d7b4eb1a546d74f35788ae4cf6e39e8952))
+* **web:** reminders on this device, shown by the service worker (2.6) ([#301](https://github.com/GotGeeks/Inkpact/issues/301)) ([a38f543](https://github.com/GotGeeks/Inkpact/commit/a38f5431194bd150f4873ce05dad0b53b6aa7b48))
+
 ## [0.13.0](https://github.com/GotGeeks/Inkpact/compare/v0.12.0...v0.13.0) (2026-12-18)
 
 
