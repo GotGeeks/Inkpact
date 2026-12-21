@@ -6,6 +6,7 @@ import {
   pushSupport,
   remindersOn,
   sendTest,
+  showsReminders,
   turnOff,
   turnOn,
   WORKER_WAIT_MS,
@@ -89,6 +90,29 @@ describe('remindersOn', () => {
     await expect(
       remindersOn(fakeBrowser({ subscription: fakeSubscription() }).env),
     ).rejects.toMatchObject({ code: 'server_error' })
+  })
+})
+
+describe('showsReminders (run 2.6)', () => {
+  it('shows them when this device can and they are on', async () => {
+    stubApi([current()])
+    expect(await showsReminders(fakeBrowser({ subscription: fakeSubscription() }).env)).toBe(true)
+  })
+
+  it('does not when they are off', async () => {
+    stubApi([noCurrent])
+    expect(await showsReminders(fakeBrowser({ subscription: fakeSubscription() }).env)).toBe(false)
+  })
+
+  it('does not, asking nothing, without push, on an iPhone in the browser, or when they are blocked', async () => {
+    const fetchMock = stubApi([])
+    for (const env of [
+      fakeBrowser({ push: false }).env,
+      fakeBrowser({ push: false, appleMobile: true }).env,
+      fakeBrowser({ permission: 'denied', subscription: fakeSubscription() }).env,
+    ])
+      expect(await showsReminders(env)).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

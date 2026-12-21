@@ -139,3 +139,64 @@ test('the overview lists a notebook’s to-dos by when they are due, ticks one a
     new RegExp(`^${newTitle}`),
   ])
 })
+
+/** Whether the person has a reminder of a page, as their tree says (run 2.6): the one place the server tells it. */
+async function reminderOf(page: Page, id: string) {
+  const workspaceId = await sharedWorkspaceId(page.request)
+  const tree = (await (await page.request.get(`/api/workspaces/${workspaceId}/pages`)).json()) as {
+    pages: { id: string; reminder?: boolean }[]
+  }
+  return tree.pages.find((node) => node.id === id)?.reminder === true
+}
+
+test('a due date turns the bell on; turned off it stays off after a reload, and the overview shows it', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/')
+  const notebook = await makePage(page, `Bells-${suffix(testInfo)}`)
+  const id = await makePage(page, `Dentist-${suffix(testInfo)}`, notebook)
+  const made = await page.request.patch(`/api/pages/${id}/todo`, {
+    headers: await csrf(page),
+    data: { isTodo: true },
+  })
+  expect(made.status()).toBe(200)
+
+  // No due date, no bell.
+  await page.goto(`/p/${id}`)
+  await expect(page.getByTestId('page-todo')).toBeVisible()
+  const bell = page.getByRole('button', { name: 'Remind me' })
+  await expect(bell).toHaveCount(0)
+
+  // A due date reminds the one who set it. This browser shows no reminders, so a line leads to Settings.
+  await page.getByLabel('Due', { exact: true }).fill('2099-03-01T09:30')
+  await page.getByLabel('Due', { exact: true }).blur()
+  await expect(bell).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => reminderOf(page, id)).toBe(true)
+  const hint = page.getByTestId('page-todo-device-off')
+  await expect(hint).toContainText('This device does not show reminders.')
+
+  // The overview's row says so with a small bell.
+  await page.goto(`/todos?notebook=${notebook}`)
+  await expect(page.getByTestId('todos-upcoming').getByTestId('todo-reminder')).toHaveText(
+    'Reminder on',
+  )
+
+  // Turned off, it is off on the server, and still off after a reload.
+  await page.goto(`/p/${id}`)
+  await bell.click()
+  await expect(bell).toHaveAttribute('aria-pressed', 'false')
+  await expect(hint).toHaveCount(0)
+  await expect.poll(() => reminderOf(page, id)).toBe(false)
+  await page.reload()
+  await expect(bell).toHaveAttribute('aria-pressed', 'false')
+  await page.goto(`/todos?notebook=${notebook}`)
+  await expect(page.getByTestId('todos-upcoming').getByRole('link')).toHaveCount(1)
+  await expect(page.getByTestId('todo-reminder')).toHaveCount(0)
+
+  // On again, and the line leads to Settings.
+  await page.goto(`/p/${id}`)
+  await bell.click()
+  await expect.poll(() => reminderOf(page, id)).toBe(true)
+  await hint.getByRole('link', { name: 'Turn them on in Settings' }).click()
+  await expect(page.getByTestId('reminder-settings')).toBeVisible()
+})

@@ -1171,7 +1171,14 @@ test('a notebook’s list with to-dos, a to-do’s page with its line under the 
 
   await page.goto(`/p/${open}`)
   await expect(page.getByTestId('page-todo')).toBeVisible()
-  await scan(page, testInfo, 'a to-do’s page')
+  // The bell (run 2.6), turned off and on again, so the line that leads to Settings shows too.
+  const bell = page.getByTestId('page-todo-reminder')
+  await expect(bell).toHaveAttribute('aria-pressed', 'true')
+  await bell.click()
+  await expect(bell).toHaveAttribute('aria-pressed', 'false')
+  await bell.click()
+  await expect(page.getByTestId('page-todo-device-off')).toBeVisible()
+  await scan(page, testInfo, 'a to-do’s page, with its bell')
 
   await page.goto(`/todos?notebook=${notebook}`)
   await expect(page.getByTestId('todos-overdue')).toBeVisible()

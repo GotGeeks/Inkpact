@@ -874,3 +874,118 @@ describe('tree store: to-dos (run 2.5)', () => {
     ])
   })
 })
+
+describe('tree store: the bell (run 2.6)', () => {
+  const DUE = '2027-03-01T09:30:00.000Z'
+  const todos = outline(['A', '  A1', 'B']).map((page) =>
+    page.id === 'A1' ? { ...page, isTodo: true, dueAt: DUE } : page,
+  )
+  const reads = (server: { fetch: { mock: { calls: unknown[][] } } }) =>
+    server.fetch.mock.calls.filter(([input]) => String(input).endsWith('/pages')).length
+
+  it('shows the bell on at once, turns it on with a PUT, and does not read the tree again', async () => {
+    const { server, tree } = await started({ pages: todos })
+    const before = reads(server)
+
+    const turned = tree.setReminder('A1', true)
+    expect(tree.byId.get('A1')?.reminder).toBe(true)
+
+    expect(await turned).toBe(true)
+    expect(server.writes()).toEqual([{ method: 'PUT', path: '/api/pages/A1/reminder', body: {} }])
+    expect(tree.byId.get('A1')?.reminder).toBe(true)
+    expect(reads(server)).toBe(before)
+  })
+
+  it('turns it off with a DELETE', async () => {
+    const on = todos.map((page) => (page.id === 'A1' ? { ...page, reminder: true } : page))
+    const { server, tree } = await started({ pages: on })
+
+    expect(await tree.setReminder('A1', false)).toBe(true)
+
+    expect(server.writes()).toEqual([
+      { method: 'DELETE', path: '/api/pages/A1/reminder', body: {} },
+    ])
+    expect(tree.byId.get('A1')).not.toHaveProperty('reminder')
+  })
+
+  it('takes back a bell the server refused, with the notice, and reads the tree again', async () => {
+    const { server, tree, notices } = await started({ pages: todos })
+    const before = reads(server)
+    server.failNext(409, 'reminder_no_due')
+
+    expect(await tree.setReminder('A1', true)).toBe(false)
+
+    expect(tree.byId.get('A1')).toEqual(todos[1])
+    expect(notices.notices).toMatchObject([{ type: 'error', code: 'reminder_no_due' }])
+    expect(reads(server)).toBe(before + 1)
+  })
+
+  it('takes it back when the server cannot be reached', async () => {
+    const { tree } = await started({ pages: todos })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+    await tree.setReminder('A1', true)
+
+    expect(tree.byId.get('A1')).toEqual(todos[1])
+  })
+
+  it('sends on and off in the order they were made, and ends with what the server took', async () => {
+    const { server, tree } = await started({ pages: todos })
+    const answer = server.fetch.getMockImplementation()!
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const sent: string[] = []
+    server.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/reminder')) {
+        sent.push(init?.method ?? 'GET')
+        if (sent.length === 1) await held
+      }
+      return answer(input, init)
+    })
+
+    const on = tree.setReminder('A1', true)
+    const off = tree.setReminder('A1', false)
+    await flushPromises()
+    // The second waits for the first's answer, and the screen shows the last wish meanwhile.
+    expect(sent).toEqual(['PUT'])
+    expect(tree.byId.get('A1')).not.toHaveProperty('reminder')
+
+    release()
+    await Promise.all([on, off])
+
+    expect(sent).toEqual(['PUT', 'DELETE'])
+    expect(tree.byId.get('A1')).not.toHaveProperty('reminder')
+  })
+
+  it('keeps the first of two changes when the second is refused', async () => {
+    const { server, tree } = await started({ pages: todos })
+    const answer = server.fetch.getMockImplementation()!
+    // The tree read after the refusal fails too, so the page shows what the store kept.
+    server.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') throw new TypeError('Failed to fetch')
+      if (init?.method === 'DELETE') return jsonResponse(409, { code: 'page_in_trash' })
+      return answer(input, init)
+    })
+
+    await Promise.all([tree.setReminder('A1', true), tree.setReminder('A1', false)])
+
+    expect(tree.byId.get('A1')?.reminder).toBe(true)
+  })
+
+  it('reads the bell from the answer to a due date, which turns it on for the one who sets it', async () => {
+    const noDue = todos.map((page) => (page.id === 'A1' ? { ...page, dueAt: undefined } : page))
+    const { server, tree } = await started({ pages: noDue })
+    const answer = server.fetch.getMockImplementation()!
+    server.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input).endsWith('/pages'))
+        throw new TypeError('Failed to fetch')
+      return answer(input, init)
+    })
+
+    const change = tree.setTodo('A1', { dueAt: DUE })
+    expect(tree.byId.get('A1')?.reminder).toBe(true)
+    await change
+
+    expect(tree.byId.get('A1')).toMatchObject({ dueAt: DUE, reminder: true })
+  })
+})

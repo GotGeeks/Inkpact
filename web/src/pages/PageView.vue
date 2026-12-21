@@ -618,6 +618,7 @@ watch(
       :key="`todo-${detail.page.id}`"
       :page="todoPage"
       :read-only="localOnly || !canEdit || detail.inTrash"
+      :remindable="!localOnly && !detail.inTrash && tree.byId.has(detail.page.id)"
       @changed="todoChanged"
     />
     <PageTags

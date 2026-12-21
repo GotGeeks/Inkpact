@@ -16,6 +16,11 @@ export interface PageNode {
   completedAt?: string
   /** When a to-do is due (ISO 8601, a date and a time); absent when it has no due date. */
   dueAt?: string
+  /**
+   * The person reading the tree has a reminder of this to-do (run 2.6), whether or not it went off; absent when they have
+   * none. Only in what is read for one person: the tree and the answer to a to-do change.
+   */
+  reminder?: boolean
 }
 
 /** A change to a page's to-do fields: only the fields named change, and `dueAt: null` clears the due date. */

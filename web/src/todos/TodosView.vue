@@ -16,6 +16,7 @@ import { useCurrentPageStore } from '../stores/currentPage'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTreeStore } from '../stores/tree'
 import type { PageNode } from '../tree/types'
+import ReminderMark from './ReminderMark.vue'
 import TodoCheckbox from './TodoCheckbox.vue'
 import { isDone } from './todo'
 import { notebookOf, notebooksWithTodos, todoSections, type TodoSections } from './overview'
@@ -239,6 +240,7 @@ const menuItem =
                 data-testid="todo-due"
                 >{{ dueOf(page) }}</span
               >
+              <ReminderMark v-if="page.reminder" />
             </RouterLink>
           </li>
         </ul>

@@ -206,7 +206,7 @@ Runs 2.1 to 2.10 add their checks here.
 - **The overview:** on the phone and the laptop, `/todos` shows the to-dos of the open workspace in their sections; a to-do due a minute from now moves to Overdue while the overview is open, and the count beside the sidebar's To-dos goes up. Narrow it to one notebook, reload: it stays narrowed. New to-do makes one in that notebook and opens it with the title to type.
 
 
-### 2.6: reminders (PRs 2 and 3)
+### 2.6: reminders (PRs 2, 3 and 4)
 
 - **Devices:** turn reminders on in Settings and send a test notification from Chrome on Android (the installed app), an iPhone (added to the home screen), and Firefox and Chrome on the laptop. Each arrives with every Inkpact tab closed. On the iPhone in Safari without the home-screen app, Settings says to add it.
 - **Behind Traefik on Unraid:** the container can reach the push services. `Push__Subject` is set, or the origin is the real HTTPS address (Apple refuses `localhost`).
@@ -214,3 +214,4 @@ Runs 2.1 to 2.10 add their checks here.
 - **Stopping:** sign out on the phone, or sign it out from the laptop's Settings, and it gets no more reminders; its Settings show them off after signing in again. Tick the to-do before its time, and nothing arrives.
 - **The import's reminders:** on the day this ships, the old Joplin to-dos do not all go off. A Joplin to-do due tomorrow reminds you tomorrow.
 - **A shared notebook:** the second person in the household gets no reminder of your to-dos until they turn on their own bell (PR 4). When the share is taken away, their reminder does not arrive.
+- **The bell (PR 4):** on the phone, the bell on a to-do's line is easy to tap and reads "Remind me" with its state to VoiceOver and TalkBack. On the iPhone in Safari, turning it on says this device shows no reminders and leads to Settings, which says to add Inkpact to the home screen. Turned off on the laptop, the phone's overview shows no bell on that to-do after a reload, and no notification arrives at its time.

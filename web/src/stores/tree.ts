@@ -13,7 +13,7 @@ import type {
   TreeShare,
   WorkspaceSummary,
 } from '../tree/types'
-import { withTodoFields, withTodoFieldsOf } from '../todos/todo'
+import { withReminder, withTodoFields, withTodoFieldsOf } from '../todos/todo'
 import { useAuthStore } from './auth'
 import { useNotificationsStore } from './notifications'
 
@@ -467,6 +467,61 @@ export const useTreeStore = defineStore('tree', () => {
     return result
   }
 
+  /**
+   * The bell changes of one page that are on their way (run 2.6), sent one after another as the to-do changes are.
+   * `truth` is whether the person has the reminder as far as the server has said, `shown` what the tree shows now.
+   */
+  interface ReminderQueue {
+    pending: number
+    tail: Promise<unknown>
+    truth: boolean
+    shown: PageNode | undefined
+    failed: boolean
+  }
+  const reminderQueues = new Map<string, ReminderQueue>()
+
+  /**
+   * Turns the person's reminder of a to-do on or off (run 2.6). The tree shows it at once; after the last change on its
+   * way, a page the tree still shows as this left it gets what the server has, so a refused change is taken back, with
+   * the tree's notice. After a refusal the tree is read again, as the page may have changed (no longer a to-do, no due
+   * date, in the trash). A change the server took needs no new read: a reminder changes nothing else in the tree.
+   * Returns whether the server took this change.
+   */
+  async function setReminder(id: string, on: boolean): Promise<boolean> {
+    const current = byId.value.get(id)
+    let queue = reminderQueues.get(id)
+    if (!queue) {
+      const truth = current?.reminder === true
+      queue = { pending: 0, tail: Promise.resolve(), truth, shown: undefined, failed: false }
+      reminderQueues.set(id, queue)
+    }
+    if (current) {
+      queue.shown = withReminder(toRaw(current), on)
+      replacePage(queue.shown)
+    }
+    queue.pending++
+    const request = queue.tail.then(() =>
+      api<void>(on ? 'PUT' : 'DELETE', `/api/pages/${id}/reminder`),
+    )
+    queue.tail = request.catch(() => undefined)
+    let taken = false
+    try {
+      await request
+      queue.truth = on
+      taken = true
+    } catch (error) {
+      queue.failed = true
+      tellFailure(error)
+    }
+    if (--queue.pending > 0) return taken
+
+    reminderQueues.delete(id)
+    const { shown, truth, failed } = queue
+    if (shown && toRaw(byId.value.get(id)) === shown) replacePage(withReminder(shown, truth))
+    if (failed) await load().catch(() => undefined)
+    return taken
+  }
+
   /** One page and whether it is in the trash. Null when it does not exist or is not the person's to see. */
   async function fetchPage(id: string): Promise<PageDetail | null> {
     try {
@@ -526,6 +581,7 @@ export const useTreeStore = defineStore('tree', () => {
     trashPage,
     restore,
     setTodo,
+    setReminder,
     fetchPage,
   }
 })

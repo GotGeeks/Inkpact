@@ -85,6 +85,14 @@ export async function remindersOn(env: PushEnvironment): Promise<boolean> {
   return (await serverSubscription())?.endpoint === subscription.endpoint
 }
 
+/**
+ * Whether this device shows reminders: it can take them, and they are on. What the bell's hint asks (run 2.6), so a
+ * browser without push, an iPhone outside the home screen, or blocked notifications count as not showing them.
+ */
+export async function showsReminders(env: PushEnvironment): Promise<boolean> {
+  return pushSupport(env) === 'ready' && (await remindersOn(env))
+}
+
 function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
   const binary = atob(text.replaceAll('-', '+').replaceAll('_', '/'))
   return Uint8Array.from(binary, (char) => char.charCodeAt(0))

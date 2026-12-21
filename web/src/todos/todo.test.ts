@@ -7,6 +7,7 @@ import {
   isDone,
   isOverdue,
   toLocalInput,
+  withReminder,
   withTodoFields,
   withTodoFieldsOf,
 } from './todo'
@@ -37,14 +38,49 @@ describe('withTodoFields', () => {
 
   it('sets and clears the due date and leaves a field that is not named', () => {
     const todo = { ...page, isTodo: true, completedAt: NOW }
-    expect(withTodoFields(todo, { dueAt: DUE }, NOW)).toEqual({ ...todo, dueAt: DUE })
-    expect(withTodoFields({ ...todo, dueAt: DUE }, { dueAt: null }, NOW)).toEqual(todo)
+    expect(withTodoFields(todo, { dueAt: DUE }, NOW)).toEqual({
+      ...todo,
+      dueAt: DUE,
+      reminder: true,
+    })
+    expect(withTodoFields({ ...todo, dueAt: DUE, reminder: true }, { dueAt: null }, NOW)).toEqual(
+      todo,
+    )
     expect(withTodoFields({ ...todo, dueAt: DUE }, { completed: true }, NOW).dueAt).toBe(DUE)
   })
 
   it('clears both for a page that stops being a to-do, as the server does', () => {
-    const todo = { ...page, isTodo: true, completedAt: NOW, dueAt: DUE }
+    const todo = { ...page, isTodo: true, completedAt: NOW, dueAt: DUE, reminder: true }
     expect(withTodoFields(todo, { isTodo: false }, NOW)).toEqual(page)
+  })
+
+  describe("the person's reminder, as the server's rules have it (run 2.6)", () => {
+    const todo: PageNode = { ...page, isTodo: true }
+    const LATER = '2027-03-02T09:30:00.000Z'
+
+    it('comes with a due date where there was none: the one who sets it is reminded', () => {
+      expect(withTodoFields(todo, { dueAt: DUE }, NOW).reminder).toBe(true)
+      expect(withTodoFields(page, { isTodo: true, dueAt: DUE }, NOW).reminder).toBe(true)
+    })
+
+    it('stays as it was when the due date moves, or another field changes', () => {
+      const on = { ...todo, dueAt: DUE, reminder: true }
+      const off = { ...todo, dueAt: DUE }
+      expect(withTodoFields(on, { dueAt: LATER }, NOW).reminder).toBe(true)
+      expect(withTodoFields(off, { dueAt: LATER }, NOW)).not.toHaveProperty('reminder')
+      expect(withTodoFields(on, { completed: true }, NOW).reminder).toBe(true)
+      expect(withTodoFields(off, { completed: true }, NOW)).not.toHaveProperty('reminder')
+    })
+
+    it('goes with the due date', () => {
+      const on = { ...todo, dueAt: DUE, reminder: true }
+      expect(withTodoFields(on, { dueAt: null }, NOW)).not.toHaveProperty('reminder')
+    })
+
+    it('is not there for a to-do without a due date', () => {
+      expect(withTodoFields(page, { isTodo: true }, NOW)).not.toHaveProperty('reminder')
+      expect(withTodoFields(todo, { completed: true }, NOW)).not.toHaveProperty('reminder')
+    })
   })
 
   it('changes nothing else of the page', () => {
@@ -59,6 +95,21 @@ describe('withTodoFieldsOf', () => {
 
     expect(withTodoFieldsOf(shown, answered)).toEqual({ ...page, isTodo: true, dueAt: DUE })
     expect(withTodoFieldsOf(shown, page)).toEqual(page)
+  })
+
+  it("takes the person's reminder too, and drops one the other version has not (run 2.6)", () => {
+    const shown = { ...page, isTodo: true, dueAt: DUE }
+    expect(withTodoFieldsOf(shown, { ...shown, reminder: true }).reminder).toBe(true)
+    expect(withTodoFieldsOf({ ...shown, reminder: true }, shown)).not.toHaveProperty('reminder')
+    expect(withTodoFieldsOf({ ...shown, reminder: true }, page)).toEqual(page)
+  })
+})
+
+describe('withReminder', () => {
+  it("turns the person's reminder on and off, and changes nothing else", () => {
+    const todo = { ...page, isTodo: true, dueAt: DUE }
+    expect(withReminder(todo, true)).toEqual({ ...todo, reminder: true })
+    expect(withReminder({ ...todo, reminder: true }, false)).toEqual(todo)
   })
 })
 
