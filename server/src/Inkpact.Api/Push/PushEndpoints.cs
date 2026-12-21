@@ -59,8 +59,11 @@ public static partial class PushEndpoints
             return NotSignedIn();
         }
 
+        // A file path is no address: on Linux, Uri reads "/relative/path" as file:///relative/path, on Windows
+        // "C:\x" and "\\server\share" become file URIs too. Refuse those as invalid on every platform.
         if (request.Endpoint is not { Length: > 0 and <= MaxEndpointLength } endpoint
-            || !Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri))
+            || !Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri)
+            || endpointUri.IsFile)
         {
             return Invalid("endpoint");
         }

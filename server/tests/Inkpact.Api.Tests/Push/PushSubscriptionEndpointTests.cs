@@ -260,6 +260,9 @@ public class PushSubscriptionEndpointTests(PostgresFixture postgres) : IClassFix
                 { "endpoint", new { keys = new { p256dh, auth }, locale = "en" } },
                 { "endpoint", new { endpoint = "", keys = new { p256dh, auth }, locale = "en" } },
                 { "endpoint", new { endpoint = "/relative/path", keys = new { p256dh, auth }, locale = "en" } },
+                // Parse as file URIs on every platform, so the check above is tested on Windows too.
+                { "endpoint", new { endpoint = "file:///relative/path", keys = new { p256dh, auth }, locale = "en" } },
+                { "endpoint", new { endpoint = @"\\server\share\x", keys = new { p256dh, auth }, locale = "en" } },
                 { "endpoint", new { endpoint = endpoint + new string('x', PushEndpoints.MaxEndpointLength), keys = new { p256dh, auth }, locale = "en" } },
                 { "keys", new { endpoint, locale = "en" } },
                 { "keys", new { endpoint, keys = new { auth }, locale = "en" } },
