@@ -32,9 +32,11 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
     [Fact]
     public async Task No_log_entry_holds_what_a_person_wrote_or_typed()
     {
+        var pushService = new FakePushService();
         await using var factory = new InkpactFactory(
             await postgres.CreateMigratedDatabaseAsync(pooled: true),
             sidecar: true,
+            pushService: pushService,
             // Everything the app can log, not only what the shipped levels let through.
             settings: new Dictionary<string, string> { ["Logging:LogLevel:Default"] = "Debug", ["Logging:LogLevel:Inkpact"] = "Trace" });
         using var owner = await factory.SignedInClientAsync();
@@ -60,6 +62,20 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = $"{Marker}-wrong", newPassword = $"{Marker}-new passphrase" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = AuthTestExtensions.Password, newPassword = Marker })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = AuthTestExtensions.Password, newPassword = $"{Marker}-new passphrase" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // A device that takes reminders (run 2.6): its endpoint is a secret token. Stored, refused, and sent a test notification
+        // that arrives, one the push service refuses, and one that finds no connection, with the address in the error.
+        using (var browser = new TestPushBrowser($"https://fcm.googleapis.com/fcm/send/{Marker}-device"))
+        {
+            (await owner.PostJsonAsync("/api/push/subscriptions", new TestPushBrowser($"https://evil.example/{Marker}").Subscription())).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await owner.PostJsonAsync("/api/push/subscriptions", browser.Subscription())).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await owner.PostJsonAsync("/api/push/test")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            pushService.Answer = _ => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent($"{Marker} unknown") };
+            (await owner.PostJsonAsync("/api/push/test")).StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+            pushService.Answer = _ => throw new HttpRequestException($"No connection to {browser.Endpoint}");
+            (await owner.PostJsonAsync("/api/push/test")).StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+            pushService.Requests.Count.ShouldBe(3);
+        }
 
         // A workspace (run 2.1): made, renamed, and a name that is refused.
         var made = await owner.PostJsonAsync("/api/workspaces", new { name = $"{Marker} workspace" });

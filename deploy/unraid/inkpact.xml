@@ -115,6 +115,17 @@
     Mask="false">1</Config>
 
   <Config
+    Name="Push contact"
+    Target="Push__Subject"
+    Default=""
+    Mode=""
+    Description="For reminders by web push: an address the browsers' push services can reach you by, mailto:you@example.org or an https:// page. Empty: the address a device used to open Inkpact."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false"></Config>
+
+  <Config
     Name="Largest file"
     Target="Attachments__MaxFileSize"
     Default="52428800"

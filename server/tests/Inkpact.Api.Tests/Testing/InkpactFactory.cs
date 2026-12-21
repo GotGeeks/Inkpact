@@ -1,6 +1,7 @@
 using System.Net;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Push;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -27,6 +28,7 @@ namespace Inkpact.Api.Tests.Testing;
 /// answers a subscribe with the stored log, and most tests need nothing else.</param>
 /// <param name="codec">Replaces the Yjs codec the hub asks for a diff, for tests of how the hub copes with a codec that fails.</param>
 /// <param name="compactionHooks">Replaces the no-op hooks of a compaction, to stop one half way and let the test look around.</param>
+/// <param name="pushService">Answers the server's requests to push services instead of the network (run 2.6).</param>
 public class InkpactFactory(
     string connectionString,
     bool backupOnMigrate = false,
@@ -42,7 +44,8 @@ public class InkpactFactory(
     IReadOnlyDictionary<string, string>? settings = null,
     bool sidecar = false,
     IYjsCodec? codec = null,
-    ICompactionHooks? compactionHooks = null) : WebApplicationFactory<Program>
+    ICompactionHooks? compactionHooks = null,
+    HttpMessageHandler? pushService = null) : WebApplicationFactory<Program>
 {
     public const string SetupCode = "TESTCODE";
 
@@ -107,6 +110,11 @@ public class InkpactFactory(
         if (compactionHooks is not null)
         {
             builder.ConfigureTestServices(services => services.AddSingleton(compactionHooks));
+        }
+
+        if (pushService is not null)
+        {
+            builder.ConfigureTestServices(services => services.AddHttpClient(PushSender.ClientName).ConfigurePrimaryHttpMessageHandler(() => pushService));
         }
 
         if (time is not null)

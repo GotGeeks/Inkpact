@@ -55,6 +55,10 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<Reminder> Reminders => Set<Reminder>();
 
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+
+    public DbSet<PushKey> PushKeys => Set<PushKey>();
+
     public DbSet<ImportRun> Imports => Set<ImportRun>();
 
     public DbSet<ImportItem> ImportItems => Set<ImportItem>();
@@ -384,6 +388,31 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             reminder.HasIndex(r => r.PageId);
             // What the delivery job (phase 2) looks for: undelivered reminders by time.
             reminder.HasIndex(r => r.RemindAt).HasFilter("delivered_at IS NULL");
+        });
+
+        modelBuilder.Entity<PushSubscription>(subscription =>
+        {
+            subscription.ToTable("push_subscriptions");
+            subscription.Property(s => s.SessionId).HasMaxLength(64).IsRequired();
+            subscription.Property(s => s.Endpoint).HasMaxLength(2048).IsRequired();
+            subscription.Property(s => s.P256dh).HasMaxLength(65).IsRequired();
+            subscription.Property(s => s.Auth).HasMaxLength(16).IsRequired();
+            subscription.Property(s => s.Locale).HasMaxLength(35).IsRequired();
+            subscription.Property(s => s.Origin).HasMaxLength(2048).IsRequired();
+            subscription.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            // Every way a session ends also ends the device's reminders, with no code in each of them.
+            subscription.HasOne<Session>().WithMany().HasForeignKey(s => s.SessionId).OnDelete(DeleteBehavior.Cascade);
+            subscription.HasIndex(s => s.SessionId).IsUnique();
+            subscription.HasIndex(s => s.Endpoint).IsUnique();
+            subscription.HasIndex(s => s.UserId);
+        });
+
+        modelBuilder.Entity<PushKey>(key =>
+        {
+            key.ToTable("push_keys", table => table.HasCheckConstraint("ck_push_keys_single", "id = 1"));
+            key.Property(k => k.Id).ValueGeneratedNever();
+            key.Property(k => k.PublicKey).HasMaxLength(65).IsRequired();
+            key.Property(k => k.PrivateKey).HasMaxLength(32).IsRequired();
         });
 
         modelBuilder.Entity<ImportRun>(import =>
