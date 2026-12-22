@@ -6,6 +6,7 @@ using Inkpact.Api.Tests.Testing;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
@@ -169,6 +170,78 @@ public class CompactionWorkerTests(PostgresFixture postgres, YjsSidecarFixture y
 
         (await worker.RunRoundAsync(default)).Compacted.ShouldBe(1);
     }
+
+    [Fact]
+    public async Task A_page_that_fails_unexpectedly_rests_and_the_others_have_their_turn()
+    {
+        var (first, second) = await TwoDuePagesAsync();
+        FailOnce(new InvalidOperationException("a bug"));
+        var worker = CreateWorker();
+
+        (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(1, 0, 0, 1, false));
+        (await ReadStoredAsync(first)).Snapshot.ShouldBeNull();
+        (await ReadStoredAsync(second)).Snapshot.ShouldNotBeNull();
+
+        // It rests as long as a page Yjs cannot decode.
+        Clock.Advance(Options.FailureBackoff - TimeSpan.FromSeconds(1));
+        (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(0, 0, 0, 0, false));
+        Clock.Advance(TimeSpan.FromSeconds(2));
+        (await worker.RunRoundAsync(default)).Compacted.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_page_that_fails_on_the_database_ends_the_round_and_rests_briefly_so_it_does_not_block_the_next()
+    {
+        var (first, second) = await TwoDuePagesAsync();
+        // As EF gives it: wrapped, because the failure may be gone the next time.
+        FailOnce(new InvalidOperationException("transient", new NpgsqlException("timeout", new TimeoutException())));
+        var worker = CreateWorker();
+
+        (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(0, 0, 0, 1, false));
+        (await ReadStoredAsync(second)).Snapshot.ShouldBeNull();
+
+        (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(1, 0, 0, 0, false));
+        (await ReadStoredAsync(second)).Snapshot.ShouldNotBeNull();
+        (await ReadStoredAsync(first)).Snapshot.ShouldBeNull();
+
+        Clock.Advance(Options.PollInterval * 2 + TimeSpan.FromSeconds(1));
+        (await worker.RunRoundAsync(default)).Compacted.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_page_that_was_asked_for_is_still_done_after_another_ended_the_round_on_the_database()
+    {
+        var first = await AddPageAsync();
+        var second = await AddPageAsync();
+        await AppendBulkAsync(first, Stream().Take(5));
+        await AppendBulkAsync(second, Stream().Take(5));
+        // Not due by themselves: only what was asked for is done.
+        Requests.Request(first);
+        Requests.Request(second);
+        FailOnce(new NpgsqlException("connection lost", new IOException()));
+        var worker = CreateWorker();
+
+        (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(0, 0, 0, 1, false));
+        (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(1, 0, 0, 0, false));
+    }
+
+    /// <summary>Two pages that are due, the first waiting longest.</summary>
+    private async Task<(Guid First, Guid Second)> TwoDuePagesAsync()
+    {
+        Options.UpdateThreshold = 1;
+        var first = await AddPageAsync();
+        var second = await AddPageAsync();
+        await AppendBulkAsync(first, Stream().Take(5), Start.AddMinutes(1));
+        await AppendBulkAsync(second, Stream().Take(5), Start.AddMinutes(2));
+        return (first, second);
+    }
+
+    /// <summary>The next compaction fails with something the compactor does not know.</summary>
+    private void FailOnce(Exception failure) => Hooks.OnStage = _ =>
+    {
+        Hooks.OnStage = null;
+        return Task.FromException(failure);
+    };
 
     [Fact]
     public async Task A_sidecar_that_is_down_ends_the_round_without_an_error_and_the_page_waits()

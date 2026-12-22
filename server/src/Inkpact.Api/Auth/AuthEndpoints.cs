@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Mail;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using Inkpact.Api.Import;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Security;
 using Inkpact.Data;
@@ -72,8 +73,8 @@ public static class AuthEndpoints
         }
 
         var email = NormalizeEmail(request.Email);
-        var displayName = request.DisplayName?.Trim() ?? "";
-        var workspaceName = request.WorkspaceName?.Trim() ?? "";
+        var displayName = CleanName(request.DisplayName);
+        var workspaceName = CleanName(request.WorkspaceName);
         var password = request.Password ?? "";
 
         if (email is null)
@@ -81,12 +82,12 @@ public static class AuthEndpoints
             return ApiResults.Error(StatusCodes.Status400BadRequest, "email_invalid", "email");
         }
 
-        if (displayName.Length is 0 or > MaxNameLength)
+        if (displayName is null)
         {
             return ApiResults.Error(StatusCodes.Status400BadRequest, "display_name_invalid", "displayName");
         }
 
-        if (workspaceName.Length is 0 or > MaxNameLength)
+        if (workspaceName is null)
         {
             return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "workspaceName");
         }
@@ -288,6 +289,16 @@ public static class AuthEndpoints
 
     internal static string RetryAfterSeconds(TimeSpan wait) =>
         Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The name of a person or a workspace as it is kept: one line without control characters, trimmed. Null when that leaves
+    /// nothing, or more than <see cref="MaxNameLength"/> characters.
+    /// </summary>
+    internal static string? CleanName(string? name)
+    {
+        var clean = ContentRules.CleanLine(name);
+        return clean.Length is 0 or > MaxNameLength ? null : clean;
+    }
 
     /// <summary>Trimmed, lower case, and a plausible address. Returns null otherwise.</summary>
     internal static string? NormalizeEmail(string? email)

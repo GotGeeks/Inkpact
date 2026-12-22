@@ -2,7 +2,7 @@
 
 **Model:** O·high → S·high in the roadmap. Planned on Fable 5.2 on 2026-11-12 from a reading of #122's code against the B.5 card. Sync, restore and the client's lost-edit check are critical paths: `/code-review` at high on PRs 3 and 4 before they merge, at medium on the others.
 
-**Status:** In progress. The five questions were answered on 2026-11-12, each as recommended. Built in the order PR 3, 1, 2, 4, 5 (PR 3 first: it closes a gap that exists today). PRs 3 (#144), 1 (#145), 2 (#148) and 4 (#149) are merged; PR 5 (the Restore button and the settings screen) is described under **Handoff**. With it the run is built: history is captured, looked at, restored and configured.
+**Status:** done (2026-11-13; PRs #144, #145, #148, #149 and #150, with the review's fixes in #151). The five questions were answered on 2026-11-12, each as recommended. Built in the order PR 3, 1, 2, 4, 5 (PR 3 first: it closed a gap that existed then). History is captured, looked at, restored and configured; each PR is described under **Handoff**.
 
 This card plans what [`B.5.md`](B.5.md) left open. That card stays the statement of what version history must do (its "Decisions", "Done when" and "Tests" hold unless this card says otherwise); this one says how, in which order, and where the plan narrows or changes it.
 

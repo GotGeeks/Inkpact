@@ -234,15 +234,13 @@ public static class InviteEndpoints
             return NotFound();
         }
 
-        var displayName = request.DisplayName?.Trim() ?? "";
-        var workspaceName = request.WorkspaceName?.Trim() ?? "";
         var password = request.Password ?? "";
-        if (displayName.Length is 0 or > AuthEndpoints.MaxNameLength)
+        if (AuthEndpoints.CleanName(request.DisplayName) is not { } displayName)
         {
             return ApiResults.Error(StatusCodes.Status400BadRequest, "display_name_invalid", "displayName");
         }
 
-        if (workspaceName.Length is 0 or > AuthEndpoints.MaxNameLength)
+        if (AuthEndpoints.CleanName(request.WorkspaceName) is not { } workspaceName)
         {
             return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "workspaceName");
         }

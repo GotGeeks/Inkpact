@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Data.Common;
 using System.Net.WebSockets;
 using System.Threading.RateLimiting;
 using Inkpact.Api.Auth;
@@ -245,15 +244,17 @@ public sealed class SyncHub(
         {
             (closeStatus, closeReason) = (WebSocketCloseStatus.MessageTooBig, SyncClose.MessageTooBigReason);
         }
-        catch (DbException ex)
-        {
-            // The update was neither stored nor relayed; the client sends it again after it reconnects.
-            logger.LogError(ex, "Storing or loading a page's updates failed; closing the sync connection");
-            (closeStatus, closeReason) = (WebSocketCloseStatus.InternalServerError, SyncClose.ServerErrorReason);
-        }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException)
         {
             logger.LogDebug(ex, "A sync connection dropped");
+        }
+        catch (Exception ex)
+        {
+            // Any other failure, nearly always the database's, which EF wraps in types of its own (DbUpdateException, or
+            // InvalidOperationException for a transient one). The update was neither stored nor relayed; the client sends it
+            // again after it reconnects.
+            logger.LogError(ex, "Storing or loading a page's updates failed; closing the sync connection");
+            (closeStatus, closeReason) = (WebSocketCloseStatus.InternalServerError, SyncClose.ServerErrorReason);
         }
         finally
         {
@@ -874,7 +875,10 @@ public sealed class SyncHub(
         return name is null ? null : PresenceIdentity.Person(userId, name);
     }
 
-    /// <summary>Closes the socket when its session is gone in some other way than a logout (which closes it at once).</summary>
+    /// <summary>
+    /// Closes the socket when its session is gone in some other way than a logout (which closes it at once). A check that
+    /// fails is no reason to drop the socket: the next one, an interval later, asks again.
+    /// </summary>
     private async Task CheckSessionAsync(SyncConnection connection)
     {
         try
@@ -882,21 +886,23 @@ public sealed class SyncHub(
             using var timer = new PeriodicTimer(options.SessionCheckInterval, time);
             while (await timer.WaitForNextTickAsync(connection.Aborted))
             {
-                if (!await tickets.IsActiveAsync(connection.SessionKey, connection.Aborted))
+                try
                 {
-                    connection.RequestClose(SyncClose.SessionEnded, SyncClose.SessionEndedReason);
-                    return;
+                    if (!await tickets.IsActiveAsync(connection.SessionKey, connection.Aborted))
+                    {
+                        connection.RequestClose(SyncClose.SessionEnded, SyncClose.SessionEndedReason);
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Checking the session of a sync connection failed; trying again at the next check");
                 }
             }
         }
         catch (OperationCanceledException)
         {
             // The connection ended.
-        }
-        catch (DbException ex)
-        {
-            // Not a reason to drop the socket; the next request that needs the session checks it again.
-            logger.LogWarning(ex, "Checking the session of a sync connection failed");
         }
     }
 

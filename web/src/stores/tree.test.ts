@@ -108,6 +108,61 @@ describe('tree store: reading', () => {
     expect(tree.treeVersion).toBe(3)
   })
 
+  it('refreshes with what others changed, and says nothing when it cannot', async () => {
+    const { server, tree, notices } = await started()
+
+    server.setPages(outline(['A', 'New from someone else']))
+    await expect(tree.refresh()).resolves.toBe(true)
+    expect(tree.pages.map((page) => page.id)).toEqual(['A', 'New from someone else'])
+
+    server.fetch.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(tree.refresh()).resolves.toBe(false)
+    expect(tree.pages).toHaveLength(2)
+    expect(notices.notices).toEqual([])
+  })
+
+  it('does not refresh over a change that starts while the tree is read, nor during one or another read', async () => {
+    const { server, tree } = await started()
+    const original = server.fetch.getMockImplementation()!
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const paths: string[] = []
+    server.fetch.mockImplementation(async (input, init) => {
+      const read = `${init?.method} ${String(input)}`
+      paths.push(read)
+      const answer = await original(input, init)
+      if (read.endsWith('/pages') || read.endsWith('/todo')) await held
+      return answer
+    })
+
+    const refresh = tree.refresh()
+    await expect(tree.refresh()).resolves.toBe(false)
+    const change = tree.setTodo('A', { isTodo: true })
+    await expect(tree.refresh()).resolves.toBe(false)
+    expect(paths.filter((path) => path.endsWith('/pages'))).toHaveLength(1)
+    release()
+
+    // The answer from before the change does not take the tick away; the change reads the tree itself.
+    await expect(refresh).resolves.toBe(false)
+    await change
+    expect(paths.filter((path) => path.endsWith('/pages'))).toHaveLength(2)
+  })
+
+  it('refreshes when the tab comes back into view, until it is reset', async () => {
+    const { server, tree } = await started()
+    tree.watchFocus()
+    server.setPages(outline(['A', 'Renamed']))
+
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(tree.pages).toHaveLength(2))
+
+    tree.reset()
+    const calls = server.fetch.mock.calls.length
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(server.fetch.mock.calls).toHaveLength(calls)
+  })
+
   it('forgets everything on reset', async () => {
     const { tree } = await started()
 

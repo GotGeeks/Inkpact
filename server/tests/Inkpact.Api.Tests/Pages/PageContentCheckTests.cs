@@ -4,6 +4,7 @@ using Inkpact.Api.Crdt;
 using Inkpact.Api.Tests.Crdt;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
+using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -117,6 +118,34 @@ public class PageContentCheckTests(PostgresFixture postgres) : IClassFixture<Pos
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await StoredUpdatesAsync(id)).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.NotFound)]
+    [InlineData(WorkspaceRole.Viewer, HttpStatusCode.Forbidden)]
+    public async Task Content_from_someone_who_may_not_add_a_page_there_does_not_reach_the_sidecar(WorkspaceRole? role, HttpStatusCode refusal)
+    {
+        var codec = Substitute.For<IYjsCodec>();
+        await StartAsync(codec);
+        await UseDbAsync(async db =>
+        {
+            var user = new User { Email = "other@example.com", DisplayName = "Other", PasswordHash = new Argon2PasswordHasher().Hash(AuthTestExtensions.Password), CreatedAt = DateTimeOffset.UtcNow };
+            db.Users.Add(user);
+            if (role is { } given)
+            {
+                db.WorkspaceMembers.Add(new WorkspaceMember { WorkspaceId = _workspaceId, UserId = user.Id, Role = given, CreatedAt = DateTimeOffset.UtcNow });
+            }
+
+            return await db.SaveChangesAsync();
+        });
+        var other = _factory!.CreateClient();
+        (await other.LoginAsync("other@example.com")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var response = await other.PostJsonAsync(
+            $"/api/workspaces/{_workspaceId}/pages", new { id = Guid.NewGuid(), title = "Copy", content = Convert.ToBase64String([1, 2, 3, 4]) });
+
+        response.StatusCode.ShouldBe(refusal);
+        _ = codec.DidNotReceiveWithAnyArgs().FingerprintAsync(default!, default);
     }
 
     [Fact]

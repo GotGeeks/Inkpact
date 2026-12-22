@@ -6,7 +6,7 @@ Self-hosted, multi-user notes app with real-time collaborative editing. AGPL-3.0
 
 ## Status
 
-Inkpact is in early releases (0.x): it works, and is used daily by its maintainer, but it is not announced yet and can still change in ways that need care when updating (the release notes say so). What works today: accounts and login, notebooks and notes in a tree, the editor with real-time sync between devices, attachments, search, tags, favorites, links between notes with backlinks, version history with restore, importing from Joplin (JEX) and exporting to Markdown, and offline use as an installed app (PWA). Not there yet: sharing with other people, to-dos and reminders in the interface, and the desktop app. The roadmap, with what each run delivers, is in `docs/architecture.md`.
+Inkpact is in early releases (0.x): it works, and is used daily by its maintainer, but it is not announced yet and can still change in ways that need care when updating (the release notes say so). What works today: accounts and login, notebooks and notes in a tree, the editor with real-time sync between devices, attachments, search, tags, favorites, links between notes with backlinks, version history with restore, importing from Joplin (JEX) and exporting to Markdown, offline use as an installed app (PWA), workspaces with members who are invited by link, sharing a page with a person or through a link, and to-dos with due dates and reminders. Not there yet: seeing who else is on a page, an admin page, and the desktop app. The roadmap, with what each run delivers, is in `docs/architecture.md`.
 
 ## Run it with Docker
 

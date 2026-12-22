@@ -37,9 +37,9 @@ const tooLarge = (error: unknown) => error instanceof ApiError && error.code ===
  * made on, in that page's workspace, titled after it, and tells the person where they are.
  *
  * The page and its content are made by one request, with an id chosen here: when its answer is lost and it is sent again,
- * the server gives the page it made rather than a second one, and there is never a page without its content. When the
- * when the place beside the page is gone (it or its parent is in the trash), the copy goes to the top level. When the person
-XX (a viewer, or someone who has only a share on the page: editor on its parent is what it takes,
+ * the server gives the page it made rather than a second one, and there is never a page without its content. When
+ * the place beside the page is gone (it or its parent is in the trash), the copy goes to the top level. When the person
+ * may not add a page there (a viewer, or someone who has only a share on the page: editor on its parent is what it takes,
  * run 2.2), it goes to the top level of their own workspace instead, and the notice says so (run 2.3). A copy that cannot be
  * made now is tried again when the connection is back or the workspace has been read, and the person is told once that it
  * is waiting. A copy the server says is too large is not tried again (it would send megabytes for the same answer), and the

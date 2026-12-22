@@ -818,6 +818,40 @@ test('IndexedDB recovers without losing an edit held by the live editor', async 
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-local', 'saved')
 })
 
+test('a page is still saved on the device after the browser closed the offline database', async ({
+  page,
+}, testInfo) => {
+  await newPage(page, unique(testInfo.project.name, 'Database closed'))
+  const status = page.getByTestId('sync-status')
+  const editor = page.getByTestId('editor').locator('.ProseMirror')
+  await editor.click()
+  await page.keyboard.type('before')
+  await expect(status).toHaveAttribute('data-unsent', 'false')
+  await expect(status).toHaveAttribute('data-local', 'saved')
+
+  // As when the site's data is cleared: the open connection is told to close, and the pages go.
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase('inkpact-offline')
+      request.onsuccess = () => resolve()
+      request.onerror = () => reject(request.error)
+    })
+  })
+  await editor.click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type(' and after')
+  await expect(status).toHaveAttribute('data-unsent', 'false')
+  await expect(status).toHaveAttribute('data-local', 'saved')
+  await expect(page.getByText(/could not save this page locally/)).toHaveCount(0)
+
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+  await page.reload()
+  await expect(status).toHaveAttribute('data-state', 'live')
+  await page.context().setOffline(true)
+  await page.reload()
+  await expect(editor).toContainText('before and after')
+})
+
 test('an account change hides pending edits and only the original account can resume them', async ({
   page,
   browser,

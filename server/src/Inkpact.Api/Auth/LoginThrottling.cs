@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -166,7 +168,7 @@ public static class ThrottlingSetup
             {
                 limiter.AddPolicy(policy, context =>
                     RateLimitPartition.GetFixedWindowLimiter(
-                        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        AddressKey(context.Connection.RemoteIpAddress),
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = options.PerAddressPerMinute,
@@ -187,5 +189,26 @@ public static class ThrottlingSetup
         });
 
         return services;
+    }
+
+    /// <summary>
+    /// What counts as one address: an IPv4 address, or the /64 network of an IPv6 one. A connection gets a whole /64, and a
+    /// device changes its address within it as it likes, so counting full IPv6 addresses would limit nobody.
+    /// </summary>
+    internal static string AddressKey(IPAddress? address)
+    {
+        if (address is null)
+        {
+            return "unknown";
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        return address.AddressFamily == AddressFamily.InterNetworkV6
+            ? $"{new IPAddress([.. address.GetAddressBytes().AsSpan(0, 8), .. new byte[8]])}/64"
+            : address.ToString();
     }
 }

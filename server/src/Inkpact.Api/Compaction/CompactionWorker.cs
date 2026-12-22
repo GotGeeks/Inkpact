@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using Inkpact.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -80,7 +81,31 @@ public sealed class CompactionWorker(
         for (var next = 0; next < candidates.Count; next++)
         {
             var pageId = candidates[next];
-            var result = await compactor.CompactAsync(pageId, cancellationToken);
+            CompactionResult result;
+            try
+            {
+                result = await compactor.CompactAsync(pageId, cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Not one of the failures the compactor knows. The page rests, as any that failed: the pages waiting longest go
+                // first, so it would otherwise end every round before the others had their turn.
+                failed++;
+                if (!IsTransient(ex))
+                {
+                    logger.LogError(ex, "Compacting page {PageId} failed unexpectedly", pageId);
+                    BackOff(pageId, options.FailureBackoff);
+                    continue;
+                }
+
+                // The database was away, or this page is too much for it. The rest of the round would likely meet the same;
+                // the page rests only briefly at first, as nothing may be wrong with it.
+                logger.LogError(ex, "Compacting page {PageId} failed on the database; the rest of the round waits", pageId);
+                BackOff(pageId, options.PollInterval * 2);
+                AskAgain(candidates.Skip(next + 1));
+                break;
+            }
+
             if (asked.Contains(pageId) && result is CompactionResult.Skipped or CompactionResult.Unavailable)
             {
                 // Asked for and not done: another compaction held the page, or the sidecar was away. Not forgotten.
@@ -106,30 +131,34 @@ public sealed class CompactionWorker(
                     break;
                 case CompactionResult.Failed:
                     failed++;
-                    BackOff(pageId);
+                    BackOff(pageId, options.FailureBackoff);
                     break;
                 case CompactionResult.Unavailable:
                     // The sidecar is restarting, or this page took it down. Either way the rest of the round would meet
                     // the same, and the page is not tried again at once, so a page that always times out cannot keep
                     // the sidecar busy.
                     unavailable = true;
-                    BackOff(pageId);
+                    BackOff(pageId, options.FailureBackoff);
                     break;
             }
 
             if (unavailable)
             {
-                // The rest of the round is not tried; the pages that were asked for are asked for again.
-                foreach (var left in candidates.Skip(next + 1).Where(asked.Contains))
-                {
-                    requests.Request(left);
-                }
-
+                AskAgain(candidates.Skip(next + 1));
                 break;
             }
         }
 
         return new CompactionRound(compacted, skipped, nothingToDo, failed, unavailable, refused);
+
+        // The rest of the round is not tried; the pages that were asked for are asked for again.
+        void AskAgain(IEnumerable<Guid> left)
+        {
+            foreach (var pageId in left.Where(asked.Contains))
+            {
+                requests.Request(pageId);
+            }
+        }
     }
 
     /// <summary>
@@ -162,12 +191,27 @@ public sealed class CompactionWorker(
         return ([.. asked, .. due.Where(id => !asked.Contains(id))], [.. asked]);
     }
 
-    private void BackOff(Guid pageId)
+    /// <summary>A failure of the database that may be gone next time, however deep EF wrapped it: a lost connection, a timeout.</summary>
+    private static bool IsTransient(Exception? ex)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is DbException { IsTransient: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Leaves a page alone for <paramref name="first"/>, or twice as long as the last time when it failed before.</summary>
+    private void BackOff(Guid pageId, TimeSpan first)
     {
         var now = time.GetUtcNow();
         _backoff.AddOrUpdate(
             pageId,
-            _ => (now + options.FailureBackoff, options.FailureBackoff),
+            _ => (now + first, first),
             (_, previous) =>
             {
                 var delay = TimeSpan.FromTicks(Math.Min(previous.Delay.Ticks * 2, MaxBackoff.Ticks));

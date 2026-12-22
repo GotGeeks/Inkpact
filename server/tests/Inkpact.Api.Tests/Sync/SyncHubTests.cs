@@ -1159,6 +1159,54 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
     }
 
     [Fact]
+    public async Task A_session_check_that_failed_does_not_end_the_checks()
+    {
+        await StartAsync(new() { ["Sync:SessionCheckInterval"] = "00:00:00.200" });
+        var client = await ConnectAsync();
+        await UseDbAsync(db => db.Database.ExecuteSqlRawAsync("alter table sessions rename to sessions_away"));
+        await WaitForLogAsync("Checking the session of a sync connection failed");
+
+        // The socket goes on meanwhile, and is still closed once a check says the session is gone.
+        await client.ExpectSilenceAsync();
+        await UseDbAsync(db => db.Database.ExecuteSqlRawAsync("alter table sessions_away rename to sessions"));
+        await client.ExpectSilenceAsync();
+        await UseDbAsync(db => db.Sessions.ExecuteDeleteAsync());
+
+        (await client.ExpectCloseAsync()).CloseStatus.ShouldBe(SyncClose.SessionEnded);
+    }
+
+    [Fact]
+    public async Task A_socket_whose_update_cannot_be_stored_is_closed_as_a_server_error()
+    {
+        var pageId = await CreatePageAsync();
+        var client = await ConnectAsync();
+        await client.SubscribeAsync(pageId);
+        await UseDbAsync(db => db.Database.ExecuteSqlRawAsync(
+            """
+            create function refuse_update() returns trigger language plpgsql as $$ begin raise exception 'no room'; end $$;
+            create trigger refuse_update before insert on page_updates for each row execute function refuse_update();
+            """));
+
+        await client.SendUpdateAsync(pageId, Bytes("not stored"));
+
+        var close = await client.ExpectCloseAsync();
+        close.CloseStatus.ShouldBe(WebSocketCloseStatus.InternalServerError);
+        close.CloseReason.ShouldBe(SyncClose.ServerErrorReason);
+        await WaitForLogAsync("Storing or loading a page's updates failed");
+        (await StoredAsync(pageId)).ShouldBeEmpty();
+    }
+
+    private async Task WaitForLogAsync(string text)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (!_factory.Logs.Entries.Any(entry => entry.Message.Contains(text, StringComparison.Ordinal)))
+        {
+            DateTime.UtcNow.ShouldBeLessThan(deadline, $"nothing was logged with \"{text}\"");
+            await Task.Delay(50);
+        }
+    }
+
+    [Fact]
     public async Task A_server_that_stops_tells_its_sockets_why()
     {
         var client = await ConnectAsync();
