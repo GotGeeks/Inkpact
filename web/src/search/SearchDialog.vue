@@ -186,9 +186,9 @@ function currentPageListRequest(generation: number, workspaceId: string | null):
   return search.open && generation === pageListsGeneration && tree.workspace?.id === workspaceId
 }
 
-async function loadPageLists(force = false): Promise<void> {
+async function loadPageLists(): Promise<void> {
   if (pageListsRequest) return pageListsRequest
-  if (pageListsLoaded.value && !force) return
+  if (pageListsLoaded.value) return
 
   const generation = pageListsGeneration
   const workspaceId = tree.workspace?.id ?? null
@@ -229,8 +229,12 @@ async function loadPageLists(force = false): Promise<void> {
 }
 
 function retryPageLists() {
+  // A load that is still under way (one list failed, another or the tree is slow) is given up: waiting for it would
+  // leave the list that failed as it is, and the press without an effect.
+  pageListsGeneration++
+  pageListsRequest = null
   pageListsLoaded.value = false
-  void loadPageLists(true)
+  void loadPageLists()
 }
 
 function loadTags() {

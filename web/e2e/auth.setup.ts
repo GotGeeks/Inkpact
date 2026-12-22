@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { ADMIN, AUTH_STATE_FILE } from './credentials'
+import { ADMIN, AUTH_STATE_FILE, SIGNED_OUT, SOLO, SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { expectHome } from './helpers'
+import { csrf, expectHome, inviteThroughApi, sharedWorkspaceId } from './helpers'
 
 /**
  * The first run of a fresh installation, which is also how every other project gets its signed-in account.
@@ -10,6 +10,7 @@ import { expectHome } from './helpers'
  */
 test('the first visit asks for the administrator account, and creating it signs in', async ({
   page,
+  browser,
 }) => {
   await page.goto('/')
 
@@ -57,4 +58,27 @@ test('the first visit asks for the administrator account, and creating it signs 
 
   mkdirSync(dirname(AUTH_STATE_FILE), { recursive: true })
   await page.context().storageState({ path: AUTH_STATE_FILE })
+
+  // The second account comes in through an invite, the only way in, and leaves that workspace again, so that its members
+  // are what the other specs expect.
+  const shared = await sharedWorkspaceId(page.request)
+  const invite = await inviteThroughApi(page, shared, SOLO.email, 'viewer')
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const solo = await context.newPage()
+  await solo.goto(invite)
+  await solo.getByLabel('Your name').fill(SOLO.displayName)
+  await solo.getByLabel('Password').fill(SOLO.password)
+  await solo.getByRole('button', { name: 'Create account and join' }).click()
+  await expectHome(solo)
+  await context.storageState({ path: SOLO_STATE_FILE })
+  await context.close()
+
+  const listed = await page.request.get(`/api/workspaces/${shared}/members`)
+  const members = (await listed.json()) as { userId: string; email: string }[]
+  const { userId } = members.find((member) => member.email === SOLO.email)!
+  const left = await page.request.delete(`/api/workspaces/${shared}/members/${userId}`, {
+    headers: await csrf(page),
+    data: {},
+  })
+  expect(left.ok()).toBe(true)
 })

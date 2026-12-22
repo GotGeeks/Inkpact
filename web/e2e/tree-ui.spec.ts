@@ -1,6 +1,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test'
+import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { createPageNamed, openSidebar, pageIdOf, rowFor } from './helpers'
+import { createPageNamed, openOwnWorkspace, openSidebar, pageIdOf, rowFor } from './helpers'
 
 // Every project runs these at the same moment in the same workspace, so each test works with pages of its own, found
 // by a title no other test uses. What the others do around them is none of its business.
@@ -284,13 +285,15 @@ test.describe('with the keyboard', () => {
 
 test.describe('with a mouse', () => {
   test.skip(({ isMobile }) => isMobile, 'A finger scrolls; on a phone pages move with Move to…')
+  // A tree nobody else changes: when the list moves between the press and the drag, the browser drags the row that is
+  // then under the pointer.
+  test.use({ storageState: SOLO_STATE_FILE })
 
   test('a page is dragged onto another to go under it, and above one to go before it', async ({
     page,
   }, testInfo) => {
     const id = suffix(testInfo)
-    await page.goto('/')
-    await createPageNamed(page, `Anchor-${id}`)
+    await openOwnWorkspace(page, `Mouse-${id}`, `Anchor-${id}`)
     await createPageNamed(page, `Dragged-${id}`)
     await createPageNamed(page, `Other-${id}`)
     const dragged = () => rowFor(page, `Dragged-${id}`)
@@ -301,12 +304,8 @@ test.describe('with a mouse', () => {
     await expect(rowFor(page, `Anchor-${id}`)).toHaveAttribute('aria-expanded', 'true')
 
     // The top quarter of a row: just before it, at the same level.
-    // Other tests change the list around this one, which can move the target between the press and the drop; a drag
-    // that missed is simply tried again.
-    await expect(async () => {
-      await dragged().dragTo(rowFor(page, `Other-${id}`), { targetPosition: { x: 40, y: 2 } })
-      await expect(dragged()).toHaveAttribute('aria-level', '1', { timeout: 1500 })
-    }).toPass()
+    await dragged().dragTo(rowFor(page, `Other-${id}`), { targetPosition: { x: 40, y: 2 } })
+    await expect(dragged()).toHaveAttribute('aria-level', '1')
     const [moved, other] = await positionsOf(page, [`Dragged-${id}`, `Other-${id}`])
     expect(moved).toBeLessThan(other!)
     expect(other! - moved!).toBe(1)
@@ -314,8 +313,8 @@ test.describe('with a mouse', () => {
 
   test('a page cannot be dropped on something below it', async ({ page }, testInfo) => {
     const id = suffix(testInfo)
-    await page.goto('/')
-    const parent = await createPageNamed(page, `Branch-${id}`)
+    await openOwnWorkspace(page, `Below-${id}`, `Branch-${id}`)
+    const parent = rowFor(page, `Branch-${id}`)
     await chooseAction(page, parent, 'Add subpage')
     await page.getByRole('textbox', { name: 'Page title' }).fill(`Leaf-${id}`)
     await page.keyboard.press('Enter')
@@ -328,8 +327,9 @@ test.describe('with a mouse', () => {
   })
 
   test('rows are draggable by mouse only for people who may edit', async ({ page }, testInfo) => {
-    await page.goto('/')
-    const row = await createPageNamed(page, `Drag-${suffix(testInfo)}`)
+    const title = `Drag-${suffix(testInfo)}`
+    await openOwnWorkspace(page, title, title)
+    const row = rowFor(page, title)
 
     await expect(row).toHaveAttribute('draggable', 'true')
   })

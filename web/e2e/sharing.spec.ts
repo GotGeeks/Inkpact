@@ -84,6 +84,8 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   page: admin,
   browser,
 }, testInfo) => {
+  // Two people and a new account, through every step of a share: over thirty seconds on a busy machine.
+  test.setTimeout(120_000)
   const home = await household(admin, testInfo)
   const guest = await guestThrough(browser, admin, testInfo, 'Anna')
   const anna = guest.page

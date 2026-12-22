@@ -355,6 +355,45 @@ describe('searching as you type', () => {
       )
     })
 
+    it('retries a list that failed while another list is still on its way', async () => {
+      const server = fakeTree({ pages, favorites: ['Ideas'] })
+      const original = server.fetch.getMockImplementation()!
+      let favoritesFail = true
+      let recentHangs = false
+      let release: () => void = () => undefined
+      server.fetch.mockImplementation(async (request, init) => {
+        const path = String(request)
+        if (favoritesFail && path.endsWith('/favorites'))
+          return jsonResponse(503, { code: 'server_error' })
+        if (recentHangs && path.endsWith('/recent')) {
+          recentHangs = false
+          await new Promise<void>((resolve) => (release = resolve))
+        }
+        return original(request, init)
+      })
+      const mounted = await mountAt(RouterView, '/', 'en')
+      wrapper = mounted.wrapper
+      await flushPromises()
+      await vi.waitFor(() => expect(wrapper!.find('main').text().length).toBeGreaterThan(0))
+      recentHangs = true
+      await openByShortcut()
+      await vi.waitFor(() =>
+        expect(document.body.textContent).toContain('Favorites could not be loaded.'),
+      )
+
+      favoritesFail = false
+      document.body.querySelector<HTMLButtonElement>('[role="alert"] button')!.click()
+      const listed = () => options().map((option) => option.getAttribute('data-page-id'))
+      await vi.waitFor(() => expect(listed()).toContain('Ideas'))
+      expect(document.body.textContent).not.toContain('Favorites could not be loaded.')
+
+      // The answer to the load that was given up changes nothing.
+      release()
+      await flushPromises()
+      expect(listed()).toContain('Ideas')
+      expect(document.body.querySelector('[role="alert"]')).toBeNull()
+    })
+
     it('does not show stale favorites or recents after both refreshes fail', async () => {
       const server = fakeTree({
         pages,

@@ -83,7 +83,8 @@ test('a new display name is saved and is the menu’s name at once', async ({ pa
   await account.getByLabel('Your name').fill('  Renamed for a moment  ')
   await account.getByRole('button', { name: 'Save', exact: true }).click()
 
-  await expect(account.getByRole('status')).toHaveText('Saved.')
+  // In the form: the list of devices below it says it is loading in a status of its own.
+  await expect(account.locator('form').getByRole('status')).toHaveText('Saved.')
   expect(sent).toEqual({ displayName: '  Renamed for a moment  ' })
   await openSidebar(page)
   await expect(page.getByTestId('user-name')).toHaveText('Renamed for a moment')

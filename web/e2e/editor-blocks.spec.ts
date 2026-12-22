@@ -35,6 +35,22 @@ async function newLine(page: Page, body: Locator) {
   await expect(body.locator(':scope > p')).toHaveCount(lines + 1)
 }
 
+/**
+ * To the empty paragraph TipTap keeps after the last block, and wait until the caret is there: on a busy machine the next
+ * key can otherwise still go to the block before, and `/h2` typed in an empty heading changes that heading.
+ */
+async function toLastLine(page: Page, body: Locator) {
+  await expect(async () => {
+    await page.keyboard.press('Control+End')
+    const there = await body.evaluate((element) => {
+      const last = element.lastElementChild
+      const caret = element.ownerDocument.getSelection()?.anchorNode ?? null
+      return last?.tagName === 'P' && last.contains(caret)
+    })
+    expect(there, 'the caret is in the last paragraph').toBe(true)
+  }).toPass({ timeout: 5_000 })
+}
+
 const unique = (project: string, name: string) => `${name}-${project}-${Date.now().toString(36)}`
 
 /** Each block the menu makes, found by a word that only it has, and the element it leaves in the page. */
@@ -68,8 +84,7 @@ test('every block of the slash menu can be made with the keyboard alone, and is 
     await page.keyboard.press('Enter')
     await expect(slashMenu(page)).toBeHidden()
     await expect(body.locator(block.selector).first()).toBeAttached()
-    // The empty paragraph TipTap keeps after the block is the next line.
-    await page.keyboard.press('Control+End')
+    await toLastLine(page, body)
   }
 
   const expectBlocks = async (target: Page) => {
