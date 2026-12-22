@@ -91,7 +91,12 @@ test('a tag can be renamed from its own page, and the rename shows on the pages 
   const renamed = `${jex.titles.tag}-renamed`
   const field = page.getByLabel('Tag name')
   await field.fill(renamed)
+  // Leaving the field sends the rename; a page opened before the server has it is still given the old name.
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === 'PATCH' && response.url().includes('/tags/'),
+  )
   await page.keyboard.press('Tab')
+  expect((await saved).ok()).toBe(true)
   await expect(field).toHaveValue(renamed)
 
   await openSidebar(page)

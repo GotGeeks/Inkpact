@@ -92,7 +92,8 @@ export async function createPageNamed(page: Page, title: string): Promise<Locato
   await openSidebar(page)
   await page.getByRole('button', { name: 'New page' }).first().click()
   const field = page.getByRole('textbox', { name: 'Page title' })
-  await expect(field).toBeFocused()
+  // As in openSidebar: with hundreds of pages in the drawer the new row takes a slow phone longer than five seconds.
+  await expect(field).toBeFocused({ timeout: 15_000 })
   await field.fill(title)
   await field.press('Enter')
   const row = rowFor(page, title)
@@ -127,6 +128,20 @@ export async function workspaceWithPage(page: Page, name: string, title: string)
   })
   expect(made.status()).toBe(201)
   return { workspaceId, pageId: ((await made.json()) as { page: { id: string } }).page.id }
+}
+
+/**
+ * Opens a new workspace with one page in it, for a test that cannot share: every spec and every device uses the workspace
+ * setup made at the same time, so its tree moves under a drag and its lists of favorite and recent pages (five are
+ * shown) fill up with pages of other tests. Sign such a test in as the second account
+ * (`test.use({ storageState: SOLO_STATE_FILE })`), so that it takes none of the workspaces the administrator may own.
+ */
+export async function openOwnWorkspace(page: Page, name: string, title: string) {
+  const made = await workspaceWithPage(page, name, title)
+  // A page's address opens its workspace, and the app remembers the choice.
+  await page.goto(`/p/${made.pageId}`)
+  await expect(page.getByTestId('page-title')).toHaveValue(title)
+  return made
 }
 
 /** An invite made through the API; the path of its link. */

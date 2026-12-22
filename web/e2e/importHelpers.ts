@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect } from './fixtures'
+import { expect, test } from './fixtures'
 import { openUserMenu } from './helpers'
 import type { GeneratedJex, LargeJex, LinkedJex } from './jex'
 
@@ -14,9 +14,11 @@ export async function openImportPage(page: Page, menuItem = 'Import from Joplin'
 
 /**
  * Picks the file and waits for the report. The devices of the suite share one workspace, and a workspace takes one
- * import at a time: when another device's import is running, the server says so and this tries again a moment later.
+ * import at a time: when another device's import is running, the server says so and this tries again a moment later. The
+ * test gets the time for that wait, which is longer than a test's usual thirty seconds.
  */
 export async function importJex(page: Page, jex: GeneratedJex | LinkedJex | LargeJex) {
+  test.setTimeout(Math.max(test.info().timeout, 240_000))
   await expect(async () => {
     await page.getByTestId('import-file').setInputFiles({
       name: 'export.jex',

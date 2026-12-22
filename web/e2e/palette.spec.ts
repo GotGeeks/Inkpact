@@ -1,6 +1,10 @@
 import type { Page } from '@playwright/test'
+import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, pageIdOf } from './helpers'
+import { openOwnWorkspace } from './helpers'
+
+// Every test here has a workspace of its own: the switcher lists five favorite and five recent pages of the account.
+test.use({ storageState: SOLO_STATE_FILE })
 
 const unique = (project: string) => `palette-${project}-${Date.now().toString(36)}`
 
@@ -14,12 +18,7 @@ async function openPalette(page: Page) {
 test('pages, tags and commands work in the quick switcher', async ({ page }, testInfo) => {
   const title = unique(testInfo.project.name)
   const tagName = `${title}-tag`
-  await page.goto('/')
-  const row = await createPageNamed(page, title)
-  const pageId = await pageIdOf(row)
-  await row.click()
-  await closeDrawer(page)
-  await expect(page.getByTestId('page-title')).toHaveValue(title)
+  const { pageId } = await openOwnWorkspace(page, title, title)
 
   await page.getByRole('button', { name: 'Favorite', exact: true }).click()
   await page.getByTestId('add-tag-button').click()
@@ -52,8 +51,11 @@ test('the command and new-page shortcuts open their intended actions', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop')
+  const name = unique(testInfo.project.name)
+  await openOwnWorkspace(page, name, name)
   await page.goto('/')
-  await expect(page.getByTestId('user-name')).toBeVisible()
+  // Until the workspace is there the shortcuts have nothing to act on; New page is shown once it is.
+  await expect(page.getByRole('button', { name: 'New page' }).first()).toBeVisible()
 
   await page.keyboard.press('Control+Alt+k')
   await expect(page.getByTestId('search-dialog')).toBeVisible()
@@ -69,12 +71,7 @@ test('a list that cannot be read says so with Try again, and the rest of the pal
   page,
 }, testInfo) => {
   const title = unique(testInfo.project.name)
-  await page.goto('/')
-  const row = await createPageNamed(page, title)
-  const pageId = await pageIdOf(row)
-  await row.click()
-  await closeDrawer(page)
-  await expect(page.getByTestId('page-title')).toHaveValue(title)
+  const { pageId } = await openOwnWorkspace(page, title, title)
 
   let failFavorites = true
   let failTags = true

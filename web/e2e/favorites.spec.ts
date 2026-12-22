@@ -1,9 +1,19 @@
 import type { Locator, Page, TestInfo } from '@playwright/test'
+import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, openSidebar, pageIdOf, sharedWorkspaceId } from './helpers'
+import {
+  closeDrawer,
+  createPageNamed,
+  openOwnWorkspace,
+  openSidebar,
+  pageIdOf,
+  rowFor,
+} from './helpers'
 
-// Every project runs these at the same moment in the same workspace, so each test works with pages of its own, found by a
-// title no other test uses.
+// Each test has a workspace of its own: the start page lists the last ten pages the account opened, and in the workspace the
+// specs share the pages of the other tests push this one's out.
+test.use({ storageState: SOLO_STATE_FILE })
+
 const suffix = (testInfo: TestInfo) => `${testInfo.project.name}-${Date.now().toString(36)}`
 
 /** Picks an action from the menu of a row. */
@@ -14,14 +24,14 @@ async function chooseAction(page: Page, row: Locator, action: string) {
 
 const favoritesNav = (page: Page) => page.getByRole('navigation', { name: 'Favorites' })
 
-async function workspaceId(page: Page) {
-  return sharedWorkspaceId(page.request)
-}
-
 /** What the server lists, read the way the app reads it. */
-async function listed(page: Page, what: 'favorites' | 'recent'): Promise<string[]> {
+async function listed(
+  page: Page,
+  workspaceId: string,
+  what: 'favorites' | 'recent',
+): Promise<string[]> {
   const answer = (await (
-    await page.request.get(`/api/workspaces/${await workspaceId(page)}/${what}`)
+    await page.request.get(`/api/workspaces/${workspaceId}/${what}`)
   ).json()) as (string | { pageId: string })[]
   return answer.map((item) => (typeof item === 'string' ? item : item.pageId))
 }
@@ -30,10 +40,7 @@ test('a page is starred from its header, is at the top of the sidebar after a re
   page,
 }, testInfo) => {
   const title = `Starred-${suffix(testInfo)}`
-  await page.goto('/')
-  const row = await createPageNamed(page, title)
-  const id = await pageIdOf(row)
-  await closeDrawer(page)
+  const { workspaceId, pageId: id } = await openOwnWorkspace(page, title, title)
 
   const star = page.getByRole('button', { name: 'Favorite', exact: true })
   await expect(star).toHaveAttribute('aria-pressed', 'false')
@@ -44,7 +51,9 @@ test('a page is starred from its header, is at the top of the sidebar after a re
   await expect(favoritesNav(page).getByRole('link', { name: title })).toBeVisible()
 
   // The server has it, so it is there after a reload (and on another device).
-  await expect.poll(async () => (await listed(page, 'favorites')).includes(id)).toBe(true)
+  await expect
+    .poll(async () => (await listed(page, workspaceId, 'favorites')).includes(id))
+    .toBe(true)
   await page.reload()
   await expect(page.getByRole('button', { name: 'Favorite', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -52,7 +61,7 @@ test('a page is starred from its header, is at the top of the sidebar after a re
   )
   await openSidebar(page)
   await expect(favoritesNav(page).getByRole('link', { name: title })).toBeVisible()
-  expect(await listed(page, 'favorites')).toContain(id)
+  expect(await listed(page, workspaceId, 'favorites')).toContain(id)
 
   // Taken away from the row menu.
   await chooseAction(
@@ -61,13 +70,15 @@ test('a page is starred from its header, is at the top of the sidebar after a re
     'Remove from favorites',
   )
   await expect(favoritesNav(page).getByRole('link', { name: title })).toHaveCount(0)
-  expect(await listed(page, 'favorites')).not.toContain(id)
+  // The row goes at once, before the server has answered.
+  await expect.poll(async () => await listed(page, workspaceId, 'favorites')).not.toContain(id)
 })
 
 test('a page is starred from its row menu with the keyboard', async ({ page }, testInfo) => {
   const title = `Keys-${suffix(testInfo)}`
-  await page.goto('/')
-  const row = await createPageNamed(page, title)
+  await openOwnWorkspace(page, title, title)
+  await openSidebar(page)
+  const row = rowFor(page, title)
   await row.focus()
   await page.keyboard.press('ContextMenu')
   await page.getByRole('menuitem', { name: 'Add to favorites', exact: true }).click()
@@ -80,15 +91,16 @@ test('the pages opened last are on the start page, the last one first, and leave
 }, testInfo) => {
   const first = `First-${suffix(testInfo)}`
   const second = `Second-${suffix(testInfo)}`
-  await page.goto('/')
-  await createPageNamed(page, first)
+  const { workspaceId } = await openOwnWorkspace(page, first, first)
   const secondRow = await createPageNamed(page, second)
   const secondId = await pageIdOf(secondRow)
   await closeDrawer(page)
   await expect(page.getByTestId('page-title')).toHaveValue(second)
 
   // Each open is recorded when the page opens; wait for the server to have both.
-  await expect.poll(async () => (await listed(page, 'recent')).includes(secondId)).toBe(true)
+  await expect
+    .poll(async () => (await listed(page, workspaceId, 'recent')).includes(secondId))
+    .toBe(true)
 
   await page.goto('/')
   const recent = page.getByTestId('recent-pages')
@@ -116,15 +128,17 @@ test('the pages opened last are on the start page, the last one first, and leave
     page.locator(`[role="treeitem"][data-page-id="${secondId}"]`),
     'Move to trash',
   )
-  await expect.poll(async () => await listed(page, 'recent')).not.toContain(secondId)
-  await expect.poll(async () => await listed(page, 'favorites')).not.toContain(secondId)
+  await expect.poll(async () => await listed(page, workspaceId, 'recent')).not.toContain(secondId)
+  await expect
+    .poll(async () => await listed(page, workspaceId, 'favorites'))
+    .not.toContain(secondId)
 
   await page
     .getByRole('region', { name: /Notifications/ })
     .getByRole('button', { name: 'Undo' })
     .click()
-  await expect.poll(async () => await listed(page, 'recent')).toContain(secondId)
-  expect(await listed(page, 'favorites')).toContain(secondId)
+  await expect.poll(async () => await listed(page, workspaceId, 'recent')).toContain(secondId)
+  expect(await listed(page, workspaceId, 'favorites')).toContain(secondId)
 
   await page.goto('/')
   await expect(page.getByTestId('recent-pages').getByRole('link', { name: second })).toBeVisible()

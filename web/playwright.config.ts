@@ -77,6 +77,9 @@ export default defineConfig({
     },
     {
       name: 'iphone',
+      // WebKit is the slowest of the three by far when every core runs a browser: a test with two of them and a
+      // reconnect takes over the usual thirty seconds then.
+      timeout: 60_000,
       testIgnore: ignoredByDeviceProjects,
       use: { ...devices['iPhone 15'], storageState: AUTH_STATE_FILE },
       dependencies: ['setup'],
