@@ -151,6 +151,9 @@ internal sealed class Subscription(PageRoom room, bool canEdit)
 
     public PageRoom Room => room;
 
+    /// <summary>Who the others on the page see (run 2.7), read when the client first says it is there. Only its receive loop touches this.</summary>
+    public PresenceIdentity? Identity { get; set; }
+
     public bool CanEdit
     {
         get => _canEdit;

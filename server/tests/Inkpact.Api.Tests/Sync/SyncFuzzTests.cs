@@ -179,8 +179,7 @@ public class SyncFuzzTests(PostgresFixture postgres, ITestOutputHelper output) :
         var valid = Gen.OneOf(
             bytes.Select(stateVector => Frame.Encode(MessageType.Subscribe, _pageId, stateVector)),
             bytes.Select(update => Frame.Encode(MessageType.Update, _pageId, update)),
-            Gen.Choose(0, 1000).Select(clock => Frame.Encode(
-                MessageType.Awareness, _pageId, AwarenessEntry.Encode([new AwarenessEntry(1, (ulong)clock, "{}")]))),
+            AwarenessEntries().Select(entries => Frame.Encode(MessageType.Awareness, _pageId, AwarenessEntry.Encode(entries))),
             Gen.Constant((byte[])[(byte)MessageType.Unsubscribe, .. idBytes]),
             Gen.Constant((byte[])[(byte)MessageType.Ping]));
         var noise = Gen.OneOf(
@@ -189,5 +188,21 @@ public class SyncFuzzTests(PostgresFixture postgres, ITestOutputHelper output) :
 
         var message = Gen.OneOf(valid, valid, valid, valid, noise);
         return Arb.From(Gen.Choose(1, 5).SelectMany(count => Gen.ArrayOf(message, count)));
+    }
+
+    /// <summary>
+    /// Awareness entries (run 2.7) of a few client ids, so that they meet each other, with states that are objects, carets,
+    /// removals, or none of these: text that is not JSON, or a caret with something else in its place.
+    /// </summary>
+    private static Gen<AwarenessEntry[]> AwarenessEntries()
+    {
+        var value = Gen.Elements("null", "7", "-1", "1e400", "\"\\ud800\"", "[]", "{}", """{"client":1,"clock":2}""", """{"item":{"client":1,"clock":2}}""");
+        var state = Gen.OneOf(
+            Gen.Elements(AwarenessEntry.Removed, "{}", "", "{", "[1]", $$"""{"cursor":{{SeenPresence.Cursor}}}"""),
+            value.SelectMany(anchor => value.Select(head => SeenPresence.StateWithCaret(anchor, head))),
+            value.SelectMany(item => value.Select(name => SeenPresence.StateWithCaret($"{{\"item\":{item},\"tname\":{name}}}", $"{{\"type\":{item}}}"))));
+        var entry = Gen.Choose(1, 3).SelectMany(client => Gen.Elements(0ul, 1ul, 2ul, 3ul, AwarenessCache.MaxClock, (1UL << 56) - 1).SelectMany(clock =>
+            state.Select(s => new AwarenessEntry((ulong)client, clock, s))));
+        return Gen.Choose(0, 4).SelectMany(count => Gen.ArrayOf(entry, count));
     }
 }

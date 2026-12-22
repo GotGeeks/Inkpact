@@ -130,6 +130,45 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
     }
 
     [Fact]
+    public async Task A_guest_and_the_members_see_each_other_and_the_guest_gets_no_name_and_no_id()
+    {
+        var link = await MakeLinkAsync(Notebook, "viewer");
+        var member = await ConnectMemberAsync(Jos);
+        await member.JoinAsync(Child);
+        await member.SendAwarenessAsync(Child, new AwarenessEntry(1, 1, "{}"));
+        await member.ExpectSilenceAsync();
+
+        // On opening the page, and live.
+        var guest = await ConnectAsync(await BrowserAsync(link));
+        await guest.JoinAsync(Child);
+        var opened = await guest.ReceiveAsync();
+        await member.SendAwarenessAsync(Child, new AwarenessEntry(1, 2, $$"""{"cursor":{{SeenPresence.Cursor}}}"""));
+        var live = await guest.ReceiveAsync();
+
+        foreach (var received in new[] { opened, live })
+        {
+            var text = System.Text.Encoding.UTF8.GetString(received.Payload);
+            text.ShouldNotContain(Jos.UserId.ToString());
+            text.ShouldNotContain("Jos");
+            var seen = SeenPresence.Read(received).Single();
+            (seen.ClientId, seen.Kind, seen.Name).ShouldBe((1ul, "person", null));
+        }
+
+        SeenPresence.Read(live).Single().ShouldSatisfyAllConditions(
+            e => e.HasCursor.ShouldBeTrue(), e => e.Key.ShouldBe(SeenPresence.Read(opened).Single().Key));
+
+        // Members are told that it is a guest, also when the guest says otherwise.
+        await guest.SendAwarenessAsync(Child, new AwarenessEntry(2, 1, """{"who":{"key":"x","kind":"person","name":"Jos"}}"""));
+        var shown = SeenPresence.Read(await member.ReceiveAsync()).Single();
+        (shown.ClientId, shown.Kind, shown.Name).ShouldBe((2ul, "guest", null));
+        shown.Key.ShouldNotBe("x");
+
+        // Revoking the link takes the guest away.
+        (await Jos.Http.DeleteJsonAsync($"/api/pages/{Notebook}/links/{link.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        AwarenessEntry.Parse((await member.ReceiveAsync()).Payload).ShouldBe([new AwarenessEntry(2, 1, AwarenessEntry.Removed)]);
+    }
+
+    [Fact]
     public async Task A_guest_with_a_view_link_reads_and_their_update_is_refused_and_not_stored()
     {
         var link = await MakeLinkAsync(Notebook, "viewer");

@@ -18,7 +18,10 @@ public enum MessageType : byte
     /// </summary>
     Sync = 3,
 
-    /// <summary>Both ways: a y-protocols awareness update (who is there, cursors). Relayed, never stored.</summary>
+    /// <summary>
+    /// Both ways: a y-protocols awareness update (who is there, carets). The hub adds who it is (<see cref="PresenceState"/>)
+    /// and relays it; it is never stored.
+    /// </summary>
     Awareness = 4,
 
     /// <summary>Client, a single byte without page id: is the connection alive?</summary>
