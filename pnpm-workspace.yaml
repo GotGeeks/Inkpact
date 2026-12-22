@@ -26,3 +26,6 @@ overrides:
   # GHSA-g3hv-75wg-m249: editorconfig (through js-beautify), and glob before the override above. GHSA-3924-r96c-gp9w
   # (fixed in 11.0.10): also ESLint's config-array and typescript-estree.
   'minimatch@>=7.0.0 <11.0.10': ^11.0.10
+  # GHSA-wp8c-jm64-5g84: @intlify/eslint-plugin-vue-i18n asks for ^7.1.2, and only 8.1.1 has the fix. Version 8 is ESM only,
+  # which Node 26 can `require`; the plugin uses `parseFragment` alone, in its no-html-messages rule.
+  'parse5@>=7.0.0 <8.1.1': ^8.1.1
