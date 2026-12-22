@@ -482,15 +482,13 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         await leaving.JoinAsync(page);
         await staying.JoinAsync(page);
 
-        await leaving.SendAwarenessAsync(page, new AwarenessEntry(7, 1, """{"user":"jos"}"""));
-        var relayed = await staying.ReceiveAsync();
-        relayed.Type.ShouldBe(MessageType.Awareness);
-        AwarenessEntry.Parse(relayed.Payload).ShouldBe([new AwarenessEntry(7, 1, """{"user":"jos"}""")]);
+        await leaving.SendAwarenessAsync(page, new AwarenessEntry(7, 1, $$"""{"cursor":{{SeenPresence.Cursor}}}"""));
+        var jos = new SeenPresence(7, 1, _jos.UserId.ToString(), "person", "Jos", HasCursor: true);
+        SeenPresence.Read(await staying.ReceiveAsync()).ShouldBe([jos]);
 
         var newcomer = await ConnectAsync();
         await newcomer.JoinAsync(page);
-        var present = await newcomer.ReceiveAsync();
-        AwarenessEntry.Parse(present.Payload).ShouldBe([new AwarenessEntry(7, 1, """{"user":"jos"}""")]);
+        SeenPresence.Read(await newcomer.ReceiveAsync()).ShouldBe([jos]);
 
         await leaving.Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
         var removal = await staying.ReceiveAsync();
@@ -508,9 +506,96 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         var viewer = await ConnectAsync(await OtherPersonAsync(WorkspaceRole.Viewer));
         await viewer.JoinAsync(page);
 
-        await viewer.SendAwarenessAsync(page, new AwarenessEntry(9, 1, """{"user":"viewer"}"""));
+        await viewer.SendAwarenessAsync(page, new AwarenessEntry(9, 1, "{}"));
 
-        (await jos.ReceiveAsync()).Type.ShouldBe(MessageType.Awareness);
+        SeenPresence.Read(await jos.ReceiveAsync()).Single().Name.ShouldBe("Other");
+    }
+
+    [Fact]
+    public async Task Nobody_can_pose_as_someone_else_or_take_them_away()
+    {
+        var page = await CreatePageAsync();
+        var jos = await ConnectAsync();
+        await jos.JoinAsync(page);
+        await jos.SendAwarenessAsync(page, new AwarenessEntry(1, 1, "{}"));
+        await jos.ExpectSilenceAsync();
+        var other = await OtherPersonAsync(WorkspaceRole.Editor);
+        var client = await ConnectAsync(other);
+        await client.JoinAsync(page);
+        var before = SeenPresence.Read(await client.ReceiveAsync());
+
+        // Jos's entry, removed and taken over; then an entry of their own under Jos's name.
+        await client.SendAwarenessAsync(page, new AwarenessEntry(1, 1, AwarenessEntry.Removed));
+        await client.SendAwarenessAsync(page, new AwarenessEntry(1, 9, "{}"));
+        await client.SendAwarenessAsync(page, new AwarenessEntry(
+            2, 1, $$$"""{"who":{"key":"{{{_jos.UserId}}}","kind":"person","name":"Jos"},"user":{"name":"Jos"}}"""));
+
+        SeenPresence.Read(await jos.ReceiveAsync())
+            .ShouldBe([new SeenPresence(2, 1, other.UserId.ToString(), "person", "Other", HasCursor: false)]);
+        var newcomer = await ConnectAsync();
+        await newcomer.JoinAsync(page);
+        SeenPresence.Read(await newcomer.ReceiveAsync()).Single(e => e.ClientId == 1).ShouldBe(before.Single());
+    }
+
+    [Fact]
+    public async Task A_state_that_is_none_is_dropped_and_the_socket_stays_open()
+    {
+        var page = await CreatePageAsync();
+        var client = await ConnectAsync();
+        var other = await ConnectAsync();
+        await client.JoinAsync(page);
+        await other.JoinAsync(page);
+
+        await client.SendAwarenessAsync(page, new AwarenessEntry(1, 1, "not json"));
+        await client.SendAwarenessAsync(page, new AwarenessEntry(1, 2, $$"""{"x":"{{new string('x', PresenceState.MaxStateLength)}}"}"""));
+        await client.ExpectSilenceAsync();
+        await other.ExpectSilenceAsync();
+
+        // A caret that is not a position: there, without one.
+        await client.SendAwarenessAsync(page, new AwarenessEntry(1, 3, """{"cursor":{"anchor":{},"head":{}}}"""));
+        SeenPresence.Read(await other.ReceiveAsync()).Single().HasCursor.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_reconnect_that_comes_before_the_old_socket_is_given_up_stays_there_when_it_is()
+    {
+        var page = await CreatePageAsync();
+        var watching = await ConnectAsync(await OtherPersonAsync(WorkspaceRole.Viewer));
+        await watching.JoinAsync(page);
+        var old = await ConnectAsync();
+        await old.JoinAsync(page);
+        await old.SendAwarenessAsync(page, new AwarenessEntry(1, 1, "{}"));
+        SeenPresence.Read(await watching.ReceiveAsync()).Single().Clock.ShouldBe(1ul);
+
+        var again = await ConnectAsync();
+        await again.JoinAsync(page);
+        await again.SendAwarenessAsync(page, new AwarenessEntry(1, 2, "{}"));
+        SeenPresence.Read(await watching.ReceiveAsync()).Single().Clock.ShouldBe(2ul);
+        SeenPresence.Read(await old.ReceiveAsync()).Single().Clock.ShouldBe(2ul);
+
+        await old.UnsubscribeAsync(page);
+        await old.ExpectSilenceAsync();
+        await watching.ExpectSilenceAsync();
+    }
+
+    [Fact]
+    public async Task A_new_display_name_shows_on_the_next_page_that_is_opened()
+    {
+        var page = await CreatePageAsync();
+        var watching = await ConnectAsync(await OtherPersonAsync(WorkspaceRole.Viewer));
+        await watching.JoinAsync(page);
+        var client = await ConnectAsync();
+        await client.JoinAsync(page);
+        await client.SendAwarenessAsync(page, new AwarenessEntry(1, 1, "{}"));
+        SeenPresence.Read(await watching.ReceiveAsync()).Single().Name.ShouldBe("Jos");
+
+        (await _jos.Http.PatchJsonAsync("/api/account", new { displayName = "Jos the second" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await client.UnsubscribeAsync(page);
+        SeenPresence.Read(await watching.ReceiveAsync()).Single().Kind.ShouldBeNull();
+        await client.JoinAsync(page);
+        await client.SendAwarenessAsync(page, new AwarenessEntry(1, 2, "{}"));
+
+        SeenPresence.Read(await watching.ReceiveAsync()).Single().Name.ShouldBe("Jos the second");
     }
 
     // ---- limits and bad input -------------------------------------------------------------------------------------------
@@ -645,7 +730,7 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         // What was already on its way is dropped, not stored, and the socket stays open for the other workspaces.
         await client.SendUpdateAsync(page, Bytes("after the end"));
         await client.SendUpdateAsync(page, Bytes("and more"));
-        await client.SendAwarenessAsync(page, new AwarenessEntry(5, 1, """{"user":"editor"}"""));
+        await client.SendAwarenessAsync(page, new AwarenessEntry(5, 1, "{}"));
         await client.ExpectSilenceAsync();
         await jos.ExpectSilenceAsync();
         (await StoredAsync(page)).ShouldBeEmpty();
@@ -705,7 +790,7 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         await client.JoinAsync(page);
         var jos = await ConnectAsync();
         await jos.JoinAsync(page);
-        await client.SendAwarenessAsync(page, new AwarenessEntry(11, 3, """{"user":"editor"}"""));
+        await client.SendAwarenessAsync(page, new AwarenessEntry(11, 3, "{}"));
         (await jos.ReceiveAsync()).Type.ShouldBe(MessageType.Awareness);
 
         (await RemoveAsync(_jos, editor)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -716,7 +801,7 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.PageNotFound);
 
         // Presence sent after the end does not reach the others either.
-        await client.SendAwarenessAsync(page, new AwarenessEntry(11, 4, """{"user":"editor"}"""));
+        await client.SendAwarenessAsync(page, new AwarenessEntry(11, 4, "{}"));
         await client.ExpectSilenceAsync();
         await jos.ExpectSilenceAsync();
     }

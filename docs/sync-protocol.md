@@ -19,7 +19,7 @@ A message is `[varuint type][varstring pageId][payload]`. The page id is a UUID 
 | 1 | Unsubscribe | client | none |
 | 2 | Update | both | `varUint8Array`: one Yjs update. The server stores it and relays it without decoding it |
 | 3 | Sync | server | `varUint8Array` state vector, `varuint` count, then that many `varUint8Array` updates. The answer to Subscribe |
-| 4 | Awareness | both | `varUint8Array`: a y-protocols awareness update (`varuint` count, then per entry `varuint` client id, `varuint` clock, `varstring` JSON state; the state `null` removes the entry). Relayed, never stored |
+| 4 | Awareness | both | `varUint8Array`: a y-protocols awareness update (`varuint` count, then per entry `varuint` client id, `varuint` clock, `varstring` JSON state; the state `null` removes the entry). The server takes the caret from it, adds who it is, relays it and never stores it (see "Who is on a page") |
 | 5 | Ping | client | none, and no page id: the one byte |
 | 6 | Pong | server | none, and no page id: the one byte |
 | 7 | Error | server | `varstring`: an error code about this page |
@@ -37,6 +37,17 @@ A client may send only Subscribe, Unsubscribe, Update, Awareness and Ping. Anyth
 4. From then on both sides send Update messages as edits happen. The server stores an update before it relays it, so a peer never sees an update the log does not have.
 
 The role is read when the page is subscribed. A viewer receives updates; an Update from a viewer is answered with the error `read_only` and not stored.
+
+## Who is on a page
+
+A client says it has a page open with an Awareness message, a y-protocols awareness update. The server does not pass it on as it came (run 2.7):
+
+- **What a client may send:** a JSON object, of which only `cursor` is used: `{ anchor, head }`, two Yjs relative positions (`item`, `type`, `tname`, `assoc`). A caret that is not that is left out and the client is there without one; a state that is not an object, or longer than 4,096 characters, is dropped. Neither closes the socket.
+- **What a client receives:** `{ who: { key, kind, name }, cursor }`. `kind` is `person` or `guest` (of a share link). `name` is the display name, as it was when the client first announced itself on the page. `key` is the person's id, and joins their devices; a guest has a random one.
+- **What a guest receives:** the same, without any `name` and with a random `key` for everyone, which stays the same while the page is open somewhere.
+- **One entry per connection and page.** What a client says about another client's entry is ignored, a removal too (y-protocols sends one for a peer it has not heard from). A newer state for the same client id is taken from another connection of the same person or guest session, as a reconnect can come before the old socket is given up. A second client id on the same connection replaces the first. A client id stays with the person or guest session that announced it while the page is open somewhere, also after they left, so nobody else can take it (the newest 50 per person). An entry with a clock over 2^52 is ignored: a client takes over the clock it is sent for its own id, and JavaScript cannot count past 2^53.
+
+A client that subscribes gets everyone who is there in one Awareness message after its Sync. When a connection leaves the page, ends or loses access, the server sends the removal.
 
 ## How large a page may grow
 

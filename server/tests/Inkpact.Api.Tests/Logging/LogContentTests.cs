@@ -8,6 +8,7 @@ using Inkpact.Api.Auth;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.History;
+using Inkpact.Api.Sync;
 using Inkpact.Api.Tests.Import;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
@@ -57,6 +58,22 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         // The person's own display name (run B.9), and a name that is refused.
         (await owner.PatchJsonAsync("/api/account", new { displayName = $"{Marker} name" })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await owner.PatchJsonAsync("/api/account", new { displayName = $"{Marker}{new string('x', 300)}" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // Presence (run 2.7): the display name the server adds, a caret, a state that is dropped, and one that is no JSON.
+        var presencePage = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title = $"{Marker} presence" });
+        var presencePageId = (await presencePage.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("page").GetProperty("id").GetGuid();
+        var device = await SyncUser.LogInAsync(factory, AuthTestExtensions.Email);
+        await using (var here = await device.ConnectAsync())
+        await using (var watching = await device.ConnectAsync())
+        {
+            await here.JoinAsync(presencePageId);
+            await watching.JoinAsync(presencePageId);
+            await here.SendAwarenessAsync(presencePageId, new AwarenessEntry(1, 1, $"{Marker} is not a state"));
+            await here.SendAwarenessAsync(presencePageId, new AwarenessEntry(
+                1, 2, SeenPresence.StateWithCaret($"{{\"tname\":\"{Marker}\"}}", $"{{\"tname\":\"{Marker}\"}}")));
+            SeenPresence.Read(await watching.ReceiveAsync()).Single().ShouldSatisfyAllConditions(
+                e => e.Name.ShouldBe($"{Marker} name"), e => e.HasCursor.ShouldBeTrue());
+        }
 
         // A password change (run B.9): a wrong current one, a refused new one, and one that is made. This device stays signed in.
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = $"{Marker}-wrong", newPassword = $"{Marker}-new passphrase" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

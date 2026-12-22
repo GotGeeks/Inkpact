@@ -46,6 +46,20 @@ internal sealed class PageRoom
             }
         }
     }
+
+    /// <summary>Tells the others that someone came or moved: a guest of a share link gets no names (run 2.7).</summary>
+    public void BroadcastPresence(Guid pageId, PresenceChange change, SyncConnection except)
+    {
+        var forMembers = Frame.Encode(MessageType.Awareness, pageId, change.ForMembers);
+        var forGuests = Frame.Encode(MessageType.Awareness, pageId, change.ForGuests);
+        foreach (var subscriber in Subscribers.Keys)
+        {
+            if (subscriber != except)
+            {
+                subscriber.Enqueue(subscriber.LinkId is null ? forMembers : forGuests);
+            }
+        }
+    }
 }
 
 /// <summary>
@@ -379,6 +393,12 @@ public sealed class SyncHub(
                     break;
                 }
 
+                // Read once per opened page, before the lock: a caret moves with every key.
+                if ((watching.Identity ??= await GetIdentityAsync(connection)) is not { } identity)
+                {
+                    break;
+                }
+
                 await WithLockAsync(watching.Room, room =>
                 {
                     if (watching.Ended)
@@ -386,8 +406,11 @@ public sealed class SyncHub(
                         return Task.CompletedTask;
                     }
 
-                    room.Awareness.Apply(entries, connection);
-                    room.Broadcast(message, except: connection);
+                    if (room.Awareness.Apply(entries, connection, identity) is { } change)
+                    {
+                        room.BroadcastPresence(frame.PageId, change, except: connection);
+                    }
+
                     return Task.CompletedTask;
                 }, connection.Aborted);
                 break;
@@ -435,7 +458,7 @@ public sealed class SyncHub(
             // Read under the lock, so it is the page's size right now.
             room.StoredBytes = content.Bytes;
             connection.Enqueue(await EncodeSyncAsync(pageId, clientStateVector, content, connection.Aborted));
-            if (room.Awareness.EncodeAll() is { } presence)
+            if (room.Awareness.EncodeAll(forGuest: connection.LinkId is not null) is { } presence)
             {
                 connection.Enqueue(Frame.Encode(MessageType.Awareness, pageId, presence));
             }
@@ -830,6 +853,25 @@ public sealed class SyncHub(
 
         var permissions = scope.ServiceProvider.GetRequiredService<IPermissionService>();
         return await permissions.GetPageRoleAsync(connection.UserId!.Value, pageId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Who the others see this connection as (run 2.7): the person's display name as it is now, or a guest without one. Null
+    /// when the account is gone, whose socket is about to be closed.
+    /// </summary>
+    private async Task<PresenceIdentity?> GetIdentityAsync(SyncConnection connection)
+    {
+        if (connection.UserId is not { } userId)
+        {
+            return PresenceIdentity.Guest(connection.SessionKey);
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        var name = await scope.ServiceProvider.GetRequiredService<InkpactDbContext>().Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.DisplayName)
+            .SingleOrDefaultAsync(connection.Aborted);
+        return name is null ? null : PresenceIdentity.Person(userId, name);
     }
 
     /// <summary>Closes the socket when its session is gone in some other way than a logout (which closes it at once).</summary>
