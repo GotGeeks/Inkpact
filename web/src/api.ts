@@ -60,15 +60,28 @@ async function refreshCsrfToken() {
   if (state.ok) setCsrfToken(((await state.json()) as { csrfToken?: string }).csrfToken)
 }
 
+/**
+ * Whether a proxy answered for a server that is not there: 404 (Traefik, once the container is gone), 502 to 504, or
+ * Cloudflare's own 520 to 530. The server always sends a code with these, so this is only asked when there is none.
+ */
+function isServerGone(status: number): boolean {
+  return status === 404 || (status >= 502 && status <= 504) || (status >= 520 && status <= 530)
+}
+
 async function toError(response: Response): Promise<ApiError> {
-  let code = response.status >= 500 ? 'server_error' : 'unknown'
+  let code: string | undefined
   let field: string | undefined
   try {
     const error = (await response.clone().json()) as { code?: unknown; field?: unknown }
     if (typeof error.code === 'string') code = error.code
     if (typeof error.field === 'string') field = error.field
   } catch {
-    // A proxy's HTML error page, for example: keep the code derived from the status.
+    // A proxy's HTML error page, for example: the status says what it was.
+  }
+  if (code === undefined) {
+    // To the caller this is a server that could not be reached, so the saved pages open as they do without a network.
+    if (isServerGone(response.status)) return new ApiError(0, 'network_error')
+    code = response.status >= 500 ? 'server_error' : 'unknown'
   }
 
   const retryAfter = Number(response.headers.get('Retry-After'))

@@ -90,7 +90,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
       try {
         await auth.load()
       } catch (error) {
-        if (!(error instanceof ApiError) || error.code !== 'network_error') throw error
+        // A server that is there but broken (its database is down, say) leaves the saved pages just as readable. A refusal
+        // (4xx) never opens them.
+        const unavailable =
+          error instanceof ApiError && (error.code === 'network_error' || error.status >= 500)
+        if (!unavailable) throw error
         auth.enterOffline()
       }
     }

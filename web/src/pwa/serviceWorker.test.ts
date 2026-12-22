@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
 import { pushTexts, workerSource } from '../../pwa/build'
+import { createAppRouter } from '../router'
 
 // The worker as the build writes it, without its list of files: run against a stand-in for its global scope.
 const source = workerSource(
@@ -52,7 +54,10 @@ function startWorker(
     registration: { showNotification: vi.fn().mockResolvedValue(undefined) },
     skipWaiting: vi.fn().mockResolvedValue(undefined),
   }
-  runInNewContext(source, { self, caches: {}, Intl: amsterdamIntl, URL })
+  // The cache holds the app's page, and nothing else.
+  const cache = { match: async (path: string) => (path === '/index.html' ? 'shell' : undefined) }
+  const caches = { open: async () => cache }
+  runInNewContext(source, { self, caches, Intl: amsterdamIntl, URL })
 
   async function dispatch(type: string, event: object) {
     const pending: Promise<unknown>[] = []
@@ -85,13 +90,21 @@ function startWorker(
     return notification
   }
 
+  /** What the worker answers when the browser opens this address; undefined when it leaves it to the network. */
+  async function navigate(path: string) {
+    const respondWith = vi.fn<(answer: Promise<unknown>) => void>()
+    const request = { method: 'GET', mode: 'navigate', url: appOrigin + path }
+    await dispatch('fetch', { request, respondWith })
+    return respondWith.mock.calls[0]?.[0]
+  }
+
   const shown = () =>
     self.registration.showNotification.mock.calls.map(
       ([title, options]) =>
         ({ title, ...(options as object) }) as { title: string } & NotificationOptions,
     )
 
-  return { self, send, push, click, shown }
+  return { self, send, push, click, navigate, shown }
 }
 
 describe('service worker messages', () => {
@@ -107,6 +120,33 @@ describe('service worker messages', () => {
     expect(self.clients.matchAll).not.toHaveBeenCalled()
     expect(self.skipWaiting).not.toHaveBeenCalled()
   })
+})
+
+describe('opening an address without the server', () => {
+  // These pages can do nothing without the server, so they are left to the network.
+  const onlineOnly = ['/invite/:token', '/s', '/s/:linkId/:pageId?']
+  const addresses = createAppRouter(createMemoryHistory())
+    .getRoutes()
+    .map((route) => route.path)
+    .filter((path) => !path.includes('pathMatch'))
+  const filledIn = (path: string) => path.replace(/:\w+\??/g, pageId)
+
+  it.each(addresses.filter((path) => !onlineOnly.includes(path)))(
+    'answers %s with the app',
+    async (path) => {
+      const { navigate } = startWorker()
+      expect(await navigate(filledIn(path))).toBe('shell')
+    },
+  )
+
+  it.each([...onlineOnly, '/api/auth/state', '/unknown'])(
+    'leaves %s to the network',
+    async (path) => {
+      const { navigate } = startWorker()
+      expect(addresses).toEqual(expect.arrayContaining(onlineOnly))
+      expect(await navigate(filledIn(path))).toBeUndefined()
+    },
+  )
 })
 
 describe('push', () => {
