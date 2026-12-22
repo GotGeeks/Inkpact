@@ -64,16 +64,60 @@ describe('api', () => {
       {
         method: 'GET',
         path: '/a',
-        respond: () => new Response('<html>Bad gateway</html>', { status: 502 }),
+        respond: () => new Response('<html>Server error</html>', { status: 500 }),
       },
       { method: 'GET', path: '/b', respond: () => new Response('nope', { status: 418 }) },
     ])
 
     expect(await api('GET', '/a').catch((e) => e)).toMatchObject({
-      status: 502,
+      status: 500,
       code: 'server_error',
     })
     expect(await api('GET', '/b').catch((e) => e)).toMatchObject({ status: 418, code: 'unknown' })
+  })
+
+  it.each([404, 502, 503, 504, 520, 530])(
+    'takes a %i without a code for a proxy whose server is not there',
+    async (status) => {
+      stubApi([
+        {
+          method: 'GET',
+          path: '/api/x',
+          respond: () => new Response('<html>Not here</html>', { status }),
+        },
+        // Json, but not one of our answers.
+        {
+          method: 'POST',
+          path: '/api/x',
+          respond: () => jsonResponse(status, { message: 'no available server' }),
+        },
+      ])
+
+      const unreachable = { status: 0, code: 'network_error' }
+      expect(await api('GET', '/api/x').catch((e) => e)).toMatchObject(unreachable)
+      expect(await api('POST', '/api/x', {}).catch((e) => e)).toMatchObject(unreachable)
+    },
+  )
+
+  it.each([
+    [404, 'not_found'],
+    [502, 'push_failed'],
+    [503, 'history_unavailable'],
+  ])('keeps a %i the server itself gave, with its code', async (status, code) => {
+    stubApi([{ method: 'GET', path: '/api/x', respond: () => jsonResponse(status, { code }) }])
+
+    expect(await api('GET', '/api/x').catch((e) => e)).toMatchObject({ status, code })
+  })
+
+  it('keeps the status of a refusal by a proxy, such as a body over its limit', async () => {
+    stubApi([
+      { method: 'POST', path: '/api/x', respond: () => new Response('too big', { status: 413 }) },
+    ])
+
+    expect(await api('POST', '/api/x', {}).catch((e) => e)).toMatchObject({
+      status: 413,
+      code: 'unknown',
+    })
   })
 
   it('reports a network failure as its own code', async () => {

@@ -50,7 +50,7 @@ export const useAuthStore = defineStore('auth', () => {
     acceptState(await readState())
   }
 
-  /** Used only when the server could not be reached, never for a 401, 403, or a different account. */
+  /** Used only when the server could not be reached or is failing, never for a 401, 403, or a different account. */
   function enterOffline() {
     offlineUserId.value = readOfflineIdentity()
     user.value = null

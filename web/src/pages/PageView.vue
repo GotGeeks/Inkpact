@@ -273,7 +273,12 @@ const missingOnSocket = ref(false)
 watch(pageId, () => (missingOnSocket.value = false))
 watch(syncState, (state) => {
   if (state === 'missing') missingOnSocket.value = true
-  else if (state === 'synced') missingOnSocket.value = false
+  else if (state === 'synced') {
+    missingOnSocket.value = false
+    // The saved copy was opened because the server did not answer, and now it does: read the page itself, which says
+    // whether it can be edited.
+    if (cached.value && !detail.value && canReachApi.value) retryCount.value++
+  }
 })
 const notFound = computed(() => missing.value || missingOnSocket.value)
 

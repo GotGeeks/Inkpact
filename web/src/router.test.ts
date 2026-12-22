@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, type Router } from 'vue-router'
 import { createAppRouter, loginRoute, safeRedirect } from './router'
+import { useAuthStore } from './stores/auth'
 import { freshInstall, signedIn, signedOut, state, stubApi } from './testing/helpers'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -132,6 +133,35 @@ describe('navigation guard', () => {
       vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
     )
     expect((await go('/s#a-token')).name).toBe('link')
+  })
+
+  it.each([
+    ['a proxy without its server (502)', () => new Response('Bad Gateway', { status: 502 })],
+    [
+      'a proxy that lost the route (404)',
+      () => new Response('404 page not found', { status: 404 }),
+    ],
+    ['a server that fails (500)', () => new Response(null, { status: 500 })],
+  ])('opens the saved pages behind %s', async (_, respond) => {
+    stubApi([{ method: 'GET', path: '/api/auth/state', respond }])
+
+    expect((await go('/p/some-page')).name).toBe('page')
+    const elsewhere = await go('/settings')
+    expect(elsewhere.name).toBe('offline')
+    expect(elsewhere.query.redirect).toBe('/settings')
+  })
+
+  it.each([401, 403])('does not open the saved pages for a %i', async (status) => {
+    stubApi([
+      {
+        method: 'GET',
+        path: '/api/auth/state',
+        respond: () => new Response(null, { status }),
+      },
+    ])
+
+    await expect(go('/p/some-page')).rejects.toMatchObject({ status })
+    expect(useAuthStore().offline).toBe(false)
   })
 
   it('comes back to the invite after signing in', async () => {

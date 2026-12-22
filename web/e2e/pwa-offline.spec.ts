@@ -1,8 +1,9 @@
 import type { BrowserContextOptions, WebSocketRoute } from '@playwright/test'
 import type { CachedPage } from '../src/offline/types'
 import { ADMIN, SIGNED_OUT } from './credentials'
-import { expect, test } from './fixtures'
+import { expect, test, watchPage } from './fixtures'
 import { signInThroughTheForm, signOut } from './helpers'
+import { startProxy } from './proxy'
 import { newPage, openClient, removeLastBlock } from './syncClients'
 
 const unique = (project: string, name: string) => `${name}-${project}-${Date.now().toString(36)}`
@@ -64,6 +65,67 @@ test('a confirmed edit stays confirmed after an offline reload', async ({ page }
   await expect(editor).toContainText('already-confirmed')
   await expect(status).toHaveAttribute('data-unsent', 'false')
   await expect(status).not.toContainText('not yet synced')
+})
+
+test('saved pages open when a proxy answers for a server that is down, and work again once it is back', async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  const proxy = await startProxy(baseURL!)
+  const context = await browser.newContext({
+    ...(testInfo.project.use as BrowserContextOptions),
+    baseURL: proxy.url,
+  })
+  try {
+    const page = await context.newPage()
+    const watched = await watchPage(page)
+    const status = page.getByTestId('sync-status')
+    const editor = page.getByTestId('editor').locator('.ProseMirror')
+    const title = page.getByTestId('page-title')
+    const other = await newPage(page, unique(testInfo.project.name, 'Saved earlier'))
+    await editor.click()
+    await page.keyboard.type('saved earlier')
+    await expect(status).toHaveAttribute('data-unsent', 'false')
+    await expect(status).toHaveAttribute('data-local', 'saved')
+    const id = await newPage(page, unique(testInfo.project.name, 'Behind a proxy'))
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+    await page.reload()
+    await expect(status).toHaveAttribute('data-state', 'live')
+    await editor.click()
+    await page.keyboard.type('kept behind a proxy')
+    await expect(status).toHaveAttribute('data-unsent', 'false')
+    await expect(status).toHaveAttribute('data-local', 'saved')
+
+    proxy.setDown(true)
+    // Any address of the app says what is going on, instead of an empty page or the browser's own error.
+    for (const path of ['/', '/settings', '/todos']) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { name: 'Not available offline' })).toBeVisible()
+    }
+    await page.goto(`/p/${id}`)
+    await expect(editor).toContainText('kept behind a proxy')
+    await expect(editor).toHaveAttribute('contenteditable', 'true')
+    proxy.setDown(false)
+    await expect(status).toHaveAttribute('data-state', 'live', { timeout: 15_000 })
+    await expect(title).toHaveValue(/Behind a proxy/)
+
+    // The same in a tab that was open all along: the saved copy, which can be edited again once the server is back.
+    proxy.setDown(true)
+    await page.evaluate((path) => {
+      history.pushState(history.state, '', path)
+      window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+    }, `/p/${other}`)
+    await expect(editor).toContainText('saved earlier')
+    // The saved copy has no title field: that comes with the page itself.
+    await expect(title).toHaveCount(0)
+    proxy.setDown(false)
+    await expect(title).toHaveValue(/Saved earlier/, { timeout: 15_000 })
+    await expect(editor).toHaveAttribute('contenteditable', 'true')
+    expect(watched).toEqual({ violations: [], errors: [] })
+  } finally {
+    await context.close()
+    await proxy.stop()
+  }
 })
 
 test('a confirmed cached page remains readable after access becomes read-only', async ({
