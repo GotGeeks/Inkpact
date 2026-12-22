@@ -240,7 +240,8 @@ The smallest version you can use daily instead of Joplin. Build login, tree, edi
 | 2.4 | Share links for people without an account: view-only or edit, optional expiry and password, revocable. The card is [`docs/runs/2.4.md`](runs/2.4.md) | O·high → S·high |
 | 2.5 | To-do notes and the to-do overview: overdue, today, upcoming, completed, filterable per notebook. The card is [`docs/runs/2.5.md`](runs/2.5.md) | S·med |
 | 2.6 | Reminders at a to-do's due time, delivered as web push (PWA); by email from run 2.10. The card is [`docs/runs/2.6.md`](runs/2.6.md) | S·high |
-| 2.7 | Live cursors and presence via Yjs awareness; per-user history: who changed what, and when | S·med |
+| 2.7 | Live cursors and presence via Yjs awareness; per-user history: who changed what, and when. The card is [`docs/runs/2.7.md`](runs/2.7.md) | S·med |
+| 2.7b | Who changed a page outside its text (split off from 2.7): to-do ticks and due dates, moves, tags, trash and restore, kept in a `page_activity` table written in the change's own transaction and shown between the versions in the history panel. Needs a card first | S·med |
 | 2.8 | Optional OIDC login (Authentik, Authelia, Keycloak) | O·high → S·med |
 | 2.9 | Admin page: users, storage use, backups; per-user quotas and storage reports; the updates compaction refused (run 2.2b), with their page and user | S·med |
 | 2.9b | Deleting for good (added by the review of 2026-11-11; both were deferred without a run): trash retention (30 days by default, configurable) with "delete now" in the trash, and the daily job that removes stored files no page refers to after 30 days. Before it (run 2.3 does it): a pasted attachment gets a row of its own on the page it is pasted into (see "Attachments"). A file that a page version names counts as used for as long as that version can still be restored (run B.5b): a restore refuses a version whose file is gone | O·high → S·high |
