@@ -138,6 +138,8 @@ describe('LoginPage with an identity provider', () => {
     ['oidc_expired', 'nl', 'open dan die link opnieuw'],
     ['oidc_failed', 'en', 'Signing in did not work'],
     ['oidc_failed', 'nl', 'niet gelukt'],
+    ['account_blocked', 'en', 'This account is blocked.'],
+    ['account_blocked', 'nl', 'Dit account is geblokkeerd.'],
     ['oidc_not_linked', 'en', 'link it under Settings'],
     ['oidc_not_linked', 'nl', 'koppel het bij Instellingen'],
     // Anyone can make an address: neither an unknown code nor a message of another place is shown.

@@ -991,6 +991,138 @@ test('the account menu and the settings screen while a newer release is out', as
   await scan(page, testInfo, 'settings with a newer release')
 })
 
+test('the administrator’s page: its link with a dot, and its four parts', async ({
+  page,
+}, testInfo) => {
+  // Answered here: the server of the tests has hundreds of accounts, and nothing that needs the administrator.
+  const at = '2026-12-01T10:00:00Z'
+  const robin = { id: '0190a4c2-7b1e-7c3d-9e4f-5a6b7c8d9e0f', displayName: 'Robin' }
+  const jos = { id: '0190a4c2-7b1e-7c3d-9e4f-5a6b7c8d9e01', displayName: 'Jos' }
+  const workspace = { id: 'w1', name: null, owner: robin }
+  const shared = { id: 'w2', name: 'W'.repeat(60), owner: robin }
+  const use = { pages: 1300, files: 3_400_000_000, versions: 5_000_000 }
+  const account = {
+    ...robin,
+    email: `${'robin'.repeat(12)}@example.com`,
+    isAdmin: false,
+    createdAt: at,
+    lastSeenAt: at,
+    hasPassword: true,
+    linked: true,
+    devices: 2,
+    workspaces: 2,
+    blockedAt: null,
+  }
+  const event = {
+    id: 9,
+    at,
+    type: 'share_created',
+    person: robin,
+    email: account.email,
+    ip: '2001:db8:85a3:8d3:1319:8a2e:370:7348',
+    userAgent: `scanner/${'1'.repeat(120)}`,
+    workspace,
+    page: { id: 'p1', title: null },
+  }
+  const answers: Record<string, unknown> = {
+    status: {
+      version: '0.15.0',
+      development: false,
+      update: { version: '0.16.0', url: 'https://github.com/GotGeeks/Inkpact/releases' },
+      attention: [
+        { code: 'backup_failed', reason: 'no_room' },
+        { code: 'disk_low', disk: { free: 1e9, total: 1e12 }, needed: 2e9 },
+        { code: 'sidecar_unavailable' },
+        {
+          code: 'compaction_failing',
+          count: 30,
+          pages: [{ page: { id: 'p1', title: null }, workspace: shared, times: 4, since: at }],
+        },
+      ],
+    },
+    people: {
+      people: [
+        { ...account, ...jos, isAdmin: true },
+        account,
+        { ...account, id: 'blocked', displayName: 'Kim', blockedAt: at, devices: 0 },
+      ],
+    },
+    storage: {
+      database: 25_000_000,
+      files: 3_400_000_000,
+      dumps: null,
+      disk: { free: 1e9, total: 1e12 },
+      people: [
+        {
+          person: robin,
+          ...use,
+          workspaces: [
+            { workspace, ...use },
+            { workspace: shared, ...use },
+          ],
+        },
+      ],
+    },
+    refused: {
+      refused: [
+        {
+          page: { id: 'p1', title: null },
+          workspace: shared,
+          person: robin,
+          count: 3,
+          bytes: 1500,
+          firstAt: at,
+          lastAt: at,
+        },
+      ],
+      more: true,
+    },
+    backups: {
+      daily: true,
+      keep: 7,
+      running: false,
+      failure: { reason: 'no_room', at },
+      dumps: [{ name: 'inkpact-20261201-100000-daily.dump', at, kind: 'daily', bytes: 1_500_000 }],
+    },
+    audit: { events: [event, { ...event, id: 8, type: 'login_failed', userAgent: null }], next: 8 },
+  }
+  await page.route('**/api/admin/*', (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').at(-1)!
+    return route.fulfill({ json: answers[name] })
+  })
+  await page.goto('/')
+  await openUserMenu(page)
+  await expect(page.getByText('Something needs your attention')).toBeVisible()
+  await scan(page, testInfo, 'account menu while something needs the administrator')
+
+  await page.getByRole('menuitem', { name: 'Administration', exact: true }).click()
+  await closeDrawer(page)
+  const parts = page.getByRole('navigation', { name: 'Parts of the administration' })
+  await expect(page.getByTestId('attention')).toHaveCount(4)
+  await expect(page.getByTestId('person')).toHaveCount(3)
+  await scan(page, testInfo, 'administration, people')
+
+  await page.getByRole('button', { name: 'Block Robin' }).press('Enter')
+  await expect(page.getByText('Block Robin?')).toBeFocused()
+  await scan(page, testInfo, 'administration, before someone is blocked')
+
+  await parts.getByRole('link', { name: 'Storage' }).press('Enter')
+  await expect(page.getByTestId('refused-line')).toBeVisible()
+  await expect(page.getByTestId('person-use')).toBeVisible()
+  await scan(page, testInfo, 'administration, storage')
+
+  await parts.getByRole('link', { name: 'Backups' }).press('Enter')
+  await expect(page.getByTestId('dump')).toBeVisible()
+  await scan(page, testInfo, 'administration, backups')
+
+  await parts.getByRole('link', { name: 'Security log' }).press('Enter')
+  await expect(page.getByTestId('event')).toHaveCount(2)
+  await scan(page, testInfo, 'administration, security log')
+  await page.getByTestId('log-kind').press('Enter')
+  await expect(page.getByRole('menuitemradio', { name: 'Sharing' })).toBeVisible()
+  await scan(page, testInfo, 'administration, the filter of the log')
+})
+
 test('the account menu and the import page', async ({ page }, testInfo) => {
   await page.goto('/')
   await openUserMenu(page)

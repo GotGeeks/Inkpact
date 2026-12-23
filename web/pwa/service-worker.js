@@ -62,7 +62,7 @@ self.addEventListener('fetch', (event) => {
 
   // The router's addresses, but not those that need the server anyway (an invite, a share link): a test compares the two.
   const appRoute =
-    /^\/(?:$|p\/[^/]+\/?$|trash\/?$|tags(?:\/[^/]+)?\/?$|todos\/?$|settings\/?$|import\/joplin(?:\/[^/]+)?\/?$|login\/?$|setup\/?$|offline\/?$)/.test(
+    /^\/(?:$|p\/[^/]+\/?$|trash\/?$|tags(?:\/[^/]+)?\/?$|todos\/?$|settings\/?$|admin(?:\/(?:people|storage|backups|log))?\/?$|import\/joplin(?:\/[^/]+)?\/?$|login\/?$|setup\/?$|offline\/?$)/.test(
       url.pathname,
     )
   if (request.mode === 'navigate' && appRoute) {

@@ -81,6 +81,17 @@ describe('the tab title', () => {
     await router.push('/import/joplin')
     await flushPromises()
     expect(document.title).toBe('Importeren uit Joplin – Inkpact')
+
+    for (const [path, title] of [
+      ['/admin', 'Mensen'],
+      ['/admin/storage', 'Opslag'],
+      ['/admin/backups', 'Back-ups'],
+      ['/admin/log', 'Beveiligingslogboek'],
+    ] as const) {
+      await router.push(path)
+      await flushPromises()
+      expect(document.title).toBe(`${title} – Inkpact`)
+    }
   })
 
   it('says a page is not found when the tree is there and the page is not', async () => {

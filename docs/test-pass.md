@@ -247,4 +247,12 @@ Runs 2.1 to 2.10 add their checks here.
 ### 2.9: the daily dump (PR 3)
 
 - **On the Unraid box:** the morning after the update there is a dump in the appdata folder's `backups`, and after eight days there are seven. The appdata backup takes them along.
+- **Back up now,** on the administrator's page: it says that it is being made and then that it is there, also with your real library, and it is in the list.
 - **A disk that is nearly full:** with less than 2 GB free on the disk of the appdata folder, or less than twice the last dump, the status says so; with less than twice the last dump, none is made. With plenty of room, on a large array too, it says nothing.
+
+### 2.9: the administrator's page (PR 4)
+
+- **Blocking:** block the second person while the installed app is open on their phone. It signs out by itself, signing in says that the account is blocked, and a link they made does not open. Unblock them: they are back in with everything, and the link opens again.
+- **The dot:** stop the sidecar, or make the disk nearly full, and open the app again: Administration in the account menu has a dot, and the page says why. Solve it and open the page: it says that everything works.
+- **On the phone:** the four parts read well with your real data, the security log and its two filters too.
+- **The numbers:** the free room is that of the share `/data` is on, and the size of the files is about that of `/data/attachments`.

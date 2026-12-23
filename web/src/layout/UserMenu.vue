@@ -17,6 +17,7 @@ import AppIcon from '../components/AppIcon.vue'
 import { api, ApiError } from '../api'
 import { applyLocale, locales, type Locale } from '../i18n'
 import { applyTheme, detectTheme, isTheme, themes, type Theme } from '../theme'
+import { useAdminStatusStore } from '../stores/adminStatus'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
 import { useSettingsStore } from '../stores/settings'
@@ -34,11 +35,15 @@ const tree = useTreeStore()
 const notifications = useNotificationsStore()
 const signOut = useSignOut()
 const versions = useVersionStore()
+const adminStatus = useAdminStatusStore()
 const router = useRouter()
 
-// Only the administrator is told of a newer release (run B.8): they are the one who can install it. Nobody else asks.
+// Only the administrator is told of a newer release (run B.8) and of what needs them on the server (run 2.9): they are the one
+// who can do something about it. Nobody else asks.
 onMounted(() => {
-  if (auth.user?.isAdmin) void versions.load()
+  if (!auth.user?.isAdmin) return
+  void versions.load()
+  void adminStatus.load()
 })
 const update = computed(() => (auth.user?.isAdmin ? (versions.info?.update ?? null) : null))
 
@@ -74,6 +79,11 @@ function chooseTheme(next: unknown) {
 async function openSettings() {
   emit('navigate')
   await router.push({ name: 'settings' })
+}
+
+async function openAdmin() {
+  emit('navigate')
+  await router.push({ name: 'admin' })
 }
 
 async function openImport() {
@@ -190,6 +200,22 @@ const item =
             ><span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-primary"></span
             >{{ t('user.updateAvailable', { version: update.version }) }}</DropdownMenuLabel
           >
+          <template v-if="auth.user.isAdmin">
+            <DropdownMenuItem
+              :aria-describedby="adminStatus.needsAttention ? 'admin-hint' : undefined"
+              data-testid="admin-item"
+              :class="item"
+              @select="openAdmin"
+              >{{ t('admin.title') }}</DropdownMenuItem
+            >
+            <DropdownMenuLabel
+              v-if="adminStatus.needsAttention"
+              id="admin-hint"
+              class="flex items-center gap-space-xs px-space-md pb-space-xs text-label-xs text-primary"
+              ><span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-primary"></span
+              >{{ t('admin.menuHint') }}</DropdownMenuLabel
+            >
+          </template>
           <DropdownMenuSeparator class="my-space-xs h-px bg-border-subtle" />
         </template>
         <DropdownMenuItem v-if="tree.canEdit" :class="item" @select="openImport">{{

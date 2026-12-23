@@ -50,6 +50,7 @@ async function menu(
       { path: '/login', name: 'login', component: { template: '<div />' } },
       { path: '/import/joplin/:importId?', name: 'import', component: { template: '<div />' } },
       { path: '/settings', name: 'settings', component: { template: '<div />' } },
+      { path: '/admin', name: 'admin', component: { template: '<div />' } },
     ],
   })
   await router.push('/')
@@ -251,6 +252,33 @@ describe('UserMenu', () => {
     const { server } = await menu('editor', { isAdmin: false })
 
     expect(server.fetch.mock.calls.some(([path]) => String(path) === '/api/version')).toBe(false)
+  })
+
+  it('leads the administrator to their page, and tells the drawer to make way', async () => {
+    const { item, router, onNavigate } = await menu()
+
+    const entry = item('Administration')
+    expect(entry.getAttribute('aria-describedby')).toBeNull()
+    entry.click()
+    await flushPromises()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('admin'))
+    expect(onNavigate).toHaveBeenCalledOnce()
+  })
+
+  it('has a dot and says so while something on the server needs the administrator', async () => {
+    const { item } = await menu('owner', { attention: [{ code: 'backup_overdue' }] })
+
+    const entry = item('Administration')
+    const hint = document.getElementById(entry.getAttribute('aria-describedby')!)
+    expect(hint?.textContent?.trim()).toBe('Something needs your attention')
+  })
+
+  it('has no such link for anyone else, and does not ask', async () => {
+    const { items, server } = await menu('owner', { isAdmin: false })
+
+    expect(items().some((el) => el.textContent?.trim() === 'Administration')).toBe(false)
+    expect(server.fetch.mock.calls.some(([path]) => String(path).includes('/admin/'))).toBe(false)
   })
 
   it('asks for the README of the export in Dutch after the language is switched', async () => {

@@ -230,6 +230,16 @@ export function useErrorMessage() {
         return t('errors.push_subscription_not_found')
       case 'push_failed':
         return t('errors.push_failed')
+      case 'account_blocked':
+        return t('errors.account_blocked')
+      case 'account_not_found':
+        return t('errors.account_not_found')
+      case 'account_is_admin':
+        return t('errors.account_is_admin')
+      case 'account_is_yours':
+        return t('errors.account_is_yours')
+      case 'backup_running':
+        return t('errors.backup_running')
       default:
         return t('errors.unknown')
     }

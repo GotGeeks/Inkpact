@@ -105,6 +105,18 @@ describe('LoginPage', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe('Het e-mailadres of wachtwoord klopt niet.')
   })
 
+  it.each([
+    ['en', 'This account is blocked.'],
+    ['nl', 'Dit account is geblokkeerd.'],
+  ] as const)('tells someone who is blocked so, in %s', async (locale, text) => {
+    stubApi([state(signedOut), refused('POST', '/api/auth/login', 403, 'account_blocked')])
+    const { wrapper } = await mountAt(LoginPage, '/login', locale)
+
+    await fillAndSubmit(wrapper, 'jos@example.com', 'correct horse battery')
+
+    expect(wrapper.get('[role="alert"]').text()).toContain(text)
+  })
+
   it('clears the error on the next attempt', async () => {
     stubApi([state(signedOut), refused('POST', '/api/auth/login', 401, 'invalid_credentials')])
     const { wrapper } = await mountAt(LoginPage, '/login')

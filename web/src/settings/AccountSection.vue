@@ -8,9 +8,9 @@ import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
 import { formatAgo } from '../relativeTime'
 import { useAuthStore, type CurrentUser } from '../stores/auth'
-import { deviceOf } from './deviceName'
 import PasswordForm from './PasswordForm.vue'
 import SignInSection from './SignInSection.vue'
+import { useDeviceName } from './useDeviceName'
 
 /**
  * The person's own account (run B.9): their display name, their password, and the browsers they are signed in on, any of
@@ -90,13 +90,8 @@ onMounted(load)
 
 const others = computed(() => (sessions.value ?? []).filter((session) => !session.current))
 
-function nameOf(session: SessionSummary): string {
-  const { browser, system } = deviceOf(session.userAgent)
-  return t('settings.account.deviceName', {
-    browser: browser ?? t('settings.account.unknownBrowser'),
-    system: system ?? t('settings.account.unknownSystem'),
-  })
-}
+const deviceName = useDeviceName()
+const nameOf = (session: SessionSummary) => deviceName(session.userAgent)
 
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }))
 const activity = (session: SessionSummary) =>
