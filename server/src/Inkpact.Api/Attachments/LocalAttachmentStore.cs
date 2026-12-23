@@ -29,7 +29,7 @@ public sealed class LocalAttachmentStore : IAttachmentStore
         }
     }
 
-    public async Task<StoredFile> PutAsync(Stream content, long maxSize, CancellationToken cancellationToken = default)
+    public async Task<ReceivedFile> ReceiveAsync(Stream content, long maxSize, CancellationToken cancellationToken = default)
     {
         var temporary = Path.Combine(_temporary, Guid.NewGuid().ToString("N"));
         try
@@ -73,39 +73,48 @@ public sealed class LocalAttachmentStore : IAttachmentStore
             }
 
             var sha256 = Convert.ToHexStringLower(hash.GetHashAndReset());
-            var stored = new StoredFile(sha256, size) { Head = head[..headLength] };
-            if (size == 0)
-            {
-                TryDelete(temporary);
-                return stored;
-            }
-
-            var target = PathFor(sha256);
-            CreateDirectory(Path.GetDirectoryName(target)!);
-            if (File.Exists(target))
-            {
-                TryDelete(temporary);
-            }
-            else
-            {
-                try
-                {
-                    File.Move(temporary, target);
-                }
-                catch (IOException) when (File.Exists(target))
-                {
-                    // Another upload of the same content got there first.
-                    TryDelete(temporary);
-                }
-            }
-
-            return stored;
+            return new TemporaryFile(new StoredFile(sha256, size) { Head = head[..headLength] }, temporary);
         }
         catch
         {
             TryDelete(temporary);
             throw;
         }
+    }
+
+    public Task KeepAsync(ReceivedFile received, CancellationToken cancellationToken = default)
+    {
+        var temporary = ((TemporaryFile)received).Path;
+        if (received.File.Size == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var target = PathFor(received.File.Sha256);
+        CreateDirectory(Path.GetDirectoryName(target)!);
+        if (!File.Exists(target))
+        {
+            try
+            {
+                File.Move(temporary, target);
+                return Task.CompletedTask;
+            }
+            catch (IOException) when (File.Exists(target))
+            {
+                // Another upload of the same content got there first.
+            }
+        }
+
+        try
+        {
+            File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Only says when it was added, for a database that was put back (see StoredFiles).
+        }
+
+        return Task.CompletedTask;
     }
 
     public Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default)
@@ -123,6 +132,67 @@ public sealed class LocalAttachmentStore : IAttachmentStore
         {
             return Task.FromResult<Stream?>(null);
         }
+    }
+
+    public Task RemoveAsync(string sha256, CancellationToken cancellationToken = default)
+    {
+        if (!IsSha256(sha256))
+        {
+            throw new ArgumentException("Not the hash of a file.", nameof(sha256));
+        }
+
+        try
+        {
+            File.Delete(PathFor(sha256));
+        }
+        catch (DirectoryNotFoundException)
+        {
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public IEnumerable<FileInStore> List()
+    {
+        foreach (var first in Folders(_root))
+        {
+            foreach (var second in Folders(first.FullName))
+            {
+                foreach (var file in second.EnumerateFiles("*", Readable))
+                {
+                    // Under the name it is found by: a copy in another folder is not the file.
+                    if (IsSha256(file.Name) && file.Name.StartsWith(first.Name + second.Name, StringComparison.Ordinal) && Read(file) is { } found)
+                    {
+                        yield return found;
+                    }
+                }
+            }
+        }
+
+        static IEnumerable<DirectoryInfo> Folders(string path) => new DirectoryInfo(path).EnumerateDirectories("??", Readable);
+
+        static FileInStore? Read(FileInfo file)
+        {
+            try
+            {
+                return new FileInStore(file.Name, file.Length, new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero));
+            }
+            catch (FileNotFoundException)
+            {
+                // Removed since the folder was read.
+                return null;
+            }
+        }
+    }
+
+    private static readonly EnumerationOptions Readable = new() { IgnoreInaccessible = true, AttributesToSkip = 0, MatchType = MatchType.Simple };
+
+    /// <summary>A file in the temporary folder.</summary>
+    private sealed class TemporaryFile(StoredFile file, string path) : ReceivedFile(file)
+    {
+        public string Path { get; } = path;
+
+        public override void Dispose() => TryDelete(Path);
     }
 
     /// <summary>Where the file with this hash lives. Two levels of 256 directories keep each one small.</summary>

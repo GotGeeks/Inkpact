@@ -65,9 +65,11 @@ Browser storage (the offline copies) is not a backup.
 
 ### What you delete for good is in the dumps a little longer
 
-Every dump holds the whole database, so a page that was [deleted for good](#the-trash) is still in the dumps from before that: a week with the default of seven daily dumps, and for as long as you keep your own backups. The dumps before a migration and those you make yourself are never removed by the app. If something has to be gone everywhere, delete those too.
+Every dump holds the whole database, so a page that was [deleted for good](#the-trash) is still in the dumps from before that: a week with the default of seven daily dumps, and for as long as you keep your own backups. The app never removes the dumps before a migration, or a copy you made outside it. Of those made with **Back up now** the newest seven stay, however old they are. If something has to be gone everywhere, delete those too.
 
-**Before you restore a dump of weeks ago, set `Trash__RetentionDays` to `0`.** What was in the trash then has been there for longer than 30 days by now, and the app would delete it 10 minutes after it starts. Take back what you need, and remove the setting again.
+**Before you restore a dump of weeks ago, set `Trash__RetentionDays` to `0`.** What was in the trash then has been there for longer than 30 days by now, and the app would delete it 10 minutes after it starts. Set `Attachments__KeepUnusedDays` to `0` as well: the old dump does not know which files were added since, and a newer dump, if you want to go back to that one, may need them. Take back what you need, and remove both settings again once you know which dump you stay with.
+
+**A dump that is older than about a month can name pictures that are gone.** The app [removes files](#attachments) that no page has had for 30 days. The daily dumps in `/data/backups` and those made with **Back up now** are safe: a file that one of them may need stays as long as it does. A dump from before a migration does not keep files, and the app does not know of the copies you have elsewhere. So keep `/data/attachments` with each copy of a dump, and put it back together with it.
 
 ### Backing up at a moment you choose
 
@@ -305,7 +307,7 @@ first: about two hours per 5,000 pages, without slowing editing down.
 
 ## The trash
 
-A page you delete goes to the trash with everything below it, and can be restored from there. **After 30 days it is deleted for good,** with its history, its files and what was shared of it. The app looks once a day, and first 10 minutes after it starts.
+A page you delete goes to the trash with everything below it, and can be restored from there. **After 30 days it is deleted for good,** with its history and what was shared of it; its files go [a while later](#attachments). The app looks once a day, and first 10 minutes after it starts.
 
 - **Sooner:** the owner of the workspace can delete a page in the trash for good, or empty the trash. Nobody else can, and nothing undoes it, except a [dump](#what-you-delete-for-good-is-in-the-dumps-a-little-longer) from before.
 - **Setting:** `Trash__RetentionDays` (`30`) is the number of days, for the whole server. `0` keeps everything until someone deletes it.
@@ -315,6 +317,12 @@ A page you delete goes to the trash with everything below it, and can be restore
 ## Attachments
 
 A file added to a page is stored once per content (by its SHA-256), however often it is added, under `/data/attachments`. One file may be 50 MB; set `Attachments__MaxFileSize` (in bytes) in the compose file's `environment` to change that. To keep attachments on another disk, mount a second volume at `/data/attachments`, writable by UID 1654. If you change the limit and run behind a proxy, check that the proxy allows request bodies of that size too.
+
+**A file that no page has any more is removed after 30 days,** so emptying the trash makes room about a month later. A page in the trash still has its files. The app looks once a day, and first 20 minutes after it starts.
+
+- **Setting:** `Attachments__KeepUnusedDays` (`30`) is the number of days; `0` keeps every file for good.
+- **A dump keeps files too:** one of the daily dumps, or one made with **Back up now**, that is older than the moment a file became unused keeps it. The daily ones are gone after a week, but a dump you once made by hand can hold files for as long as it is there. Remove it when you want the room back.
+- **Leftovers** of uploads that were cut off are found as well. The app only ever removes files that it named itself, so anything else in the folder stays.
 
 ## Exporting everything
 

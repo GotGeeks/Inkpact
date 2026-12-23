@@ -1,5 +1,6 @@
 using System.Net;
 using Inkpact.Api.Admin;
+using Inkpact.Api.Attachments;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Push;
@@ -33,6 +34,7 @@ namespace Inkpact.Api.Tests.Testing;
 /// <param name="pushService">Answers the server's requests to push services instead of the network (run 2.6).</param>
 /// <param name="disks">Says how much room there is, in place of the real disk (run 2.9).</param>
 /// <param name="pgDump">Makes the dumps, in place of pg_dump, which is not there where the tests run (run 2.9).</param>
+/// <param name="attachmentStore">Goes around the store of the files, to do something at the moment it is asked for one (run 2.9b).</param>
 public class InkpactFactory(
     string connectionString,
     bool backupOnMigrate = false,
@@ -51,7 +53,8 @@ public class InkpactFactory(
     ICompactionHooks? compactionHooks = null,
     HttpMessageHandler? pushService = null,
     IDiskSpace? disks = null,
-    IPgDumpRunner? pgDump = null) : WebApplicationFactory<Program>
+    IPgDumpRunner? pgDump = null,
+    Func<IAttachmentStore, IAttachmentStore>? attachmentStore = null) : WebApplicationFactory<Program>
 {
     public const string SetupCode = "TESTCODE";
 
@@ -110,6 +113,9 @@ public class InkpactFactory(
         // A test runs a look at the trash itself, when its clock says so.
         builder.UseSetting("Trash:JobEnabled", "False");
 
+        // And at the stored files (run 2.9b).
+        builder.UseSetting("Attachments:JobEnabled", "False");
+
         // And for the reminder job (run 2.6): tests run a round themselves.
         builder.UseSetting("Reminders:DeliveryEnabled", "False");
 
@@ -144,6 +150,12 @@ public class InkpactFactory(
         if (pgDump is not null)
         {
             builder.ConfigureTestServices(services => services.AddSingleton(pgDump));
+        }
+
+        if (attachmentStore is not null)
+        {
+            builder.ConfigureTestServices(services => services.AddSingleton(
+                provider => attachmentStore(new LocalAttachmentStore(provider.GetRequiredService<AttachmentOptions>()))));
         }
 
         if (time is not null)

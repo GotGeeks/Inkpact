@@ -1,4 +1,6 @@
+using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Backup;
 using Inkpact.Api.Permissions;
 using Inkpact.Data;
 using Microsoft.EntityFrameworkCore;
@@ -16,10 +18,17 @@ public sealed record WorkspaceUse(WorkspaceRef Workspace, int Pages, long Files,
 public sealed record PersonUse(PersonRef Person, int Pages, long Files, long Versions, IReadOnlyList<WorkspaceUse> Workspaces);
 
 /// <summary>
+/// The stored files that no page has any more (run 2.9b), not counted in the rest. The first goes on <c>From</c> and the last on
+/// <c>Until</c>, or up to a day later; both null when there are none, or when the server keeps them for good.
+/// <c>KeptForDump</c>: files whose time is over stay as long as the dump of this moment does, which may still name them.
+/// </summary>
+public sealed record UnusedFiles(int Count, long Bytes, DateTimeOffset? From, DateTimeOffset? Until, DateTimeOffset? KeptForDump);
+
+/// <summary>
 /// What is stored, in bytes. <c>Files</c>: every file that is on a page, each content once. <c>Dumps</c>: null when the folder
 /// cannot be read. <c>Disk</c>: null when the system does not say.
 /// </summary>
-public sealed record StorageUse(long Database, long Files, long? Dumps, DiskRoom? Disk, IReadOnlyList<PersonUse> People);
+public sealed record StorageUse(long Database, long Files, long? Dumps, DiskRoom? Disk, UnusedFiles Unused, IReadOnlyList<PersonUse> People);
 
 /// <summary>Changes that compaction refused (run 2.2b), of one page and one person. No person: a guest, or an account that is gone.</summary>
 public sealed record RefusedChanges(
@@ -45,7 +54,8 @@ public static class StorageEndpoints
     /// still there.
     /// </summary>
     private static async Task<IResult> Storage(
-        HttpContext http, InkpactDbContext db, IPermissionService permissions, ServerFolders folders, CancellationToken cancellationToken)
+        HttpContext http, InkpactDbContext db, IPermissionService permissions, ServerFolders folders, DumpFolder dumps, AttachmentOptions attachments,
+        TimeProvider time, CancellationToken cancellationToken)
     {
         var database = await db.Database.SqlQuery<long>($"""SELECT pg_database_size(current_database()) AS "Value" """).SingleAsync(cancellationToken);
         var total = await db.Attachments.Select(a => new { a.Sha256, a.Size }).Distinct().SumAsync(f => f.Size, cancellationToken);
@@ -81,7 +91,32 @@ public static class StorageEndpoints
             })
             .OrderByDescending(p => p.Files + p.Versions).ThenBy(p => p.Person.DisplayName).ThenBy(p => p.Person.Id)
             .ToList();
-        return Results.Ok(new StorageUse(database, total, folders.DumpBytes(), folders.Disk(), uses));
+        return Results.Ok(new StorageUse(database, total, folders.DumpBytes(), folders.Disk(), await UnusedAsync(db, dumps, attachments, time, cancellationToken), uses));
+    }
+
+    /// <summary>As it is now, not as of the last daily look: whoever empties the trash sees at once that there is something to come back.</summary>
+    private static async Task<UnusedFiles> UnusedAsync(
+        InkpactDbContext db, DumpFolder dumps, AttachmentOptions attachments, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var unused = await db.StoredFiles.Where(f => !db.Attachments.Any(a => a.Sha256 == f.Sha256))
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Bytes = g.Sum(f => f.Size), First = g.Min(f => f.UnusedSince ?? now), Last = g.Max(f => f.UnusedSince ?? now) })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (unused is null || attachments.KeepUnusedDays == 0)
+        {
+            return new UnusedFiles(unused?.Count ?? 0, unused?.Bytes ?? 0, null, null, null);
+        }
+
+        var dump = StoredFiles.OldestThatNeedsFiles(dumps.TryList() ?? [], now);
+        var due = now.AddDays(-attachments.KeepUnusedDays);
+        var kept = dump is not null
+            && StoredFiles.NeedsSince(dump, now) is var since
+            && await db.StoredFiles.AnyAsync(
+                f => f.UnusedSince <= due && f.UnusedSince > since && !db.Attachments.Any(a => a.Sha256 == f.Sha256), cancellationToken);
+        return new UnusedFiles(
+            unused.Count, unused.Bytes, unused.First.AddDays(attachments.KeepUnusedDays), unused.Last.AddDays(attachments.KeepUnusedDays),
+            kept ? dump!.At : null);
     }
 
     /// <summary>A line for each page and person, the one with the newest first: one person can make very many.</summary>

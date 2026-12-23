@@ -1,3 +1,4 @@
+using Inkpact.Api.Attachments;
 using System.Text;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Import;
@@ -50,9 +51,11 @@ public abstract class ReimportHarness(PostgresFixture postgres) : IClassFixture<
         NpgsqlConnection.ClearAllPools();
     }
 
-    protected async Task StartAsync(IReadOnlyDictionary<string, string>? settings = null)
+    protected async Task StartAsync(
+        IReadOnlyDictionary<string, string>? settings = null, TimeProvider? time = null, Func<IAttachmentStore, IAttachmentStore>? attachmentStore = null)
     {
-        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(pooled: true), settings: settings, sidecar: true);
+        _factory = new InkpactFactory(
+            await postgres.CreateMigratedDatabaseAsync(pooled: true), time: time, settings: settings, sidecar: true, attachmentStore: attachmentStore);
         await SyncUser.SetUpAdministratorAsync(_factory);
         await _factory.Services.GetRequiredService<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
         (WorkspaceId, UserId) = await UseDbAsync(async db => (

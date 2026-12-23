@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223212400_AddDeletingForGood";
+    public override string LastMigrationId => "20261223225328_AddStoredFiles";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1377,6 +1377,35 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_sessions_user_id");
 
                 b.ToTable("sessions");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.StoredFileRecord", b =>
+            {
+                b.Property<string>("Sha256")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("sha256");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("added_at");
+
+                b.Property<long>("Size")
+                    .HasColumnType("bigint")
+                    .HasColumnName("size");
+
+                b.Property<DateTimeOffset?>("UnusedSince")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("unused_since");
+
+                b.HasKey("Sha256")
+                    .HasName("pk_stored_files");
+
+                b.HasIndex("UnusedSince")
+                    .HasDatabaseName("ix_stored_files_unused_since")
+                    .HasFilter("unused_since IS NOT NULL");
+
+                b.ToTable("stored_files");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.Tag", b =>

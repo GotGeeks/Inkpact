@@ -25,8 +25,23 @@ public static class AttachmentEndpoints
     {
         var options = new AttachmentOptions();
         config.GetSection(AttachmentOptions.SectionName).Bind(options);
+        if (options.KeepUnusedDays is < 0 or > AttachmentOptions.MaxKeepUnusedDays)
+        {
+            throw new InvalidOperationException(
+                $"Attachments:KeepUnusedDays is {options.KeepUnusedDays}, but must be 0 (keep every file) to {AttachmentOptions.MaxKeepUnusedDays}.");
+        }
+
+        if (options.LookEvery <= TimeSpan.Zero || options.LookEvery.TotalMilliseconds > uint.MaxValue - 1
+            || options.FirstLookAfter < TimeSpan.Zero || options.FirstLookAfter.TotalMilliseconds > uint.MaxValue - 1)
+        {
+            throw new InvalidOperationException(
+                "Attachments:LookEvery must be positive, Attachments:FirstLookAfter not negative, and both no longer than the timer supports.");
+        }
+
         services.AddSingleton(options);
         services.AddSingleton<IAttachmentStore>(_ => new LocalAttachmentStore(options));
+        services.AddSingleton<StoredFiles>();
+        services.AddHostedService<StoredFilesWorker>();
         services.AddScoped<AttachmentService>();
         return services;
     }
