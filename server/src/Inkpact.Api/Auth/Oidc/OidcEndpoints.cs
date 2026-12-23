@@ -68,7 +68,7 @@ public static class OidcEndpoints
     /// What the provider calls itself, from its description, which the handler keeps. Null when it cannot be asked now: the
     /// settings do not wait long for it.
     /// </summary>
-    private static async Task<string?> IssuerAsync(OpenIdConnectOptions options, CancellationToken cancellationToken)
+    internal static async Task<string?> IssuerAsync(OpenIdConnectOptions options, CancellationToken cancellationToken)
     {
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(IssuerPatience);
@@ -107,7 +107,7 @@ public static class OidcEndpoints
     }
 
     private static async Task<IResult> Unlink(
-        OidcPassword request, HttpContext http, OidcOptions oidc, InkpactDbContext db, IPasswordHasher hasher,
+        OidcPassword request, HttpContext http, OidcOptions oidc, PasswordLogin passwordLogin, InkpactDbContext db, IPasswordHasher hasher,
         LoginThrottling throttle, IAuditLog audit, CancellationToken cancellationToken)
     {
         if (!oidc.Enabled)
@@ -122,7 +122,7 @@ public static class OidcEndpoints
             return AccountEndpoints.NotSignedIn();
         }
 
-        if (user.PasswordHash is null)
+        if (user.PasswordHash is null || !passwordLogin.Enabled)
         {
             return ApiResults.Error(StatusCodes.Status409Conflict, "oidc_only_way_in");
         }
@@ -149,7 +149,7 @@ public static class OidcEndpoints
     /// Lets the handler prepare the flow (its cookies and the address) and answers the address instead of redirecting. A
     /// provider that cannot be reached, or whose description is not one, is <c>503 oidc_unavailable</c>.
     /// </summary>
-    private static async Task<IResult> StartAsync(HttpContext http, OidcFlow flow, string? prompt = null)
+    internal static async Task<IResult> StartAsync(HttpContext http, OidcFlow flow, string? prompt = null)
     {
         var properties = flow.ToProperties(http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow());
         if (prompt is not null)

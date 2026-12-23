@@ -28,10 +28,10 @@ public sealed record CurrentUser(Guid Id, string Email, string DisplayName, bool
 public sealed record OidcProvider(string? Name);
 
 /// <summary>
-/// Who is signed in, whether the installation still needs its first account, the token for the next state-changing call, and
-/// the identity provider when there is one.
+/// Who is signed in, whether the installation still needs its first account, the token for the next state-changing call, the
+/// identity provider when there is one, and whether a password signs anyone in.
 /// </summary>
-public sealed record AuthState(bool SetupRequired, CurrentUser? User, string? CsrfToken, OidcProvider? Oidc = null);
+public sealed record AuthState(bool SetupRequired, CurrentUser? User, string? CsrfToken, OidcProvider? Oidc = null, bool PasswordLogin = true);
 
 public static class AuthEndpoints
 {
@@ -53,13 +53,13 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> GetState(
-        HttpContext http, InkpactDbContext db, IAntiforgery antiforgery, OidcOptions oidc, CancellationToken cancellationToken)
+        HttpContext http, InkpactDbContext db, IAntiforgery antiforgery, OidcOptions oidc, PasswordLogin passwordLogin, CancellationToken cancellationToken)
     {
         var user = await LoadUser(http, db, cancellationToken);
         var setupRequired = user is null && !await db.Users.AnyAsync(cancellationToken);
         // The token is made for whoever is signed in right now, so it is asked for again after every login and logout.
         var tokens = antiforgery.GetAndStoreTokens(http);
-        return Results.Ok(new AuthState(setupRequired, user, tokens.RequestToken, oidc.Enabled ? new OidcProvider(oidc.Name) : null));
+        return Results.Ok(new AuthState(setupRequired, user, tokens.RequestToken, oidc.Enabled ? new OidcProvider(oidc.Name) : null, passwordLogin.Enabled));
     }
 
     private static async Task<IResult> Setup(
@@ -145,8 +145,15 @@ public static class AuthEndpoints
         IPasswordHasher hasher,
         LoginThrottling throttle,
         IAuditLog audit,
+        PasswordLogin passwordLogin,
         CancellationToken cancellationToken)
     {
+        if (!passwordLogin.Enabled)
+        {
+            // Before anything is looked at: the answer says nothing about the address or the password.
+            return PasswordLogin.Off();
+        }
+
         var email = NormalizeEmail(request.Email);
         var password = request.Password ?? "";
         // Keyed by what was typed, so garbage cannot be used to avoid the count. An address that has no account counts too.

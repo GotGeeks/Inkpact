@@ -1,10 +1,12 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Auth.Oidc;
 using Inkpact.Api.Sync;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 namespace Inkpact.Api.Permissions;
 
@@ -23,6 +25,13 @@ public sealed record InviteDetails(
     string State, string? WorkspaceName, string? InvitedBy, string? Role, string? Email, bool? HasAccount, DateTimeOffset? ExpiresAt);
 
 public sealed record InviteSignUp(string? DisplayName, string? Password, string? WorkspaceName);
+
+/// <summary>The same with a login at the identity provider instead of a password (run 2.8).</summary>
+public sealed record InviteOidc(string? DisplayName, string? WorkspaceName);
+
+/// <summary>The account to make from an invite: its names, checked, and its one way in, a password or a login at the provider.</summary>
+internal sealed record InviteAccount(
+    string DisplayName, string WorkspaceName, string? PasswordHash = null, string? OidcIssuer = null, string? OidcSubject = null);
 
 /// <summary>The workspace the person is in now, for the client to open.</summary>
 public sealed record InviteJoined(Guid WorkspaceId);
@@ -52,6 +61,7 @@ public static class InviteEndpoints
         var link = app.MapGroup("/api/invites");
         link.MapGet("/{token}", Read).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
         link.MapPost("/{token}/sign-up", SignUp).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
+        link.MapPost("/{token}/oidc", StartOidc).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
         link.MapPost("/{token}/accept", Accept).RequireAuthorization(Policies.SignedIn).RequireRateLimiting(ThrottleOptions.InvitePolicy);
 
         return app;
@@ -227,8 +237,14 @@ public static class InviteEndpoints
     /// person is signed in. The address is the invite's, never typed.
     /// </summary>
     private static async Task<IResult> SignUp(
-        string token, InviteSignUp request, HttpContext http, InkpactDbContext db, IPasswordHasher hasher, TimeProvider time, CancellationToken cancellationToken)
+        string token, InviteSignUp request, HttpContext http, InkpactDbContext db, IPasswordHasher hasher, TimeProvider time,
+        PasswordLogin passwordLogin, CancellationToken cancellationToken)
     {
+        if (!passwordLogin.Enabled)
+        {
+            return PasswordLogin.Off();
+        }
+
         if (HashOf(token) is not { } hash)
         {
             return NotFound();
@@ -261,24 +277,94 @@ public static class InviteEndpoints
 
         // The slow part happens before the transaction opens.
         var passwordHash = hasher.Hash(password);
+        if (await CreateAccountAsync(http, db, time, hash, new InviteAccount(displayName, workspaceName, PasswordHash: passwordHash), cancellationToken) is not { } joined)
+        {
+            return NotOpen();
+        }
+
+        await AuthEndpoints.SignIn(http, joined.User);
+        return Results.Ok(new InviteJoined(joined.WorkspaceId));
+    }
+
+    /// <summary>
+    /// The same with the identity provider (run 2.8, decision 6): the names are checked and go along in the flow, and the account
+    /// is made when the provider's answer comes (<see cref="OidcSignIn"/>), if the invite can still be taken then. That is looked at
+    /// here too, so that nobody signs in at the provider for nothing. The provider lets the person sign in again, as with linking:
+    /// on a shared computer it may still know someone else, whose login the account would then have for good.
+    /// </summary>
+    private static async Task<IResult> StartOidc(
+        string token, InviteOidc request, HttpContext http, InkpactDbContext db, OidcOptions oidc, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (!oidc.Enabled)
+        {
+            return ApiResults.NotFound();
+        }
+
+        if (HashOf(token) is not { } hash)
+        {
+            return NotFound();
+        }
+
+        if (AuthEndpoints.CleanName(request.DisplayName) is not { } displayName)
+        {
+            return ApiResults.Error(StatusCodes.Status400BadRequest, "display_name_invalid", "displayName");
+        }
+
+        if (AuthEndpoints.CleanName(request.WorkspaceName) is not { } workspaceName)
+        {
+            return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "workspaceName");
+        }
+
+        var invite = await db.WorkspaceInvites.AsNoTracking()
+            .Where(i => i.TokenHash == hash && i.RevokedAt == null)
+            .Select(i => new { Invite = i, ByAdmin = i.CreatedBy!.IsAdmin, HasAccount = db.Users.Any(u => u.NormalizedEmail == i.Email) })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (invite is null)
+        {
+            return NotFound();
+        }
+
+        return !IsOpen(invite.Invite, time.GetUtcNow()) || !invite.ByAdmin || invite.HasAccount
+            ? NotOpen()
+            : await OidcEndpoints.StartAsync(http, OidcFlow.FromInvite(new OidcInvite(token, displayName, workspaceName)), prompt: OpenIdConnectPrompt.Login);
+    }
+
+    /// <summary>
+    /// The account from an invite, whichever way in it gets, with all that belongs to it in one transaction. Null when the invite
+    /// cannot be taken, or when its address or the login has an account: then nothing is changed.
+    /// </summary>
+    internal static async Task<(User User, Guid WorkspaceId)?> CreateAccountAsync(
+        HttpContext http, InkpactDbContext db, TimeProvider time, byte[] hash, InviteAccount account, CancellationToken cancellationToken)
+    {
         var now = Stored(time.GetUtcNow());
-        User user;
-        Guid joined;
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             // The invite is claimed first, in one statement, and only while it is open and its maker is still the
             // administrator (question 1). A second sign-up with the same link waits for this one's row and then finds it
             // used. Sign-ups with other links do not meet here at all.
-            if (await Claim(db, hash, now, i => i.CreatedBy!.IsAdmin, cancellationToken) == 0
-                || await db.Users.AnyAsync(u => u.NormalizedEmail == email, cancellationToken))
+            if (await Claim(db, hash, now, i => i.CreatedBy!.IsAdmin, cancellationToken) == 0)
             {
-                return NotOpen();
+                return null;
             }
 
             var invite = await db.WorkspaceInvites.SingleAsync(i => i.TokenHash == hash, cancellationToken);
-            user = new User { Email = invite.Email, DisplayName = displayName, PasswordHash = passwordHash, IsAdmin = false, CreatedAt = now };
-            var own = new Workspace { Name = workspaceName, OwnerId = user.Id, CreatedAt = now };
+            if (await db.Users.AnyAsync(u => u.NormalizedEmail == invite.Email, cancellationToken))
+            {
+                return null;
+            }
+
+            var user = new User
+            {
+                Email = invite.Email,
+                DisplayName = account.DisplayName,
+                PasswordHash = account.PasswordHash,
+                OidcIssuer = account.OidcIssuer,
+                OidcSubject = account.OidcSubject,
+                IsAdmin = false,
+                CreatedAt = now,
+            };
+            var own = new Workspace { Name = account.WorkspaceName, OwnerId = user.Id, CreatedAt = now };
             db.Users.Add(user);
             db.Workspaces.Add(own);
             db.WorkspaceMembers.Add(new WorkspaceMember { WorkspaceId = own.Id, UserId = user.Id, Role = WorkspaceRole.Owner, CreatedAt = now });
@@ -290,16 +376,13 @@ public static class InviteEndpoints
                 AuditLog.Create(http, time, AuditEventTypes.InviteAccepted, user.Id, email: null, invite.WorkspaceId));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            joined = invite.WorkspaceId;
+            return (user, invite.WorkspaceId);
         }
         catch (Exception exception) when (AuthEndpoints.IsSerializationOrUniqueViolation(exception))
         {
-            // The address got an account meanwhile (the unique index on it): the claim is rolled back with the rest.
-            return NotOpen();
+            // The address or the login got an account meanwhile (the unique indexes): the claim is rolled back with the rest.
+            return null;
         }
-
-        await AuthEndpoints.SignIn(http, user);
-        return Results.Ok(new InviteJoined(joined));
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using Inkpact.Api.Permissions;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.AspNetCore.Authentication;
@@ -19,6 +20,7 @@ public sealed class OidcSignIn(InkpactDbContext db, TimeProvider time, ILogger<O
         {
             { Kind: OidcFlowKind.Login } => LoginAsync(http, flow, issuer, subject, cancellationToken),
             { Kind: OidcFlowKind.Link, UserId: { } userId } => LinkAsync(http, flow, userId, issuer, subject, cancellationToken),
+            { Kind: OidcFlowKind.Invite, Invite: { } invite } => JoinAsync(http, flow, invite, issuer, subject, cancellationToken),
             _ => throw new InvalidOperationException("The flow has no purpose this server knows."),
         };
 
@@ -92,4 +94,30 @@ public sealed class OidcSignIn(InkpactDbContext db, TimeProvider time, ILogger<O
             return OidcFlow.PageFor(flow, OidcCodes.InUse);
         }
     }
+
+    /// <summary>
+    /// Someone new: an account from the invite, with this login instead of a password. The invite says which address it gets; the
+    /// provider is not asked for one, and a different one there changes nothing.
+    /// </summary>
+    private async Task<string> JoinAsync(HttpContext http, OidcFlow flow, OidcInvite invite, string issuer, string subject, CancellationToken cancellationToken)
+    {
+        // First, so that the person hears this and not that their invite does not work: they have an account to sign in with.
+        if (await HasAccountAsync(issuer, subject, cancellationToken))
+        {
+            return OidcFlow.PageFor(flow, OidcCodes.InUse);
+        }
+
+        var account = new InviteAccount(invite.DisplayName, invite.WorkspaceName, OidcIssuer: issuer, OidcSubject: subject);
+        if (await InviteEndpoints.CreateAccountAsync(http, db, time, InviteEndpoints.HashOf(invite.Token)!, account, cancellationToken) is not { } joined)
+        {
+            // Or the login got an account at this very moment, from another invite.
+            return OidcFlow.PageFor(flow, await HasAccountAsync(issuer, subject, cancellationToken) ? OidcCodes.InUse : OidcCodes.InviteNotOpen);
+        }
+
+        await AuthEndpoints.SignIn(http, joined.User);
+        return OidcFlow.JoinedPage(invite, joined.WorkspaceId);
+    }
+
+    private Task<bool> HasAccountAsync(string issuer, string subject, CancellationToken cancellationToken) =>
+        db.Users.AnyAsync(u => u.OidcIssuer == issuer && u.OidcSubject == subject, cancellationToken);
 }

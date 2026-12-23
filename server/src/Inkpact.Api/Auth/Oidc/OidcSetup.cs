@@ -191,7 +191,7 @@ public static class OidcSetup
             Logger(context.HttpContext).LogInformation("Signing in through the identity provider was cancelled or not allowed there");
         }
 
-        context.Response.Redirect(OidcFlow.PageFor(flow, first ? OidcCodes.Cancelled : OidcCodes.Expired));
+        context.Response.Redirect(first ? OidcFlow.PageFor(flow, OidcCodes.Cancelled) : OidcFlow.PageForStranger(flow, OidcCodes.Expired));
         context.HandleResponse();
         return Task.CompletedTask;
     }
@@ -225,7 +225,10 @@ public static class OidcSetup
             await http.RequestServices.GetRequiredService<IAuditLog>().WriteAsync(http, AuditEventTypes.LoginOidcRefused, cancellationToken: http.RequestAborted);
         }
 
-        context.Response.Redirect(OidcFlow.PageFor(flow, failure.Code));
+        // Only the request that used the flow's answer has proven that its browser started the flow.
+        context.Response.Redirect(http.Items.ContainsKey(typeof(OidcUsedFlows))
+            ? OidcFlow.PageFor(flow, failure.Code)
+            : OidcFlow.PageForStranger(flow, failure.Code));
         context.HandleResponse();
     }
 

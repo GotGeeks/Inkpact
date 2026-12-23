@@ -224,12 +224,18 @@ public static class AccountEndpoints
 
     /// <summary>
     /// The current password, asked again before something that changes how a person gets in: guarded as a login is, with the
-    /// login's counter for their address. Null when it is right; otherwise the answer to give.
+    /// login's counter for their address. Null when it is right; otherwise the answer to give. An account that was made with a
+    /// login at the identity provider (run 2.8) has none: that is no wrong guess, and gets an answer of its own.
     /// </summary>
     private static async Task<IResult?> RefusePasswordAsync(
         HttpContext http, User user, string password, LoginThrottling throttle, IPasswordHasher hasher, IAuditLog audit,
         string failedEvent, CancellationToken cancellationToken)
     {
+        if (user.PasswordHash is null)
+        {
+            return ApiResults.Error(StatusCodes.Status409Conflict, "password_not_set");
+        }
+
         var check = await AuthEndpoints.CheckPasswordAsync(throttle, hasher, LoginThrottling.KeyFor(user.Email), user.PasswordHash, password, cancellationToken);
         if (check.Outcome == AuthEndpoints.PasswordCheckOutcome.Locked)
         {
