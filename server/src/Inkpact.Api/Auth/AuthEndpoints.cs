@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Mail;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using Inkpact.Api.Auth.Oidc;
 using Inkpact.Api.Import;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Security;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Inkpact.Api.Auth;
@@ -22,8 +24,14 @@ public sealed record LoginRequest(string? Email, string? Password);
 
 public sealed record CurrentUser(Guid Id, string Email, string DisplayName, bool IsAdmin);
 
-/// <summary>Who is signed in, whether the installation still needs its first account, and the token for the next state-changing call.</summary>
-public sealed record AuthState(bool SetupRequired, CurrentUser? User, string? CsrfToken);
+/// <summary>The identity provider people may sign in through (run 2.8), by the name its button gets; null for the client's own words.</summary>
+public sealed record OidcProvider(string? Name);
+
+/// <summary>
+/// Who is signed in, whether the installation still needs its first account, the token for the next state-changing call, and
+/// the identity provider when there is one.
+/// </summary>
+public sealed record AuthState(bool SetupRequired, CurrentUser? User, string? CsrfToken, OidcProvider? Oidc = null);
 
 public static class AuthEndpoints
 {
@@ -44,13 +52,14 @@ public static class AuthEndpoints
         return app;
     }
 
-    private static async Task<IResult> GetState(HttpContext http, InkpactDbContext db, IAntiforgery antiforgery, CancellationToken cancellationToken)
+    private static async Task<IResult> GetState(
+        HttpContext http, InkpactDbContext db, IAntiforgery antiforgery, OidcOptions oidc, CancellationToken cancellationToken)
     {
         var user = await LoadUser(http, db, cancellationToken);
         var setupRequired = user is null && !await db.Users.AnyAsync(cancellationToken);
         // The token is made for whoever is signed in right now, so it is asked for again after every login and logout.
         var tokens = antiforgery.GetAndStoreTokens(http);
-        return Results.Ok(new AuthState(setupRequired, user, tokens.RequestToken));
+        return Results.Ok(new AuthState(setupRequired, user, tokens.RequestToken, oidc.Enabled ? new OidcProvider(oidc.Name) : null));
     }
 
     private static async Task<IResult> Setup(
@@ -180,21 +189,29 @@ public static class AuthEndpoints
 
             await throttle.ResetAsync(key, cancellationToken);
             await audit.WriteAsync(http, AuditEventTypes.LoginSucceeded, user.Id, cancellationToken: cancellationToken);
-            // The session is stored on the store's own connection, at once. From here the commit is not given up when the
-            // caller goes away; and if it fails, the session goes too, so no session lives without its audit row.
-            await SignIn(http, user);
-            try
-            {
-                await transaction.CommitAsync(CancellationToken.None);
-            }
-            catch
-            {
-                await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                throw;
-            }
+            await SignInAndCommitAsync(http, user, transaction);
         }
 
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// The end of every login: the session, and the commit of the transaction that holds the user's row and the audit row. The
+    /// session is stored on the store's own connection, at once. From here the commit is not given up when the caller goes
+    /// away; and if it fails, the session goes too, so no session lives without its audit row.
+    /// </summary>
+    internal static async Task SignInAndCommitAsync(HttpContext http, User user, IDbContextTransaction transaction)
+    {
+        await SignIn(http, user);
+        try
+        {
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+        catch
+        {
+            await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            throw;
+        }
     }
 
     /// <summary>What <see cref="CheckPasswordAsync"/> found.</summary>
@@ -251,8 +268,20 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
-    internal static Task SignIn(HttpContext http, User user)
+    internal static async Task SignIn(HttpContext http, User user)
     {
+        // A browser that is signed in as someone else gets a new session, not the old one with another person in it: the cookie
+        // handler would keep that session's row, which is the previous person's in their device list and when they sign out
+        // everywhere. The same person again (a second tab at the login page) keeps the session, and the other tabs theirs.
+        var previous = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (previous.Principal is { } someone && someone.UserId() != user.Id)
+        {
+            // Without the header that clears the cookie: the one that sets it follows, and an answer names a cookie once.
+            var cookies = http.Response.Headers.SetCookie;
+            await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            http.Response.Headers.SetCookie = cookies;
+        }
+
         var identity = new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())],
             CookieAuthenticationDefaults.AuthenticationScheme);
@@ -263,7 +292,7 @@ public static class AuthEndpoints
             properties.Items[PostgresTicketStore.UserAgentItem] = userAgent.Length > 256 ? userAgent[..256] : userAgent;
         }
 
-        return http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity), properties);
+        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity), properties);
     }
 
     /// <summary>The user is read from the database on every call, so a removed or changed account counts at once.</summary>

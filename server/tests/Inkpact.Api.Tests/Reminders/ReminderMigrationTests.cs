@@ -24,9 +24,13 @@ public class ReminderMigrationTests(PostgresFixture postgres) : IClassFixture<Po
         var now = DateTimeOffset.UtcNow;
         var future = new DateTimeOffset(now.Year + 1, 3, 1, 9, 30, 0, TimeSpan.Zero);
         var past = new DateTimeOffset(now.Year - 1, 3, 1, 9, 30, 0, TimeSpan.Zero);
-        var user = new User { Email = "old@example.com", DisplayName = "Old", PasswordHash = "x", CreatedAt = past };
-        db.Users.Add(user);
-        var workspace = new Workspace { Name = "Old", OwnerId = user.Id, CreatedAt = past };
+        // In SQL, as the model has columns that come later.
+        var userId = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO users (id, email, normalized_email, display_name, created_at, is_admin)
+            VALUES ({userId}, 'old@example.com', 'old@example.com', 'Old', {past}, false)
+            """);
+        var workspace = new Workspace { Name = "Old", OwnerId = userId, CreatedAt = past };
         db.Workspaces.Add(workspace);
         Page Todo(string key, bool isTodo, DateTimeOffset? due) =>
             new() { WorkspaceId = workspace.Id, Title = key, SortKey = key, IsTodo = isTodo, DueAt = due, CreatedAt = past, UpdatedAt = past };
@@ -38,7 +42,7 @@ public class ReminderMigrationTests(PostgresFixture postgres) : IClassFixture<Po
         async Task OldReminderAsync(Page page, DateTimeOffset remindAt, DateTimeOffset createdAt) =>
             await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO reminders (id, page_id, user_id, remind_at, delivered_at, created_at)
-                VALUES ({Guid.NewGuid()}, {page.Id}, {user.Id}, {remindAt}, NULL, {createdAt})
+                VALUES ({Guid.NewGuid()}, {page.Id}, {userId}, {remindAt}, NULL, {createdAt})
                 """);
         await OldReminderAsync(twice, future.AddDays(-2), past);
         await OldReminderAsync(twice, future.AddHours(-1), past.AddDays(1));

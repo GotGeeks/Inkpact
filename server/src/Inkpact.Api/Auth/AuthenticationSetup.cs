@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using Inkpact.Api.Auth.Oidc;
 using Inkpact.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -29,7 +30,8 @@ public static class AuthenticationSetup
         services.AddHostedService<SetupCodeAnnouncer>();
 
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-            .AddCookie(options => ConfigureCookie(options, securePolicy));
+            .AddCookie(options => ConfigureCookie(options, securePolicy))
+            .AddInkpactOidc(OidcOptions.From(config), securePolicy);
         // The store is a singleton that needs the database; options are built after the container exists.
         services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
             .Configure<ITicketStore>((options, store) => options.SessionStore = store);

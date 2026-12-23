@@ -71,13 +71,15 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
     {
         modelBuilder.Entity<User>(user =>
         {
-            user.ToTable("users");
+            user.ToTable("users", table => table.HasCheckConstraint(
+                "ck_users_oidc_issuer_and_subject", "(oidc_issuer IS NULL) = (oidc_subject IS NULL)"));
             user.Property(u => u.Email).HasMaxLength(320).IsRequired();
             user.Property(u => u.NormalizedEmail).HasMaxLength(320).IsRequired();
             user.Property(u => u.DisplayName).HasMaxLength(200).IsRequired();
+            user.Property(u => u.OidcIssuer).HasMaxLength(512);
             user.Property(u => u.OidcSubject).HasMaxLength(512);
             user.HasIndex(u => u.NormalizedEmail).IsUnique();
-            user.HasIndex(u => u.OidcSubject).IsUnique().HasFilter("oidc_subject IS NOT NULL");
+            user.HasIndex(u => new { u.OidcIssuer, u.OidcSubject }).IsUnique().HasFilter("oidc_subject IS NOT NULL");
         });
 
         modelBuilder.Entity<Workspace>(workspace =>

@@ -119,15 +119,20 @@ public class HistoryUpgradeTests(PostgresFixture postgres) : IClassFixture<Postg
         await using var db = new InkpactDbContext(new DbContextOptionsBuilder<InkpactDbContext>().UseNpgsql(connectionString).Options);
         await db.GetService<IMigrator>().MigrateAsync("ReminderPerPersonAndRetries");
         var now = new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero);
-        var user = new User { Email = "old@example.com", DisplayName = "Old", CreatedAt = now };
-        var workspace = new Workspace { Name = "Old", OwnerId = user.Id, CreatedAt = now };
+        // In SQL, as the model has columns that come later.
+        var userId = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO users (id, email, normalized_email, display_name, created_at, is_admin)
+            VALUES ({userId}, 'old@example.com', 'old@example.com', 'Old', {now}, false)
+            """);
+        var workspace = new Workspace { Name = "Old", OwnerId = userId, CreatedAt = now };
         var page = new Page { WorkspaceId = workspace.Id, Title = "Old", SortKey = "a0", CreatedAt = now, UpdatedAt = now };
-        db.AddRange(user, workspace, page);
+        db.AddRange(workspace, page);
         await db.SaveChangesAsync();
         var versionId = Guid.CreateVersion7();
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO page_versions (id, page_id, state, title, file_text, created_at, created_by, kind, payload_bytes)
-            VALUES ({versionId}, {page.Id}, {new byte[] { 0, 0 }}, 'Old', '', {now}, {user.Id}, 'rename', 2)
+            VALUES ({versionId}, {page.Id}, {new byte[] { 0, 0 }}, 'Old', '', {now}, {userId}, 'rename', 2)
             """);
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO page_history_state (page_id, captured_seq, captured_updates, failed_attempts, waiting_attempts)
@@ -158,7 +163,7 @@ public class HistoryUpgradeTests(PostgresFixture postgres) : IClassFixture<Postg
         await db.Database.MigrateAsync();
 
         var version = await db.PageVersions.AsNoTracking().SingleAsync(v => v.PageId == page.Id);
-        (version.Id, version.Title, version.CreatedBy, version.AuthorsComplete).ShouldBe((versionId, "Old", user.Id, false));
+        (version.Id, version.Title, version.CreatedBy, version.AuthorsComplete).ShouldBe((versionId, "Old", userId, false));
         (await db.PageVersionAuthors.CountAsync()).ShouldBe(0);
         // Their next version holds what the removed ones held.
         (await db.PageHistoryStates.Where(s => s.AuthorsMissing).Select(s => s.PageId).ToListAsync()).ShouldBe([gone, outlived], ignoreOrder: true);
