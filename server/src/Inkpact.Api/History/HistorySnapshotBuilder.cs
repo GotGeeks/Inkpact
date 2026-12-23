@@ -19,7 +19,8 @@ internal sealed record HistorySnapshot(
     byte[] DocumentJson,
     long ContentSeq,
     byte[] Fingerprint,
-    long StoredUpdates);
+    long StoredUpdates,
+    UncapturedUpdates Uncaptured);
 
 internal sealed class HistorySnapshotVerificationException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -60,6 +61,7 @@ internal sealed class HistorySnapshotBuilder(
         var observedAt = time.GetUtcNow().ToUniversalTime();
         await hooks.AfterMetadataReadAsync(pageId, cancellationToken);
         var content = await PageUpdateStore.LoadInTransactionAsync(db, pageId, cancellationToken);
+        var stored = await HistoryAuthors.ReadAsync(db, pageId, content, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         // Even a never-opened page starts with this fixed update on every client.
@@ -98,9 +100,10 @@ internal sealed class HistorySnapshotBuilder(
             throw new HistorySnapshotVerificationException($"The history state of page {pageId} cannot be read as document JSON.", ex);
         }
 
+        var uncaptured = await HistoryAuthors.WorkOutAsync(codec, stored, firstParagraph, merged.State, cancellationToken);
         return new(
             pageId, page.WorkspaceId, page.Title, page.FileText, page.Version, observedAt, merged.State, saved.Json,
-            content.LastSeq, merged.ReplayFingerprint, content.StoredUpdates);
+            content.LastSeq, merged.ReplayFingerprint, content.StoredUpdates, uncaptured);
     }
 
     private static bool IsDocument(JsonElement value) =>

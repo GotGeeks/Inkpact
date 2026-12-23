@@ -224,3 +224,7 @@ Runs 2.1 to 2.10 add their checks here.
 - **A guest:** open an edit link in a private window. The member sees "Guest"; the guest sees "Someone" and no name anywhere.
 - **Both themes:** the four colours are readable, on the caret's name and the initials, and a caret is easy to find on the page.
 - **A screen reader:** the button above the page reads "Also here:" with the names, and a caret in the text is not read out.
+
+### 2.7: who wrote a version (PRs 3 and 4)
+
+- **History:** two accounts type in one page. Wait three minutes and open its history: the version names both. Look again after a week, when the versions have been thinned: the version that stayed names both.

@@ -835,6 +835,8 @@ public class HistoryCaptureTests(PostgresFixture postgres, YjsSidecarFixture yjs
         var codec = Substitute.For<IYjsCodec>();
         codec.BuildAsync(default, default).ReturnsForAnyArgs(c => Codec.BuildAsync(c.Arg<ReadOnlyMemory<byte>>(), default));
         codec.ReadAsync(default!, default).ReturnsForAnyArgs(c => Codec.ReadAsync(c.Arg<IReadOnlyList<byte[]>>(), default));
+        codec.EffectsAsync(default!, default!, default)
+            .ReturnsForAnyArgs(c => Codec.EffectsAsync(c.ArgAt<IReadOnlyList<byte[]>>(0), c.ArgAt<IReadOnlyList<byte[]>>(1), default));
         codec.CompactAsync(default!, default).ReturnsForAnyArgs(c => ++calls == 1
             ? throw new InvalidOperationException("ZQXMARKER what the page says")
             : Codec.CompactAsync(c.Arg<IReadOnlyList<byte[]>>(), default));

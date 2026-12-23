@@ -13,6 +13,33 @@ public sealed record YjsReplacement(byte[] Update, byte[] StateVector, byte[] Fi
 /// <summary>A page as the editor's document: ProseMirror JSON (UTF-8), and how many things the editor's schema does not have were left out of it.</summary>
 public sealed record YjsRead(byte[] Json, int Skipped);
 
+/// <summary>What an update did to a page. The values are the sidecar's.</summary>
+public enum YjsEffect : byte
+{
+    /// <summary>The page had all of it: an edit sent twice, or the whole delete set that a client sends when it opens a page.</summary>
+    Nothing = 0,
+
+    /// <summary>It added content (and may have deleted some).</summary>
+    Added = 1,
+
+    /// <summary>It added nothing, and deleted something that was still there.</summary>
+    OnlyDeleted = 2,
+
+    /// <summary>It holds content that waits for an update the page does not have, and shows nothing yet.</summary>
+    WaitingContent = 3,
+
+    /// <summary>It holds only deletions, of content the page does not have.</summary>
+    WaitingDeletions = 4,
+
+    /// <summary>It held content that waited, and showed when a later one of the updates came.</summary>
+    AddedLater = 5,
+}
+
+/// <summary>
+/// What each update did, in order, and whether the page waited for an update it does not have before them, and after them.
+/// </summary>
+public sealed record YjsEffects(IReadOnlyList<YjsEffect> Updates, bool WaitedBefore, bool Waiting);
+
 /// <summary>
 /// The result of replaying a page's snapshot and updates. The two fingerprints are those of the inputs replayed and of
 /// <see cref="State"/> decoded on its own fresh document; equal fingerprints mean the encoding lost nothing.
@@ -72,6 +99,9 @@ public interface IYjsCodec
     /// nothing else: no state is encoded and nothing is read back. For indexing the links of a page without compacting it (run B.1).
     /// </summary>
     Task<IReadOnlyList<Guid>> LinksAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken);
+
+    /// <summary>What each of <paramref name="updates"/> does, applied in order to the page made of <paramref name="before"/> (run 2.7).</summary>
+    Task<YjsEffects> EffectsAsync(IReadOnlyList<byte[]> before, IReadOnlyList<byte[]> updates, CancellationToken cancellationToken);
 }
 
 /// <summary>

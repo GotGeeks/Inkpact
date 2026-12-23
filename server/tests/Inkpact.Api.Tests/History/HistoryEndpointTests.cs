@@ -84,6 +84,41 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
     }
 
     [Fact]
+    public async Task The_list_names_whose_edits_each_version_holds_by_name_and_says_when_there_may_be_others()
+    {
+        var old = new PageVersion(_pageId, [0, 0], "From before", "", Now.AddHours(-3), null, PageVersionKind.Automatic);
+        var two = new PageVersion(_pageId, [0, 0], "Two and a guest", "", Now.AddHours(-2), null, PageVersionKind.Automatic) { AuthorsComplete = true };
+        var gone = new PageVersion(_pageId, [0, 0], "Someone who left", "", Now.AddHours(-1), null, PageVersionKind.Automatic) { AuthorsComplete = true };
+        await AddVersionsAsync(old, two, gone);
+        var (zoe, adam) = await UseDbAsync(async db =>
+        {
+            var z = new User { Email = "z@example.com", DisplayName = "Zoe", CreatedAt = Now };
+            var a = new User { Email = "a@example.com", DisplayName = "adam", CreatedAt = Now };
+            var leaves = new User { Email = "l@example.com", DisplayName = "Leaves", CreatedAt = Now };
+            db.Users.AddRange(z, a, leaves);
+            db.PageVersionAuthors.AddRange(
+                new PageVersionAuthor { VersionId = two.Id, UserId = z.Id },
+                new PageVersionAuthor { VersionId = two.Id, UserId = a.Id },
+                new PageVersionAuthor { VersionId = two.Id, IsGuest = true },
+                new PageVersionAuthor { VersionId = gone.Id, UserId = leaves.Id });
+            await db.SaveChangesAsync();
+            db.Users.Remove(leaves);
+            await db.SaveChangesAsync();
+            return (z.Id, a.Id);
+        });
+
+        var list = await ListAsync(_pageId);
+
+        list.Versions[0].ShouldSatisfyAllConditions(
+            v => v.Authors.ShouldBeEmpty(), v => v.DeletedAuthors.ShouldBeTrue(), v => v.Guests.ShouldBeFalse(), v => v.AuthorsComplete.ShouldBeTrue());
+        list.Versions[1].ShouldSatisfyAllConditions(
+            v => v.Authors.ShouldBe([new VersionAuthor(adam, "adam"), new VersionAuthor(zoe, "Zoe")]),
+            v => v.Guests.ShouldBeTrue(), v => v.DeletedAuthors.ShouldBeFalse(), v => v.AuthorsComplete.ShouldBeTrue());
+        list.Versions[2].ShouldSatisfyAllConditions(
+            v => v.Authors.ShouldBeEmpty(), v => v.Guests.ShouldBeFalse(), v => v.DeletedAuthors.ShouldBeFalse(), v => v.AuthorsComplete.ShouldBeFalse());
+    }
+
+    [Fact]
     public async Task The_list_gives_the_page_s_content_mark_which_counts_updates_in_the_snapshot_and_live()
     {
         await UseDbAsync(async db =>

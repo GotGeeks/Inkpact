@@ -5,6 +5,7 @@ import {
   BadUpdateError,
   OP_COMPACT,
   OP_DIFF,
+  OP_EFFECTS,
   OP_FINGERPRINT,
   OP_LINKS,
   OP_PING,
@@ -302,5 +303,88 @@ describe('the one-transaction finding of run 0.5', () => {
 
     expect(base64(fingerprintOf(doc))).toBe(repro.oneTransactionFingerprint)
     expect(repro.oneTransactionFingerprint).not.toBe(repro.fingerprint)
+  })
+})
+
+describe('effects', () => {
+  const NOTHING = 0
+  const ADDED = 1
+  const ONLY_DELETED = 2
+  const WAITING_CONTENT = 3
+  const WAITING_DELETIONS = 4
+  const ADDED_LATER = 5
+  const effects = (state: Uint8Array, ...updates: Uint8Array[]) => {
+    const [each, waiting] = handle(OP_EFFECTS, [Buffer.from('1'), state, ...updates])
+    return { each: [...each!], waiting: text(waiting) }
+  }
+  const empty = Y.encodeStateAsUpdate(new Y.Doc())
+
+  it('tells content from deletions', () => {
+    const [hello, world, deletion, map] = sampleUpdates()
+
+    expect(effects(empty, hello!, world!, deletion!, map!)).toEqual({
+      each: [ADDED, ADDED, ONLY_DELETED, ADDED],
+      waiting: '00',
+    })
+  })
+
+  it('sees nothing in an update sent twice, or in the deletions a client sends when it opens a page', () => {
+    const updates = sampleUpdates()
+    const page = replayed(updates)
+    const opened = Y.encodeStateAsUpdate(page, Y.encodeStateVector(page))
+    expect(opened.length).toBeGreaterThan(2)
+
+    expect(effects(Y.encodeStateAsUpdate(page), opened, updates[1]!)).toEqual({
+      each: [NOTHING, NOTHING],
+      waiting: '00',
+    })
+    // Also when the deletion itself is one of the updates before it.
+    expect(effects(empty, ...updates, opened).each.at(-1)).toBe(NOTHING)
+  })
+
+  it('counts what waited once the update it needed is there, and says so while it is not', () => {
+    const [hello, world, deletion] = sampleUpdates()
+
+    expect(effects(empty, world!, deletion!)).toEqual({
+      each: [WAITING_CONTENT, WAITING_DELETIONS],
+      waiting: '01',
+    })
+    expect(effects(empty, world!, deletion!, hello!)).toEqual({
+      each: [ADDED_LATER, ONLY_DELETED, ADDED],
+      waiting: '00',
+    })
+  })
+
+  it('knows that the state it starts from waits already', () => {
+    const [hello, world] = sampleUpdates()
+    const waiting = Y.encodeStateAsUpdate(replayed([world!]))
+
+    expect(effects(waiting)).toEqual({ each: [], waiting: '11' })
+    expect(effects(waiting, world!)).toEqual({ each: [NOTHING], waiting: '11' })
+    expect(effects(waiting, hello!)).toEqual({ each: [ADDED], waiting: '10' })
+  })
+
+  it('takes several inputs as the page before the updates, or none', () => {
+    const [hello, world, deletion] = sampleUpdates()
+
+    expect([...handle(OP_EFFECTS, [Buffer.from('2'), hello!, world!, deletion!])[0]!]).toEqual([
+      ONLY_DELETED,
+    ])
+    expect([...handle(OP_EFFECTS, [Buffer.from('0'), hello!])[0]!]).toEqual([ADDED])
+  })
+
+  it('gives up when a great many updates wait', () => {
+    const [, ...waiting] = typed(
+      ...Array.from({ length: 1200 }, () => (doc: Y.Doc) => {
+        doc.getText('t').insert(0, 'x'.repeat(1000))
+      }),
+    )
+
+    expect(() => effects(empty, ...waiting)).toThrow('too much waits')
+  })
+
+  it('refuses a count that does not fit', () => {
+    for (const parts of [[], [Buffer.from('2'), empty], [Buffer.from('x'), empty]])
+      expect(() => handle(OP_EFFECTS, parts)).toThrow('effects needs how many')
   })
 })

@@ -242,11 +242,12 @@ internal sealed class HistoryCapture(
         // What is in a version already may be newer than this observation: a restore writes its own version of the page it
         // makes, and moves the cursor past it, under this lock. Written now, this older state would sort after it and stand
         // as the page's newest version, and the cursor would keep any later capture from putting that right.
-        var captured = await db.PageHistoryStates.AsNoTracking()
-            .Where(s => s.PageId == pageId)
-            .Select(s => new { s.CapturedSeq, s.CapturedUpdates })
-            .SingleOrDefaultAsync(cancellationToken);
-        if (captured is not null && (captured.CapturedUpdates > snapshot.StoredUpdates || captured.CapturedSeq > snapshot.ContentSeq))
+        var state = await db.PageHistoryStates.SingleOrDefaultAsync(s => s.PageId == pageId, cancellationToken);
+        if (state is null)
+        {
+            state = new PageHistoryState { PageId = pageId };
+        }
+        else if (state.CapturedUpdates > snapshot.StoredUpdates || state.CapturedSeq > snapshot.ContentSeq)
         {
             return HistoryCaptureOutcome.Superseded;
         }
@@ -299,6 +300,7 @@ internal sealed class HistoryCapture(
                 fingerprint: snapshot.Fingerprint, contentSeq: snapshot.ContentSeq));
         }
 
+        long excess = 0;
         if (versions.Count > 0 && policy.CapBytes is { } cap)
         {
             var now = time.GetUtcNow();
@@ -320,15 +322,14 @@ internal sealed class HistoryCapture(
                 return HistoryCaptureOutcome.Full;
             }
 
-            await HistoryCap.EvictAsync(db, snapshot.WorkspaceId, size + needed - cap, now, cancellationToken);
+            excess = size + needed - cap;
         }
 
         db.PageVersions.AddRange(versions);
+        HistoryAuthors.Assign(db, versions, snapshot, state);
         db.PageTitleChanges.RemoveRange(renames);
-        var state = await db.PageHistoryStates.SingleOrDefaultAsync(s => s.PageId == pageId, cancellationToken);
-        if (state is null)
+        if (db.Entry(state).State == EntityState.Detached)
         {
-            state = new PageHistoryState { PageId = pageId };
             db.PageHistoryStates.Add(state);
         }
 
@@ -341,6 +342,9 @@ internal sealed class HistoryCapture(
         state.Failure = null;
         state.FailedAt = null;
         await db.SaveChangesAsync(cancellationToken);
+
+        // Room is made once the new versions are there, to take over the authors of this page's own that go.
+        await HistoryCap.EvictAsync(db, snapshot.WorkspaceId, excess, versions, time.GetUtcNow(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return versions.Count > 0 ? HistoryCaptureOutcome.Captured : HistoryCaptureOutcome.Unchanged;
     }

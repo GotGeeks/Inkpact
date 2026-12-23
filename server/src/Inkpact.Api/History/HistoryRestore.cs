@@ -504,6 +504,14 @@ internal sealed class HistoryRestore(
         long Needed(List<PageTitleChange> titles) =>
             titles.Count * beforeBytes + (AlreadyKept(titles) ? 0 : beforeBytes) + restoreBytes;
 
+        var historyState = await db.PageHistoryStates.SingleOrDefaultAsync(s => s.PageId == pageId, cancellationToken);
+        if (historyState is null)
+        {
+            historyState = new PageHistoryState { PageId = pageId };
+            db.PageHistoryStates.Add(historyState);
+        }
+
+        long excess = 0;
         var policy = HistoryPolicy.From(await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == workspaceId, cancellationToken));
         if (policy.CapBytes is { } cap)
         {
@@ -530,7 +538,7 @@ internal sealed class HistoryRestore(
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            await HistoryCap.EvictAsync(db, workspaceId, size + Needed(renameTitles) - cap, now, cancellationToken);
+            excess = size + Needed(renameTitles) - cap;
         }
 
         var renameVersions = renameTitles
@@ -541,12 +549,13 @@ internal sealed class HistoryRestore(
                 fingerprint: current.Fingerprint, contentSeq: current.ContentSeq))
             .ToList();
         PageVersion before;
+        var written = new List<PageVersion>(renameVersions);
         if (!AlreadyKept(renameTitles))
         {
             before = new PageVersion(
                 pageId, current.State, page.Title, page.FileText, HistoryCap.After(now, ref lastAt), userId, PageVersionKind.BeforeRestore,
                 protectedUntil: protectUntil, fingerprint: current.Fingerprint, contentSeq: current.ContentSeq);
-            db.PageVersions.Add(before);
+            written.Add(before);
         }
         else if (renameVersions.Count > 0)
         {
@@ -559,9 +568,12 @@ internal sealed class HistoryRestore(
         }
 
         var restoreAt = HistoryCap.After(now, ref lastAt);
-        db.PageVersions.AddRange(renameVersions);
+        db.PageVersions.AddRange(written);
+        // What was in no version yet is in the first of these.
+        HistoryAuthors.Assign(db, written, current, historyState);
         db.PageTitleChanges.RemoveRange(renames);
         await db.SaveChangesAsync(cancellationToken);
+        await HistoryCap.EvictAsync(db, workspaceId, excess, [.. written, before], now, cancellationToken);
         await hooks.AtAsync(RestoreStage.BeforeWritten, cancellationToken);
 
         var update = new PageUpdate { PageId = pageId, UserId = userId, Data = prepared.Replacement.Update, CreatedAt = now };
@@ -571,8 +583,14 @@ internal sealed class HistoryRestore(
 
         var restored = new PageVersion(
             pageId, prepared.After.State, title, fileText, restoreAt, userId, PageVersionKind.Restore,
-            fingerprint: prepared.After.ReplayFingerprint, contentSeq: update.Seq);
+            fingerprint: prepared.After.ReplayFingerprint, contentSeq: update.Seq)
+        {
+            AuthorsComplete = !historyState.AuthorsMissing,
+        };
+        historyState.AuthorsMissing = false;
         db.PageVersions.Add(restored);
+        // Also named as its author: when this version is thinned away, the next one holds this change.
+        db.PageVersionAuthors.Add(new PageVersionAuthor { VersionId = restored.Id, UserId = userId });
 
         // The title by the tree's rule for a change of title (the tree lock is held): a new metadata version when it changes.
         tree.RetitleUnderLock(page, title);
@@ -582,13 +600,6 @@ internal sealed class HistoryRestore(
         await LinkIndex.ReplaceAsync(db, pageId, prepared.After.Links, cancellationToken);
 
         // The page as it is now is in a version (the restore's): the capture has nothing to add.
-        var historyState = await db.PageHistoryStates.SingleOrDefaultAsync(s => s.PageId == pageId, cancellationToken);
-        if (historyState is null)
-        {
-            historyState = new PageHistoryState { PageId = pageId };
-            db.PageHistoryStates.Add(historyState);
-        }
-
         historyState.CapturedSeq = Math.Max(historyState.CapturedSeq, update.Seq);
         historyState.CapturedUpdates = Math.Max(historyState.CapturedUpdates, stored + 1);
         historyState.FailedAttempts = 0;

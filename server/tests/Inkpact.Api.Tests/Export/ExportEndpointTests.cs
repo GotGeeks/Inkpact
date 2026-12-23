@@ -656,6 +656,9 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
 
         public Task<YjsReplacement> ReplaceAsync(IReadOnlyList<byte[]> inputs, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<YjsEffects> EffectsAsync(IReadOnlyList<byte[]> before, IReadOnlyList<byte[]> updates, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<Guid>> LinksAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

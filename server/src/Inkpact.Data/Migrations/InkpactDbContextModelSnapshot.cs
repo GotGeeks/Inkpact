@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219195321_ReminderPerPersonAndRetries";
+    public override string LastMigrationId => "20261223074329_AddVersionAuthors";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -660,6 +660,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("page_id");
 
+                b.Property<bool>("AuthorsMissing")
+                    .HasColumnType("boolean")
+                    .HasColumnName("authors_missing");
+
                 b.Property<long>("CapturedSeq")
                     .HasColumnType("bigint")
                     .HasColumnName("captured_seq");
@@ -966,6 +970,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<bool>("AuthorsComplete")
+                    .HasColumnType("boolean")
+                    .HasColumnName("authors_complete");
+
                 b.Property<long>("ContentSeq")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("bigint")
@@ -1035,6 +1043,43 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_page_versions_page_id_created_at_id");
 
                 b.ToTable("page_versions");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PageVersionAuthor", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("IsGuest")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_guest");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid>("VersionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("version_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_page_version_authors");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_page_version_authors_user_id");
+
+                b.HasIndex("VersionId", "UserId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_page_version_authors_version_id_user_id");
+
+                b.ToTable("page_version_authors", t =>
+                    {
+                        t.HasCheckConstraint("ck_page_version_authors_guest", "not (is_guest and user_id is not null)");
+                    });
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageVisit", b =>
@@ -1832,6 +1877,22 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_page_versions_page_id");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PageVersionAuthor", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_page_version_authors_user_id");
+
+                b.HasOne("Inkpact.Data.Entities.PageVersion", null)
+                    .WithMany()
+                    .HasForeignKey("VersionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_page_version_authors_version_id");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageVisit", b =>

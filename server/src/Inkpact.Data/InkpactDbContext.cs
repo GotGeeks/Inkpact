@@ -33,6 +33,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<PageVersion> PageVersions => Set<PageVersion>();
 
+    public DbSet<PageVersionAuthor> PageVersionAuthors => Set<PageVersionAuthor>();
+
     public DbSet<PageHistoryState> PageHistoryStates => Set<PageHistoryState>();
 
     public DbSet<PageTitleChange> PageTitleChanges => Set<PageTitleChange>();
@@ -261,6 +263,16 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             version.HasIndex(v => v.CreatedAt);
             version.Property(v => v.Fingerprint).IsRequired().HasDefaultValueSql("'\\x'::bytea");
             version.Property(v => v.ContentSeq).HasDefaultValue(0L);
+        });
+
+        modelBuilder.Entity<PageVersionAuthor>(author =>
+        {
+            author.ToTable("page_version_authors", table =>
+                table.HasCheckConstraint("ck_page_version_authors_guest", "not (is_guest and user_id is not null)"));
+            author.HasOne<PageVersion>().WithMany().HasForeignKey(a => a.VersionId).OnDelete(DeleteBehavior.Cascade);
+            author.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.SetNull);
+            // A person once per version. Nulls are distinct: two people whose accounts are deleted later leave two rows.
+            author.HasIndex(a => new { a.VersionId, a.UserId }).IsUnique();
         });
 
         modelBuilder.Entity<PageHistoryState>(state =>

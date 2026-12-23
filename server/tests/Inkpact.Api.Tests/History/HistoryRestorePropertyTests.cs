@@ -293,11 +293,12 @@ public class HistoryRestorePropertyTests(PostgresFixture postgres, ITestOutputHe
     {
         var lines = new List<string>();
         lines.AddRange(await db.PageVersions.AsNoTracking().OrderBy(v => v.Id).Select(v => $"version {v.Id} {v.Kind} {v.Title} {v.ProtectedUntil}").ToListAsync());
+        lines.AddRange(await db.PageVersionAuthors.AsNoTracking().OrderBy(a => a.Id).Select(a => $"author {a.Id} {a.VersionId} {a.UserId} {a.IsGuest}").ToListAsync());
         lines.AddRange(await db.PageUpdates.AsNoTracking().OrderBy(u => u.Seq).Select(u => $"update {u.Seq}").ToListAsync());
         lines.AddRange(await db.PageSnapshots.AsNoTracking().OrderBy(s => s.PageId).Select(s => $"snapshot {s.PageId} {s.Watermark} {s.UpdateCount}").ToListAsync());
         lines.AddRange(await db.Pages.AsNoTracking().OrderBy(p => p.Id).Select(p => $"page {p.Id} {p.Title} {p.Version} {p.UpdatedAt.UtcTicks} {p.ContentText} {p.FileText}").ToListAsync());
         lines.AddRange(await db.PageLinks.AsNoTracking().OrderBy(l => l.SourcePageId).ThenBy(l => l.TargetPageId).Select(l => $"link {l.SourcePageId} {l.TargetPageId}").ToListAsync());
-        lines.AddRange(await db.PageHistoryStates.AsNoTracking().OrderBy(s => s.PageId).Select(s => $"history {s.PageId} {s.CapturedSeq} {s.CapturedUpdates}").ToListAsync());
+        lines.AddRange(await db.PageHistoryStates.AsNoTracking().OrderBy(s => s.PageId).Select(s => $"history {s.PageId} {s.CapturedSeq} {s.CapturedUpdates} {s.AuthorsMissing}").ToListAsync());
         lines.AddRange(await db.PageRestores.AsNoTracking().OrderBy(r => r.OperationId).Select(r => $"restore {r.OperationId}").ToListAsync());
         lines.AddRange(await db.PageTitleChanges.AsNoTracking().OrderBy(c => c.Id).Select(c => $"title {c.Id}").ToListAsync());
         lines.Add($"tree {await db.Workspaces.Select(w => w.TreeVersion).SingleAsync()}");

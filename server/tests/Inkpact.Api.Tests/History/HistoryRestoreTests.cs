@@ -106,6 +106,60 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
     }
 
     [Fact]
+    public async Task The_page_as_it_was_names_who_wrote_what_was_in_no_version_and_the_restore_who_restored()
+    {
+        var page = await PageWithTwoVersionsAsync();
+        var maria = await AddMemberAsync(WorkspaceRole.Editor);
+        var ahmed = await AddMemberAsync(WorkspaceRole.Editor);
+        // The whole stream: what the page has of it already names nobody again.
+        foreach (var update in EditStreams.Get(16, 5))
+        {
+            await Services<PageUpdateStore>().AppendAsync(page.Id, maria, update, default);
+        }
+
+        var answer = (await RestoreDirectAsync(page.Id, page.First, await MarkAsync(page.Id), ahmed)).Answer.ShouldNotBeNull();
+
+        var authors = await UseDbAsync(db => db.PageVersionAuthors.AsNoTracking().ToListAsync());
+        // The person who restored made the safety version, and wrote none of it.
+        authors.Where(a => a.VersionId == answer.BeforeVersionId).Select(a => a.UserId).ShouldBe([maria]);
+        authors.Where(a => a.VersionId == answer.RestoreVersionId).Select(a => a.UserId).ShouldBe([ahmed]);
+        (await VersionsAsync(page.Id)).ShouldAllBe(v => v.AuthorsComplete);
+    }
+
+    [Fact]
+    public async Task Opening_a_page_and_restoring_it_at_once_leaves_no_doubt_about_the_authors()
+    {
+        var page = await PageWithTwoVersionsAsync();
+        var inputs = (await Services<PageUpdateStore>().LoadAsync(page.Id, default)).Inputs;
+        var opened = await Codec.DiffAsync((await Codec.CompactAsync(inputs, default)).StateVector, inputs, default);
+        await Services<PageUpdateStore>().AppendAsync(page.Id, _owner.UserId, opened.Update, default);
+
+        (await RestoreDirectAsync(page.Id, page.First, await MarkAsync(page.Id), _owner.UserId)).Answer.ShouldNotBeNull();
+
+        (await VersionsAsync(page.Id)).ShouldAllBe(v => v.AuthorsComplete);
+    }
+
+    [Fact]
+    public async Task Under_a_cap_the_versions_that_go_for_a_restore_leave_their_authors_to_the_page_as_it_was()
+    {
+        var page = await PageWithTwoVersionsAsync();
+        var maria = await AddMemberAsync(WorkspaceRole.Editor);
+        await UseDbAsync(db => db.PageVersionAuthors.Where(a => a.VersionId == page.Second)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.UserId, maria)));
+        await AppendAsync(page.Id, EditStreams.Get(16, 5).Skip(12));
+        // Room for the page as it was and the restored one, and for neither of the two that are there.
+        const long large = 1_000_000;
+        await UseDbAsync(db => db.PageVersions.ExecuteUpdateAsync(v => v.SetProperty(x => x.PayloadBytes, large)));
+        await UseDbAsync(db => db.Workspaces.ExecuteUpdateAsync(w => w.SetProperty(x => x.HistoryCapBytes, large)));
+
+        var answer = (await RestoreDirectAsync(page.Id, page.First, await MarkAsync(page.Id), _owner.UserId)).Answer.ShouldNotBeNull();
+
+        (await VersionsAsync(page.Id)).Select(v => v.Id).ShouldBe([answer.BeforeVersionId, answer.RestoreVersionId]);
+        var authors = await UseDbAsync(db => db.PageVersionAuthors.AsNoTracking().Where(a => a.VersionId == answer.BeforeVersionId).ToListAsync());
+        authors.Select(a => a.UserId!.Value).Order().ShouldBe(new[] { maria, _owner.UserId }.Order());
+    }
+
+    [Fact]
     public async Task Titles_that_waited_and_show_the_same_as_the_version_before_them_add_no_copies()
     {
         var page = await PageWithTwoVersionsAsync();
@@ -965,6 +1019,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var lines = new List<string>();
         lines.AddRange(await db.PageVersions.AsNoTracking().OrderBy(v => v.Id)
             .Select(v => $"version {v.Id} {v.PageId} {v.Kind} {v.Title} {v.ProtectedUntil} {v.PayloadBytes} {v.CreatedAt.UtcTicks}").ToListAsync());
+        lines.AddRange(await db.PageVersionAuthors.AsNoTracking().OrderBy(a => a.Id).Select(a => $"author {a.Id} {a.VersionId} {a.UserId} {a.IsGuest}").ToListAsync());
         lines.AddRange(await db.PageUpdates.AsNoTracking().OrderBy(u => u.Seq).Select(u => $"update {u.Seq} {u.PageId}").ToListAsync());
         lines.AddRange(await db.PageSnapshots.AsNoTracking().OrderBy(s => s.PageId)
             .Select(s => $"snapshot {s.PageId} {s.Watermark} {s.UpdateCount} {s.Version}").ToListAsync());
@@ -973,7 +1028,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         lines.AddRange(await db.PageLinks.AsNoTracking().OrderBy(l => l.SourcePageId).ThenBy(l => l.TargetPageId)
             .Select(l => $"link {l.SourcePageId} {l.TargetPageId}").ToListAsync());
         lines.AddRange(await db.PageHistoryStates.AsNoTracking().OrderBy(s => s.PageId)
-            .Select(s => $"history {s.PageId} {s.CapturedSeq} {s.CapturedUpdates} {s.Failure}").ToListAsync());
+            .Select(s => $"history {s.PageId} {s.CapturedSeq} {s.CapturedUpdates} {s.AuthorsMissing} {s.Failure}").ToListAsync());
         lines.AddRange(await db.PageRestores.AsNoTracking().OrderBy(r => r.OperationId).Select(r => $"restore {r.OperationId}").ToListAsync());
         lines.AddRange(await db.PageTitleChanges.AsNoTracking().OrderBy(c => c.Id).Select(c => $"title {c.Id} {c.Title}").ToListAsync());
         lines.Add($"tree {await db.Workspaces.Select(w => w.TreeVersion).SingleAsync()}");

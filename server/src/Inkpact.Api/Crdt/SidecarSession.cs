@@ -18,6 +18,7 @@ internal enum SidecarOp : byte
     Replace = 5,
     Read = 6,
     Links = 7,
+    Effects = 8,
 }
 
 /// <summary>

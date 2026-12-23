@@ -94,6 +94,13 @@ public class PageVersion
     public long ContentSeq { get; private set; }
 
     /// <summary>
+    /// True when <see cref="PageVersionAuthor"/> names everyone whose edits are in this version and not in the page's version
+    /// before it. False when that cannot be known (an update that committed late, an archive purged meanwhile, a version from
+    /// before run 2.7): there may be others.
+    /// </summary>
+    public bool AuthorsComplete { get; set; }
+
+    /// <summary>
     /// What a version of this state and file text counts against the workspace cap, for a caller that must know it before
     /// the version exists (a restore checks the cap before its update is stored).
     /// </summary>
@@ -101,4 +108,21 @@ public class PageVersion
 
     /// <summary>Bytes counted against the workspace cap: the Yjs state and the file-note search text.</summary>
     public long PayloadBytes { get; private set; }
+}
+
+/// <summary>
+/// Someone whose edits a version holds, compared with the page's version before it (run 2.7). When a version is removed, its
+/// authors go to the next newer one that stays, whose difference from the version before then covers their edits too.
+/// </summary>
+public class PageVersionAuthor
+{
+    public long Id { get; set; }
+
+    public Guid VersionId { get; set; }
+
+    /// <summary>The person. Null for a guest, and for someone whose account was deleted since.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>One or more guests of a share link, whose names nobody knows.</summary>
+    public bool IsGuest { get; set; }
 }

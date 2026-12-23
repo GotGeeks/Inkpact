@@ -466,6 +466,9 @@ public class BadUpdateTests(PostgresFixture postgres, YjsSidecarFixture yjs) : C
 
         public Task<YjsRead> ReadAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken) => inner.ReadAsync(inputs, cancellationToken);
 
+        public Task<YjsEffects> EffectsAsync(IReadOnlyList<byte[]> before, IReadOnlyList<byte[]> updates, CancellationToken cancellationToken) =>
+            inner.EffectsAsync(before, updates, cancellationToken);
+
         public Task<IReadOnlyList<Guid>> LinksAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken) => inner.LinksAsync(inputs, cancellationToken);
     }
 }
