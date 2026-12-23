@@ -560,6 +560,7 @@ describe('ImportPage report', () => {
         ...counts,
         alreadyImported: 1,
         alreadyInTrash: 0,
+        deletedHere: 4,
         trashed: 2,
         skipped: 1,
         unlisted: 1500,
@@ -572,6 +573,7 @@ describe('ImportPage report', () => {
       .map((li) => li.text())
     expect(lines).toEqual([
       '1 item was already imported earlier and was left alone.',
+      '4 items imported earlier were deleted here for good and were not brought back.',
       '2 notes were in Joplin’s trash and were not imported.',
       '1 item was skipped.',
       '1,500 more lines are not listed below.',

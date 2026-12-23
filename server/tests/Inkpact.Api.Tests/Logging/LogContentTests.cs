@@ -143,6 +143,17 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
 
         factory.Logs.Entries.ShouldContain(e => e.Message.Contains("No manual dump of the database"));
 
+        // A page deleted for good, and the trash emptied (run 2.9b).
+        foreach (var empty in new[] { false, true })
+        {
+            var doomed = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title = $"{Marker} doomed" });
+            var doomedId = (await doomed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("page").GetProperty("id").GetGuid();
+            (await owner.PostJsonAsync($"/api/pages/{doomedId}/trash", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await owner.DeleteJsonAsync(empty ? $"/api/workspaces/{workspaceId}/trash" : $"/api/pages/{doomedId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        factory.Logs.Entries.Count(e => e.Message.StartsWith("Deleted 1 pages")).ShouldBe(2);
+
         // A password change (run B.9): a wrong current one, a refused new one, and one that is made. This device stays signed in.
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = $"{Marker}-wrong", newPassword = $"{Marker}-new passphrase" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = AuthTestExtensions.Password, newPassword = Marker })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

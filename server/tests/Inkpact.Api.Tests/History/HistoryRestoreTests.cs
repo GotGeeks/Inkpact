@@ -641,6 +641,27 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         (await response.ReadErrorAsync()).Code.ShouldBe("content_too_large");
     }
 
+    [Fact]
+    public async Task A_page_that_is_deleted_for_good_while_a_version_is_prepared_stays_gone()
+    {
+        var page = await PageWithTwoVersionsAsync();
+        var mark = await MarkAsync(page.Id);
+
+        var result = await RestoreDirectAsync(page.Id, page.First, mark, _owner.UserId, new Hooks(async stage =>
+        {
+            if (stage == RestoreStage.Prepared)
+            {
+                (await _owner.Http.PostJsonAsync($"/api/pages/{page.Id}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+                (await _owner.Http.DeleteJsonAsync($"/api/pages/{page.Id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            }
+        }));
+
+        (result.Status, result.Code).ShouldBe((404, "not_found"));
+        (await VersionsAsync(page.Id)).ShouldBeEmpty();
+        (await UseDbAsync(db => db.PageRestores.CountAsync())).ShouldBe(0);
+        (await UseDbAsync(db => db.PageUpdates.CountAsync())).ShouldBe(0);
+    }
+
     // ---- crashes and races write nothing ----------------------------------------------------------------------------------
 
     [Theory]

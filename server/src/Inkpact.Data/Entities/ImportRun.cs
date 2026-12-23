@@ -60,6 +60,9 @@ public class ImportRun
     /// note's title as it is.
     /// </summary>
     public string? CopyTitle { get; set; }
+
+    /// <summary>Whether what an earlier import made and somebody deleted here for good is to be imported again (run 2.9b).</summary>
+    public bool BringBackDeleted { get; set; }
 }
 
 /// <summary>

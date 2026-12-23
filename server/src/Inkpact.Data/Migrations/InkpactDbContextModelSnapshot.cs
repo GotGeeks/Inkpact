@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223161518_AddRefusedIndex";
+    public override string LastMigrationId => "20261223212400_AddDeletingForGood";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -337,6 +337,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<bool>("BringBackDeleted")
+                    .HasColumnType("boolean")
+                    .HasColumnName("bring_back_deleted");
+
                 b.Property<string>("CopyTitle")
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)")
@@ -624,6 +628,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(500)
                     .HasColumnType("character varying(500)")
                     .HasColumnName("title");
+
+                b.Property<DateTimeOffset?>("TrashCountsFrom")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("trash_counts_from");
 
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")

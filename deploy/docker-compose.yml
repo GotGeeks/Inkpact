@@ -26,6 +26,8 @@ services:
       # is a whole backup. The first turns that off; the second says how many stay (0: all of them).
       # Backup__Daily: 'false'
       # Backup__Keep: 7
+      # How many days a page stays in the trash before it is deleted for good (0: until someone deletes it).
+      # Trash__RetentionDays: 30
       # One JSON object per log entry, for a log collector (Loki, Graylog), instead of one readable line.
       # Logging__Console__FormatterName: json
       # Reminders by web push: an address the browsers' push services can reach you by (mailto: or https://). Without it,

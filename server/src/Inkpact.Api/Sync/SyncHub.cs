@@ -374,6 +374,12 @@ public sealed class SyncHub(
                     {
                         await store.AppendAsync(frame.PageId, connection.UserId, frame.Payload.ToArray(), connection.Aborted);
                     }
+                    catch (PageGoneException)
+                    {
+                        // Deleted for good (run 2.9b) since the page was opened, and the deletion has not come by here yet.
+                        End(room, frame.PageId, connection, subscription);
+                        return;
+                    }
                     catch
                     {
                         // The row may have been stored after all (the answer was lost): the room no longer knows the size.
@@ -543,27 +549,36 @@ public sealed class SyncHub(
     /// has one of its pages open has their access read again (<see cref="RecheckAsync"/>): the member, and the people they
     /// shared pages with, whose shares may have stopped counting with it (run 2.2). Call it after the change is committed.
     /// </summary>
-    public Task RecheckWorkspaceAsync(Guid workspaceId) => RecheckAsync(workspaceId, subtreeOf: null, RecheckGate.Always);
+    public Task RecheckWorkspaceAsync(Guid workspaceId) => RecheckAsync(open => OpenPagesOfAsync(open, workspaceId), $"workspace {workspaceId}");
 
     /// <summary>A share on the page was made, changed or removed (run 2.2): the page and everything below it are read again.</summary>
-    public Task RecheckSubtreeAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, RecheckGate.Always);
+    public Task RecheckSubtreeAsync(Guid pageId) => RecheckAsync(open => OpenPagesBelowAsync(open, pageId, RecheckGate.Always), $"page {pageId}");
 
     /// <summary>
     /// The page moved (run 2.2): it and everything below it no longer get what a share on its old ancestors gave, and get
     /// what one on the new ones gives. Nothing to read again in a workspace without shares, where a move changes no role.
     /// </summary>
-    public Task RecheckMovedAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, RecheckGate.SharesOrLinks);
+    public Task RecheckMovedAsync(Guid pageId) => RecheckAsync(open => OpenPagesBelowAsync(open, pageId, RecheckGate.SharesOrLinks), $"page {pageId}");
 
     /// <summary>
     /// The page went to the trash (run 2.4): a guest of a share link never sees the trash, so a link's page, or a page below
     /// it, that is trashed leaves them with nothing. A person's role does not change with the trash, so a workspace
     /// without links has nothing to read again.
     /// </summary>
-    public Task RecheckTrashedAsync(Guid pageId) => RecheckAsync(workspaceId: null, subtreeOf: pageId, RecheckGate.Links);
+    public Task RecheckTrashedAsync(Guid pageId) => RecheckAsync(open => OpenPagesBelowAsync(open, pageId, RecheckGate.Links), $"page {pageId}");
 
     /// <summary>
-    /// Reads again the role of everyone who has one of the pages open: those of the workspace, or those in the subtree of
-    /// <paramref name="subtreeOf"/>. Each page under its lock, in turn: no role ends the subscription (<c>page_not_found</c>,
+    /// These pages were deleted for good (run 2.9b), all of them named, as the database no longer knows what was below what. Nobody
+    /// has a role on a page that is gone, so whoever has one open is told that it is not there.
+    /// </summary>
+    public Task RecheckDeletedAsync(IReadOnlyCollection<Guid> pageIds)
+    {
+        var deleted = pageIds.ToHashSet();
+        return RecheckAsync(open => Task.FromResult(open.Where(deleted.Contains).ToList()), $"{deleted.Count} deleted pages");
+    }
+
+    /// <summary>
+    /// Reads again the role of everyone who has one of the pages open that <paramref name="find"/> picks from the open ones. Each page under its lock, in turn: no role ends the subscription (<c>page_not_found</c>,
     /// out of the room with the person's presence), a change between viewer and editor sets it in place and says
     /// <c>access_changed</c>, and an unchanged role says nothing. The role is read under the lock after the change was
     /// committed, never handed in, so it is the committed one whatever order two changes arrive in.
@@ -572,7 +587,7 @@ public sealed class SyncHub(
     /// that went away meanwhile must not leave the others half done.
     /// </para>
     /// </summary>
-    private async Task RecheckAsync(Guid? workspaceId, Guid? subtreeOf, RecheckGate gate)
+    private async Task RecheckAsync(Func<Guid[], Task<List<Guid>>> find, string what)
     {
         var open = _rooms.Keys.ToArray();
         if (open.Length == 0)
@@ -583,7 +598,7 @@ public sealed class SyncHub(
         List<Guid>? pages = null;
         try
         {
-            pages = await OpenPagesInAsync(open, workspaceId, subtreeOf, gate);
+            pages = await find(open);
 
             // A page opened after the list above was read got the committed role when it subscribed (it reads it under the
             // page's lock). One that was subscribing meanwhile holds that lock already, so its room is in the list, and this
@@ -597,7 +612,7 @@ public sealed class SyncHub(
         {
             // Not knowing whose access is right, the sockets that have one of those pages open go: their clients reconnect,
             // and each page they subscribe to again reads the committed role.
-            logger.LogError(ex, "Reading the access to open pages again failed (workspace {WorkspaceId}, page {PageId}); closing their sync connections", workspaceId, subtreeOf);
+            logger.LogError(ex, "Reading the access to open pages again failed ({What}); closing their sync connections", what);
             await CloseSubscribersAsync((IEnumerable<Guid>?)pages ?? open);
         }
     }
@@ -635,18 +650,20 @@ public sealed class SyncHub(
         Links,
     }
 
-    private async Task<List<Guid>> OpenPagesInAsync(Guid[] open, Guid? workspaceId, Guid? subtreeOf, RecheckGate gate)
+    private async Task<List<Guid>> OpenPagesOfAsync(Guid[] open, Guid workspaceId)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
-        if (subtreeOf is not { } root)
-        {
-            return await db.Pages.AsNoTracking()
-                .Where(p => open.Contains(p.Id) && p.WorkspaceId == workspaceId)
-                .Select(p => p.Id)
-                .ToListAsync();
-        }
+        return await db.Pages.AsNoTracking()
+            .Where(p => open.Contains(p.Id) && p.WorkspaceId == workspaceId)
+            .Select(p => p.Id)
+            .ToListAsync();
+    }
 
+    private async Task<List<Guid>> OpenPagesBelowAsync(Guid[] open, Guid root, RecheckGate gate)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
         if (gate != RecheckGate.Always)
         {
             var rootWorkspace = await db.Pages.AsNoTracking().Where(p => p.Id == root).Select(p => (Guid?)p.WorkspaceId).SingleOrDefaultAsync();
@@ -695,16 +712,7 @@ public sealed class SyncHub(
                     : roles.GetValueOrDefault(connection.UserId!.Value);
                 if (role == WorkspaceRole.None)
                 {
-                    // Told before the subscription is marked: the receive loop drops an update of an ended subscription
-                    // without the lock, and the pong it may queue after that must come after this, or the client would
-                    // take its dropped update for stored.
-                    connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageNotFound));
-                    subscription.Ended = true;
-                    room.Subscribers.Remove(connection);
-                    if (room.Awareness.RemoveOwner(connection) is { } removal)
-                    {
-                        room.Broadcast(Frame.Encode(MessageType.Awareness, pageId, removal), except: connection);
-                    }
+                    End(room, pageId, connection, subscription);
                 }
                 else if (subscription.CanEdit != role >= WorkspaceRole.Editor)
                 {
@@ -716,6 +724,20 @@ public sealed class SyncHub(
         finally
         {
             ExitRoom(pageId, room);
+        }
+    }
+
+    /// <summary>Ends a subscription to a page that the person has no access to, or that is gone, with their presence. Under the room's lock.</summary>
+    private static void End(PageRoom room, Guid pageId, SyncConnection connection, Subscription subscription)
+    {
+        // Told before the subscription is marked: the receive loop drops an update of an ended subscription without the lock,
+        // and the pong it may queue after that must come after this, or the client would take its dropped update for stored.
+        connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageNotFound));
+        subscription.Ended = true;
+        room.Subscribers.Remove(connection);
+        if (room.Awareness.RemoveOwner(connection) is { } removal)
+        {
+            room.Broadcast(Frame.Encode(MessageType.Awareness, pageId, removal), except: connection);
         }
     }
 

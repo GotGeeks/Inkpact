@@ -63,6 +63,12 @@ Browser storage (the offline copies) is not a backup.
 - **The administrator's page** (Administration → Backups, in the account menu) lists the dumps, says why the last one failed, and has **Back up now**. Those you make there are a kind of their own: they do not push out the daily ones. There is no download and no restore on the page, on purpose: a dump holds everyone's notes, and whoever steals a session should not get those.
 - **Settings:** `Backup__Daily` (`true`; `false` turns it off) and `Backup__Keep` (`7`; `0` keeps them all).
 
+### What you delete for good is in the dumps a little longer
+
+Every dump holds the whole database, so a page that was [deleted for good](#the-trash) is still in the dumps from before that: a week with the default of seven daily dumps, and for as long as you keep your own backups. The dumps before a migration and those you make yourself are never removed by the app. If something has to be gone everywhere, delete those too.
+
+**Before you restore a dump of weeks ago, set `Trash__RetentionDays` to `0`.** What was in the trash then has been there for longer than 30 days by now, and the app would delete it 10 minutes after it starts. Take back what you need, and remove the setting again.
+
 ### Backing up at a moment you choose
 
 For a backup of right now, or when you turned the daily dump off. Run these in the folder with `docker-compose.yml`, while the app runs. `pg_dump` reads one consistent state of the database, so nobody has to stop working.
@@ -297,6 +303,15 @@ The owner of the workspace sets how much is kept under **Settings** (in the acco
 After an upgrade from a version without history, existing pages get their first version in the background, oldest change
 first: about two hours per 5,000 pages, without slowing editing down.
 
+## The trash
+
+A page you delete goes to the trash with everything below it, and can be restored from there. **After 30 days it is deleted for good,** with its history, its files and what was shared of it. The app looks once a day, and first 10 minutes after it starts.
+
+- **Sooner:** the owner of the workspace can delete a page in the trash for good, or empty the trash. Nobody else can, and nothing undoes it, except a [dump](#what-you-delete-for-good-is-in-the-dumps-a-little-longer) from before.
+- **Setting:** `Trash__RetentionDays` (`30`) is the number of days, for the whole server. `0` keeps everything until someone deletes it.
+- **After the update to the version that brings this,** what is in the trash gets its full 30 days from that moment, however long it was there. To keep it all, set `0` before you update.
+- **Importing from Joplin again** does not bring back what you deleted for good, unless you ask for it on the import page.
+
 ## Attachments
 
 A file added to a page is stored once per content (by its SHA-256), however often it is added, under `/data/attachments`. One file may be 50 MB; set `Attachments__MaxFileSize` (in bytes) in the compose file's `environment` to change that. To keep attachments on another disk, mount a second volume at `/data/attachments`, writable by UID 1654. If you change the limit and run behind a proxy, check that the proxy allows request bodies of that size too.
@@ -328,6 +343,7 @@ While you use Joplin and Inkpact side by side, export again and import the new f
 - **Changed only in Inkpact:** left alone, and not reported.
 - **Changed in both:** what you changed in Inkpact stays. For the text of a note, Joplin's version becomes a new page right after it, titled with " (Joplin)" added. For a title, notebook, tag name or to-do field, the value in Inkpact stays and the report says so once.
 - **Deleted in Joplin:** a note or notebook that is in Joplin's trash goes to the trash in Inkpact too, where you can restore it, unless you changed it here. A note that is missing from the export is never deleted: an export can be of one notebook. A page that the import put in the trash is not restored when you restore the note in Joplin; restore it in Inkpact.
+- **Deleted in Inkpact for good:** stays away, also when it is still in Joplin; the report counts it. The same goes for new notes in a notebook that you deleted here. To have them back, choose so on the import page: they come as new pages, so links to them in pages that are already here stay broken.
 - **Links between notes** become links to the pages, also to a note that you import later.
 - **The first import after an update of the converter** converts the pages you did not change again, so a better conversion reaches notes that are already imported. A page you changed keeps its content.
 

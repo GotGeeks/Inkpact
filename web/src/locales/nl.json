@@ -135,6 +135,7 @@
     "position_invalid": "Die plek is niet meer geldig. De pagina’s zijn vernieuwd.",
     "move_cycle": "Een pagina kan niet onder zichzelf worden verplaatst.",
     "page_in_trash": "Die pagina staat in de prullenbak. Zet hem eerst terug.",
+    "page_not_in_trash": "Die pagina staat niet meer in de prullenbak.",
     "todo_invalid": "Die wijziging van de taak kon niet worden gemaakt. Laad de pagina opnieuw en probeer het nog eens.",
     "todo_due_invalid": "De deadline moet een volledige datum en tijd zijn, vanaf 1970.",
     "page_not_todo": "Die pagina is geen taak meer.",
@@ -618,6 +619,7 @@
       "alreadyImported": "{count} item was al eerder geïmporteerd en is met rust gelaten. | {count} items waren al eerder geïmporteerd en zijn met rust gelaten.",
       "keptInInkpact": "{count} item is hier gelaten zoals het was in plaats van bijgewerkt. | {count} items zijn hier gelaten zoals ze waren in plaats van bijgewerkt.",
       "alreadyInTrash": "{count} eerder geïmporteerd item staat hier in de prullenbak en is daar gelaten. | {count} eerder geïmporteerde items staan hier in de prullenbak en zijn daar gelaten.",
+      "deletedHere": "{count} eerder geïmporteerd item is hier definitief verwijderd en is niet teruggehaald. | {count} eerder geïmporteerde items zijn hier definitief verwijderd en zijn niet teruggehaald.",
       "trashed": "{count} notitie zat in de prullenbak van Joplin en is niet geïmporteerd. | {count} notities zaten in de prullenbak van Joplin en zijn niet geïmporteerd.",
       "movedToTrash": "{count} item zat in de prullenbak van Joplin en is hier ook naar de prullenbak gegaan. | {count} items zaten in de prullenbak van Joplin en zijn hier ook naar de prullenbak gegaan.",
       "skipped": "{count} item is overgeslagen. | {count} items zijn overgeslagen.",
@@ -676,6 +678,7 @@
       "notebook_missing": "Het notitieboek zit niet in de export, dus het staat op het hoogste niveau.",
       "notebook_cycle": "Het notitieboek zat in zichzelf, dus het staat op het hoogste niveau.",
       "notebook_in_trash": "Het notitieboek staat in de prullenbak. Zet het notitieboek terug en importeer opnieuw.",
+      "notebook_deleted": "Het notitieboek is hier verwijderd, dus het is niet geïmporteerd.",
       "parent_failed": "Het notitieboek kon niet worden geïmporteerd, dus dit is ook niet geïmporteerd.",
       "content_conflict": "De notitie is in Joplin én hier gewijzigd. Jouw versie is gebleven zoals ze was; dit is de versie uit Joplin, ernaast.",
       "conversion_failed": "De inhoud kon niet worden omgezet. Dit is een fout in Inkpact, niet in je notitie.",
@@ -688,6 +691,7 @@
       "tag_name_kept": "Het label is in Joplin hernoemd naar “{detail}”, maar is hier gelaten zoals het was: het is hier ook hernoemd, het is met de hand gemaakt, of een ander label heeft die naam.",
       "base_unknown": "Een oudere versie van de import heeft dit gemaakt, dus Inkpact kan niet zien wat waar is gewijzigd. Wat verschilt is hier gelaten zoals het was; de volgende import weet het wel.",
       "move_target_in_trash": "Het is verplaatst naar een notitieboek dat hier in de prullenbak staat, dus het is gebleven waar het was. Zet het notitieboek terug en importeer opnieuw.",
+      "move_target_deleted": "Het is verplaatst naar een notitieboek dat hier is verwijderd, dus het is gebleven waar het was.",
       "move_cycle": "Verplaatsen zoals in Joplin zou het in zichzelf zetten, door een verplaatsing die hier is gedaan. Het is gebleven waar het was.",
       "move_target_missing": "Het is verplaatst naar een notitieboek dat niet is geïmporteerd, dus het is gebleven waar het was.",
       "deleted_in_joplin_kept": "Het staat in de prullenbak van Joplin, maar het is hier gewijzigd, dus het is niet naar de prullenbak gegaan.",
@@ -1333,7 +1337,8 @@
         "member_role_changed": "De rol van {name} in {workspace} werd veranderd",
         "member_removed": "{name} werd verwijderd uit {workspace}",
         "member_left": "{name} verliet {workspace}",
-        "update_refused": "Een wijziging van {name} in {page} werd geweigerd, omdat die niet te lezen was"
+        "update_refused": "Een wijziging van {name} in {page} werd geweigerd, omdat die niet te lezen was",
+        "pages_deleted": "{name} heeft pagina's in de prullenbak van {workspace} definitief verwijderd"
       }
     }
   }

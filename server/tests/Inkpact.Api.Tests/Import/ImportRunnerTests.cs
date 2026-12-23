@@ -586,6 +586,35 @@ public sealed class ImportRunnerTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_notebook_a_person_deletes_for_good_during_the_import_ends_it_for_its_notes_and_not_for_the_others()
+    {
+        await StartAsync(inner => new FaultyCodec(inner, _ => null, async call =>
+        {
+            if (call != 3)
+            {
+                return;
+            }
+
+            // While the third note is being built. The import holds no lock while it builds.
+            await using var scope = _factory.Services.CreateAsyncScope();
+            var notebook = await scope.ServiceProvider.GetRequiredService<InkpactDbContext>().Pages.AsNoTracking().SingleAsync(p => p.ExternalId == JexBuilder.Id("f"));
+            (await scope.ServiceProvider.GetRequiredService<TreeService>().TrashAsync(notebook.Id, null).WaitAsync(TimeSpan.FromSeconds(10))).Succeeded.ShouldBeTrue();
+            (await scope.ServiceProvider.GetRequiredService<PageDeletion>().DeletePageAsync(
+                notebook.Id,
+                id => new AuditEvent { OccurredAt = DateTimeOffset.UtcNow, Type = AuditEventTypes.PagesDeleted, WorkspaceId = id },
+                default).WaitAsync(TimeSpan.FromSeconds(10))).Value.ShouldBe(3);
+        }));
+
+        var import = await ImportAsync(TenNotes().Folder("g", title: "Z").Note("last", "g", body: "Last"));
+
+        import.State.ShouldBe(ImportStates.Completed);
+        var counts = CountsOf(import);
+        (counts.Notes, counts.Failed, counts.Skipped).ShouldBe((3, 0, 8));
+        EntriesOf(import).Select(e => e.Reasons.Single().Code).ShouldBe(Enumerable.Repeat(NoteCodes.NotebookDeleted, 8));
+        (await UseDbAsync(db => db.Pages.Where(p => p.ExternalId != null).Select(p => p.Title).Order().ToListAsync())).ShouldBe(["Z", "last"]);
+    }
+
+    [Fact]
     public async Task Two_tags_of_the_export_that_are_one_tag_here_tag_the_note_once()
     {
         await StartAsync();
@@ -633,7 +662,7 @@ public sealed class ImportRunnerTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
-    public async Task An_item_whose_page_is_gone_altogether_is_imported_again()
+    public async Task An_item_whose_page_was_deleted_for_good_is_not_imported_again()
     {
         await StartAsync();
         var jex = new JexBuilder().Folder("f").Note("a", "f", body: "Hello");
@@ -642,8 +671,8 @@ public sealed class ImportRunnerTests(PostgresFixture postgres) : IClassFixture<
 
         var again = await ImportAsync(jex);
 
-        (CountsOf(again).Notes, CountsOf(again).AlreadyImported).ShouldBe((1, 1));
-        (await TextOfAsync((await PageOfAsync("a")).Id)).ShouldContain("Hello");
+        (CountsOf(again).Notes, CountsOf(again).AlreadyImported, CountsOf(again).DeletedHere).ShouldBe((0, 1, 1));
+        (await UseDbAsync(db => db.Pages.CountAsync(p => p.ExternalId == JexBuilder.Id("a")))).ShouldBe(0);
         (await UseDbAsync(db => db.ImportItems.CountAsync())).ShouldBe(2);
     }
 

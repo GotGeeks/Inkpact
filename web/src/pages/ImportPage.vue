@@ -98,6 +98,7 @@ const leftAlone = computed(() => {
   const conflicts = c.conflicts ?? 0
   const keptInInkpact = c.keptInInkpact ?? 0
   const movedToTrash = c.movedToTrash ?? 0
+  const deletedHere = c.deletedHere ?? 0
   return [
     {
       key: 'updated',
@@ -133,6 +134,11 @@ const leftAlone = computed(() => {
       key: 'alreadyInTrash',
       text: t('import.left.alreadyInTrash', { count: n(c.alreadyInTrash) }, c.alreadyInTrash),
       value: c.alreadyInTrash,
+    },
+    {
+      key: 'deletedHere',
+      text: t('import.left.deletedHere', { count: n(deletedHere) }, deletedHere),
+      value: deletedHere,
     },
     {
       key: 'trashed',

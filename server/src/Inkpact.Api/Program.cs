@@ -60,6 +60,7 @@ builder.Services.AddCsrfProtection();
 builder.Services.AddLoginThrottling(builder.Configuration);
 builder.Services.AddAudit(builder.Configuration);
 builder.Services.AddScoped<TreeService>();
+builder.Services.AddTrash(builder.Configuration);
 builder.Services.AddScoped<TagService>();
 builder.Services.AddHistory(builder.Configuration);
 builder.Services.AddSearch();

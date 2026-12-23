@@ -68,6 +68,17 @@ public sealed class Compactor(
             .SqlQuery<bool>($"select pg_try_advisory_xact_lock({LockClass}, hashtext({pageId.ToString()})) as \"Value\"")
             .SingleAsync(cancellationToken);
 
+    /// <summary>
+    /// Keeps the page from being deleted for good (run 2.9b) until the current transaction of <paramref name="db"/> ends; false when
+    /// it is gone. Before the first write of anything that belongs to the page: a deletion holds the page and then wants what
+    /// belongs to it, so the other order would have the two wait for each other. It waits for a deletion that is under way, and for
+    /// nothing else that lasts: a rename or a move does not take this from the page.
+    /// </summary>
+    internal static async Task<bool> HoldPageAsync(InkpactDbContext db, Guid pageId, CancellationToken cancellationToken) =>
+        (await db.Database
+            .SqlQuery<Guid>($"select id as \"Value\" from pages where id = {pageId} for key share")
+            .ToListAsync(cancellationToken)).Count == 1;
+
     public async Task<CompactionResult> CompactAsync(Guid pageId, CancellationToken cancellationToken)
     {
         try
@@ -156,6 +167,11 @@ public sealed class Compactor(
         if (!await TryLockPageAsync(db, pageId, cancellationToken))
         {
             return CompactionResult.Skipped;
+        }
+
+        if (!await HoldPageAsync(db, pageId, cancellationToken))
+        {
+            return CompactionResult.NothingToDo;
         }
 
         await hooks.AfterStageAsync(pageId, CompactionStage.Locked, cancellationToken);

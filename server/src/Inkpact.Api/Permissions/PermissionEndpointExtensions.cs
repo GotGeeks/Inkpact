@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Inkpact.Api.Auth;
 using Inkpact.Data.Entities;
+using Npgsql;
 
 namespace Inkpact.Api.Permissions;
 
@@ -89,9 +90,45 @@ public static class PermissionEndpointExtensions
                     return ApiResults.NotFound();
                 }
 
-                return role < requirement.MinimumRole
-                    ? ApiResults.Error(StatusCodes.Status403Forbidden, "forbidden")
-                    : await next(context);
+                if (role < requirement.MinimumRole)
+                {
+                    return ApiResults.Error(StatusCodes.Status403Forbidden, "forbidden");
+                }
+
+                return await NextUnlessPageGoneAsync(next, context);
             });
 
+    /// <summary>
+    /// The endpoint, with not found when its page was deleted for good (run 2.9b) between the look at the role and the write, as
+    /// if it had been gone before. An upload can take minutes.
+    /// </summary>
+    internal static async ValueTask<object?> NextUnlessPageGoneAsync(EndpointFilterDelegate next, EndpointFilterInvocationContext context)
+    {
+        try
+        {
+            return await next(context);
+        }
+        catch (Exception ex) when (IsPageGone(ex))
+        {
+            return ApiResults.NotFound();
+        }
+    }
+
+    /// <summary>
+    /// Whether a write failed because its page is not there. The foreign keys are named after their table and column
+    /// (<c>fk_page_updates_page_id</c>); the one to a share link counts too, as a link only goes with its page.
+    /// </summary>
+    internal static bool IsPageGone(Exception? ex)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: { } name }
+                && (name.EndsWith("_page_id", StringComparison.Ordinal) || name == "fk_link_sessions_link_id"))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

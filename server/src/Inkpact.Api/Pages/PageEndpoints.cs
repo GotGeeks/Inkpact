@@ -30,6 +30,9 @@ public sealed record MovePageRequest(Guid? ParentId, Guid? AfterId, Guid? Before
 
 public sealed record VersionedRequest(int? ExpectedVersion);
 
+/// <summary>How many pages were deleted for good (run 2.9b).</summary>
+public sealed record DeletedPages(int Deleted);
+
 /// <summary>
 /// A change to a page's to-do fields (run 2.5), naming only the fields that change. <c>DueAt</c> is read as it came, so that
 /// a field that is not there (left as it is) and <c>null</c> (cleared) differ: a time with its offset, in ISO 8601.
@@ -50,6 +53,8 @@ public static class PageEndpoints
     {
         app.MapGet("/api/workspaces/{workspaceId}/pages", GetTree).RequireWorkspaceAccess();
         app.MapGet("/api/workspaces/{workspaceId}/trash", GetTrash).RequireWorkspaceAccess();
+        // Deleting for good (run 2.9b) is the owner's alone: it is the one step that nothing undoes.
+        app.MapDelete("/api/workspaces/{workspaceId}/trash", EmptyTrash).RequireWorkspaceRole(WorkspaceRole.Owner);
         // Content may be as large as a page. The limit is set here and not in the handler: the JSON body is read while the
         // parameters are bound, before the handler runs. A little over the content, for the rest of the JSON.
         var sync = app.ServiceProvider.GetRequiredService<SyncOptions>();
@@ -63,6 +68,7 @@ public static class PageEndpoints
         app.MapPost("/api/pages/{pageId}/move", Move).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/trash", Trash).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/restore", Restore).RequirePageRole(WorkspaceRole.Editor);
+        app.MapDelete("/api/pages/{pageId}", Delete).RequirePageRole(WorkspaceRole.Owner);
         app.MapPatch("/api/pages/{pageId}/todo", ChangeTodo).RequirePageRole(WorkspaceRole.Editor);
         // A person's own reminder of a to-do (run 2.6): anyone who may see the to-do may be reminded of it.
         app.MapPut("/api/pages/{pageId}/reminder", TurnReminderOn).RequirePageRole(WorkspaceRole.Viewer);
@@ -126,8 +132,27 @@ public static class PageEndpoints
         return Results.Ok(await tree.GetVisibleTreeAsync(userId, role, workspaceId, cancellationToken));
     }
 
-    private static async Task<IResult> GetTrash(Guid workspaceId, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
-        Results.Ok(await tree.GetVisibleTrashAsync(http.UserId(), workspaceId, cancellationToken));
+    private static async Task<IResult> GetTrash(
+        Guid workspaceId, HttpContext http, TreeService tree, TrashOptions options, CancellationToken cancellationToken) =>
+        Results.Ok(await tree.GetVisibleTrashAsync(http.UserId(), workspaceId, options, cancellationToken));
+
+    /// <summary>
+    /// Everything in the workspace's trash. Not cancelled with the request, as <see cref="Delete"/>: a large notebook can take longer
+    /// than a proxy waits for the answer, and would otherwise never go.
+    /// </summary>
+    private static async Task<IResult> EmptyTrash(Guid workspaceId, HttpContext http, PageDeletion deletion, TimeProvider time) =>
+        Results.Ok(new DeletedPages(await deletion.EmptyTrashAsync(workspaceId, () => Deleted(http, time, workspaceId), CancellationToken.None)));
+
+    /// <summary>A page that is in the trash, with everything below it.</summary>
+    private static async Task<IResult> Delete(Guid pageId, HttpContext http, PageDeletion deletion, TimeProvider time)
+    {
+        var result = await deletion.DeletePageAsync(pageId, workspaceId => Deleted(http, time, workspaceId), CancellationToken.None);
+        return result.Error is { } error ? Respond(error) : Results.Ok(new DeletedPages(result.Value));
+    }
+
+    /// <summary>Who deleted something in which workspace; not what.</summary>
+    private static AuditEvent Deleted(HttpContext http, TimeProvider time, Guid workspaceId) =>
+        AuditLog.Create(http, time, AuditEventTypes.PagesDeleted, http.UserId(), email: null, workspaceId);
 
     private static async Task<IResult> GetPage(
         Guid pageId, HttpContext http, TreeService tree, TagService tags, IPermissionService permissions, CancellationToken cancellationToken)

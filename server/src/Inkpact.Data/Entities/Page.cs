@@ -31,6 +31,13 @@ public class Page
     /// <summary>Set when the page is in the trash; null for live pages.</summary>
     public DateTimeOffset? DeletedAt { get; set; }
 
+    /// <summary>
+    /// For a page that was in the trash already when the trash began to empty itself (run 2.9b): the moment of that update, from
+    /// which its days count instead of from <see cref="DeletedAt"/>. Only the migration sets it. It is never cleared: a page that is
+    /// restored and trashed again has a later <see cref="DeletedAt"/>, and the later of the two counts.
+    /// </summary>
+    public DateTimeOffset? TrashCountsFrom { get; set; }
+
     public bool IsTodo { get; set; }
 
     public DateTimeOffset? CompletedAt { get; set; }

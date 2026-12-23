@@ -174,7 +174,7 @@ public sealed class LinkBackfill(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    // The page was deleted meanwhile (its rows would have no page), or the database went away for a moment.
+                    // The database went away for a moment, say.
                     logger.LogWarning(ex, "The links of page {PageId} could not be indexed in this pass", pageId);
                     failed++;
                     left.Add(pageId);
@@ -194,6 +194,12 @@ public sealed class LinkBackfill(
         if (!await Compactor.TryLockPageAsync(db, pageId, cancellationToken))
         {
             return false;
+        }
+
+        // Deleted for good since it was picked (run 2.9b): nothing left to index.
+        if (!await Compactor.HoldPageAsync(db, pageId, cancellationToken))
+        {
+            return true;
         }
 
         // After the lock: a compaction that finished meanwhile has indexed the page, and this finds it so.

@@ -92,6 +92,7 @@ public static class ImportEndpoints
         Guid workspaceId,
         string? name,
         string? copyTitle,
+        bool? bringBackDeleted,
         HttpContext http,
         InkpactDbContext db,
         ImportOptions options,
@@ -138,6 +139,7 @@ public static class ImportEndpoints
                 SourceType = ImportRunner.SourceType,
                 FileName = AttachmentFiles.CleanFileName(name),
                 CopyTitle = copyTitle,
+                BringBackDeleted = bringBackDeleted == true,
                 State = ImportStates.Queued,
                 CreatedAt = time.GetUtcNow(),
             };
