@@ -198,20 +198,18 @@ public static class InviteEndpoints
             return NotFound();
         }
 
-        var invite = await db.WorkspaceInvites.AsNoTracking()
-            .Where(i => i.TokenHash == hash)
+        var invite = await Standing(db, hash)
             .Select(i => new
             {
                 i.Email,
                 i.Role,
                 i.ExpiresAt,
                 i.AcceptedAt,
-                i.RevokedAt,
                 WorkspaceName = i.Workspace!.Name,
                 InvitedBy = i.CreatedBy!.DisplayName,
             })
             .SingleOrDefaultAsync(cancellationToken);
-        if (invite is null || invite.RevokedAt is not null)
+        if (invite is null)
         {
             return NotFound();
         }
@@ -261,8 +259,7 @@ public static class InviteEndpoints
             return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "workspaceName");
         }
 
-        var email = await db.WorkspaceInvites.AsNoTracking()
-            .Where(i => i.TokenHash == hash && i.RevokedAt == null)
+        var email = await Standing(db, hash)
             .Select(i => i.Email)
             .SingleOrDefaultAsync(cancellationToken);
         if (email is null)
@@ -315,8 +312,7 @@ public static class InviteEndpoints
             return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "workspaceName");
         }
 
-        var invite = await db.WorkspaceInvites.AsNoTracking()
-            .Where(i => i.TokenHash == hash && i.RevokedAt == null)
+        var invite = await Standing(db, hash)
             .Select(i => new { Invite = i, ByAdmin = i.CreatedBy!.IsAdmin, HasAccount = db.Users.Any(u => u.NormalizedEmail == i.Email) })
             .SingleOrDefaultAsync(cancellationToken);
         if (invite is null)
@@ -405,8 +401,8 @@ public static class InviteEndpoints
         }
 
         var now = Stored(time.GetUtcNow());
-        var found = await db.WorkspaceInvites.AsNoTracking().SingleOrDefaultAsync(i => i.TokenHash == hash, cancellationToken);
-        if (found is null || found.RevokedAt is not null)
+        var found = await Standing(db, hash).SingleOrDefaultAsync(cancellationToken);
+        if (found is null)
         {
             return NotFound();
         }
@@ -457,13 +453,20 @@ public static class InviteEndpoints
     }
 
     /// <summary>
+    /// The invite with this token, unless it was revoked, or its maker is blocked (run 2.9): both look like one that never was. An
+    /// invite of someone who is unblocked again stands again.
+    /// </summary>
+    private static IQueryable<WorkspaceInvite> Standing(InkpactDbContext db, byte[] hash) =>
+        db.WorkspaceInvites.AsNoTracking().Where(i => i.TokenHash == hash && i.RevokedAt == null && i.CreatedBy!.BlockedAt == null);
+
+    /// <summary>
     /// Marks the invite used, in one statement, if it is open and meets <paramref name="also"/>; answers how many rows it
     /// changed (0 or 1). Postgres makes a second claim of the same row wait for the first and then see it used.
     /// </summary>
     private static Task<int> Claim(
         InkpactDbContext db, byte[] hash, DateTimeOffset now, System.Linq.Expressions.Expression<Func<WorkspaceInvite, bool>> also, CancellationToken cancellationToken) =>
         db.WorkspaceInvites
-            .Where(i => i.TokenHash == hash && i.AcceptedAt == null && i.RevokedAt == null && i.ExpiresAt > now)
+            .Where(i => i.TokenHash == hash && i.AcceptedAt == null && i.RevokedAt == null && i.ExpiresAt > now && i.CreatedBy!.BlockedAt == null)
             .Where(also)
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.AcceptedAt, now), cancellationToken);
 

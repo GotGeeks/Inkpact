@@ -192,6 +192,20 @@ public class LinkRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
     }
 
     [Fact]
+    public async Task A_creator_who_is_blocked_switches_the_link_off_and_unblocked_on()
+    {
+        var t = await TreeAsync(linkRole: WorkspaceRole.Editor);
+
+        await using var db = CreateContext();
+        await db.Users.Where(u => u.Id == t.Creator).ExecuteUpdateAsync(set => set.SetProperty(u => u.BlockedAt, Now));
+        (await RoleAsync(t.Link, t.Child)).ShouldBe(WorkspaceRole.None);
+        (await RoleAsync(t.Link, t.Grandchild)).ShouldBe(WorkspaceRole.None);
+
+        await db.Users.Where(u => u.Id == t.Creator).ExecuteUpdateAsync(set => set.SetProperty(u => u.BlockedAt, (DateTimeOffset?)null));
+        (await RoleAsync(t.Link, t.Child)).ShouldBe(WorkspaceRole.Editor);
+    }
+
+    [Fact]
     public async Task A_creator_who_is_a_member_of_another_workspace_only_gives_nothing()
     {
         var t = await TreeAsync();
@@ -259,7 +273,7 @@ public class LinkRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
     // ---- against a model -----------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Random trees of up to 25 pages, links with random roles, creators, expiries and revocations, pages in the trash and
+    /// Random trees of up to 25 pages, links with random roles, creators (some of them blocked), expiries and revocations, pages in the trash and
     /// moves: the function and the service give what a plain model of the rules gives, for every link and page.
     /// </summary>
     [Fact]
@@ -296,6 +310,8 @@ public class LinkRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
             .Select(_ => new ModelLink(random.Next(pageCount), (WorkspaceRole)random.Next(1, 3), random.Next(people), random.Next(3), random.Next(6) == 0))
             .ToList();
 
+        var blocked = Enumerable.Range(0, people).Select(_ => random.Next(5) == 0).ToArray();
+
         // Moves: a page goes under one that is not below it, or to the top.
         for (var m = random.Next(0, 6); m > 0 && pageCount > 1; m--)
         {
@@ -319,6 +335,11 @@ public class LinkRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
         await using (var db = CreateContext())
         {
             var users = Enumerable.Range(0, people).Select(_ => NewUser(db)).ToArray();
+            for (var p = 0; p < people; p++)
+            {
+                users[p].BlockedAt = blocked[p] ? Now : null;
+            }
+
             var workspace = NewWorkspace(db, users[0]);
             for (var p = 1; p < people; p++)
             {
@@ -365,7 +386,7 @@ public class LinkRoleTests(PostgresFixture postgres) : DatabaseTestBase(postgres
         WorkspaceRole Model(int link, int page)
         {
             var l = links[link];
-            if (l.Revoked || ExpiryOf(l.Expiry) is { } end && end <= Now || members[l.Creator] < l.Role)
+            if (l.Revoked || ExpiryOf(l.Expiry) is { } end && end <= Now || members[l.Creator] < l.Role || blocked[l.Creator])
             {
                 return WorkspaceRole.None;
             }

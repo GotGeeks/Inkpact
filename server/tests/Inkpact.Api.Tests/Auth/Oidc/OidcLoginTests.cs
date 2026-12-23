@@ -140,6 +140,25 @@ public class OidcLoginTests(PostgresFixture postgres) : OidcTestBase(postgres)
     }
 
     [Fact]
+    public async Task A_blocked_account_is_told_so_and_not_signed_in()
+    {
+        var admin = await OwnerAsync();
+        await LinkAsync(await SomeoneElseAsync("person@example.com"));
+        var id = await UseDbAsync(db => db.Users.Where(u => u.NormalizedEmail == "person@example.com").Select(u => u.Id).SingleAsync());
+        (await admin.PostJsonAsync($"/api/admin/people/{id}/block")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var browser = Browser();
+
+        (await LoginAsync(browser, redirect: "/trash")).ShouldBe("/login?oidc=account_blocked&redirect=%2Ftrash");
+
+        await ShouldBeNobodyAsync(browser);
+        (await AuditTypesAsync())[^1].ShouldBe(AuditEventTypes.LoginBlocked);
+
+        (await admin.PostJsonAsync($"/api/admin/people/{id}/unblock")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await LoginAsync(browser);
+        (await browser.GetStateAsync()).User!.Id.ShouldBe(id);
+    }
+
+    [Fact]
     public async Task An_unlink_that_comes_first_refuses_the_login_that_waited_for_it()
     {
         await LinkAsync(await OwnerAsync());

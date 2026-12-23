@@ -29,7 +29,7 @@ public sealed class OidcSignIn(InkpactDbContext db, TimeProvider time, ILogger<O
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var linked = db.Users.Where(u => u.OidcIssuer == issuer && u.OidcSubject == subject);
         // Changes nothing, but locks the row until the session is stored, as a login with a password does: an unlink at this
-        // moment either comes first, and nobody is found, or waits for this commit.
+        // moment either comes first, and nobody is found, or waits for this commit. The same goes for blocking the account.
         if (await linked.ExecuteUpdateAsync(set => set.SetProperty(u => u.DisplayName, u => u.DisplayName), cancellationToken) == 0)
         {
             await transaction.RollbackAsync(cancellationToken);
@@ -40,6 +40,14 @@ public sealed class OidcSignIn(InkpactDbContext db, TimeProvider time, ILogger<O
         }
 
         var user = await linked.AsNoTracking().SingleAsync(cancellationToken);
+        if (user.BlockedAt is not null)
+        {
+            db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.LoginBlocked, user.Id, email: null));
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return OidcFlow.PageFor(flow, OidcCodes.AccountBlocked);
+        }
+
         db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.LoginOidc, user.Id, email: null));
         await db.SaveChangesAsync(cancellationToken);
         await AuthEndpoints.SignInAndCommitAsync(http, user, transaction);

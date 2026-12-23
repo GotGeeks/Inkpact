@@ -3,7 +3,6 @@ using System.Net.WebSockets;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data.Entities;
-using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static Inkpact.Api.Tests.Testing.SyncTestClient;
@@ -30,37 +29,6 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         }
 
         await base.DisposeAsync();
-    }
-
-    private sealed record Browser(HttpClient Http, System.Net.CookieContainer Cookies, Guid LinkId)
-    {
-        public string CookieHeader => Cookies.GetCookieHeader(new Uri($"http://localhost/api/links/{LinkId}/sync"));
-    }
-
-    private async Task<Browser> BrowserAsync(MadeLink link, string? password = null)
-    {
-        var cookies = new System.Net.CookieContainer();
-        var http = Factory.CreateDefaultClient(new Uri("http://localhost"), new CookieContainerHandler(cookies));
-        (await OpenAsync(http, link.Token, password)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        return new Browser(http, cookies, link.Id);
-    }
-
-    private Task<WebSocket> OpenSocketAsync(Guid linkId, string? cookie, string? origin = "http://localhost")
-    {
-        var socketClient = Factory.Server.CreateWebSocketClient();
-        socketClient.ConfigureRequest = request =>
-        {
-            if (cookie is { Length: > 0 })
-            {
-                request.Headers.Cookie = cookie;
-            }
-
-            if (origin is not null)
-            {
-                request.Headers.Origin = origin;
-            }
-        };
-        return socketClient.ConnectAsync(new Uri($"ws://localhost/api/links/{linkId}/sync"), CancellationToken.None);
     }
 
     private async Task<SyncTestClient> ConnectAsync(Browser guest, string? origin = "http://localhost")
@@ -417,6 +385,21 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         (await Jos.Http.DeleteJsonAsync($"/api/workspaces/{WorkspaceId}/members/{creator.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         await ExpectPageEndedAsync(guest, Notebook);
+    }
+
+    [Fact]
+    public async Task A_creator_who_is_blocked_closes_the_sockets_of_their_links_and_no_others()
+    {
+        var creator = await PersonAsync("Creator", WorkspaceRole.Editor);
+        var theirs = await ConnectAsync(await BrowserAsync(await MakeLinkAsync(Notebook, "editor", by: creator.User)));
+        var untouched = await ConnectAsync(await BrowserAsync(await MakeLinkAsync(Notebook)));
+        await theirs.JoinAsync(Notebook);
+        await untouched.JoinAsync(Notebook);
+
+        (await Jos.Http.PostJsonAsync($"/api/admin/people/{creator.Id}/block")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        await ExpectEndedAsync(theirs);
+        await untouched.ExpectSilenceAsync();
     }
 
     [Fact]

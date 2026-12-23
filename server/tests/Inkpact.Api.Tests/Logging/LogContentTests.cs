@@ -111,6 +111,22 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             await ReturnAsync(provider.Authorize(await StartAsync(browser, $"/api{invite.Replace("/invite/", "/invites/")}/oidc", names), $"{Marker}-newcomer"), $"{invite}?oidc=joined");
         }
 
+        // The administrator's list, and that newcomer signed out, blocked, refused and let in again (run 2.9).
+        {
+            var people = (await owner.GetFromJsonAsync<JsonElement>("/api/admin/people")).GetProperty("people").EnumerateArray();
+            var newcomerId = people.Single(p => p.GetProperty("displayName").GetString() == $"{Marker} newcomer").GetProperty("id").GetGuid();
+            using var browser = factory.CreateClient(new() { AllowAutoRedirect = false });
+            foreach (var action in new[] { "sign-out", "block" })
+            {
+                (await owner.PostJsonAsync($"/api/admin/people/{newcomerId}/{action}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            }
+
+            var start = await browser.PostJsonAsync("/api/auth/oidc/start", new { redirect = $"/{Marker}" });
+            var address = (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
+            (await browser.GetAsync(provider.Authorize(address, $"{Marker}-newcomer"))).Headers.Location!.ToString().ShouldStartWith("/login?oidc=account_blocked");
+            (await owner.PostJsonAsync($"/api/admin/people/{newcomerId}/unblock")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
         // A password change (run B.9): a wrong current one, a refused new one, and one that is made. This device stays signed in.
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = $"{Marker}-wrong", newPassword = $"{Marker}-new passphrase" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = AuthTestExtensions.Password, newPassword = Marker })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

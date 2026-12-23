@@ -13,7 +13,7 @@ public sealed record LinkRequest(string? Role, DateTimeOffset? ExpiresAt, string
 /// <summary>
 /// A link as the people who may share see it. Never its token. <c>Inherited</c>: it is on a page above this one.
 /// <c>Counts</c>: it works now, so it has not expired and its creator is still a member of the workspace with at least the
-/// role it gives.
+/// role it gives, and is not blocked.
 /// </summary>
 public sealed record LinkSummary(
     Guid Id, Guid PageId, bool Inherited, string Role, bool HasPassword, DateTimeOffset? ExpiresAt, string CreatedBy, DateTimeOffset CreatedAt, bool Counts);
@@ -227,7 +227,7 @@ public static class LinkShareEndpoints
             .ToListAsync(cancellationToken);
         var creators = links.Select(l => l.CreatedById).Distinct().ToList();
         var creatorRoles = await db.WorkspaceMembers.AsNoTracking()
-            .Where(m => m.WorkspaceId == workspaceId && creators.Contains(m.UserId))
+            .Where(m => m.WorkspaceId == workspaceId && creators.Contains(m.UserId) && m.User!.BlockedAt == null)
             .ToDictionaryAsync(m => m.UserId, m => m.Role, cancellationToken);
 
         var now = time.GetUtcNow();

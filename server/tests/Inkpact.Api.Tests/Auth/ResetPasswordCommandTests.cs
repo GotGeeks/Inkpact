@@ -73,6 +73,25 @@ public class ResetPasswordCommandTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task A_blocked_account_stays_blocked_and_the_command_says_so()
+    {
+        const string email = "blocked@example.com";
+        await UseDbAsync(async db =>
+        {
+            db.Users.Add(new User { Email = email, DisplayName = "Blocked", CreatedAt = Now, BlockedAt = Now });
+            return await db.SaveChangesAsync();
+        });
+
+        var run = await RunAsync(["reset-password", email], typed: [NewPassword, NewPassword]);
+
+        run.ExitCode.ShouldBe(0, run.Error);
+        run.Output.ShouldContain("blocked");
+        using var client = _factory.CreateClient();
+        (await client.LoginAsync(email, NewPassword)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await RunAsync(["reset-password", AuthTestExtensions.Email], typed: [NewPassword, NewPassword])).Output.ShouldNotContain("blocked");
+    }
+
+    [Fact]
     public async Task The_address_may_be_typed_in_any_case()
     {
         var run = await RunAsync(["reset-password", AuthTestExtensions.Email.ToUpperInvariant()], typed: [NewPassword, NewPassword]);

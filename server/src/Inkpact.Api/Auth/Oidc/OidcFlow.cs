@@ -29,6 +29,9 @@ public static class OidcCodes
     /// <summary>No account here belongs to this login.</summary>
     public const string NotLinked = "oidc_not_linked";
 
+    /// <summary>The account that has this login is blocked by the administrator (run 2.9). As the answer to a password.</summary>
+    public const string AccountBlocked = "account_blocked";
+
     /// <summary>Another account has this login.</summary>
     public const string InUse = "oidc_in_use";
 

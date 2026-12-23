@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223110437_AddOidcIssuer";
+    public override string LastMigrationId => "20261223141206_AddUserBlockedAt";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1426,6 +1426,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<DateTimeOffset?>("BlockedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("blocked_at");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -1480,6 +1484,8 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("users", t =>
                     {
+                        t.HasCheckConstraint("ck_users_administrator_not_blocked", "NOT (is_admin AND blocked_at IS NOT NULL)");
+
                         t.HasCheckConstraint("ck_users_oidc_issuer_and_subject", "(oidc_issuer IS NULL) = (oidc_subject IS NULL)");
                     });
             });

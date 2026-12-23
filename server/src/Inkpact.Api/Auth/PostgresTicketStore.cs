@@ -64,7 +64,8 @@ public sealed class PostgresTicketStore(IDbContextFactory<InkpactDbContext> dbFa
     {
         var now = time.GetUtcNow();
         await using var db = await dbFactory.CreateDbContextAsync();
-        var session = await db.Sessions.AsNoTracking().SingleOrDefaultAsync(s => s.Id == key);
+        // Blocking someone removes their sessions; one that was being made at that very moment does not count either.
+        var session = await db.Sessions.AsNoTracking().SingleOrDefaultAsync(s => s.Id == key && s.User!.BlockedAt == null);
         if (session is null || session.ExpiresAt <= now)
         {
             return null;
@@ -96,7 +97,7 @@ public sealed class PostgresTicketStore(IDbContextFactory<InkpactDbContext> dbFa
     {
         var now = time.GetUtcNow();
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        return await db.Sessions.AnyAsync(s => s.Id == key && s.ExpiresAt > now, cancellationToken);
+        return await db.Sessions.AnyAsync(s => s.Id == key && s.ExpiresAt > now && s.User!.BlockedAt == null, cancellationToken);
     }
 
     /// <summary>
