@@ -54,6 +54,15 @@ const surfaces = [
 ]
 
 describe.each(themes)('contrast of the design tokens, %s theme (WCAG 2.2 AA)', (theme) => {
+  it('keeps every text readable on the tint of what changed between two versions', () => {
+    // The colours of text in a page: plain, a quote, a link, a ticked to-do (see editorClasses and changeMarks).
+    for (const text of ['on-surface', 'on-surface-variant', 'secondary', 'outline'])
+      expect(ratio(text, 'surface-container-high', theme), text).toBeGreaterThanOrEqual(4.5)
+    // The lines that tell added from removed.
+    for (const line of ['sync-active', 'error'])
+      expect(ratio(line, 'surface-container-high', theme), line).toBeGreaterThanOrEqual(3)
+  })
+
   it('reads the tokens it checks', () => {
     expect(token('surface-canvas', theme)).toBe(theme === 'light' ? '#ffffff' : '#090a0f')
   })

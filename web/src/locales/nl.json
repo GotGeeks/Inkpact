@@ -777,6 +777,30 @@
     "back": "Terug naar de versies",
     "heading": "{time} · {kind}",
     "byAuthor": "{kind} · {name}",
+    "authors": {
+      "line": "Bewerkt door {names}",
+      "more": "{count} ander | {count} anderen",
+      "guests": "gasten",
+      "deleted": "iemand van wie het account weg is",
+      "others": "mogelijk anderen"
+    },
+    "changes": {
+      "show": "Wijzigingen tonen",
+      "legend": "Vergeleken met de versie van {time}. Op een getinte achtergrond is toegevoegde tekst onderstreept en verwijderde tekst doorgestreept.",
+      "none": "De tekst is hetzelfde als in de versie van {time}.",
+      "title": "De titel was “{title}”.",
+      "loading": "De versie hiervoor laden…",
+      "failed": "De versie hiervoor kon niet worden geladen, dus de wijzigingen kunnen niet worden getoond.",
+      "oldest": "Dit is de oudste versie, dus er is niets om die mee te vergelijken.",
+      "tooLarge": "Deze versies zijn te groot om te vergelijken. Dit is de versie zoals die was.",
+      "unreadable": "In de versie hiervoor staat iets dat deze app niet kan weergeven, dus de wijzigingen kunnen niet worden getoond.",
+      "added": "Toegevoegd",
+      "removed": "Verwijderd",
+      "formatting": "Opmaak gewijzigd",
+      "ticked": "Afgevinkt",
+      "unticked": "Niet meer afgevinkt",
+      "changed": "Gewijzigd"
+    },
     "versionUnreadable": "Deze versie kan niet worden getoond: er staat iets in dat deze app niet kan weergeven.",
     "kind": {
       "automatic": "Automatisch bewaard",

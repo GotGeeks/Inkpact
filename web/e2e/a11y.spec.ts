@@ -664,6 +664,10 @@ test('the history panel: its versions, one version, and every state it can be in
       kind: 'rename',
       title: 'Plans, renamed',
       createdBy: { id: '0a1b2c3d-0000-4000-8000-0000000000aa', displayName: 'Someone' },
+      authors: [],
+      guests: false,
+      deletedAuthors: false,
+      authorsComplete: true,
       bytes: 120,
     },
     {
@@ -672,9 +676,39 @@ test('the history panel: its versions, one version, and every state it can be in
       kind: 'automatic',
       title: 'Plans',
       createdBy: null,
+      authors: [
+        { id: '0a1b2c3d-0000-4000-8000-0000000000aa', displayName: 'Someone' },
+        { id: '0a1b2c3d-0000-4000-8000-0000000000ab', displayName: 'Robin' },
+      ],
+      guests: true,
+      deletedAuthors: true,
+      authorsComplete: false,
       bytes: 110,
     },
+    {
+      id: '0a1b2c3d-0000-4000-8000-0000000000b0',
+      createdAt: '2026-11-12T09:00:00Z',
+      kind: 'automatic',
+      title: 'Plan',
+      createdBy: null,
+      authors: [],
+      guests: false,
+      deletedAuthors: false,
+      authorsComplete: true,
+      bytes: 100,
+    },
   ]
+  const words = (text: string, ...marks: object[]) => ({
+    type: 'paragraph',
+    content: [{ type: 'text', text, marks }],
+  })
+  const toDos = (done: boolean) => ({
+    type: 'taskList',
+    content: [
+      { type: 'taskItem', attrs: { checked: done }, content: [words('Ticked since then')] },
+      { type: 'taskItem', attrs: { checked: true }, content: [words(done ? 'Now' : 'Was so')] },
+    ],
+  })
   let list: { status: number; body: object } = {
     status: 200,
     body: { versions, next: 'more', state: 'pending', failure: null, pageContent: '0.0' },
@@ -687,9 +721,30 @@ test('the history panel: its versions, one version, and every state it can be in
         type: 'doc',
         content: [
           { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Then' }] },
-          { type: 'paragraph', content: [{ type: 'text', text: 'What the page said then.' }] },
+          words('What the page said then.'),
+          words('Bold since then', { type: 'bold' }),
+          words('Another link', { type: 'link', attrs: { href: 'https://example.org/new' } }),
+          { type: 'blockquote', content: [words('Quoted, in new words')] },
+          toDos(true),
+          { type: 'bulletList', content: [{ type: 'listItem', content: [words('New')] }] },
         ],
       },
+    },
+  }
+  // The version before it, which "Show changes" compares with: every kind of change is between the two.
+  const before = {
+    ...versions[2]!,
+    content: {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Then' }] },
+        words('What the old page said then.'),
+        words('Bold since then'),
+        words('A link that went', { type: 'link', attrs: { href: 'https://example.org/old' } }),
+        { type: 'blockquote', content: [words('Quoted, in old words')] },
+        toDos(false),
+        { type: 'codeBlock', content: [{ type: 'text', text: 'gone()' }] },
+      ],
     },
   }
   await page.route(
@@ -698,7 +753,10 @@ test('the history panel: its versions, one version, and every state it can be in
   )
   await page.route(
     (url) => url.pathname.startsWith(`/api/pages/${id}/versions/`),
-    (route) => route.fulfill({ status: detail.status, json: detail.body }),
+    (route) =>
+      route.request().url().endsWith(versions[2]!.id)
+        ? route.fulfill({ json: before })
+        : route.fulfill({ status: detail.status, json: detail.body }),
   )
   const panel = page.getByRole('dialog')
   const open = async (state: string) => {
@@ -716,6 +774,14 @@ test('the history panel: its versions, one version, and every state it can be in
   await panel.getByTestId('version-row').nth(1).click()
   await expect(panel.getByTestId('version-content')).toContainText('What the page said then.')
   await scan(page, testInfo, 'history panel with a version')
+  const changes = panel.getByRole('switch', { name: 'Show changes' })
+  await changes.press('Space')
+  await expect(panel.locator('ins').first()).toBeVisible()
+  await expect(panel.locator('del').first()).toBeVisible()
+  await expect(panel.locator('[data-change-label="ticked"]')).toBeVisible()
+  await expect(panel.locator('[data-change-label="formatting"]')).toBeVisible()
+  await scan(page, testInfo, 'history panel, what changed in a version')
+  await changes.press('Space')
   await panel.getByRole('button', { name: 'Restore this version' }).click()
   await expect(panel.getByTestId('restore-confirm')).toBeVisible()
   await scan(page, testInfo, 'history panel, the restore asked to be confirmed')

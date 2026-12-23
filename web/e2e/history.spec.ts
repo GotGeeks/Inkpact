@@ -27,23 +27,47 @@ async function newPage(page: Page, title: string) {
   return id
 }
 
-const doc = (text: string) => ({
+/** Paragraphs, each of plain words or of one piece of text with a mark. */
+type Words = string | { text: string; mark: object }
+const doc = (...paragraphs: Words[]) => ({
   type: 'doc',
-  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  content: paragraphs.map((words) => ({
+    type: 'paragraph',
+    content: [
+      typeof words === 'string'
+        ? { type: 'text', text: words }
+        : { type: 'text', text: words.text, marks: [words.mark] },
+    ],
+  })),
+})
+
+const person = (id: string, displayName: string) => ({
+  id: `0a1b2c3d-0000-4000-8000-0000000000${id}`,
+  displayName,
 })
 
 /**
  * Answers the page's list and its versions' content, as the server would: newest first, a rename on top. Intercepted
- * without a reload, which WebKit's service worker would otherwise answer past the route.
+ * without a reload, which WebKit's service worker would otherwise answer past the route. The middle version was written by
+ * two people. Gives the versions whose content was read, in order.
  */
-async function answerVersions(page: Page, pageId: string, title: string) {
+async function answerVersions(
+  page: Page,
+  pageId: string,
+  title: string,
+  { first, later }: { first: Words[]; later: Words[] } = {
+    first: ['The first words'],
+    later: ['The first words, and more of them'],
+  },
+) {
+  const read: string[] = []
   const versions = [
     {
       id: 'v3',
       createdAt: '2026-11-12T12:00:00Z',
       kind: 'rename',
       title: `${title} renamed`,
-      text: 'The first words, and more of them',
+      texts: later,
       by: true,
     },
     {
@@ -51,7 +75,7 @@ async function answerVersions(page: Page, pageId: string, title: string) {
       createdAt: '2026-11-12T11:00:00Z',
       kind: 'automatic',
       title,
-      text: 'The first words, and more of them',
+      texts: later,
       by: false,
     },
     {
@@ -59,13 +83,17 @@ async function answerVersions(page: Page, pageId: string, title: string) {
       createdAt: '2026-11-12T10:00:00Z',
       kind: 'automatic',
       title,
-      text: 'The first words',
+      texts: first,
       by: false,
     },
   ].map((v) => ({
     ...v,
     id: `0a1b2c3d-0000-4000-8000-00000000000${v.id.slice(1)}`,
-    createdBy: v.by ? { id: '0a1b2c3d-0000-4000-8000-0000000000aa', displayName: 'Someone' } : null,
+    createdBy: v.by ? person('aa', 'Someone') : null,
+    authors: v.id === 'v2' ? [person('aa', 'Someone'), person('ab', 'Robin')] : [],
+    guests: false,
+    deletedAuthors: false,
+    authorsComplete: true,
     bytes: 100,
   }))
   await page.route(
@@ -73,14 +101,7 @@ async function answerVersions(page: Page, pageId: string, title: string) {
     (route) =>
       route.fulfill({
         json: {
-          versions: versions.map(({ id, createdAt, kind, title, createdBy, bytes }) => ({
-            id,
-            createdAt,
-            kind,
-            title,
-            createdBy,
-            bytes,
-          })),
+          versions: versions.map((v) => ({ ...v, texts: undefined, by: undefined })),
           next: null,
           state: 'ready',
           failure: null,
@@ -92,17 +113,19 @@ async function answerVersions(page: Page, pageId: string, title: string) {
     (url) => url.pathname.startsWith(`/api/pages/${pageId}/versions/`),
     (route) => {
       const version = versions.find((v) => route.request().url().endsWith(v.id))!
+      read.push(version.id)
       return route.fulfill({
         json: {
           id: version.id,
           createdAt: version.createdAt,
           kind: version.kind,
           title: version.title,
-          content: doc(version.text),
+          content: doc(...version.texts),
         },
       })
     },
   )
+  return read
 }
 
 async function closePanel(page: Page) {
@@ -156,6 +179,74 @@ test("a page's versions are listed and one is looked at, without changing the pa
   await expect(editorBody(page)).toHaveText('What the page says now')
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
+})
+
+test('a version says who wrote it, and shows what changed since the one before it', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  const title = unique(testInfo, 'Changes')
+  const pageId = await newPage(page, title)
+  const toNowhere = (text: string, digit: number) => ({
+    text,
+    mark: { type: 'link', attrs: { href: `/p/0a1b2c3d-0000-7000-8000-00000000000${digit}` } },
+  })
+  const stayed: Words[] = [
+    { text: 'Crossed out by hand', mark: { type: 'strike' } },
+    toNowhere('Stayed', 1),
+  ]
+  const read = await answerVersions(page, pageId, title, {
+    first: ['The first words', 'A line that went', ...stayed, toNowhere('Gone', 2)],
+    later: ['The first good words', 'A line that came later on', ...stayed, toNowhere('New', 3)],
+  })
+  await page.getByRole('button', { name: 'Page history' }).click()
+  await expect(rows(page).nth(1)).toContainText('Edits by Someone and Robin')
+  await rows(page).nth(1).click()
+
+  const content = panel(page).getByTestId('version-content').locator('.ProseMirror')
+  await expect(content).toContainText('The first good words')
+  await expect(panel(page).getByTestId('selected-authors')).toHaveText('Edits by Someone and Robin')
+  // Off until it is asked for, and the version before is not read until then.
+  const changes = panel(page).getByRole('switch', { name: 'Show changes' })
+  await expect(changes).not.toBeChecked()
+  await expect(content.locator('ins, del')).toHaveCount(0)
+  expect(read).toHaveLength(1)
+
+  await changes.press('Space')
+  await expect(content.locator('ins').first()).toContainText('good')
+  await expect(content.locator('del').first()).toContainText('went')
+  // Marked by a line, and not by a colour alone.
+  await expect(content.locator('ins').first()).toHaveCSS('text-decoration-line', 'underline')
+  await expect(content.locator('del').first()).toHaveCSS('text-decoration-line', 'line-through')
+  // Only what was removed has a line through it: not a link to a page that is gone, and what someone crossed out
+  // themselves has another one. Such a link that came or went keeps the line of its mark.
+  const line = 'text-decoration-line'
+  const link = (text: string) => content.locator('[data-broken-link]').filter({ hasText: text })
+  await expect(content.locator('s')).toHaveCSS('text-decoration-style', 'dotted')
+  await expect(link('Stayed')).toHaveCSS(line, 'none')
+  await expect(content.locator('del').filter({ hasText: 'Gone' })).toHaveCSS(line, 'line-through')
+  await expect(content.locator('ins').filter({ hasText: 'New' })).toHaveCSS(line, 'underline')
+  for (const inside of await content.locator('ins [data-broken-link]').all())
+    await expect(inside).toHaveCSS(line, 'none')
+  await expect(panel(page).getByTestId('changes-note')).toContainText('Compared with the version')
+  await expect(changes).toBeFocused()
+  expect(read).toHaveLength(2)
+
+  await changes.press('Space')
+  await expect(content.locator('ins, del')).toHaveCount(0)
+  await expect(content).toContainText('A line that came later on')
+  await expect(content).not.toContainText('went')
+  await expect(link('Stayed')).toHaveCSS(line, 'line-through')
+
+  // The oldest version, with the switch on: nothing to compare it with, and it says so.
+  await changes.press('Space')
+  await expect(content.locator('ins').first()).toBeVisible()
+  if (isMobile) await panel(page).getByRole('button', { name: 'Back to the versions' }).click()
+  await rows(page).nth(2).click()
+  await expect(panel(page).getByTestId('changes-oldest')).toBeVisible()
+  await expect(content).toContainText('A line that went')
+  await expect(content.locator('ins, del')).toHaveCount(0)
+  await closePanel(page)
 })
 
 test('a version is restored after a confirmation: the panel closes and a notice says where the page as it was went', async ({
