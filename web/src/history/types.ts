@@ -37,8 +37,48 @@ export interface VersionSummary {
   protectedUntil?: string | null
 }
 
+/** What can happen to a page outside its text (run 2.7b), as the server names it. */
+export type ActivityKind =
+  | 'todo_on'
+  | 'todo_off'
+  | 'completed'
+  | 'reopened'
+  | 'due_set'
+  | 'due_cleared'
+  | 'moved'
+  | 'tag_added'
+  | 'tag_removed'
+  | 'trashed'
+  | 'restored'
+
+/** Where a page was or went. `hidden`: a page that this person may not see, or that is gone; the server does not say which. */
+export interface ActivityPlace {
+  kind: 'top' | 'page' | 'hidden'
+  title: string | null
+}
+
+export interface ActivitySummary {
+  id: string
+  at: string
+  kind: ActivityKind
+  /** Who did it; null when their account is gone. */
+  by: VersionPerson | null
+  /** A re-import did it, which that person started. */
+  byImport: boolean
+  tag: string | null
+  due: string | null
+  /** For a move. */
+  from: ActivityPlace | null
+  /** For a move, and for a restore that did not go back to where the page was. */
+  to: ActivityPlace | null
+}
+
 export interface VersionList {
   versions: VersionSummary[]
+  /** What else happened to the page in the same stretch of time. */
+  activity: ActivitySummary[]
+  /** The ids of both, newest first. */
+  order: string[]
   /** The cursor for the versions after these; null when there are none. */
   next: string | null
   state: HistoryState

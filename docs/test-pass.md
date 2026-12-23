@@ -229,3 +229,8 @@ Runs 2.1 to 2.10 add their checks here.
 
 - **History:** two accounts type in one page. Wait three minutes and open its history: the version names both. Look again after a week, when the versions have been thinned: the version that stayed names both.
 - **Show changes (PR 4):** turn it on in that version: what was typed since the version before is underlined, and what was deleted is struck through but still readable. Look at it on the phone, in both themes, and with a long page: the marks appear quickly, or the panel says the versions are too large to compare.
+
+### 2.7b: who changed a page outside its text
+
+- **Two people:** one ticks a to-do, tags it and moves it to another notebook; the other opens its history and sees three lines with the right name. Someone who only has that page through a share sees that it was moved, but not from where or to where.
+- **A re-import:** change a to-do and a notebook in Joplin and import again: the page's history says so, "through an import".

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse } from '../testing/helpers'
-import type { VersionList, VersionSummary } from './types'
+import type { ActivitySummary, VersionList, VersionSummary } from './types'
 import { useVersionHistory } from './useVersionHistory'
 
 const pageId = '0a1b2c3d-0000-4000-8000-00000000000a'
@@ -20,8 +20,35 @@ function version(id: string, minutesAgo = 0): VersionSummary {
   }
 }
 
-function listOf(versions: VersionSummary[], next: string | null = null): VersionList {
-  return { versions, next, state: 'ready', failure: null, pageContent: '7.3' }
+function activity(id: string): ActivitySummary {
+  return {
+    id,
+    at: '2026-11-12T12:00:00Z',
+    kind: 'completed',
+    by: null,
+    byImport: false,
+    tag: null,
+    due: null,
+    from: null,
+    to: null,
+  }
+}
+
+function listOf(
+  versions: VersionSummary[],
+  next: string | null = null,
+  changes: ActivitySummary[] = [],
+): VersionList {
+  const order = [...changes, ...versions].map(({ id }) => id)
+  return {
+    versions,
+    activity: changes,
+    order,
+    next,
+    state: 'ready',
+    failure: null,
+    pageContent: '7.3',
+  }
 }
 
 const detailOf = (id: string) => ({
@@ -235,6 +262,28 @@ describe('useVersionHistory', () => {
     await again
     expect(history.list.moreError).toBeNull()
     expect(history.details.get('v1')?.status).toBe('ready')
+  })
+
+  it('adds what else happened from the next page once too, and looks past it for the version before', async () => {
+    const { calls } = controlledFetch()
+    const history = useVersionHistory(pageId)
+    const first = history.load()
+    calls[0]!.resolve(jsonResponse(200, listOf([version('v2')], 'c1', [activity('a3')])))
+    await first
+
+    const before = history.openBefore('v2')
+    // A whole page of the list without a version, and with something the first page had.
+    calls[1]!.resolve(jsonResponse(200, listOf([], 'c2', [activity('a3'), activity('a2')])))
+    await vi.waitFor(() => expect(calls).toHaveLength(3))
+    expect(calls[2]!.url).toContain('before=c2')
+    calls[2]!.resolve(jsonResponse(200, listOf([version('v1', 9)], null, [activity('a1')])))
+    await vi.waitFor(() => expect(calls).toHaveLength(4))
+    calls[3]!.resolve(jsonResponse(200, detailOf('v1')))
+    await before
+
+    expect(history.details.get('v1')?.status).toBe('ready')
+    expect(history.list.order).toEqual(['a3', 'v2', 'a2', 'a1', 'v1'])
+    expect(history.list.activity.map(({ id }) => id)).toEqual(['a3', 'a2', 'a1'])
   })
 
   it('restores against the page as the list saw it, under one operation id, one request at a time', async () => {

@@ -1,6 +1,7 @@
 import { reactive, shallowReactive } from 'vue'
 import { api, ApiError } from '../api'
 import type {
+  ActivitySummary,
   HistoryState,
   RestoreAnswer,
   VersionDetail,
@@ -29,6 +30,10 @@ export const PAGE_SIZE = 50
 export function useVersionHistory(pageId: string) {
   const list = reactive({
     versions: [] as VersionSummary[],
+    /** What changed on the page outside its text (run 2.7b). */
+    activity: [] as ActivitySummary[],
+    /** The ids of the versions and the activity together, newest first. */
+    order: [] as string[],
     next: null as string | null,
     state: 'ready' as HistoryState,
     failure: null as string | null,
@@ -78,6 +83,8 @@ export function useVersionHistory(pageId: string) {
       const answer = await api<VersionList>('GET', `${path}?limit=${PAGE_SIZE}`)
       if (mine !== listGeneration) return
       list.versions = answer.versions
+      list.activity = answer.activity
+      list.order = answer.order
       list.next = answer.next
       list.state = answer.state
       list.failure = answer.failure
@@ -103,9 +110,12 @@ export function useVersionHistory(pageId: string) {
         `${path}?limit=${PAGE_SIZE}&before=${encodeURIComponent(cursor)}`,
       )
       if (mine !== listGeneration) return
-      // A version that is in both pages (made while the person read) is shown once.
-      const seen = new Set(list.versions.map((version) => version.id))
-      list.versions = [...list.versions, ...answer.versions.filter((v) => !seen.has(v.id))]
+      // Something that is in both pages (made while the person read) is shown once.
+      const seen = new Set(list.order)
+      const isNew = ({ id }: { id: string }) => !seen.has(id)
+      list.versions = [...list.versions, ...answer.versions.filter(isNew)]
+      list.activity = [...list.activity, ...answer.activity.filter(isNew)]
+      list.order = [...list.order, ...answer.order.filter((id) => !seen.has(id))]
       list.next = answer.next
       list.state = answer.state
       list.failure = answer.failure
@@ -132,11 +142,17 @@ export function useVersionHistory(pageId: string) {
 
   /**
    * Reads the version before one in the list, to compare it with; when that is on a page of the list that was not read yet,
-   * the next page is read first. `list.moreError` or that version's own state says why it is not there.
+   * the next pages are read first (one can hold nothing but activity). `list.moreError` or that version's own state says why it is not there.
    */
   async function openBefore(versionId: string) {
-    const isLast = () => list.versions.at(-1)?.id === versionId
-    if (isLast() && list.next) await loadMore()
+    // Not there either when the version itself is not: a list that was read again starts with its first page only.
+    const isThere = () => list.versions.slice(0, -1).some((version) => version.id === versionId)
+    while (!isThere() && list.next) {
+      const cursor = list.next
+      await loadMore()
+      // Not read: it failed, or another read of the list is on its way.
+      if (list.next === cursor) return
+    }
     const before = list.versions[list.versions.findIndex((v) => v.id === versionId) + 1]
     // The list can have been read again meanwhile, without the version.
     if (before && list.versions.some((v) => v.id === versionId)) await open(before.id)

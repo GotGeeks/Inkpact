@@ -8,14 +8,14 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppNotice from '../components/AppNotice.vue'
 import { useMediaQuery } from '../composables/useMediaQuery'
 import { useTreeStore } from '../stores/tree'
-import type { RestoreAnswer, VersionSummary } from './types'
+import type { ActivityPlace, ActivitySummary, RestoreAnswer, VersionSummary } from './types'
 import { useVersionHistory } from './useVersionHistory'
 import VersionPreview from './VersionPreview.vue'
 
@@ -46,8 +46,12 @@ const { list, details, restoring } = history
 const wide = useMediaQuery('(min-width: 48rem)', true)
 
 const selectedId = ref<string | null>(null)
+/** The version as it was chosen: a list that is read again can start without it, and it stays on the screen. */
+const chosen = shallowRef<VersionSummary>()
 const selected = computed(() =>
-  selectedId.value ? list.versions.find((version) => version.id === selectedId.value) : undefined,
+  selectedId.value
+    ? (list.versions.find((version) => version.id === selectedId.value) ?? chosen.value)
+    : undefined,
 )
 const selectedDetail = computed(() =>
   selectedId.value ? details.get(selectedId.value) : undefined,
@@ -65,10 +69,10 @@ const showChanges = ref(false)
 /** The version before the one that is chosen, as far as it is there. Null while changes are not asked for. */
 const before = computed(() => {
   if (!showChanges.value || !selected.value) return null
-  const index = list.versions.indexOf(selected.value)
-  const version = list.versions[index + 1]
+  const index = list.versions.findIndex((version) => version.id === selectedId.value)
+  const version = index < 0 ? undefined : list.versions[index + 1]
   if (!version) {
-    if (!list.next) return { status: 'oldest' as const }
+    if (index >= 0 && !list.next) return { status: 'oldest' as const }
     // Asked of the requests themselves: one that failed can be of the next page or of the whole list.
     const reading = list.loading || list.loadingMore
     return { status: reading ? ('loading' as const) : ('error' as const) }
@@ -239,6 +243,91 @@ function authorsLine(version: VersionSummary, most = Infinity): string | null {
 }
 const nameList = computed(() => new Intl.ListFormat(locale.value, { type: 'conjunction' }))
 
+// ---- what else happened (run 2.7b) ---------------------------------------------------------------------------------------
+
+/** A row of the list: a version, or something else that happened, in words. */
+interface ListEntry {
+  id: string
+  version: VersionSummary | null
+  change: { at: string; text: string } | null
+}
+
+/** The versions and what happened between them, newest first, as the server orders them. */
+const entries = computed((): ListEntry[] => {
+  const versions = new Map(list.versions.map((version) => [version.id, version]))
+  const activity = new Map(list.activity.map((change) => [change.id, change]))
+  return list.order.flatMap((id): ListEntry[] => {
+    const version = versions.get(id)
+    if (version) return [{ id, version, change: null }]
+    const change = activity.get(id)
+    const text = change && activityLine(change)
+    // Something a newer server knows and this app does not is left out.
+    return change && text ? [{ id, version: null, change: { at: change.at, text } }] : []
+  })
+})
+
+/** A place in words; null when this person may not know it. */
+function placeName(place: ActivityPlace | null): string | null {
+  switch (place?.kind) {
+    case 'top':
+      return t('history.activity.topLevel')
+    case 'page':
+      return t('history.activity.page', { title: place.title || t('tree.untitled') })
+    default:
+      return null
+  }
+}
+
+function moveLine(name: string, change: ActivitySummary): string {
+  const from = placeName(change.from)
+  const to = placeName(change.to)
+  if (from && to) return t('history.activity.movedFromTo', { name, from, to })
+  if (to) return t('history.activity.movedTo', { name, to })
+  if (from) return t('history.activity.movedFrom', { name, from })
+  return t('history.activity.moved', { name })
+}
+
+/** Who changed what, in words; null for a kind this app does not know. */
+function changeLine(change: ActivitySummary): string | null {
+  const name = change.by?.displayName ?? t('history.activity.deleted')
+  const tag = change.tag ?? ''
+  switch (change.kind) {
+    case 'todo_on':
+      return t('history.activity.todoOn', { name })
+    case 'todo_off':
+      return t('history.activity.todoOff', { name })
+    case 'completed':
+      return t('history.activity.completed', { name })
+    case 'reopened':
+      return t('history.activity.reopened', { name })
+    case 'due_set':
+      return t('history.activity.dueSet', { name, due: change.due ? when(change.due) : '' })
+    case 'due_cleared':
+      return t('history.activity.dueCleared', { name })
+    case 'moved':
+      return moveLine(name, change)
+    case 'tag_added':
+      return t('history.activity.tagAdded', { name, tag })
+    case 'tag_removed':
+      return t('history.activity.tagRemoved', { name, tag })
+    case 'trashed':
+      return t('history.activity.trashed', { name })
+    case 'restored': {
+      const to = placeName(change.to)
+      return to
+        ? t('history.activity.restoredTo', { name, to })
+        : t('history.activity.restored', { name })
+    }
+    default:
+      return null
+  }
+}
+
+function activityLine(change: ActivitySummary): string | null {
+  const line = changeLine(change)
+  return line && change.byImport ? t('history.activity.byImport', { change: line }) : line
+}
+
 const notice = computed(() => {
   if (!list.loaded) return null
   switch (list.state) {
@@ -276,6 +365,7 @@ async function choose(version: VersionSummary) {
   confirming.value = false
   restoring.error = null
   selectedId.value = version.id
+  chosen.value = version
   void history.open(version.id)
   // On a phone the list goes away for the version: the focus goes with it, to the version's heading.
   if (!wide.value) {
@@ -341,15 +431,24 @@ const row =
               <AppButton @click="history.load()">{{ t('history.retry') }}</AppButton>
             </div>
             <p
-              v-else-if="list.loaded && list.versions.length === 0"
+              v-else-if="list.loaded && entries.length === 0 && !list.next"
               data-testid="history-empty"
               class="p-space-md text-body-sm text-on-surface-variant"
             >
               {{ list.state === 'off' ? t('history.emptyOff') : t('history.empty') }}
             </p>
             <ul v-else-if="list.loaded" class="flex flex-col" data-testid="version-list">
-              <li v-for="version in list.versions" :key="version.id">
+              <li v-for="{ id, version, change } in entries" :key="id">
+                <p
+                  v-if="change"
+                  class="flex flex-col gap-space-xs px-space-md py-space-sm text-on-surface-variant"
+                  data-testid="activity-row"
+                >
+                  <span class="text-label-xs">{{ when(change.at) }}</span>
+                  <span class="break-words text-body-sm">{{ change.text }}</span>
+                </p>
                 <button
+                  v-else-if="version"
                   type="button"
                   :class="[row, version.id === selectedId ? 'bg-surface-container-high' : '']"
                   :aria-current="version.id === selectedId ? 'true' : undefined"
