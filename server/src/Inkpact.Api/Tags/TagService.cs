@@ -1,3 +1,4 @@
+using Inkpact.Api.History;
 using Inkpact.Api.Pages;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -62,7 +63,7 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
     /// either way the request is run again once. Answers with the page's tags as they now are.
     /// </summary>
     public async Task<TagResult<IReadOnlyList<TagDto>>> ChangeTagsAsync(
-        Guid pageId, IReadOnlyList<string>? addNames, IReadOnlyList<Guid>? removeIds, CancellationToken cancellationToken = default)
+        Guid pageId, IReadOnlyList<string>? addNames, IReadOnlyList<Guid>? removeIds, CancellationToken cancellationToken = default, Guid? changedBy = null)
     {
         var add = addNames ?? [];
         var remove = removeIds ?? [];
@@ -105,6 +106,9 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
                 return new TagError(StatusCodes.Status409Conflict, "page_in_trash");
             }
 
+            // The names on the page before and after, by tag: what is recorded is what this really changed.
+            var before = await TagNamesOfAsync(pageId, cancellationToken);
+            var after = before.Where(t => !remove.Contains(t.Key)).ToDictionary();
             if (remove.Count > 0)
             {
                 await db.PageTags.Where(pt => pt.PageId == pageId && remove.Contains(pt.TagId)).ExecuteDeleteAsync(cancellationToken);
@@ -116,7 +120,6 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
                 var existingTags = await db.Tags
                     .Where(t => t.WorkspaceId == page.WorkspaceId && normalizedNames.Contains(t.NormalizedName))
                     .ToDictionaryAsync(t => t.NormalizedName, cancellationToken);
-                var pageTagIds = (await db.PageTags.Where(pt => pt.PageId == pageId).Select(pt => pt.TagId).ToListAsync(cancellationToken)).ToHashSet();
 
                 foreach (var (name, normalized) in cleanedAdd.DistinctBy(a => a.Normalized))
                 {
@@ -133,23 +136,27 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
                         existingTags[normalized] = tag;
                     }
 
-                    if (pageTagIds.Add(tag.Id))
+                    if (after.TryAdd(tag.Id, tag.Name))
                     {
                         db.PageTags.Add(new PageTag { PageId = pageId, TagId = tag.Id });
                     }
                 }
+            }
 
-                try
-                {
-                    await db.SaveChangesAsync(cancellationToken);
-                }
-                catch (DbUpdateException ex) when (attempt == 0 && IsRace(ex))
-                {
-                    // Another page made the same new tag at the same moment, or a rename dropped the unused tag this found:
-                    // the next attempt reads the tags again.
-                    db.ChangeTracker.Clear();
-                    continue;
-                }
+            await PageActivityLog.AddAsync(
+                db, page.WorkspaceId, pageId, changedBy, time.GetUtcNow(),
+                PageActivityLog.Tags(before.Where(t => !after.ContainsKey(t.Key)).Select(t => t.Value), after.Where(t => !before.ContainsKey(t.Key)).Select(t => t.Value)),
+                cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (attempt == 0 && IsRace(ex))
+            {
+                // Another page made the same new tag at the same moment, or a rename dropped the unused tag this found:
+                // the next attempt reads the tags again.
+                db.ChangeTracker.Clear();
+                continue;
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -280,6 +287,13 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
     }
 
     // ---- helpers -------------------------------------------------------------------------------------------------
+
+    /// <summary>The names of the tags on a page, by tag.</summary>
+    private Task<Dictionary<Guid, string>> TagNamesOfAsync(Guid pageId, CancellationToken cancellationToken) =>
+        db.PageTags.AsNoTracking()
+            .Where(pt => pt.PageId == pageId)
+            .Join(db.Tags, pt => pt.TagId, t => t.Id, (_, t) => new { t.Id, t.Name })
+            .ToDictionaryAsync(t => t.Id, t => t.Name, cancellationToken);
 
     /// <summary>The name cleaned by <see cref="TagNames.Clean"/>, or the reason it cannot be one.</summary>
     private static TagError? CheckName(string? raw, string field, out string clean)

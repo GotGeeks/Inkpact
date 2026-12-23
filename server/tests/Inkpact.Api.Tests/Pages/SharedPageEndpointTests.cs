@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Links;
+using Inkpact.Api.History;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
@@ -107,6 +108,68 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
         client.PostJsonAsync($"/api/pages/{pageId}/move", new { parentId });
 
     private Task<Guid?> ParentOfAsync(Guid pageId) => UseDbAsync(db => db.Pages.Where(p => p.Id == pageId).Select(p => p.ParentId).SingleAsync());
+
+    // ---- the history (run 2.7b) ---------------------------------------------------------------------------------------------
+
+    private static readonly ActivityPlace Household = new("page", "Household");
+
+    /// <summary>Where each move and restore in a page's history says it was and went, oldest first.</summary>
+    private static async Task<(ActivityPlace? From, ActivityPlace? To)[]> PlacesAsync(HttpClient client, Guid pageId)
+    {
+        var response = await client.GetAsync($"/api/pages/{pageId}/versions");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain("parentId", Case.Insensitive);
+        var list = (await response.Content.ReadFromJsonAsync<VersionList>())!;
+        return
+        [
+            .. list.Activity.Where(a => a.Kind is PageActivityKinds.Moved or PageActivityKinds.Restored).OrderBy(a => a.At).Select(a => (a.From, a.To)),
+        ];
+    }
+
+    [Fact]
+    public async Task A_page_s_history_names_only_the_places_the_reader_may_see()
+    {
+        var (guest, guestId) = await GuestWithIdAsync(WorkspaceRole.Viewer);
+        var gone = await PageAsync(_admin, null, "Gone");
+        foreach (var parent in new Guid?[] { _outside, null, gone, _notebook })
+        {
+            (await MoveAsync(_admin, _child, parent)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        await UseDbAsync(db => db.Pages.Where(p => p.Id == gone).ExecuteDeleteAsync());
+
+        var (hidden, top) = (ActivityPlace.Hidden, ActivityPlace.Top);
+        var outside = new ActivityPlace("page", "Private");
+        (await PlacesAsync(_admin, _child)).ShouldBe([(Household, outside), (outside, top), (top, hidden), (hidden, Household)]);
+        // Someone with the notebook only: its title, and not that the page was at the top level or under another page.
+        (await PlacesAsync(guest, _child)).ShouldBe([(Household, hidden), (hidden, hidden), (hidden, hidden), (hidden, Household)]);
+
+        // And with the page alone: nothing about where it is.
+        await UseDbAsync(db => db.PageShares.Where(s => s.UserId == guestId).ExecuteDeleteAsync());
+        await ShareAsync(_child, guestId, WorkspaceRole.Editor);
+        (await PlacesAsync(guest, _child)).ShouldAllBe(p => p.From == hidden && p.To == hidden);
+        await UseDbAsync(db => db.PageShares.Where(s => s.UserId == guestId).ExecuteDeleteAsync());
+        (await guest.GetAsync($"/api/pages/{_child}/versions")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_restore_says_where_to_only_when_that_is_not_where_the_page_was()
+    {
+        var (guest, guestId) = await GuestWithIdAsync(WorkspaceRole.Viewer);
+        await ShareAsync(_child, guestId, WorkspaceRole.Viewer);
+        async Task Do(Guid page, string what) => (await _admin.PostJsonAsync($"/api/pages/{page}/{what}", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await Do(_child, "trash");
+        await Do(_child, "restore");
+        await Do(_child, "trash");
+        await Do(_notebook, "trash");
+        await Do(_child, "restore");
+
+        (await PlacesAsync(_admin, _child)).ShouldBe([(null, null), (null, ActivityPlace.Top)]);
+        (await PlacesAsync(guest, _child)).ShouldBe([(null, null), (null, ActivityPlace.Hidden)]);
+        var list = (await _admin.GetFromJsonAsync<VersionList>($"/api/pages/{_child}/versions"))!;
+        list.Activity.Count.ShouldBe(4);
+        list.Activity.ShouldAllBe(a => a.By!.Id == _adminId);
+    }
 
     // ---- reading -------------------------------------------------------------------------------------------------------
 

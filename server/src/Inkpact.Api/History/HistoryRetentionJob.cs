@@ -34,6 +34,7 @@ internal sealed class HistoryRetentionJob(
             after = pages[^1];
         }
 
+        await PruneActivityAsync(workspaceId, cancellationToken);
         var (capDeleted, aboveCap) = await PruneToCapAsync(workspaceId, cancellationToken);
         deleted += capDeleted;
         if (aboveCap)
@@ -131,6 +132,31 @@ internal sealed class HistoryRetentionJob(
 
             beforeTime = batch[^1].CreatedAt;
             beforeId = batch[^1].Id;
+        }
+    }
+
+    /// <summary>Removes what happened longer ago than the last window (run 2.7b). Not thinned within it, and not counted towards the cap.</summary>
+    private async Task PruneActivityAsync(Guid workspaceId, CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await WorkspaceHistoryLock.TakeAsync(db, workspaceId, cancellationToken);
+        var policy = await ReadPolicyAsync(db, workspaceId, cancellationToken);
+        var now = time.GetUtcNow().ToUniversalTime();
+        var expiry = TimeSpan.FromDays(policy.ExpiryDays);
+        if (now - DateTimeOffset.MinValue < expiry)
+        {
+            return;
+        }
+
+        var last = now - expiry;
+        var deleted = await db.PageActivities
+            .Where(a => a.At <= last && db.Pages.Any(p => p.Id == a.PageId && p.WorkspaceId == workspaceId))
+            .ExecuteDeleteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        if (deleted > 0)
+        {
+            logger.LogInformation("Removed {Count} activity rows past the last window for workspace {WorkspaceId}", deleted, workspaceId);
         }
     }
 

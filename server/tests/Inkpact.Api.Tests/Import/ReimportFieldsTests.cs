@@ -747,4 +747,75 @@ public sealed class ReimportFieldsTests(PostgresFixture postgres) : ReimportHarn
         EntriesOf(import).ShouldBeEmpty();
         CountsOf(import).Updated.ShouldBe(1);
     }
+
+    // ---- what the page's history says of it (run 2.7b) --------------------------------------------------------------------
+
+    [Fact]
+    public async Task What_a_re_import_changes_is_in_the_page_s_activity_as_an_import_by_whoever_started_it()
+    {
+        Task<List<PageActivity>> Activity() => UseDbAsync(db => db.PageActivities.AsNoTracking().OrderBy(a => a.At).ToListAsync());
+        await StartAsync();
+        await ImportAsync(Library().Tag("t-work", "Work").NoteTag("plan", "t-work"));
+        // A first import makes pages: nothing changed.
+        (await Activity()).ShouldBeEmpty();
+
+        var import = await ImportAsync(
+            Library(parent: "other", todo: true, due: "1893456000000", completed: "1767225600000").Tag("t-work", "Work").Tag("t-home", "Home").NoteTag("plan", "t-home"));
+
+        var page = await PageOfAsync("plan");
+        var rows = await Activity();
+        rows.Select(a => (a.Kind, a.TagName)).ShouldBe(
+        [
+            (PageActivityKinds.Moved, null), (PageActivityKinds.TodoOn, null), (PageActivityKinds.DueSet, null), (PageActivityKinds.Completed, null),
+            (PageActivityKinds.TagRemoved, "Work"), (PageActivityKinds.TagAdded, "Home"),
+        ]);
+        rows.ShouldAllBe(a => a.PageId == page.Id && a.ByImport && a.UserId == import.UserId);
+        (rows[0].FromParentId, rows[0].ToParentId).ShouldBe(((Guid?)(await PageOfAsync("work")).Id, (Guid?)(await PageOfAsync("other")).Id));
+        rows[2].DueAt.ShouldBe(page.DueAt);
+
+        // The same export again changes nothing.
+        await ImportAsync(
+            Library(parent: "other", todo: true, due: "1893456000000", completed: "1767225600000").Tag("t-work", "Work").Tag("t-home", "Home").NoteTag("plan", "t-home"));
+        (await Activity()).Count.ShouldBe(rows.Count);
+    }
+
+    [Fact]
+    public async Task A_tag_that_a_person_changes_while_the_re_import_runs_is_not_recorded_as_the_import_s()
+    {
+        await StartAsync();
+        await ImportAsync(Library().Tag("t-work", "Work").Tag("t-home", "Home").NoteTag("plan", "t-work"));
+        var page = await PageOfAsync("plan");
+        var (work, home) = (await TagOfAsync("t-work"), await TagOfAsync("t-home"));
+
+        // A person takes "Work" off and puts "Home" on, as Joplin did: their request holds the page's lock and has not ended yet.
+        var import = await UseDbAsync(async db =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlAsync($"select 1 from pages where id = {page.Id} for update");
+            await db.PageTags.Where(t => t.PageId == page.Id && t.TagId == work.Id).ExecuteDeleteAsync();
+            db.PageTags.Add(new PageTag { PageId = page.Id, TagId = home.Id });
+            await db.SaveChangesAsync();
+
+            var running = ImportAsync(Library(title: "Plan B").Tag("t-work", "Work").Tag("t-home", "Home").NoteTag("plan", "t-home"));
+            await WaitUntilSomeoneWaitsForALockAsync();
+            await transaction.CommitAsync();
+            return await running;
+        });
+
+        CountsOf(import).Failed.ShouldBe(0);
+        (await PageOfAsync("plan")).Title.ShouldBe("Plan B");
+        (await TagNamesOfAsync(page.Id)).ShouldBe(["Home"]);
+        (await UseDbAsync(db => db.PageActivities.CountAsync())).ShouldBe(0);
+    }
+
+    private async Task WaitUntilSomeoneWaitsForALockAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (!await UseDbAsync(db => db.Database
+                   .SqlQuery<bool>($"select exists(select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock') as \"Value\"")
+                   .SingleAsync(timeout.Token)))
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+    }
 }

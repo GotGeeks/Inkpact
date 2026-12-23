@@ -36,6 +36,8 @@ public sealed class ReimportTrashTests(PostgresFixture postgres) : ReimportHarne
         plan.DeletedAt.ShouldNotBeNull();
         (await PageOfAsync("other")).DeletedAt.ShouldBeNull();
         EntriesOf(import).ShouldBeEmpty();
+        var activity = (await UseDbAsync(db => db.PageActivities.AsNoTracking().ToListAsync())).ShouldHaveSingleItem();
+        (activity.PageId, activity.Kind, activity.ByImport, activity.UserId).ShouldBe((plan.Id, PageActivityKinds.Trashed, true, import.UserId));
 
         // Restored by hand, it is the person's again: a note that is in Joplin's trash is counted, not looked at.
         var again = await ImportAsync(Library(planDeleted: true));
