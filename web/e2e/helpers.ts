@@ -1,5 +1,5 @@
-import type { APIRequestContext, Locator, Page } from '@playwright/test'
-import { ADMIN } from './credentials'
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test'
+import { ADMIN, SIGNED_OUT } from './credentials'
 import { expect } from './fixtures'
 
 /**
@@ -157,4 +157,34 @@ export async function inviteThroughApi(
   })
   expect(response.status()).toBe(200)
   return new URL(((await response.json()) as { url: string }).url).pathname
+}
+
+/**
+ * Someone new in the workspace the specs share, as an editor, in a browser context of their own; `leave` takes them out of
+ * it again and closes the context, so that its members stay as they were.
+ */
+export async function secondPerson(browser: Browser, admin: Page, name: string, email: string) {
+  const workspaceId = await sharedWorkspaceId(admin.request)
+  const link = await inviteThroughApi(admin, workspaceId, email, 'editor')
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const page = await context.newPage()
+  await page.goto(link)
+  await page.getByLabel('Your name').fill(name)
+  await page.getByLabel('Password').fill('a long passphrase for the second')
+  await page.getByRole('button', { name: 'Create account and join' }).click()
+  await expectHome(page)
+  return {
+    page,
+    leave: async () => {
+      const listed = await admin.request.get(`/api/workspaces/${workspaceId}/members`)
+      const members = (await listed.json()) as { userId: string; email: string }[]
+      const found = members.find((member) => member.email === email)
+      if (found)
+        await admin.request.delete(`/api/workspaces/${workspaceId}/members/${found.userId}`, {
+          headers: await csrf(admin),
+          data: {},
+        })
+      await context.close()
+    },
+  }
 }

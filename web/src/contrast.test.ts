@@ -15,7 +15,7 @@ const sources = import.meta.glob(['./**/*.vue', './**/editorClasses.ts'], {
 const themes = ['light', 'dark'] as const
 type Theme = (typeof themes)[number]
 
-/** The colours that are one value in both themes: the cursors of other people, drawn on the text of either. */
+/** The colours that are one value in both themes: the cursors of other people, drawn on the text of either, and the text on them. */
 const singleValue = /^presence-/
 
 /** A theme colour by its name in style.css ("on-surface") for one theme: `light-dark(light, dark)`, or one value. */
@@ -81,6 +81,11 @@ describe.each(themes)('contrast of the design tokens, %s theme (WCAG 2.2 AA)', (
     ['on-primary-container', 'primary-container'],
     ['on-error-container', 'error-container'],
     ['on-surface', 'surface-container-highest'],
+    // Initials and names of the other people on a page (run 2.7).
+    ['presence-text', 'presence-cursor-1'],
+    ['presence-text', 'presence-cursor-2'],
+    ['presence-text', 'presence-cursor-3'],
+    ['presence-text', 'presence-cursor-4'],
   ])('text %s on %s is at least 4.5:1', (foreground, background) => {
     expect(ratio(foreground, background, theme)).toBeGreaterThanOrEqual(4.5)
   })

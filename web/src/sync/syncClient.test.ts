@@ -1,6 +1,7 @@
+import { removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { errorFrame, FakeSyncHub, syncFrame, textEdit } from '../testing/fakeSyncHub'
+import { errorFrame, FakeSyncHub, presenceFrame, syncFrame, textEdit } from '../testing/fakeSyncHub'
 import { encodeFrame, MessageType } from './protocol'
 import {
   SyncClient,
@@ -1621,6 +1622,97 @@ describe('SyncClient', () => {
       expect(types.at(-2)).toBe(MessageType.Awareness)
       client.destroy()
     })
+  })
+
+  describe('who else is on a page (run 2.7)', () => {
+    const maria = { who: { key: 'm', kind: 'person', name: 'Maria' } }
+    const others = (handle: {
+      awareness: { getStates(): Map<number, unknown>; clientID: number }
+    }) => [...handle.awareness.getStates().keys()].filter((id) => id !== handle.awareness.clientID)
+
+    async function opened() {
+      const started = start()
+      await tick()
+      const handle = started.client.subscribe(page)
+      await tick()
+      return { ...started, handle }
+    }
+
+    it('forgets everyone when the connection goes, and takes the same states again after it', async () => {
+      const { hub, client, handle } = await opened()
+      hub.current.deliver(presenceFrame(page, 7, 4, maria))
+      expect(others(handle)).toEqual([7])
+
+      hub.current.serverClose(1006)
+      expect(others(handle)).toEqual([])
+
+      await tick(250)
+      await tick()
+      // Maria did not move meanwhile: the server sends the state it had, with the clock it had.
+      hub.current.deliver(presenceFrame(page, 7, 4, maria))
+      expect(others(handle)).toEqual([7])
+      client.destroy()
+    })
+
+    it('forgets everyone when it subscribes again on the same connection', async () => {
+      const { hub, client, handle } = await opened()
+      hub.current.deliver(presenceFrame(page, 7, 4, maria))
+      hub.current.deliver(errorFrame(page, 'access_changed'))
+      expect(others(handle)).toEqual([])
+      await tick()
+      expect(handle.state).toBe('synced')
+      hub.current.deliver(presenceFrame(page, 7, 4, maria))
+      expect(others(handle)).toEqual([7])
+      client.destroy()
+    })
+
+    it('says nothing about others: a peer it has not heard from for a while is removed here only', async () => {
+      const { hub, client, handle } = await opened()
+      hub.current.deliver(presenceFrame(page, 7, 4, maria))
+      const before = hub.sent(MessageType.Awareness).length
+
+      // What y-protocols does after thirty seconds without a word from them.
+      removeAwarenessStates(handle.awareness, [7], 'timeout')
+
+      expect(others(handle)).toEqual([])
+      expect(hub.sent(MessageType.Awareness)).toHaveLength(before)
+      client.destroy()
+    })
+
+    it.each(['page_too_large', 'read_only'] as const)(
+      'leaves the others when a change is refused (%s), as it is no longer in step',
+      async (code) => {
+        const { hub, client, handle } = await opened()
+        if (code === 'page_too_large') hub.full.add(page)
+        else hub.readOnly.add(page)
+        handle.awareness.setLocalState({})
+        const before = hub.sent(MessageType.Awareness).length
+
+        textEdit(handle.doc, 'too much')
+        await tick()
+
+        expect(['full', 'blocked']).toContain(handle.state)
+        expect(handle.awareness.getLocalState()).toBeNull()
+        expect(hub.sent(MessageType.Awareness)).toHaveLength(before + 1)
+        client.destroy()
+      },
+    )
+  })
+
+  it('someone whose page is read-only and changes after all leaves the others too (run 2.7)', async () => {
+    const { hub, client } = start()
+    await tick()
+    const handle = client.subscribe(page, { readOnly: true })
+    await tick()
+    handle.awareness.setLocalState({})
+    const before = hub.sent(MessageType.Awareness).length
+
+    textEdit(handle.doc, 'still typing')
+
+    expect(handle.state).toBe('blocked')
+    expect(handle.awareness.getLocalState()).toBeNull()
+    expect(hub.sent(MessageType.Awareness)).toHaveLength(before + 1)
+    client.destroy()
   })
 
   it('a sync frame for a state it already has changes nothing', async () => {

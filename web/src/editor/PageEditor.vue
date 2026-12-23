@@ -14,6 +14,8 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
 import { formatFileSize } from '../fileSize'
+import { nameOf, type Person } from '../presence/people'
+import { usePresence } from '../presence/usePresence'
 import type { EditorSync, GuestEditorContext } from '../sharing/guestSync'
 import { adoptAttachmentIds, uploadAttachment, uploadGuestAttachment } from './attachmentApi'
 import { refreshBrokenLinks, type BrokenLinksOptions } from './brokenLinks'
@@ -49,6 +51,8 @@ const props = defineProps<{
    */
   guest?: GuestEditorContext | null
 }>()
+/** Who else is on the page (run 2.7), for the avatars that the view around the editor shows. */
+const emit = defineEmits<{ presence: [people: readonly Person[]] }>()
 
 const { t, locale } = useI18n()
 const guest = props.guest ?? null
@@ -80,6 +84,18 @@ watch(
   },
 )
 const info = computed(() => sync.pages[props.pageId])
+
+const presence = usePresence({
+  awareness: handle.awareness,
+  state: () => info.value?.state,
+  userId: () => (guest ? null : (auth.user?.id ?? null)),
+})
+watch(presence.people, (people) => emit('presence', people), { immediate: true })
+/** Someone's caret, with the name to show on it. */
+function lookUpCaret(clientId: number) {
+  const person = presence.personOf(clientId)
+  return person && { name: nameOf(person, guest !== null, t), colour: person.colour }
+}
 
 // A page that has not been in step with the server yet may be empty only because its content has not arrived: typing
 // then would land in the first paragraph. Once it has been in step, or its content was saved on this device after a complete
@@ -312,6 +328,7 @@ function attributes() {
 const editor = useEditor({
   extensions: createExtensions({
     doc: handle.doc,
+    presence: { awareness: handle.awareness, look: lookUpCaret },
     placeholder: t('editor.placeholder'),
     checkboxLabel: content.checkboxLabel,
     slash: {
@@ -474,6 +491,7 @@ onBeforeUnmount(() => {
   stopLinkShortcut()
   dropFocusRequest()
   editor.value?.destroy()
+  emit('presence', [])
   sync.close(props.pageId)
 })
 

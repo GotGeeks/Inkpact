@@ -60,6 +60,7 @@ colors:
   presence-cursor-2: '#10B981'
   presence-cursor-3: '#38BDF8'
   presence-cursor-4: '#FBBF24'
+  presence-text: '#1B1B24'
 typography:
   headline-xl:
     fontFamily: Inter
@@ -152,7 +153,8 @@ The palette is rooted in an ultra-deep charcoal slate (`#090A0F`) that minimizes
 - **Named Status Tokens**:
   - `sync-active` (`#10B981`): Conveys real-time, non-blocking operational synchronization.
   - `sync-offline` (`#F59E0B`): Flags disconnected, local-cache fallback operations.
-  - `presence-cursor-*`: A reserved high-contrast palette assigned dynamically to peer sessions to ensure collaborator pointers remain identifiable against dark editor blocks.
+  - `presence-cursor-*`: A reserved high-contrast palette assigned dynamically to peer sessions to ensure collaborator pointers remain identifiable against dark editor blocks. The four are the same in both themes.
+  - `presence-text` (`#1B1B24`): The initials and names on a presence colour, in both themes, 4.5:1 or more on all four (run 2.7).
 
 ## Light theme
 

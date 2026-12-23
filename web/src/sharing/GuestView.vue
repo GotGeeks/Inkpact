@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '../api'
@@ -7,6 +7,8 @@ import AppButton from '../components/AppButton.vue'
 import LanguageSwitch from '../components/LanguageSwitch.vue'
 import PageEditor from '../editor/PageEditor.vue'
 import NoticeToaster from '../layout/NoticeToaster.vue'
+import type { Person } from '../presence/people'
+import PagePresence from '../presence/PagePresence.vue'
 import { useCurrentPageStore } from '../stores/currentPage'
 import { useErrorMessage } from '../errors'
 import { useNotificationsStore } from '../stores/notifications'
@@ -139,6 +141,9 @@ watch(pageIds, (ids) => {
   if (context) context.pageIds = ids
 })
 
+/** Who else has the page open (run 2.7): a guest is told that someone is there, never who. */
+const alsoHere = shallowRef<readonly Person[]>([])
+
 const connected = computed(() => sync?.connection === 'open')
 // Back after the socket was gone: what changed meanwhile (pages made, moved or trashed) is read again.
 let wasOpen = false
@@ -226,9 +231,12 @@ onBeforeUnmount(() => {
         >
           {{ page.title || t('tree.untitled') }}
         </h1>
-        <p class="text-body-sm text-on-surface-variant" data-testid="guest-role">
-          {{ editable ? t('guest.canEdit') : t('guest.canView') }}
-        </p>
+        <div class="flex min-h-11 items-center justify-between gap-space-md md:min-h-9">
+          <p class="text-body-sm text-on-surface-variant" data-testid="guest-role">
+            {{ editable ? t('guest.canEdit') : t('guest.canView') }}
+          </p>
+          <PagePresence :people="alsoHere" seen-by-guest />
+        </div>
         <p
           v-if="!connected && (editable || connectTrouble)"
           role="status"
@@ -237,7 +245,13 @@ onBeforeUnmount(() => {
         >
           {{ connectTrouble ? t('guest.connectTrouble') : t('guest.notConnected') }}
         </p>
-        <PageEditor :key="page.id" :page-id="page.id" :read-only="!editable" :guest="context" />
+        <PageEditor
+          :key="page.id"
+          :page-id="page.id"
+          :read-only="!editable"
+          :guest="context"
+          @presence="alsoHere = $event"
+        />
       </template>
 
       <section v-else class="flex flex-col gap-space-sm" data-testid="guest-not-in-link">

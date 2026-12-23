@@ -49,6 +49,13 @@ A client says it has a page open with an Awareness message, a y-protocols awaren
 
 A client that subscribes gets everyone who is there in one Awareness message after its Sync. When a connection leaves the page, ends or loses access, the server sends the removal.
 
+**What the web client does with it** (`web/src/presence/`, run 2.7):
+
+- It is there while the page is open in a visible tab and in step: it sends `{}`, or `{ cursor }` once the person clicked in the text. A tab that is hidden sends its removal, and is there again when shown; a hidden tab's timers are slowed so much that it would otherwise vanish and return every minute.
+- It sends only its own entry, never what y-protocols says about someone else's.
+- When the connection drops it forgets everyone else at once, their clocks too: the server sends everyone again after the next Sync, with clocks the client has already seen, which y-protocols would ignore.
+- Entries with the same `key` are one person with a caret per device. The person's own other devices are left out. A guest sees "Someone" for everyone, a member sees "Guest" for a guest.
+
 ## How large a page may grow
 
 A page is opened by one Sync that can hold all of its stored bytes (its snapshot and its live updates), so live edits may not take them past what that reply can be (run B.10):
