@@ -314,3 +314,20 @@ export function textEdit(doc: Y.Doc, text: string, at?: number): Uint8Array {
   doc.off('update', listener)
   return update
 }
+
+/** What the server sends when someone came, moved (`state`) or left (`null`): one entry of a y-protocols awareness update. */
+export function presenceFrame(
+  pageId: string,
+  clientId: number,
+  clock: number,
+  state: object | null,
+): Uint8Array {
+  const update = encoding.createEncoder()
+  encoding.writeVarUint(update, 1)
+  encoding.writeVarUint(update, clientId)
+  encoding.writeVarUint(update, clock)
+  encoding.writeVarString(update, JSON.stringify(state))
+  const frame = frameHead(MessageType.Awareness, pageId)
+  encoding.writeVarUint8Array(frame, encoding.toUint8Array(update))
+  return encoding.toUint8Array(frame)
+}

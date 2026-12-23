@@ -6,6 +6,7 @@ import { Placeholder } from '@tiptap/extensions'
 import { mergeAttributes, type Extensions } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import type * as Y from 'yjs'
+import { PresenceCarets, type PresenceCaretsOptions } from '../presence/presenceCarets'
 import { AttachmentFile, AttachmentImage, type AttachmentFileOptions } from './attachmentNodes'
 import { AttachmentAdopt, type AttachmentAdoptOptions } from './attachmentAdopt'
 import { AttachmentUpload, type AttachmentUploadOptions } from './attachmentUpload'
@@ -36,6 +37,8 @@ export interface EditorExtensionsOptions {
    * the preview of a version in the history does, and nothing it does reaches a page.
    */
   doc?: Y.Doc
+  /** Where the others are in the text, and telling them where this person is; without it (most tests) nobody is shown. */
+  presence?: PresenceCaretsOptions
   placeholder: string
   /** The label of a task item's checkbox; the node view calls it for every item. */
   checkboxLabel: (checked: boolean) => string
@@ -73,6 +76,7 @@ export interface EditorExtensionsOptions {
 
 export function createExtensions({
   doc,
+  presence,
   placeholder,
   checkboxLabel,
   slash,
@@ -114,6 +118,7 @@ export function createExtensions({
             field: FIELD,
             ySyncOptions: { onInvalidContent },
           }),
+          ...(presence ? [PresenceCarets.configure(presence)] : []),
         ]
       : []),
     TaskList,

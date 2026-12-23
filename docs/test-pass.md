@@ -215,3 +215,12 @@ Runs 2.1 to 2.10 add their checks here.
 - **The import's reminders:** on the day this ships, the old Joplin to-dos do not all go off. A Joplin to-do due tomorrow reminds you tomorrow.
 - **A shared notebook:** the second person in the household gets no reminder of your to-dos until they turn on their own bell (PR 4). When the share is taken away, their reminder does not arrive.
 - **The bell (PR 4):** on the phone, the bell on a to-do's line is easy to tap and reads "Remind me" with its state to VoiceOver and TalkBack. On the iPhone in Safari, turning it on says this device shows no reminders and leads to Settings, which says to add Inkpact to the home screen. Turned off on the laptop, the phone's overview shows no bell on that to-do after a reload, and no notification arrives at its time.
+
+
+### 2.7: presence (PR 2)
+
+- **Two people:** on the laptop and the phone with two accounts, open one shared page. Each sees the other's initials and caret; the caret keeps its place while both type in the same paragraph. The name above the caret does not cover what you are typing on the phone, and the text does not move when a caret passes.
+- **Coming and going:** lock the phone, and it goes from the laptop; unlock it, and it is back. Aeroplane mode: gone once the server gives up the connection.
+- **A guest:** open an edit link in a private window. The member sees "Guest"; the guest sees "Someone" and no name anywhere.
+- **Both themes:** the four colours are readable, on the caret's name and the initials, and a caret is easy to find on the page.
+- **A screen reader:** the button above the page reads "Also here:" with the names, and a caret in the text is not read out.

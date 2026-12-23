@@ -12,7 +12,8 @@ import { useTreeStore } from '../stores/tree'
 import { jsonResponse } from '../testing/helpers'
 import { typeText } from '../testing/editor'
 import { editorTakesSearchShortcut } from './linkShortcutRegistry'
-import { FakeSyncHub } from '../testing/fakeSyncHub'
+import { FakeSyncHub, presenceFrame } from '../testing/fakeSyncHub'
+import { MessageType } from '../sync/protocol'
 import PageEditor from './PageEditor.vue'
 import { applyFirstParagraph, FIELD } from './firstParagraph'
 
@@ -77,6 +78,43 @@ function type(editor: Editor, text: string) {
     if (!handled) view.dispatch(view.state.tr.insertText(char, from, to))
   }
 }
+
+describe('who else is on the page (run 2.7)', () => {
+  const maria = { who: { key: 'm', kind: 'person', name: 'Maria' } }
+  const last = (w: VueWrapper) =>
+    (w.emitted('presence')!.at(-1)![0] as { name: string | null }[]).map((person) => person.name)
+
+  it('says this person is here once the page is in step, and passes on who else is', async () => {
+    const w = await mountEditor()
+    expect(hub.sent(MessageType.Awareness)).toHaveLength(1)
+    expect(last(w)).toEqual([])
+
+    hub.current.deliver(presenceFrame(pageId, 7, 2, maria))
+    await flushPromises()
+    expect(last(w)).toEqual(['Maria'])
+
+    hub.current.serverClose(1006)
+    await flushPromises()
+    expect(last(w)).toEqual([])
+  })
+
+  it('says nobody is there when the editor goes, and tells the others it left', async () => {
+    const w = await mountEditor()
+    hub.current.deliver(presenceFrame(pageId, 7, 2, maria))
+    await flushPromises()
+
+    // The wrapper forgets its events once it is unmounted.
+    const events = w.emitted('presence')!
+    w.unmount()
+    wrapper = null
+
+    expect(events.at(-1)).toEqual([[]])
+    expect(hub.received.slice(-2).map(({ frame }) => frame.type)).toEqual([
+      MessageType.Awareness,
+      MessageType.Unsubscribe,
+    ])
+  })
+})
 
 describe('PageEditor', () => {
   it('shows what the server has, and what others type afterwards', async () => {

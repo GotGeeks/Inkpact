@@ -10,6 +10,7 @@ import {
   openSidebar,
   openUserMenu,
   pageIdOf,
+  secondPerson,
   rowFor,
   sharedWorkspaceId,
   workspaceWithPage,
@@ -332,6 +333,51 @@ test('the block menu (a mouse) and the toolbar (a touch screen)', async ({ page 
     await expect(page.getByTestId('block-menu')).toBeVisible()
     await scan(page, testInfo, 'block menu')
   }
+})
+
+test('who else is on a page: the initials, their caret and selection, and the open list', async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(120_000)
+  const id = await openNewPage(page, unique(testInfo, 'Together'))
+  const body = page.getByTestId('editor').locator('.ProseMirror')
+  await body.click()
+  await page.keyboard.type('some words to select')
+  const maria = await secondPerson(
+    browser,
+    page,
+    'Maria de Vries',
+    `maria-${unique(testInfo, 'a11y').replaceAll(/\W/g, '')}@example.com`,
+  )
+  await maria.page.goto(`/p/${id}`)
+  const theirs = maria.page.getByTestId('editor').locator('.ProseMirror')
+  await expect(theirs).toContainText('some words to select')
+  await theirs.click()
+  await maria.page.keyboard.press('Control+a')
+
+  const caret = body.getByTestId('presence-caret')
+  await expect(caret).toBeAttached()
+  await expect(page.getByTestId('page-presence')).toBeVisible()
+  await scan(page, testInfo, 'a page with someone else on it')
+  // The row of buttons is aligned to the right: what does not fit sticks out on the left, where nothing scrolls to it.
+  const margin = (await page.getByTestId('editor').boundingBox())!.x
+  const left = async () => (await page.getByTestId('page-presence').boundingBox())!.x
+  expect(await left()).toBeGreaterThanOrEqual(margin)
+  const ahmed = await secondPerson(
+    browser,
+    page,
+    'Ahmed Yilmaz',
+    `ahmed-${unique(testInfo, 'a11y').replaceAll(/\W/g, '')}@example.com`,
+  )
+  await ahmed.page.goto(`/p/${id}`)
+  await expect(page.getByTestId('page-presence')).toHaveAccessibleName(/Ahmed Yilmaz/)
+  expect(await left()).toBeGreaterThanOrEqual(margin)
+  await page.getByTestId('page-presence').click()
+  await expect(page.getByTestId('presence-list')).toContainText('Maria de Vries')
+  await scan(page, testInfo, 'the list of who is on a page')
+  await ahmed.leave()
+  await maria.leave()
 })
 
 test('the table menu', async ({ page }, testInfo) => {

@@ -25,6 +25,8 @@ import { useOfflineStore } from '../stores/offline'
 import { useRecentStore } from '../stores/recent'
 import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
+import type { Person } from '../presence/people'
+import PagePresence from '../presence/PagePresence.vue'
 import SyncStatus from '../sync/SyncStatus.vue'
 import { useHistoryPanel } from '../history/useHistoryPanel'
 import type { RestoreAnswer } from '../history/types'
@@ -351,6 +353,8 @@ async function retryUnavailable() {
   }
 }
 const editor = useTemplateRef<InstanceType<PageEditorComponent>>('editor')
+/** Who else has this page open (run 2.7), as the editor hears it; nobody once the editor is gone. */
+const alsoHere = shallowRef<readonly Person[]>([])
 
 // The history panel (run B.5b): its code is fetched when it is first asked for, and it is open for the page it was opened
 // on. Another page closes it, and so does anything that takes the page away (the panel goes with it, see the template).
@@ -515,9 +519,11 @@ watch(
       </button>
     </div>
 
-    <!-- One line: the buttons keep their size, and on the narrowest phones the status shortens its words. Wrapping would
-         move the page down and up again each time the status changes while someone types. -->
-    <div class="flex items-center justify-end gap-space-sm">
+    <!-- One line: the buttons keep their size, and on the narrowest phones the status shortens its words and the gaps
+         go, so that the initials of who else is here fit too. Wrapping would move the page down and up again each time the
+         status changes while someone types. -->
+    <div class="flex items-center justify-end gap-0 min-[360px]:gap-space-sm">
+      <PagePresence v-if="!localOnly" :people="alsoHere" />
       <FavoriteButton
         v-if="!localOnly && detail"
         :page-id="detail.page.id"
@@ -640,6 +646,7 @@ watch(
       :page-id="shownId"
       :read-only="!canEdit"
       :document="document"
+      @presence="alsoHere = $event"
     />
     <BacklinksPanel v-if="detail" :key="`backlinks-${detail.page.id}`" :page-id="detail.page.id" />
     <!-- When the page goes (not found, failed, offline), the panel goes with it: it must not come back by itself with the

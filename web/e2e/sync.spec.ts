@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { createPageNamed, pageIdOf } from './helpers'
 import { openSyncSocket, sendFrame, socketLog } from './syncSocket'
@@ -5,8 +6,13 @@ import { openSyncSocket, sendFrame, socketLog } from './syncSocket'
 const SUBSCRIBE = 0
 const UPDATE = 2
 const SYNC = 3
+const AWARENESS = 4
 const PING = 5
 const EMPTY_UPDATE = [0, 0]
+
+/** What a tab's own socket got, without who is on the page: the app has the page open too, and says so (run 2.7). */
+const framesOf = async (tab: Page, name: string) =>
+  (await socketLog(tab, name)).frames.filter((frame) => frame.type !== AWARENESS)
 
 // The app's own client is tested in sync-client.spec.ts. This one writes the frames by hand and checks what only a real
 // browser can: that the strict policy lets the app open its own socket (connect-src 'self' must cover ws: and wss:, which
@@ -33,7 +39,7 @@ test('the app opens its own sync socket under the strict policy, and two tabs se
     [other, 'b'],
   ] as const) {
     await expect
-      .poll(async () => (await socketLog(tab, name)).frames.map((frame) => frame.type))
+      .poll(async () => (await framesOf(tab, name)).map((frame) => frame.type))
       .toEqual([SYNC])
   }
 
@@ -42,12 +48,12 @@ test('the app opens its own sync socket under the strict policy, and two tabs se
   await sendFrame(page, 'a', UPDATE, pageId, EMPTY_UPDATE)
 
   await expect
-    .poll(async () => (await socketLog(other, 'b')).frames.at(-1))
+    .poll(async () => (await framesOf(other, 'b')).at(-1))
     .toEqual({ type: UPDATE, pageId, bytes: EMPTY_UPDATE })
   // The sender does not get its own update back.
   await sendFrame(page, 'a', PING)
   await expect.poll(async () => (await socketLog(page, 'a')).pongs).toBe(1)
-  expect((await socketLog(page, 'a')).frames.map((frame) => frame.type)).toEqual([SYNC])
+  expect((await framesOf(page, 'a')).map((frame) => frame.type)).toEqual([SYNC])
   await other.close()
 })
 

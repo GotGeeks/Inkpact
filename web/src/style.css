@@ -56,6 +56,7 @@
   --color-presence-cursor-2: #10b981;
   --color-presence-cursor-3: #38bdf8;
   --color-presence-cursor-4: #fbbf24;
+  --color-presence-text: #1b1b24;
 
   --text-headline-xl: 2rem;
   --text-headline-xl--line-height: 2.5rem;
@@ -117,8 +118,8 @@
 }
 
 /*
- * ProseMirror needs a few rules that cannot be written as classes on the elements it makes itself (the gap cursor and
- * the hidden selection). TipTap would inject them as a <style> element, which the strict policy blocks.
+ * ProseMirror needs a few rules that cannot be written as classes on the elements it makes itself (the gap cursor,
+ * the hidden selection and the empty image it puts after a caret or a chip at the end of a line). TipTap would inject them as a <style> element, which the strict policy blocks.
  */
 @layer components {
   .ProseMirror-hideselection {
@@ -126,6 +127,10 @@
   }
   .ProseMirror-hideselection *::selection {
     background: transparent;
+  }
+  /* Tailwind makes an image a block, which would add a line below that caret or chip. */
+  .ProseMirror-separator {
+    @apply m-0 inline size-0 border-none;
   }
   .ProseMirror-gapcursor {
     @apply pointer-events-none absolute hidden;

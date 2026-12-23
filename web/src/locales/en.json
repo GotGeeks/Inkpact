@@ -495,6 +495,13 @@
     "backlinks": "Linked from {count} page | Linked from {count} pages",
     "backlinksMany": "Linked from more than {count} pages"
   },
+  "presence": {
+    "alsoHere": "Also here: {names}",
+    "more": "+{count}",
+    "title": "Also on this page",
+    "guest": "Guest",
+    "someone": "Someone"
+  },
   "tags": {
     "navLabel": "Tags",
     "link": "Tags",

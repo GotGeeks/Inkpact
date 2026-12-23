@@ -1,5 +1,10 @@
 import * as Y from 'yjs'
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness'
+import {
+  Awareness,
+  applyAwarenessUpdate,
+  encodeAwarenessUpdate,
+  removeAwarenessStates,
+} from 'y-protocols/awareness'
 import {
   decodeFrame,
   encodeFrame,
@@ -267,6 +272,7 @@ export class SyncClient {
       if (origin === remoteOrigin) return
       if (page.readOnly) {
         this.markUnsent(page, true)
+        withdraw(page)
         this.setState(page, 'blocked')
         return
       }
@@ -288,11 +294,11 @@ export class SyncClient {
     ) => {
       // The server closes a connection that sends awareness for a page it does not know.
       if (origin === remoteOrigin || page.state !== 'synced') return
-      this.send(
-        MessageType.Awareness,
-        pageId,
-        encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]),
-      )
+      // Only ever about this client: y-protocols also reports a peer it has not heard from as removed, and one slow
+      // browser would then take that person away for everyone (the server ignores it too).
+      const own = awareness.clientID
+      if (![...added, ...updated, ...removed].includes(own)) return
+      this.send(MessageType.Awareness, pageId, encodeAwarenessUpdate(awareness, [own]))
     }
     doc.on('update', onUpdate)
     awareness.on('update', onAwareness)
@@ -344,6 +350,7 @@ export class SyncClient {
       // sending it, and it is not subscribed again on a reconnect until the person opens it again.
       page.leaving = true
       if (this.isOpen()) this.send(MessageType.Unsubscribe, page.pageId)
+      forgetOthers(page)
       return
     }
     if (page.unconfirmed && (page.state !== 'synced' || !this.isOpen())) {
@@ -559,6 +566,7 @@ export class SyncClient {
 
   private markAllSyncing() {
     for (const page of this.pages.values()) {
+      forgetOthers(page)
       // What was sent but never confirmed may be lost: the next sync sends the difference again.
       if (page.confirmAt !== null) {
         page.confirmAt = null
@@ -766,6 +774,7 @@ export class SyncClient {
         const rejected = page.unconfirmed
         page.confirmAt = null
         if (rejected) this.markUnsent(page, true)
+        forgetOthers(page)
         this.setState(page, 'missing')
         break
       }
@@ -775,6 +784,7 @@ export class SyncClient {
         // discards it.
         page.confirmAt = null
         this.markUnsent(page, true)
+        withdraw(page)
         this.setState(page, 'full')
         break
       }
@@ -785,6 +795,7 @@ export class SyncClient {
         page.readOnly = true
         if (rejected) {
           this.markUnsent(page, true)
+          withdraw(page)
           this.setState(page, 'blocked')
         }
         this.options.onPageChange?.(page.pageId)
@@ -805,6 +816,7 @@ export class SyncClient {
     if (!this.isOpen() || page.leaving || page.state === 'missing') return
     // Nothing more is sent for the page until its new Sync: the server closes a connection that sends to a page it left.
     if (page.state === 'synced') this.setState(page, 'syncing')
+    forgetOthers(page)
     this.send(MessageType.Unsubscribe, page.pageId)
     this.sendSubscribe(page)
   }
@@ -817,6 +829,7 @@ export class SyncClient {
     if (frame.length > MAX_MESSAGE_BYTES) {
       // The server would close the connection, and sending the same change again after the reconnect would do it again.
       this.markUnsent(page, true)
+      withdraw(page)
       this.setState(page, 'tooLarge')
       return
     }
@@ -856,6 +869,25 @@ export class SyncClient {
       return false
     }
   }
+}
+
+/**
+ * Forgets who else is on a page, when the server stops saying it: after a lost connection, or once the page is left. Their
+ * clocks go too: the server sends everyone again after the next Sync, and y-protocols takes no state with a clock it has
+ * seen, so a person who did nothing meanwhile would stay away until they move.
+ */
+function forgetOthers({ awareness }: Page) {
+  const others = [...awareness.meta.keys()].filter((id) => id !== awareness.clientID)
+  for (const id of others) awareness.meta.delete(id)
+  removeAwarenessStates(awareness, others, remoteOrigin)
+}
+
+/**
+ * Tells the others this client left a page it still receives: it holds a change the server refused, so what is on this
+ * screen is no longer the page they see. Before the page's state changes, after which nothing is sent.
+ */
+function withdraw({ awareness }: Page) {
+  if (awareness.getLocalState() !== null) awareness.setLocalState(null)
 }
 
 /**

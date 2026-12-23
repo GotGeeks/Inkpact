@@ -495,6 +495,13 @@
     "backlinks": "Gelinkt vanaf {count} pagina | Gelinkt vanaf {count} pagina's",
     "backlinksMany": "Gelinkt vanaf meer dan {count} pagina's"
   },
+  "presence": {
+    "alsoHere": "Ook hier: {names}",
+    "more": "+{count}",
+    "title": "Ook op deze pagina",
+    "guest": "Gast",
+    "someone": "Iemand"
+  },
   "tags": {
     "navLabel": "Labels",
     "link": "Labels",
