@@ -47,6 +47,34 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
             component: () => import('./settings/SettingsPage.vue'),
           },
           {
+            // The administrator's page (run 2.9): anyone may open the address, the server only answers the administrator.
+            path: 'admin',
+            component: () => import('./admin/AdminPage.vue'),
+            children: [
+              { path: '', name: 'admin', redirect: { name: 'adminPeople' } },
+              {
+                path: 'people',
+                name: 'adminPeople',
+                component: () => import('./admin/PeopleSection.vue'),
+              },
+              {
+                path: 'storage',
+                name: 'adminStorage',
+                component: () => import('./admin/StorageSection.vue'),
+              },
+              {
+                path: 'backups',
+                name: 'adminBackups',
+                component: () => import('./admin/BackupsSection.vue'),
+              },
+              {
+                path: 'log',
+                name: 'adminLog',
+                component: () => import('./admin/SecurityLog.vue'),
+              },
+            ],
+          },
+          {
             // The import's id is in the address, so that a reload shows the same import again.
             path: 'import/joplin/:importId?',
             name: 'import',

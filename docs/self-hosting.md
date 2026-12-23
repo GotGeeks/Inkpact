@@ -60,6 +60,7 @@ Browser storage (the offline copies) is not a backup.
   | `dump_failed` | The database was away, the disk filled up meanwhile, or the database is newer than PostgreSQL 18. To see what `pg_dump` says itself: `docker compose exec app pg_dump -h postgres -U inkpact -d inkpact -f /dev/null` (it asks for the password) |
   | `tool_missing` | The app does not run from its image, and there is no `pg_dump` |
 
+- **The administrator's page** (Administration → Backups, in the account menu) lists the dumps, says why the last one failed, and has **Back up now**. Those you make there are a kind of their own: they do not push out the daily ones. There is no download and no restore on the page, on purpose: a dump holds everyone's notes, and whoever steals a session should not get those.
 - **Settings:** `Backup__Daily` (`true`; `false` turns it off) and `Backup__Keep` (`7`; `0` keeps them all).
 
 ### Backing up at a moment you choose
@@ -151,7 +152,9 @@ The container's own health check uses the second one, so `docker ps` and Unraid'
 
 **The log** (`docker compose logs app`, or Unraid's log viewer) has one line per entry, with the time in UTC. For a log collector (Loki, Graylog), set `Logging__Console__FormatterName: json` on the app: one JSON object per entry. A log line holds ids, counts, codes and durations, never the content of a note, a title, a search, a file name, an address someone typed, or a password. The one exception is the setup code, which is written to the log while there is no account yet. How long logs are kept is Docker's setting (its log driver), not Inkpact's.
 
-**The audit log** (logins, failed logins, exports, password resets) is a table in the database. Events older than 365 days are deleted once a day. `Audit__RetentionDays` changes that; `0` keeps everything.
+**The audit log** (logins, failed logins, exports, password resets) is a table in the database. Events older than 365 days are deleted once a day. `Audit__RetentionDays` changes that; `0` keeps everything. The administrator reads it in the app (Administration → Security log).
+
+**The administrator's page** says it too when the content part is not running, a backup failed or the disk gets full (see "The administrator's page").
 
 ## Adding people
 
@@ -163,6 +166,18 @@ Inkpact sends no email. You invite someone with a link: open the workspace, go t
 - **Only the administrator invites someone new.** Anyone who owns a workspace can invite people who already have an account here; an invite for an address without an account needs the administrator. The answer tells an owner whether an address has an account on your server, which is acceptable because every owner is someone you let in.
 
 Making, revoking and accepting invites are in the audit log, with the workspace.
+
+## The administrator's page
+
+Whoever made the first account finds **Administration** in the account menu. It has a dot when something needs you: a backup that failed or did not come, a disk that gets full, the part that reads pages being away, or changes and pages that Inkpact could not handle. The app looks once per session, and again whenever you open the page. It does not send a message; for that, let a monitor watch `/api/health/ready`.
+
+- **People:** every account, when it was last used, and how it signs in. **Sign out everywhere** ends someone's sessions; they can sign in again.
+- **Block** does more: the person is out on every device within seconds, and does not get in again with a password, the identity provider or a link they made themselves. Their share links and open invites stop working. Their notes stay, and so does what they shared with people who have an account. **Unblock** gives everything back. A device that is offline keeps its copy until it reaches the server.
+- **Storage:** how large the database, the files and the backups are, how much room the disk has, and whose it is. What is in a workspace counts for its owner. Below it are the changes Inkpact refused because it could not read them; they do no harm.
+- **Backups:** see "What the app does by itself".
+- **Security log:** who signed in, what failed, what was shared, by person and by kind.
+
+**The page does not show what people write.** You see the name of a workspace or the title of a page only when you can open it in the app anyway; otherwise it says "a workspace of" its owner. Keep in mind that whoever runs the server can always read its database: the page only makes sure that you do not read along by accident.
 
 ## A forgotten password
 
@@ -233,7 +248,7 @@ As long as passwords work, someone who has yours gets past the two-factor of you
 
 ### Good to know
 
-- **Someone you remove at the provider stays signed in to Inkpact,** for up to 30 days after they last used it, and a password they have here keeps working. Setting a new password for them with `reset-password` ends their sessions and the old password.
+- **Someone you remove at the provider stays signed in to Inkpact,** for up to 30 days after they last used it, and a password they have here keeps working. **Block** them on the administrator's page as well: that ends their sessions at once and keeps them out, whichever way they try.
 - **Another issuer means that everyone links again.** Inkpact knows a person by the provider's address and their id there. Another provider, another domain, or in Authentik another slug for the application, makes them someone new. If you can, turn passwords on before such a change. Whoever has no password needs one from `reset-password`; then they sign in and link.
 - **Signing out of Inkpact** does not sign you out at the provider.
 

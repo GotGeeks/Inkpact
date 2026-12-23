@@ -1,4 +1,5 @@
 import { vi, type Mock } from 'vitest'
+import type { Attention } from '../admin/types'
 import { jsonResponse } from './helpers'
 import type { SearchResponse } from '../search/types'
 import type { OpenInvite } from '../settings/invites'
@@ -130,6 +131,8 @@ export function fakeTree(
     isAdmin?: boolean
     /** What `/api/version` answers; version 0.1.0 without an update without it. */
     version?: VersionInfo
+    /** What needs the administrator, as the menu reads it (`/api/admin/status`); nothing without it. */
+    attention?: Attention[]
     /** The person's other workspaces, after `workspace` in the list; none without it. */
     otherWorkspaces?: OtherWorkspace[]
     /** The open workspace's open invites; none without it. */
@@ -238,6 +241,13 @@ export function fakeTree(
           200,
           initial.version ?? { version: '0.1.0', development: false, update: null },
         )
+      if (path === '/api/admin/status')
+        return jsonResponse(200, {
+          version: '0.1.0',
+          development: false,
+          update: null,
+          attention: initial.attention ?? [],
+        })
       if (path === `/api/workspaces/${workspace.id}/pages`)
         return jsonResponse(200, { treeVersion: 1, pages, shares })
       if (path === `/api/workspaces/${workspace.id}/trash`) return jsonResponse(200, trash)

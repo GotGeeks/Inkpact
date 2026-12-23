@@ -27,6 +27,14 @@ export function useDocumentTitle() {
         return current.missing ? t('guest.endedTitle') : current.title || t('tree.untitled')
       case 'trash':
         return t('trash.title')
+      case 'adminPeople':
+        return t('admin.people.title')
+      case 'adminStorage':
+        return t('admin.storage.title')
+      case 'adminBackups':
+        return t('admin.backups.title')
+      case 'adminLog':
+        return t('admin.log.title')
       case 'import':
         return t('import.title')
       case 'login':

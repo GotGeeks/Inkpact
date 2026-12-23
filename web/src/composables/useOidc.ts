@@ -28,6 +28,7 @@ const CODES = [
   'oidc_already_linked',
   'oidc_session_changed',
   'invite_not_open',
+  'account_blocked',
 ]
 
 /**
