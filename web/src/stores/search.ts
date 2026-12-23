@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ApiError, api } from '../api'
 import type { SearchHit, SearchResponse } from '../search/types'
 import { useTreeStore } from './tree'
@@ -21,6 +21,11 @@ export type PaletteScope = 'pages' | 'tags' | 'commands'
 export const useSearchStore = defineStore('search', () => {
   const tree = useTreeStore()
 
+  /**
+   * Whether there is a workspace to search. Not yet while the app loads, and `show` does nothing then: a button that
+   * opens the search is disabled until there is one, so a click is never lost.
+   */
+  const available = computed(() => tree.workspace !== null)
   const open = ref(false)
   const scope = ref<PaletteScope>('pages')
   const helpOpen = ref(false)
@@ -39,7 +44,7 @@ export const useSearchStore = defineStore('search', () => {
   let latest = 0
 
   function show(nextScope: PaletteScope = 'pages') {
-    if (!tree.workspace) return
+    if (!available.value) return
     if (open.value) {
       if (nextScope !== scope.value) setScope(nextScope)
       return
@@ -169,6 +174,7 @@ export const useSearchStore = defineStore('search', () => {
   }
 
   return {
+    available,
     open,
     scope,
     helpOpen,
