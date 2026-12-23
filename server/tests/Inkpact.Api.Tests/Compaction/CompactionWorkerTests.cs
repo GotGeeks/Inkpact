@@ -136,6 +136,7 @@ public class CompactionWorkerTests(PostgresFixture postgres, YjsSidecarFixture y
 
         // The broken page is first in line, and does not stop the round.
         (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(1, 0, 0, 1, false));
+        Failures.Current.ShouldBe([new FailingPage(broken, 1, Start)]);
         (await ReadStoredAsync(fine)).Snapshot.ShouldNotBeNull();
 
         // Within the first hour it is not tried again, however new updates arrive.
@@ -150,6 +151,76 @@ public class CompactionWorkerTests(PostgresFixture postgres, YjsSidecarFixture y
         (await worker.RunRoundAsync(default)).Failed.ShouldBe(0);
         Clock.Advance(TimeSpan.FromMinutes(2));
         (await worker.RunRoundAsync(default)).Failed.ShouldBe(1);
+        Failures.Current.ShouldBe([new FailingPage(broken, 3, Start)]); // for the administrator's page (run 2.9)
+    }
+
+    [Fact]
+    public async Task A_sidecar_or_a_database_that_is_away_is_not_the_pages_fault_unless_it_happens_every_time()
+    {
+        Options.UpdateThreshold = 1;
+        var page = await AddPageAsync();
+        await AppendBulkAsync(page, Stream().Take(5));
+        Exception? trouble = new YjsUnavailableException("away");
+        var codec = Substitute.For<IYjsCodec>();
+        codec.CompactAsync(default!, default).ReturnsForAnyArgs(call =>
+            trouble is not null ? Task.FromException<YjsCompaction>(trouble) : Codec.CompactAsync(call.ArgAt<IReadOnlyList<byte[]>>(0), call.ArgAt<CancellationToken>(1)));
+        var worker = CreateWorker(codec);
+
+        (await worker.RunRoundAsync(default)).SidecarUnavailable.ShouldBeTrue();
+        Failures.Current.ShouldBeEmpty();
+        Clock.Advance(TimeSpan.FromDays(1));
+        trouble = new TransientFailure();
+        (await worker.RunRoundAsync(default)).Failed.ShouldBe(1);
+        Failures.Current.ShouldBeEmpty();
+        Clock.Advance(TimeSpan.FromDays(1));
+        await worker.RunRoundAsync(default);
+        Failures.Current.ShouldBe([new FailingPage(page, 3, Start)]);
+
+        // It works again: nothing is left of it.
+        trouble = null;
+        Clock.Advance(TimeSpan.FromDays(1));
+        (await worker.RunRoundAsync(default)).Compacted.ShouldBe(1);
+        Failures.Current.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_sidecar_that_does_not_run_for_days_is_no_pages_fault()
+    {
+        Options.UpdateThreshold = 1;
+        var page = await AddPageAsync();
+        await AppendBulkAsync(page, Stream().Take(5));
+        using var sidecar = YjsSidecars.Create(); // never started, as when Node is missing
+        var worker = CreateWorker(sidecar);
+
+        for (var day = 0; day < 5; day++)
+        {
+            (await worker.RunRoundAsync(default)).SidecarUnavailable.ShouldBeTrue();
+            Clock.Advance(TimeSpan.FromDays(2));
+        }
+
+        Failures.Current.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_page_that_someone_else_compacts_is_no_longer_failing()
+    {
+        Options.UpdateThreshold = 1;
+        var page = await AddPageAsync();
+        await AppendBulkAsync(page, Stream().Take(5));
+        var codec = Substitute.For<IYjsCodec>();
+        codec.CompactAsync(default!, default).ThrowsAsyncForAnyArgs(new YjsRejectedException("bad"));
+        (await CreateWorker(codec).RunRoundAsync(default)).Failed.ShouldBe(1);
+        Failures.Current.Count.ShouldBe(1);
+
+        // As a restore and an import do. The page's log is empty after it, so the worker does not come by again.
+        (await CreateCompactor().CompactAsync(page, default)).ShouldBe(CompactionResult.Compacted);
+
+        Failures.Current.ShouldBeEmpty();
+    }
+
+    private sealed class TransientFailure() : System.Data.Common.DbException("away")
+    {
+        public override bool IsTransient => true;
     }
 
     [Fact]

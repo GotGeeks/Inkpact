@@ -342,6 +342,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             // The full-history check reads one page's archive in order; the purge finds the old rows.
             archived.HasIndex(a => new { a.PageId, a.Seq });
             archived.HasIndex(a => a.ArchivedAt);
+            // The refused ones are a handful among very many (run 2.9: the administrator's page counts and lists them).
+            archived.HasIndex(a => a.RefusedAt).HasFilter("refused_at IS NOT NULL");
         });
 
         modelBuilder.Entity<Attachment>(attachment =>

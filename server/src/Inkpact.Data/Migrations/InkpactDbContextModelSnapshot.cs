@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223141206_AddUserBlockedAt";
+    public override string LastMigrationId => "20261223161518_AddRefusedIndex";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -63,6 +63,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("ArchivedAt")
                     .HasDatabaseName("ix_page_updates_archive_archived_at");
+
+                b.HasIndex("RefusedAt")
+                    .HasDatabaseName("ix_page_updates_archive_refused_at")
+                    .HasFilter("refused_at IS NOT NULL");
 
                 b.HasIndex("UserId")
                     .HasDatabaseName("ix_page_updates_archive_user_id");

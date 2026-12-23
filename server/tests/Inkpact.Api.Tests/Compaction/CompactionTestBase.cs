@@ -32,6 +32,8 @@ public abstract class CompactionTestBase(PostgresFixture postgres, YjsSidecarFix
 
     protected CompactionRequests Requests { get; } = new();
 
+    protected CompactionFailures Failures => field ??= new(Clock);
+
     protected Guid UserId { get; private set; }
 
     protected Guid WorkspaceId { get; private set; }
@@ -52,7 +54,7 @@ public abstract class CompactionTestBase(PostgresFixture postgres, YjsSidecarFix
     }
 
     protected Compactor CreateCompactor(IYjsCodec? codec = null, ICompactionHooks? hooks = null) =>
-        new(Factory, codec ?? Codec, hooks ?? Hooks, Options, Clock, CompactorLog);
+        new(Factory, codec ?? Codec, hooks ?? Hooks, Failures, Options, Clock, CompactorLog);
 
     protected CompactionWorker CreateWorker(IYjsCodec? codec = null, ILogger<CompactionWorker>? logger = null) =>
         new(Factory, CreateCompactor(codec), Requests, CreatePurge(), Options, Clock, logger ?? NullLogger<CompactionWorker>.Instance);

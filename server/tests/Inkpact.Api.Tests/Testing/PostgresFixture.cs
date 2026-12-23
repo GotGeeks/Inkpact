@@ -75,7 +75,8 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using var admin = new NpgsqlConnection(container.GetConnectionString());
         await admin.OpenAsync();
         var sql = template is null ? $"CREATE DATABASE {name}" : $"CREATE DATABASE {name} TEMPLATE {template}";
-        await using var command = new NpgsqlCommand(sql, admin);
+        // Longer than the default 30 seconds: a slow machine in CI needed more with every class making databases at once.
+        await using var command = new NpgsqlCommand(sql, admin) { CommandTimeout = 180 };
         await command.ExecuteNonQueryAsync();
     }
 
