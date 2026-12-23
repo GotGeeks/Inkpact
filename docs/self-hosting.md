@@ -121,7 +121,7 @@ The container's own health check uses the second one, so `docker ps` and Unraid'
 Inkpact sends no email. You invite someone with a link: open the workspace, go to **Settings → This workspace → Invite someone**, enter their address and a role (an editor reads and changes pages, a viewer only reads them), and choose **Create invite link**.
 
 - **The link is a key.** Send it as you would send a password, in a message only they read. It works once, only for that address, for seven days, and it is shown only once. **Open invites**, below the form, lists the invites that can still be used; **Revoke** makes a link useless at once.
-- **Someone without an account** makes one on the link's page: their name and a password (the address is the invite's). They get their own private workspace too, and the shared one opens.
+- **Someone without an account** makes one on the link's page: their name and a password (the address is the invite's). With an identity provider set, they can continue with that instead of a password (see "Signing in with Authentik, Authelia or Keycloak"). They get their own private workspace too, and the shared one opens.
 - **Someone with an account** signs in from the link's page and joins. Signed in as another account, the page says which address the invite is for.
 - **Only the administrator invites someone new.** Anyone who owns a workspace can invite people who already have an account here; an invite for an address without an account needs the administrator. The answer tells an owner whether an address has an account on your server, which is acceptable because every owner is someone you let in.
 
@@ -141,6 +141,77 @@ It asks for the new password twice, without showing it (12 to 128 characters). O
 - `--password-stdin` reads it from standard input, for a script. The password is never given as an argument, where the shell's history and the process list would keep it.
 
 The account is signed out everywhere, and a login lockout of that address is cleared. A browser that still has a page open stops syncing within five minutes and then asks to sign in. The command needs the app to have started once on this version: it refuses a database with a migration waiting.
+
+## Signing in with Authentik, Authelia or Keycloak
+
+If you run an identity provider, people can sign in to Inkpact with it. It has to speak OpenID Connect, as these three do. Without the settings below there is no button and nothing changes.
+
+**1. Make a client at the provider,** with this redirect address, exactly:
+
+```
+https://<your Inkpact address>/api/auth/oidc/callback
+```
+
+- **Authentik:** Applications → Create with provider, type OAuth2/OpenID. Choose the client type *Confidential*, the redirect address as *Strict*, and a **signing key**: without one Authentik signs with the client secret, and Inkpact refuses that. The address for the setting below is `https://<authentik>/application/o/<slug>/`, with the slug of the application.
+- **Authelia:** a client under `identity_providers.oidc.clients`. The address for the setting below is Authelia's own, `https://<authelia>`. Inkpact gets the plain secret, and Authelia's configuration its hash:
+
+  ```yaml
+  - client_id: inkpact
+    client_name: Inkpact
+    client_secret: '$pbkdf2-sha512$...' # the hash
+    redirect_uris:
+      - https://<your Inkpact address>/api/auth/oidc/callback
+    scopes: [openid]
+    token_endpoint_auth_method: client_secret_post # needed: Inkpact sends the secret this way
+    authorization_policy: two_factor
+  ```
+
+- **Keycloak:** Clients → Create client, type OpenID Connect, with *Client authentication* on and *Standard flow* as the only flow. The secret is on the client's Credentials tab. The address for the setting below is `https://<keycloak>/realms/<realm>`.
+
+Inkpact asks for the scope `openid` only: it wants to know who someone is, not their name or address.
+
+**2. Set these on the container,** and restart it:
+
+| Setting | What |
+| --- | --- |
+| `Oidc__Authority` | The provider's address, as above. It must be `https://` |
+| `Oidc__ClientId`, `Oidc__ClientSecret` | The client you made |
+| `Oidc__Name` | Optional, what the button says: `Authentik` makes it "Continue with Authentik" |
+
+In `docker-compose.yml` they are there as comments, with the secret in `.env`; in the Unraid template they are under the advanced settings; with a PostgreSQL you already run they are the `OIDC_` lines of `deploy/.env`. With only some of the first three set, the app stops and says which one is missing.
+
+**The container must reach the provider at the same address as your browser,** with a certificate it trusts (one from Let's Encrypt is fine, one you signed yourself is not).
+
+**3. Link your account,** once: sign in with your password, go to **Settings → Your account → Signing in with …**, and choose **Link with …**. From then on the button on the login page signs you in. Everyone who has an account does this for themselves. Inkpact never links by email address, as whoever can choose their address at the provider could then take over someone's account.
+
+**Someone new** still needs an invite: being known to your provider is not enough. On the invite's page they can continue with the provider instead of choosing a password.
+
+### Turning passwords off
+
+As long as passwords work, someone who has yours gets past the two-factor of your provider. With `Auth__PasswordLogin` on `'false'` the provider is the only way in.
+
+- **Link the administrator's account first.** While it is not linked, the app writes a warning to its log at every start.
+- **The way back is the setting:** put it on `'true'` and restart, and passwords work again. Someone who joined with the button never had one: give them one with `reset-password` (see "A forgotten password").
+- People who are signed in stay signed in.
+
+### Good to know
+
+- **Someone you remove at the provider stays signed in to Inkpact,** for up to 30 days after they last used it, and a password they have here keeps working. Setting a new password for them with `reset-password` ends their sessions and the old password.
+- **Another issuer means that everyone links again.** Inkpact knows a person by the provider's address and their id there. Another provider, another domain, or in Authentik another slug for the application, makes them someone new. If you can, turn passwords on before such a change. Whoever has no password needs one from `reset-password`; then they sign in and link.
+- **Signing out of Inkpact** does not sign you out at the provider.
+
+**When the button does not work,** the log has a line with the reason:
+
+| In the log | What to look at |
+| --- | --- |
+| `provider_unreachable`, `provider_timeout` | The container cannot reach the provider at that address, or does not trust its certificate |
+| `provider_error invalid_client` | The client ID or secret is wrong, or Authelia's client has no `client_secret_post` |
+| Anything that starts with `signature_` | In Authentik, no signing key is chosen |
+| `issuer_invalid` | `Oidc__Authority` is not the address the provider gives itself |
+| `token_expired_or_clock_wrong` | The clocks of the two servers differ |
+| `browser_unknown` | The proxy does not say that the browser uses HTTPS (see "Behind a reverse proxy"), or the browser blocks cookies |
+
+An error that the provider shows on its own page, before you come back, is nearly always the redirect address.
 
 ## Version history
 

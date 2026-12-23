@@ -126,6 +126,61 @@
     Mask="false"></Config>
 
   <Config
+    Name="Identity provider"
+    Target="Oidc__Authority"
+    Default=""
+    Mode=""
+    Description="To sign in with your own Authentik, Authelia or Keycloak: its address, such as https://auth.example.org/application/o/inkpact/. Fill in the client ID and secret too; all three empty means off. The redirect address to give the provider is https://your-inkpact-address/api/auth/oidc/callback. The guide: https://github.com/GotGeeks/Inkpact/blob/main/docs/self-hosting.md#signing-in-with-authentik-authelia-or-keycloak"
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false"></Config>
+
+  <Config
+    Name="Identity provider: client ID"
+    Target="Oidc__ClientId"
+    Default=""
+    Mode=""
+    Description="The client ID your identity provider gave for Inkpact."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false"></Config>
+
+  <Config
+    Name="Identity provider: client secret"
+    Target="Oidc__ClientSecret"
+    Default=""
+    Mode=""
+    Description="The client secret your identity provider gave for Inkpact."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="true"></Config>
+
+  <Config
+    Name="Identity provider: name"
+    Target="Oidc__Name"
+    Default=""
+    Mode=""
+    Description="What the button on the login page calls it: Authentik makes it Continue with Authentik. Empty: Continue with single sign-on."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false"></Config>
+
+  <Config
+    Name="Password login"
+    Target="Auth__PasswordLogin"
+    Default="true"
+    Mode=""
+    Description="false: people sign in through the identity provider only, and no password works any more. Link the administrator's account under Settings first. Set it back to true when the provider is gone."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">true</Config>
+
+  <Config
     Name="Largest file"
     Target="Attachments__MaxFileSize"
     Default="52428800"

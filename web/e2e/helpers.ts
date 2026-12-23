@@ -159,6 +159,19 @@ export async function inviteThroughApi(
   return new URL(((await response.json()) as { url: string }).url).pathname
 }
 
+/** Takes someone out of the workspace the specs share again. */
+export async function removeFromShared(admin: Page, email: string) {
+  const workspaceId = await sharedWorkspaceId(admin.request)
+  const listed = await admin.request.get(`/api/workspaces/${workspaceId}/members`)
+  const members = (await listed.json()) as { userId: string; email: string }[]
+  const found = members.find((member) => member.email === email)
+  if (!found) return
+  await admin.request.delete(`/api/workspaces/${workspaceId}/members/${found.userId}`, {
+    headers: await csrf(admin),
+    data: {},
+  })
+}
+
 /**
  * Someone new in the workspace the specs share, as an editor, in a browser context of their own; `leave` takes them out of
  * it again and closes the context, so that its members stay as they were.
@@ -176,14 +189,7 @@ export async function secondPerson(browser: Browser, admin: Page, name: string, 
   return {
     page,
     leave: async () => {
-      const listed = await admin.request.get(`/api/workspaces/${workspaceId}/members`)
-      const members = (await listed.json()) as { userId: string; email: string }[]
-      const found = members.find((member) => member.email === email)
-      if (found)
-        await admin.request.delete(`/api/workspaces/${workspaceId}/members/${found.userId}`, {
-          headers: await csrf(admin),
-          data: {},
-        })
+      await removeFromShared(admin, email)
       await context.close()
     },
   }

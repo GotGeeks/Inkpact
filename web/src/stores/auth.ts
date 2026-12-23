@@ -10,10 +10,19 @@ export interface CurrentUser {
   isAdmin: boolean
 }
 
+/** The identity provider people can sign in through (run 2.8), by the name its button gets. */
+export interface OidcProvider {
+  name: string | null
+}
+
 export interface AuthState {
   setupRequired: boolean
   user: CurrentUser | null
   csrfToken: string | null
+  /** Null, or not there on an older server: there is no provider. */
+  oidc?: OidcProvider | null
+  /** Whether a password signs anyone in; it does unless the server says it does not. */
+  passwordLogin?: boolean
 }
 
 export interface SetupForm {
@@ -28,6 +37,8 @@ export const useAuthStore = defineStore('auth', () => {
   const loaded = ref(false)
   const setupRequired = ref(false)
   const user = ref<CurrentUser | null>(null)
+  const oidc = ref<OidcProvider | null>(null)
+  const passwordLogin = ref(true)
   const offline = ref(false)
   const offlineUserId = ref<string | null>(null)
   const offlineIdentityFailed = ref(false)
@@ -35,6 +46,8 @@ export const useAuthStore = defineStore('auth', () => {
   function acceptState(state: AuthState) {
     setupRequired.value = state.setupRequired
     user.value = state.user
+    oidc.value = state.oidc ?? null
+    passwordLogin.value = state.passwordLogin ?? true
     setCsrfToken(state.csrfToken)
     offlineIdentityFailed.value = !writeOfflineIdentity(state.user?.id ?? null)
     offlineUserId.value = null
@@ -69,15 +82,26 @@ export const useAuthStore = defineStore('auth', () => {
     await load()
   }
 
+  /** Signed out, and nothing else about the server changed. */
+  function acceptSignedOut() {
+    acceptState({
+      setupRequired: setupRequired.value,
+      user: null,
+      csrfToken: null,
+      oidc: oidc.value,
+      passwordLogin: passwordLogin.value,
+    })
+  }
+
   async function logout() {
     await api('POST', '/api/auth/logout')
-    acceptState({ setupRequired: setupRequired.value, user: null, csrfToken: null })
+    acceptSignedOut()
     await load()
   }
 
   async function logoutEverywhere() {
     await api('POST', '/api/auth/logout-everywhere')
-    acceptState({ setupRequired: setupRequired.value, user: null, csrfToken: null })
+    acceptSignedOut()
     await load()
   }
 
@@ -85,6 +109,8 @@ export const useAuthStore = defineStore('auth', () => {
     loaded,
     setupRequired,
     user,
+    oidc,
+    passwordLogin,
     offline,
     offlineUserId,
     offlineIdentityFailed,

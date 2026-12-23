@@ -114,6 +114,28 @@ export function useErrorMessage() {
         return t('errors.current_password_invalid')
       case 'password_unchanged':
         return t('errors.password_unchanged')
+      case 'oidc_unavailable':
+        return t('errors.oidc_unavailable')
+      case 'oidc_cancelled':
+        return t('errors.oidc_cancelled')
+      case 'oidc_expired':
+        return t('errors.oidc_expired')
+      case 'oidc_failed':
+        return t('errors.oidc_failed')
+      case 'oidc_not_linked':
+        return t('errors.oidc_not_linked')
+      case 'oidc_in_use':
+        return t('errors.oidc_in_use')
+      case 'oidc_already_linked':
+        return t('errors.oidc_already_linked')
+      case 'oidc_session_changed':
+        return t('errors.oidc_session_changed')
+      case 'oidc_only_way_in':
+        return t('errors.oidc_only_way_in')
+      case 'password_login_off':
+        return t('errors.password_login_off')
+      case 'password_not_set':
+        return t('errors.password_not_set')
       case 'forbidden':
         return t('errors.forbidden')
       case 'not_found':

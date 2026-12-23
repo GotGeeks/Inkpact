@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ApiError } from '../api'
+import AppButton from '../components/AppButton.vue'
 import AuthLayout from '../components/AuthLayout.vue'
+import OrDivider from '../components/OrDivider.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
+import { useOidc } from '../composables/useOidc'
 import { useErrorMessage } from '../errors'
 import { safeRedirect } from '../router'
 import { useAuthStore } from '../stores/auth'
@@ -14,25 +17,57 @@ const { t } = useI18n()
 const message = useErrorMessage()
 const auth = useAuthStore()
 const router = useRouter()
+const oidc = useOidc()
 
 const email = ref('')
 const password = ref('')
 const error = ref('')
 const busy = ref(false)
 
+// Back from the identity provider without being signed in (run 2.8): why.
+onMounted(() => {
+  const code = oidc.takeCode()
+  if (!code) return
+  error.value =
+    code === 'oidc_not_linked' && !auth.passwordLogin
+      ? t('login.notLinkedNoPasswords')
+      : oidc.messageFor(code)
+})
+
+function show(caught: unknown) {
+  error.value = message(
+    caught instanceof ApiError ? caught.code : 'unknown',
+    caught instanceof ApiError ? caught.retryAfterSeconds : undefined,
+  )
+}
+
+/** To the provider, and from there back to where the person was going. Only our own router decides where that is. */
+async function signInAtProvider() {
+  if (busy.value || oidc.leaving.value) return
+  error.value = ''
+  try {
+    await oidc.start('/api/auth/oidc/start', {
+      redirect: safeRedirect(router.currentRoute.value.query.redirect),
+    })
+  } catch (caught) {
+    show(caught)
+  }
+}
+
 async function submit() {
-  if (busy.value) return
+  if (busy.value || oidc.leaving.value) return
   busy.value = true
   error.value = ''
   try {
     await auth.login(email.value, password.value)
     await router.replace(safeRedirect(router.currentRoute.value.query.redirect) ?? { name: 'home' })
   } catch (caught) {
-    error.value = message(
-      caught instanceof ApiError ? caught.code : 'unknown',
-      caught instanceof ApiError ? caught.retryAfterSeconds : undefined,
-    )
+    show(caught)
     password.value = ''
+    // Turned off since this page was opened: it is read again, and shows the way in that there is.
+    if (caught instanceof ApiError && caught.code === 'password_login_off') {
+      await auth.load().catch(() => undefined)
+    }
   } finally {
     busy.value = false
   }
@@ -41,14 +76,14 @@ async function submit() {
 
 <template>
   <AuthLayout :title="t('login.title')" :intro="t('app.tagline')">
-    <form class="flex flex-col gap-space-lg" @submit.prevent="submit">
-      <p
-        v-if="error"
-        role="alert"
-        class="rounded border border-error bg-error-container p-space-md text-body-sm text-on-error-container"
-      >
-        {{ error }}
-      </p>
+    <p
+      v-if="error"
+      role="alert"
+      class="rounded border border-error bg-error-container p-space-md text-body-sm text-on-error-container"
+    >
+      {{ error }}
+    </p>
+    <form v-if="auth.passwordLogin" class="flex flex-col gap-space-lg" @submit.prevent="submit">
       <TextField
         id="email"
         v-model="email"
@@ -67,5 +102,17 @@ async function submit() {
       />
       <SubmitButton :busy="busy">{{ t('login.submit') }}</SubmitButton>
     </form>
+    <template v-if="auth.oidc">
+      <OrDivider v-if="auth.passwordLogin" />
+      <AppButton
+        :variant="auth.passwordLogin ? 'outline' : 'primary'"
+        :disabled="busy || oidc.leaving.value"
+        :aria-busy="oidc.leaving.value ? 'true' : undefined"
+        data-testid="oidc-sign-in"
+        @click="signInAtProvider"
+      >
+        {{ oidc.label.value }}
+      </AppButton>
+    </template>
   </AuthLayout>
 </template>

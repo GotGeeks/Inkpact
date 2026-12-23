@@ -5,8 +5,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AuthLayout from '../components/AuthLayout.vue'
+import OrDivider from '../components/OrDivider.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
+import { useOidc } from '../composables/useOidc'
 import { useErrorMessage } from '../errors'
 import { useSignOut } from '../layout/signOut'
 import { loginRoute } from '../router'
@@ -17,7 +19,8 @@ import { useTreeStore } from '../stores/tree'
  * An invite link, `/invite/:token` (run 2.1), outside the app's shell like login and setup. It says who invites the person
  * to which workspace, and then, by case: the account form (no account for the address yet), "Sign in to accept" (an
  * account, signed out), "Join" (signed in as that account), or which address it is for (signed in as another). An invite
- * that is expired, used, withdrawn or unknown says what happened. After joining, the shared workspace opens.
+ * that is expired, used, withdrawn or unknown says what happened. After joining, the shared workspace opens. Someone new can
+ * also continue with the identity provider instead of a password (run 2.8), and comes back here from it.
  */
 interface InviteDetails {
   state: 'open' | 'expired' | 'used'
@@ -36,6 +39,7 @@ const tree = useTreeStore()
 const route = useRoute()
 const router = useRouter()
 const signOut = useSignOut()
+const oidc = useOidc()
 
 const token = computed(() => String(route.params.token ?? ''))
 const path = () => `/api/invites/${encodeURIComponent(token.value)}`
@@ -69,7 +73,20 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  const joined = route.query.workspace
+  const code = oidc.takeCode()
+  // The account is made and signed in. The workspace is only a value in the address: one the person is not in opens nothing.
+  if (code === 'joined' && auth.user) {
+    await open(typeof joined === 'string' ? joined : '')
+    return
+  }
+  await load()
+  if (!code || code === 'joined') return
+  // An invite that ended meanwhile says so itself, or what to do now.
+  if (code === 'invite_not_open' && shown.value !== 'signUp') return
+  error.value = code === 'oidc_in_use' ? t('invite.loginHasAccount') : oidc.messageFor(code)
+})
 
 /** The server keeps addresses in lower case. */
 const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -142,14 +159,21 @@ async function refused(caught: unknown) {
     if (shown.value === before) error.value = message(code)
     return
   }
+  // Turned off since this page was opened: the form shows the way in that there is.
+  if (code === 'password_login_off') await auth.load().catch(() => undefined)
   error.value = message(code, caught instanceof ApiError ? caught.retryAfterSeconds : undefined)
 }
 
-async function signUp() {
-  if (busy.value) return
-  busy.value = true
+function clearErrors() {
   error.value = ''
   for (const key of Object.keys(fieldErrors)) delete fieldErrors[key]
+}
+
+async function signUp() {
+  if (busy.value || oidc.leaving.value) return
+  if (!auth.passwordLogin) return signUpAtProvider()
+  busy.value = true
+  clearErrors()
   try {
     const joined = await api<{ workspaceId: string }>('POST', `${path()}/sign-up`, { ...form })
     await auth.load()
@@ -161,6 +185,22 @@ async function signUp() {
     else await refused(caught)
   } finally {
     busy.value = false
+  }
+}
+
+/** The same account, with a login at the provider instead of a password. */
+async function signUpAtProvider() {
+  if (busy.value || oidc.leaving.value) return
+  clearErrors()
+  try {
+    await oidc.start(`${path()}/oidc`, {
+      displayName: form.displayName,
+      workspaceName: form.workspaceName,
+    })
+  } catch (caught) {
+    const field = caught instanceof ApiError ? caught.field : undefined
+    if (field && field in form) fieldErrors[field] = message(codeOf(caught))
+    else await refused(caught)
   }
 }
 
@@ -249,6 +289,7 @@ async function leave() {
           required
         />
         <TextField
+          v-if="auth.passwordLogin"
           id="password"
           v-model="form.password"
           type="password"
@@ -266,7 +307,25 @@ async function leave() {
           :error="fieldErrors.workspaceName"
           required
         />
-        <SubmitButton :busy="busy">{{ t('invite.createAndJoin') }}</SubmitButton>
+        <SubmitButton v-if="auth.passwordLogin" :busy="busy || oidc.leaving.value">
+          {{ t('invite.createAndJoin') }}
+        </SubmitButton>
+        <SubmitButton v-else :busy="oidc.leaving.value">{{ oidc.label.value }}</SubmitButton>
+        <template v-if="auth.oidc && auth.passwordLogin">
+          <OrDivider />
+          <p id="with-provider" class="text-body-sm text-on-surface-variant">
+            {{ t('invite.withProvider', { name: oidc.name.value }) }}
+          </p>
+          <AppButton
+            :disabled="busy || oidc.leaving.value"
+            :aria-busy="oidc.leaving.value ? 'true' : undefined"
+            aria-describedby="with-provider"
+            data-testid="oidc-sign-up"
+            @click="signUpAtProvider"
+          >
+            {{ oidc.label.value }}
+          </AppButton>
+        </template>
       </form>
 
       <div v-else-if="shown === 'signIn'" class="flex flex-col gap-space-lg">

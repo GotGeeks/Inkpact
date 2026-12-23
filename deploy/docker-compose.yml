@@ -27,6 +27,15 @@ services:
       # Reminders by web push: an address the browsers' push services can reach you by (mailto: or https://). Without it,
       # the app names itself by the address a device used.
       # Push__Subject: mailto:you@example.org
+      # Signing in with your own identity provider (Authentik, Authelia, Keycloak): its address, and the client you made
+      # there with the redirect address https://<your address>/api/auth/oidc/callback. The first three belong together; the
+      # name is what the button says. See "Signing in with Authentik, Authelia or Keycloak" in docs/self-hosting.md.
+      # Oidc__Authority: https://auth.example.org/application/o/inkpact/
+      # Oidc__ClientId: inkpact
+      # Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:?Set OIDC_CLIENT_SECRET in .env}
+      # Oidc__Name: Authentik
+      # Only through the provider, no more passwords. Link the administrator's account under Settings first.
+      # Auth__PasswordLogin: 'false'
     ports:
       - '${INKPACT_PORT:-8080}:8080'
     volumes:

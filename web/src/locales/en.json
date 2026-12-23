@@ -56,7 +56,14 @@
   },
   "login": {
     "title": "Sign in",
-    "submit": "Sign in"
+    "submit": "Sign in",
+    "notLinkedNoPasswords": "No Inkpact account belongs to this login. Ask the administrator for an invite, or to help you link your account."
+  },
+  "oidc": {
+    "continue": "Continue with single sign-on",
+    "continueWith": "Continue with {name}",
+    "unnamed": "single sign-on",
+    "or": "or"
   },
   "setup": {
     "title": "Welcome to Inkpact",
@@ -91,7 +98,9 @@
     "expired": "An invite link works for seven days. Ask the person who invited you for a new one.",
     "usedTitle": "This invite has been used",
     "used": "An invite link works once. If you joined with it, sign in to find the workspace. If not, ask the person who invited you for a new link.",
-    "toApp": "Go to Inkpact"
+    "toApp": "Go to Inkpact",
+    "withProvider": "No password needed: fill in your name and your workspace's name, and continue with {name}.",
+    "loginHasAccount": "This login already has an Inkpact account. Sign in with that account, or continue here with another login."
   },
   "errors": {
     "invalid_credentials": "The email or password is not right.",
@@ -181,7 +190,18 @@
     "push_endpoint_not_allowed": "This browser’s push service is not one the server sends to. Its administrator can add it.",
     "push_subscription_invalid": "The browser gave the server a subscription it cannot use.",
     "push_subscription_not_found": "Reminders are off on this device now. Turn them on again to get them.",
-    "push_failed": "The push service did not take the notification. Try again later."
+    "push_failed": "The push service did not take the notification. Try again later.",
+    "oidc_unavailable": "The sign-in provider cannot be reached now. Try again later.",
+    "oidc_cancelled": "Signing in was cancelled, or the provider did not allow it.",
+    "oidc_expired": "That took too long, or this sign-in was used already. Start again. If you came from an invite, open its link again.",
+    "oidc_failed": "Signing in did not work. Try again. If it keeps failing, whoever runs this server can find the reason in its log.",
+    "oidc_not_linked": "No Inkpact account belongs to this login. If you have an account, sign in with your password and link it under Settings. If not, ask the administrator for an invite.",
+    "oidc_in_use": "This login belongs to another Inkpact account.",
+    "oidc_already_linked": "Your account is linked to another login. Remove that link first.",
+    "oidc_session_changed": "You were signed out, or someone else signed in, before this was done. Nothing was linked.",
+    "oidc_only_way_in": "This is the only way into your account, so the link cannot be removed.",
+    "password_login_off": "Signing in with a password is turned off on this server.",
+    "password_not_set": "Your account has no password. Whoever runs this server can give you one."
   },
   "shell": {
     "sidebar": "Navigation",
@@ -1002,6 +1022,23 @@
       "unsupported": "This browser cannot show reminders.",
       "homeScreen": "On an iPhone or iPad, reminders work only in Inkpact added to the home screen: tap Share, then Add to Home Screen, and open it from there.",
       "blocked": "Notifications are blocked for Inkpact. Allow them in the browser’s settings, then open this screen again."
+    },
+    "signIn": {
+      "titleUnnamed": "Single sign-on",
+      "title": "Signing in with {name}",
+      "explain": "Link your account, and you can sign in with {name} as well.",
+      "explainOnlyWayIn": "Your password no longer signs you in on this server. Link your account before you sign out: after that, {name} is the only way in.",
+      "linked": "Your account is linked: you can sign in with {name}.",
+      "linkedNow": "Your account is linked now. From now on you can sign in with {name}.",
+      "unlinkedNow": "The link is removed. You sign in with your password again.",
+      "onlyWayIn": "It is the only way into your account, so the link cannot be removed.",
+      "noPassword": "Your account is not linked to {name} any more, and it has no password. Ask whoever runs this server for a password before you sign out: then you can link it again.",
+      "link": "Link with {name}",
+      "unlink": "Remove the link",
+      "password": "Your Inkpact password",
+      "linkHint": "To be sure that it is you. After this you sign in with {name} once.",
+      "unlinkHint": "To be sure that it is you.",
+      "failed": "Whether your account is linked could not be loaded."
     }
   },
   "workspaces": {

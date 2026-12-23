@@ -56,7 +56,14 @@
   },
   "login": {
     "title": "Inloggen",
-    "submit": "Inloggen"
+    "submit": "Inloggen",
+    "notLinkedNoPasswords": "Bij deze login hoort geen Inkpact-account. Vraag de beheerder om een uitnodiging, of om hulp bij het koppelen van je account."
+  },
+  "oidc": {
+    "continue": "Verder met single sign-on",
+    "continueWith": "Verder met {name}",
+    "unnamed": "single sign-on",
+    "or": "of"
   },
   "setup": {
     "title": "Welkom bij Inkpact",
@@ -91,7 +98,9 @@
     "expired": "Een uitnodigingslink werkt zeven dagen. Vraag degene die je uitnodigde om een nieuwe.",
     "usedTitle": "Deze uitnodiging is al gebruikt",
     "used": "Een uitnodigingslink werkt één keer. Ben je er al mee binnengekomen, log dan in om de werkruimte te vinden. Zo niet, vraag degene die je uitnodigde om een nieuwe link.",
-    "toApp": "Naar Inkpact"
+    "toApp": "Naar Inkpact",
+    "withProvider": "Geen wachtwoord nodig: vul je naam en de naam van je werkruimte in, en ga verder met {name}.",
+    "loginHasAccount": "Deze login heeft al een Inkpact-account. Log in met dat account, of ga hier verder met een andere login."
   },
   "errors": {
     "invalid_credentials": "Het e-mailadres of wachtwoord klopt niet.",
@@ -181,7 +190,18 @@
     "push_endpoint_not_allowed": "De pushdienst van deze browser staat niet op de lijst van de server. De beheerder kan hem toevoegen.",
     "push_subscription_invalid": "De browser gaf de server een abonnement dat hij niet kan gebruiken.",
     "push_subscription_not_found": "Herinneringen staan nu uit op dit apparaat. Zet ze weer aan om ze te krijgen.",
-    "push_failed": "De pushdienst nam de melding niet aan. Probeer het later nog eens."
+    "push_failed": "De pushdienst nam de melding niet aan. Probeer het later nog eens.",
+    "oidc_unavailable": "De inlogdienst is nu niet bereikbaar. Probeer het later opnieuw.",
+    "oidc_cancelled": "Het inloggen is geannuleerd, of de inlogdienst stond het niet toe.",
+    "oidc_expired": "Dat duurde te lang, of deze login was al gebruikt. Begin opnieuw. Kwam je via een uitnodiging, open dan die link opnieuw.",
+    "oidc_failed": "Het inloggen is niet gelukt. Probeer het opnieuw. Blijft het misgaan, dan vindt degene die deze server beheert de reden in het logboek.",
+    "oidc_not_linked": "Bij deze login hoort geen Inkpact-account. Heb je een account, log dan in met je wachtwoord en koppel het bij Instellingen. Zo niet, vraag de beheerder om een uitnodiging.",
+    "oidc_in_use": "Deze login hoort bij een ander Inkpact-account.",
+    "oidc_already_linked": "Je account is gekoppeld aan een andere login. Verwijder eerst die koppeling.",
+    "oidc_session_changed": "Je bent uitgelogd, of iemand anders logde in, voordat dit klaar was. Er is niets gekoppeld.",
+    "oidc_only_way_in": "Dit is de enige manier om in je account te komen, dus de koppeling kan niet weg.",
+    "password_login_off": "Inloggen met een wachtwoord staat uit op deze server.",
+    "password_not_set": "Je account heeft geen wachtwoord. Degene die deze server beheert, kan je er een geven."
   },
   "shell": {
     "sidebar": "Navigatie",
@@ -1002,6 +1022,23 @@
       "unsupported": "Deze browser kan geen herinneringen tonen.",
       "homeScreen": "Op een iPhone of iPad werken herinneringen alleen in Inkpact op het beginscherm: tik op Deel, dan Zet op beginscherm, en open het van daar.",
       "blocked": "Meldingen zijn geblokkeerd voor Inkpact. Sta ze toe in de instellingen van de browser en open dit scherm opnieuw."
+    },
+    "signIn": {
+      "titleUnnamed": "Single sign-on",
+      "title": "Inloggen met {name}",
+      "explain": "Koppel je account, dan kun je ook inloggen met {name}.",
+      "explainOnlyWayIn": "Met je wachtwoord kun je op deze server niet meer inloggen. Koppel je account voordat je uitlogt: daarna kom je er alleen nog in met {name}.",
+      "linked": "Je account is gekoppeld: je kunt inloggen met {name}.",
+      "linkedNow": "Je account is nu gekoppeld. Voortaan kun je inloggen met {name}.",
+      "unlinkedNow": "De koppeling is verwijderd. Je logt weer in met je wachtwoord.",
+      "onlyWayIn": "Het is de enige manier om in je account te komen, dus de koppeling kan niet weg.",
+      "noPassword": "Je account is niet meer gekoppeld aan {name}, en het heeft geen wachtwoord. Vraag degene die deze server beheert om een wachtwoord voordat je uitlogt: dan kun je het opnieuw koppelen.",
+      "link": "Koppelen met {name}",
+      "unlink": "Koppeling verwijderen",
+      "password": "Je Inkpact-wachtwoord",
+      "linkHint": "Zo weten we zeker dat jij het bent. Hierna log je één keer in met {name}.",
+      "unlinkHint": "Zo weten we zeker dat jij het bent.",
+      "failed": "Of je account gekoppeld is, kon niet worden geladen."
     }
   },
   "workspaces": {
