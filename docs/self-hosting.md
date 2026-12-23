@@ -149,6 +149,8 @@ a long edit), and at every rename. Open a page's history from the clock in its h
 A restore puts back the content and the title, and keeps the page as it was in a version of its own for at least a day,
 so a restore can be undone the same way. The page's place, tags, favorites and to-do settings are not touched.
 
+Each version made from this release on also records whose edits it holds; versions from before it never get names.
+
 **History is not a backup.** It lives in the same database as the pages: a lost database or volume takes it along. Keep
 the backups described above.
 

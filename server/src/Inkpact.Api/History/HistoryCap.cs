@@ -28,13 +28,15 @@ internal static class HistoryCap
     }
 
     /// <summary>
-    /// Removes the workspace's oldest versions that are not protected until <paramref name="excess"/> bytes are gone. The
-    /// caller has checked (with <see cref="MeasureAsync"/>, under the lock) that there are that many.
+    /// Removes the workspace's oldest versions that are not protected until <paramref name="excess"/> bytes are gone, and hands
+    /// their authors on. The caller has checked (with <see cref="MeasureAsync"/>, under the lock) that there are that many
+    /// besides the versions it has just written, <paramref name="written"/>, which stay.
     /// </summary>
     internal static async Task EvictAsync(
-        InkpactDbContext db, Guid workspaceId, long excess, DateTimeOffset now, CancellationToken cancellationToken)
+        InkpactDbContext db, Guid workspaceId, long excess, IEnumerable<PageVersion> written, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var stored = VersionsOf(db, workspaceId);
+        var staying = written.Select(v => v.Id).ToList();
+        var stored = VersionsOf(db, workspaceId).Where(v => !staying.Contains(v.Id));
         while (excess > 0)
         {
             var oldest = await stored.AsNoTracking()
@@ -60,7 +62,7 @@ internal static class HistoryCap
                 }
             }
 
-            await stored.Where(v => ids.Contains(v.Id)).ExecuteDeleteAsync(cancellationToken);
+            await HistoryAuthors.RemoveVersionsAsync(db, stored.Where(v => ids.Contains(v.Id)), cancellationToken);
         }
     }
 

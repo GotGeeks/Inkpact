@@ -39,6 +39,13 @@ public class PageHistoryState
 
     /// <summary>When <see cref="Failure"/> was last met. A page that could not be read is tried again once it was written to after this.</summary>
     public DateTimeOffset? FailedAt { get; set; }
+
+    /// <summary>
+    /// Someone's edits can be in the next version without their name, so it cannot say that it names everyone: the page's
+    /// newest version was removed (it expired, or made room under the cap) with no newer one to take over its authors, or a
+    /// capture passed updates that changed nothing yet and wrote no version.
+    /// </summary>
+    public bool AuthorsMissing { get; set; }
 }
 
 public static class PageHistoryFailures

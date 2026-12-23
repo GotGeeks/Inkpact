@@ -9,15 +9,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.History;
 
-/// <summary>Who made a version, when that is one person: a rename, a restore. Null for an automatic version.</summary>
+/// <summary>
+/// A person of a version: who made it, when that is one person (a rename, a restore), or someone whose edits it holds.
+/// </summary>
 public sealed record VersionAuthor(Guid Id, string DisplayName);
 
 /// <summary>
 /// A version in the list: everything but its content. <paramref name="ProtectedUntil"/> is set while no retention or cap
 /// removes it: the page as it was before a restore, kept for a day. Null once that time has passed.
 /// </summary>
+/// <remarks>
+/// <paramref name="Authors"/> are the people whose edits are in this version and not in the one before it, by name (run 2.7).
+/// <paramref name="Guests"/>: also one or more guests of a share link. <paramref name="DeletedAuthors"/>: also someone whose
+/// account is gone. <paramref name="AuthorsComplete"/> is false when there may be others: always for a version from before
+/// run 2.7, which names nobody.
+/// </remarks>
 public sealed record VersionSummary(
-    Guid Id, DateTimeOffset CreatedAt, string Kind, string Title, VersionAuthor? CreatedBy, long Bytes, DateTimeOffset? ProtectedUntil = null);
+    Guid Id, DateTimeOffset CreatedAt, string Kind, string Title, VersionAuthor? CreatedBy, long Bytes,
+    IReadOnlyList<VersionAuthor> Authors, bool Guests, bool DeletedAuthors, bool AuthorsComplete, DateTimeOffset? ProtectedUntil = null);
 
 /// <summary>
 /// One page of a page's versions, newest first. <paramref name="Next"/> asks for the page after it. <paramref name="State"/>
@@ -122,9 +131,17 @@ public static class HistoryEndpoints
                 AuthorName = db.Users.Where(u => u.Id == v.CreatedBy).Select(u => u.DisplayName).FirstOrDefault(),
                 v.PayloadBytes,
                 v.ProtectedUntil,
+                v.AuthorsComplete,
             })
             .Take(take + 1)
             .ToListAsync(cancellationToken);
+
+        var ids = rows.Take(take).Select(v => v.Id).ToList();
+        var authors = (await db.PageVersionAuthors.AsNoTracking()
+                .Where(a => ids.Contains(a.VersionId))
+                .Select(a => new { a.VersionId, a.UserId, a.IsGuest, Name = db.Users.Where(u => u.Id == a.UserId).Select(u => u.DisplayName).FirstOrDefault() })
+                .ToListAsync(cancellationToken))
+            .ToLookup(a => a.VersionId);
 
         // A protection that has passed is not sent: the retention no longer heeds it (see HistoryCap), and a client's own
         // clock should not have to decide.
@@ -134,6 +151,14 @@ public static class HistoryEndpoints
                 v.Id, v.CreatedAt, KindName(v.Kind), v.Title,
                 v.CreatedBy is { } author && v.AuthorName is not null ? new VersionAuthor(author, v.AuthorName) : null,
                 v.PayloadBytes,
+                [.. authors[v.Id]
+                    .Where(a => a.UserId is not null && a.Name is not null)
+                    .Select(a => new VersionAuthor(a.UserId!.Value, a.Name!))
+                    .OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(a => a.Id)],
+                authors[v.Id].Any(a => a.IsGuest),
+                authors[v.Id].Any(a => a.UserId is null && !a.IsGuest),
+                v.AuthorsComplete,
                 v.ProtectedUntil > now ? v.ProtectedUntil : null))
             .ToList();
         var next = rows.Count > take ? WriteCursor(page[^1].CreatedAt, page[^1].Id) : null;

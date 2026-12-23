@@ -6,7 +6,7 @@ import { plainText } from './text.ts'
 import yjsPackage from 'yjs/package.json' with { type: 'json' }
 
 /** Bumped when the frames or the operations change in a way an old server could not follow. */
-export const PROTOCOL_VERSION = '3'
+export const PROTOCOL_VERSION = '4'
 
 export const OP_PING = 0
 export const OP_DIFF = 1
@@ -16,6 +16,23 @@ export const OP_BUILD = 4
 export const OP_REPLACE = 5
 export const OP_READ = 6
 export const OP_LINKS = 7
+export const OP_EFFECTS = 8
+
+/** What an update did to a document (the bytes of the effects answer). */
+export const EFFECT_NOTHING = 0
+export const EFFECT_ADDED = 1
+export const EFFECT_ONLY_DELETED = 2
+/** Its content, or only its deletions, still waits for an update that is not there. */
+export const EFFECT_WAITING_CONTENT = 3
+export const EFFECT_WAITING_DELETIONS = 4
+/** Its content waited first, and showed when a later one of the updates came. */
+export const EFFECT_ADDED_LATER = 5
+
+/**
+ * How many bytes of waiting content the effects operation goes through before it gives up. Yjs merges all that waits again for
+ * each update that comes, so thousands of them would keep everyone else's requests waiting (about 2 seconds at this limit).
+ */
+const MAX_PENDING_WORK = 256 * 1024 * 1024
 
 const utf8 = (value: string) => Buffer.from(value, 'utf8')
 
@@ -176,6 +193,67 @@ function linksOf(inputs: Uint8Array[]): Uint8Array[] {
   return withReplay(inputs, (doc) => [utf8(pageLinks(doc).join(LINE))])
 }
 
+/** What a document still waits with: content and deletions that refer to an update it does not have. Empty when nothing does. */
+function pendingOf(doc: Y.Doc): Buffer {
+  const { pendingStructs, pendingDs } = doc.store
+  if (pendingStructs === null && pendingDs === null) return Buffer.alloc(0)
+  return Buffer.concat([
+    Buffer.from([1]),
+    pendingStructs?.update ?? Buffer.alloc(0),
+    pendingDs ?? Buffer.alloc(0),
+  ])
+}
+
+function sameState(a: Map<number, number>, b: Map<number, number>): boolean {
+  return a.size === b.size && [...a].every(([client, clock]) => b.get(client) === clock)
+}
+
+/**
+ * [how many inputs make the page before the updates, as decimal text, those inputs, ...the updates] -> [one byte for each update:
+ * what it did (`EFFECT_…`), whether the page waited for something before the updates and whether it does after them ('1' or '0'
+ * each)] (protocol 4, run 2.7). An update is not an edit by itself: a client that opens a page sends the whole delete set again,
+ * and what waits too, and one that lost its connection can send an edit twice.
+ */
+function effects([count, ...inputs]: Uint8Array[]): Uint8Array[] {
+  const known = count === undefined ? NaN : Number(Buffer.from(count).toString('utf8'))
+  if (!Number.isInteger(known) || known < 0 || known > inputs.length)
+    throw new Error('effects needs how many inputs come before the updates')
+  const updates = inputs.slice(known)
+  return withReplay(inputs.slice(0, known), (doc) => {
+    let added = false
+    let deleted = false
+    doc.on('afterTransaction', (transaction: Y.Transaction) => {
+      added ||= !sameState(transaction.beforeState, transaction.afterState)
+      deleted ||= transaction.deleteSet.clients.size > 0
+    })
+    const answer = new Uint8Array(updates.length)
+    let pending = pendingOf(doc)
+    const waited = pending.length > 0
+    let work = 0
+    updates.forEach((update, index) => {
+      added = deleted = false
+      Y.applyUpdate(doc, update)
+      const before = pending
+      pending = pendingOf(doc)
+      work += pending.length
+      if (work > MAX_PENDING_WORK) throw new Error('too much waits for an update that is not there')
+      if (added) answer[index] = EFFECT_ADDED
+      else if (deleted) answer[index] = EFFECT_ONLY_DELETED
+      else if (pending.length > 0 && !pending.equals(before))
+        answer[index] = Y.decodeUpdate(update).structs.some((s) => !(s instanceof Y.Skip))
+          ? EFFECT_WAITING_CONTENT
+          : EFFECT_WAITING_DELETIONS
+      if (pending.length > 0 || before.length === 0) return
+      // Nothing waits any more: what waited until now is in the document.
+      for (let earlier = 0; earlier < index; earlier++) {
+        if (answer[earlier] === EFFECT_WAITING_CONTENT) answer[earlier] = EFFECT_ADDED_LATER
+        else if (answer[earlier] === EFFECT_WAITING_DELETIONS) answer[earlier] = EFFECT_ONLY_DELETED
+      }
+    })
+    return [answer, utf8((waited ? '1' : '0') + (pending.length > 0 ? '1' : '0'))]
+  })
+}
+
 /** Answers one request. Anything it throws becomes an error response; the sidecar keeps serving. */
 export function handle(op: number, parts: Uint8Array[]): Uint8Array[] {
   switch (op) {
@@ -195,6 +273,8 @@ export function handle(op: number, parts: Uint8Array[]): Uint8Array[] {
       return read(parts)
     case OP_LINKS:
       return linksOf(parts)
+    case OP_EFFECTS:
+      return effects(parts)
     default:
       throw new Error(`Unknown operation ${op}`)
   }

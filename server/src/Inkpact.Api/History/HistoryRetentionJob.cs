@@ -116,10 +116,11 @@ internal sealed class HistoryRetentionJob(
             var ids = batch.Where(v => rule.ShouldDelete(v.CreatedAt, v.ProtectedUntil)).Select(v => v.Id).ToList();
             if (ids.Count > 0)
             {
-                deleted += await db.PageVersions
-                    .Where(v => v.PageId == pageId && ids.Contains(v.Id) && (v.ProtectedUntil == null || v.ProtectedUntil <= now)
-                        && db.Pages.Any(p => p.Id == pageId && p.WorkspaceId == workspaceId))
-                    .ExecuteDeleteAsync(cancellationToken);
+                deleted += await HistoryAuthors.RemoveVersionsAsync(
+                    db,
+                    db.PageVersions.Where(v => v.PageId == pageId && ids.Contains(v.Id) && (v.ProtectedUntil == null || v.ProtectedUntil <= now)
+                        && db.Pages.Any(p => p.Id == pageId && p.WorkspaceId == workspaceId)),
+                    cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
 
@@ -179,9 +180,8 @@ internal sealed class HistoryRetentionJob(
                 }
             }
 
-            var deleted = await versions
-                .Where(v => ids.Contains(v.Id) && (v.ProtectedUntil == null || v.ProtectedUntil <= now))
-                .ExecuteDeleteAsync(cancellationToken);
+            var deleted = await HistoryAuthors.RemoveVersionsAsync(
+                db, versions.Where(v => ids.Contains(v.Id) && (v.ProtectedUntil == null || v.ProtectedUntil <= now)), cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             totalDeleted += deleted;
         }

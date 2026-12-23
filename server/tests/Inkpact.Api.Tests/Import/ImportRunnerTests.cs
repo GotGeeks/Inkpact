@@ -189,6 +189,8 @@ public sealed class ImportRunnerTests(PostgresFixture postgres) : IClassFixture<
         var updates = await UseDbAsync(db => db.PageUpdates.AsNoTracking().GroupBy(u => u.PageId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync());
         updates.Count.ShouldBe(4);
         updates.ShouldAllBe(u => u.Count == 1);
+        // The person who imported wrote them, so that a page's first version names them and not a guest (run 2.7).
+        (await UseDbAsync(db => db.PageUpdates.AsNoTracking().Select(u => u.UserId).Distinct().ToListAsync())).ShouldBe([_userId]);
         (await TextOfAsync(plan.Id)).ShouldContain("Plan");
         plan.ContentText.ShouldContain("Plan");
         plan.ContentText.ShouldContain("site");
@@ -357,6 +359,9 @@ public sealed class ImportRunnerTests(PostgresFixture postgres) : IClassFixture<
 
         public Task<YjsRead> ReadAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken) =>
             inner.ReadAsync(inputs, cancellationToken);
+
+        public Task<YjsEffects> EffectsAsync(IReadOnlyList<byte[]> before, IReadOnlyList<byte[]> updates, CancellationToken cancellationToken) =>
+            inner.EffectsAsync(before, updates, cancellationToken);
 
         public Task<IReadOnlyList<Guid>> LinksAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken) =>
             inner.LinksAsync(inputs, cancellationToken);

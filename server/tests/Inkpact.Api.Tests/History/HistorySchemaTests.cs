@@ -111,4 +111,62 @@ public class HistoryUpgradeTests(PostgresFixture postgres) : IClassFixture<Postg
         workspace.HistoryCapBytes.ShouldBeNull();
         (await db.PageVersions.CountAsync()).ShouldBe(0);
     }
+
+    [Fact]
+    public async Task Versions_from_before_their_authors_were_kept_stay_as_they_are_and_name_nobody()
+    {
+        var connectionString = await postgres.CreateDatabaseAsync();
+        await using var db = new InkpactDbContext(new DbContextOptionsBuilder<InkpactDbContext>().UseNpgsql(connectionString).Options);
+        await db.GetService<IMigrator>().MigrateAsync("ReminderPerPersonAndRetries");
+        var now = new DateTimeOffset(2026, 12, 20, 9, 0, 0, TimeSpan.Zero);
+        var user = new User { Email = "old@example.com", DisplayName = "Old", CreatedAt = now };
+        var workspace = new Workspace { Name = "Old", OwnerId = user.Id, CreatedAt = now };
+        var page = new Page { WorkspaceId = workspace.Id, Title = "Old", SortKey = "a0", CreatedAt = now, UpdatedAt = now };
+        db.AddRange(user, workspace, page);
+        await db.SaveChangesAsync();
+        var versionId = Guid.CreateVersion7();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO page_versions (id, page_id, state, title, file_text, created_at, created_by, kind, payload_bytes)
+            VALUES ({versionId}, {page.Id}, {new byte[] { 0, 0 }}, 'Old', '', {now}, {user.Id}, 'rename', 2)
+            """);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO page_history_state (page_id, captured_seq, captured_updates, failed_attempts, waiting_attempts)
+            VALUES ({page.Id}, 4, 3, 0, 0)
+            """);
+        // A page whose versions are all gone, one whose newest went while a protected one stayed, and one that is protected and whole.
+        var (gone, outlived, whole) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        foreach (var id in new[] { gone, outlived, whole })
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO pages (id, workspace_id, title, sort_key, created_at, updated_at, is_todo, content_text, file_text, version)
+                VALUES ({id}, {workspace.Id}, 'Other', {id.ToString()}, {now}, {now}, false, '', '', 1)
+                """);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO page_history_state (page_id, captured_seq, captured_updates, failed_attempts, waiting_attempts)
+                VALUES ({id}, 9, 2, 0, 0)
+                """);
+        }
+
+        foreach (var (id, seq) in new[] { (outlived, 8L), (whole, 9L) })
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO page_versions (id, page_id, state, title, file_text, created_at, kind, payload_bytes, protected_until, content_seq)
+                VALUES ({Guid.CreateVersion7()}, {id}, {new byte[] { 0, 0 }}, 'Other', '', {now}, 'before_restore', 2, {now}, {seq})
+                """);
+        }
+
+        await db.Database.MigrateAsync();
+
+        var version = await db.PageVersions.AsNoTracking().SingleAsync(v => v.PageId == page.Id);
+        (version.Id, version.Title, version.CreatedBy, version.AuthorsComplete).ShouldBe((versionId, "Old", user.Id, false));
+        (await db.PageVersionAuthors.CountAsync()).ShouldBe(0);
+        // Their next version holds what the removed ones held.
+        (await db.PageHistoryStates.Where(s => s.AuthorsMissing).Select(s => s.PageId).ToListAsync()).ShouldBe([gone, outlived], ignoreOrder: true);
+        var state = await db.PageHistoryStates.AsNoTracking().SingleAsync(s => s.PageId == page.Id);
+        (state.CapturedSeq, state.CapturedUpdates, state.AuthorsMissing).ShouldBe((4, 3, false));
+
+        // And back: nothing of the page or its history goes with the columns.
+        await db.GetService<IMigrator>().MigrateAsync("ReminderPerPersonAndRetries");
+        (await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM page_versions").SingleAsync()).ShouldBe(3);
+    }
 }

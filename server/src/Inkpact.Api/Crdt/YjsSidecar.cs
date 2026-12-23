@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Hosting;
 
@@ -14,7 +15,7 @@ namespace Inkpact.Api.Crdt;
 public sealed class YjsSidecar(SidecarOptions options, string contentRoot, TimeProvider time, ILogger<YjsSidecar> logger)
     : BackgroundService, IYjsCodec
 {
-    private const string ProtocolVersion = "3";
+    private const string ProtocolVersion = "4";
 
     private static readonly TimeSpan MinBackoff = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(1);
@@ -97,6 +98,14 @@ public sealed class YjsSidecar(SidecarOptions options, string contentRoot, TimeP
     {
         var answer = await CallAsync(SidecarOp.Links, Parts(inputs), options.RequestTimeout, cancellationToken);
         return answer is [var links] ? ParseLinks(links) : throw Unexpected(answer);
+    }
+
+    public async Task<YjsEffects> EffectsAsync(IReadOnlyList<byte[]> before, IReadOnlyList<byte[]> updates, CancellationToken cancellationToken)
+    {
+        var answer = await CallAsync(SidecarOp.Effects, Parts([.. before, .. updates], Encoding.UTF8.GetBytes(before.Count.ToString(CultureInfo.InvariantCulture))), options.RequestTimeout, cancellationToken);
+        return answer is [var effects, [var waited, var waiting]] && effects.Length == updates.Count && effects.All(e => e <= (byte)YjsEffect.AddedLater)
+            ? new YjsEffects([.. effects.Select(e => (YjsEffect)e)], waited == (byte)'1', waiting == (byte)'1')
+            : throw Unexpected(answer);
     }
 
     public async Task<YjsRead> ReadAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken)
