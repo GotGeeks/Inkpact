@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223074329_AddVersionAuthors";
+    public override string LastMigrationId => "20261223093720_AddPageActivity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -652,6 +652,65 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
 
                 b.ToTable("pages");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PageActivity", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("at");
+
+                b.Property<bool>("ByImport")
+                    .HasColumnType("boolean")
+                    .HasColumnName("by_import");
+
+                b.Property<DateTimeOffset?>("DueAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("due_at");
+
+                b.Property<Guid?>("FromParentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("from_parent_id");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<Guid>("PageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("page_id");
+
+                b.Property<string>("TagName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("tag_name");
+
+                b.Property<Guid?>("ToParentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("to_parent_id");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_page_activity");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_page_activity_user_id");
+
+                b.HasIndex("PageId", "At", "Id")
+                    .IsDescending(false, true, true)
+                    .HasDatabaseName("ix_page_activity_page_id_at_id");
+
+                b.ToTable("page_activity");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageHistoryState", b =>
@@ -1736,6 +1795,22 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Parent");
 
                 b.Navigation("Workspace");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PageActivity", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.Page", null)
+                    .WithMany()
+                    .HasForeignKey("PageId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_page_activity_page_id");
+
+                b.HasOne("Inkpact.Data.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_page_activity_user_id");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageHistoryState", b =>

@@ -324,6 +324,32 @@ public class HistoryRetentionJobTests(PostgresFixture postgres) : DatabaseTestBa
     }
 
     [Fact]
+    public async Task Activity_goes_after_the_last_window_also_in_a_workspace_without_versions_and_is_not_thinned_before()
+    {
+        PageActivity Row(Guid pageId, DateTimeOffset at) => new() { PageId = pageId, UserId = _ownerId, Kind = PageActivityKinds.Completed, At = at };
+        var otherWorkspace = new Workspace { Name = "Other", OwnerId = _ownerId, CreatedAt = Now, HistoryExpiryDays = 500 };
+        var otherPage = NewPage(otherWorkspace.Id, "a0");
+        PageActivity[] kept =
+        [
+            Row(_pageId, Now), Row(_pageId, Now.AddDays(-200)), Row(_pageId, Now.AddDays(-200).AddMinutes(-1)),
+            Row(_pageId, Now.AddDays(-365).AddMilliseconds(1)), Row(otherPage.Id, Now.AddDays(-400)),
+        ];
+        await using (var db = CreateContext())
+        {
+            db.AddRange(otherWorkspace, otherPage, Row(_pageId, Now.AddDays(-365)), Row(_pageId, Now.AddDays(-800)), Row(otherPage.Id, Now.AddDays(-500)));
+            db.PageActivities.AddRange(kept);
+            await db.SaveChangesAsync();
+        }
+
+        var worker = new HistoryRetentionWorker(
+            new TestDbContextFactory(ConnectionString), Job(), new HistoryOptions(), new MutableTimeProvider(Now), new CapturingLogger<HistoryRetentionWorker>());
+        (await worker.RunRoundAsync(default)).ShouldBe(new HistoryRetentionRound(2, 0));
+
+        await using var read = CreateContext();
+        (await read.PageActivities.Select(a => a.Id).ToListAsync()).ShouldBe(kept.Select(a => a.Id), ignoreOrder: true);
+    }
+
+    [Fact]
     public async Task A_round_logs_a_failed_workspace_continues_and_retries_it_next_time()
     {
         var otherWorkspace = new Workspace { Name = "Other", OwnerId = _ownerId, CreatedAt = Now };

@@ -1,3 +1,4 @@
+using Inkpact.Api.History;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Tags;
 using Inkpact.Api.Reminders;
@@ -287,9 +288,14 @@ public sealed partial class ImportRunner
     /// <summary>Writes what the comparison took over to the page, in the transaction that holds the workspace lock.</summary>
     private async Task WriteFieldsAsync(Run run, InkpactDbContext db, ExistingItem existing, FieldPlan plan, CancellationToken cancellationToken)
     {
-        var page = await db.Pages.SingleAsync(p => p.Id == existing.InkpactId, cancellationToken);
+        // A person's change of the page's tags holds this row's lock and not the tree's: without it here too, the import could
+        // take credit for a tag that they removed at the same moment. "No key", as an edit being stored need not wait for it.
+        var page = (await db.Pages
+            .FromSql($"select * from pages where id = {existing.InkpactId} for no key update")
+            .ToListAsync(cancellationToken)).Single();
         var now = time.GetUtcNow();
         var before = new TodoState(page.IsTodo, page.DueAt);
+        var (oldParent, oldCompleted) = (page.ParentId, page.CompletedAt);
 
         var retitled = plan.Title is { } newTitle && newTitle.Value != page.Title;
         if (plan.Title is { } title)
@@ -339,15 +345,31 @@ public sealed partial class ImportRunner
         }
 
         page.UpdatedAt = now;
-        foreach (var tag in plan.AddTags)
+
+        // What the tags' change really does: one that a person made since the plan is no change any more.
+        var tagsHere = await db.PageTags.Where(t => t.PageId == page.Id).Select(t => t.TagId).ToListAsync(cancellationToken);
+        var (removedTags, addedTags) = (plan.RemoveTags.Intersect(tagsHere).ToList(), plan.AddTags.Except(tagsHere).ToList());
+        var changedTags = removedTags.Concat(addedTags).ToList();
+        var tagNames = changedTags.Count == 0
+            ? []
+            : await db.Tags.AsNoTracking().Where(t => changedTags.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, cancellationToken);
+        await PageActivityLog.AddAsync(
+            db, page.WorkspaceId, page.Id, run.UserId, now,
+            [
+                .. PageActivityLog.Moved(oldParent, page.ParentId),
+                .. PageActivityLog.Todo(before.IsTodo, oldCompleted, before.Due, page.IsTodo, page.CompletedAt, page.DueAt),
+                .. PageActivityLog.Tags(removedTags.Select(id => tagNames[id]), addedTags.Select(id => tagNames[id])),
+            ],
+            cancellationToken, byImport: true);
+        foreach (var tag in addedTags)
         {
             db.PageTags.Add(new PageTag { PageId = page.Id, TagId = tag });
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        if (plan.RemoveTags.Count > 0)
+        if (removedTags.Count > 0)
         {
-            var remove = plan.RemoveTags.ToArray();
+            var remove = removedTags.ToArray();
             await db.PageTags.Where(t => t.PageId == page.Id && remove.Contains(t.TagId)).ExecuteDeleteAsync(cancellationToken);
         }
 
@@ -819,6 +841,9 @@ public sealed partial class ImportRunner
         await db.Pages.Where(p => p.Id == top).ExecuteUpdateAsync(
             set => set.SetProperty(p => p.DeletedAt, stamp).SetProperty(p => p.Version, p => p.Version + 1).SetProperty(p => p.UpdatedAt, stamp),
             cancellationToken);
+        await PageActivityLog.AddAsync(
+            db, run.WorkspaceId, top, run.UserId, stamp, [new PageActivity { Kind = PageActivityKinds.Trashed }], cancellationToken, byImport: true);
+        await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         // As a person's trash: a share link's guest who has one of these pages open loses it at once (run 2.4).

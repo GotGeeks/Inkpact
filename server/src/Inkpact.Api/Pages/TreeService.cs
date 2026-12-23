@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Inkpact.Api.History;
 using Inkpact.Api.Import;
 using Inkpact.Api.Reminders;
 using Inkpact.Data;
@@ -429,6 +430,9 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             await db.SaveChangesAsync(cancellationToken);
             await ReminderRules.FollowTodoAsync(
                 db, page.Id, new TodoState(wasTodo, oldDue), new TodoState(page.IsTodo, page.DueAt), actorId, now, cancellationToken);
+            await PageActivityLog.AddAsync(
+                db, page.WorkspaceId, page.Id, actorId, now,
+                PageActivityLog.Todo(wasTodo, oldCompleted, oldDue, page.IsTodo, page.CompletedAt, page.DueAt), cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -491,7 +495,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// as one that does not exist.
     /// </summary>
     public async Task<TreeResult<PageChange>> MoveAsync(
-        Guid pageId, Position position, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null)
+        Guid pageId, Position position, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null, Guid? changedBy = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var page = await LockAndLoadAsync(pageId, cancellationToken);
@@ -529,9 +533,12 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         }
 
         var conflict = NoteConflict(page, "move", expectedVersion);
+        var from = page.ParentId;
         page.ParentId = position.ParentId;
         page.SortKey = key.Value!;
         Touch(page);
+        await PageActivityLog.AddAsync(
+            db, page.WorkspaceId, page.Id, changedBy, page.UpdatedAt, PageActivityLog.Moved(from, page.ParentId), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new PageChange(ToDto(page), conflict);
@@ -562,7 +569,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// <paramref name="place"/>, the caller needs editor on the page's parent too.
     /// </summary>
     public async Task<TreeResult<PageChange>> TrashAsync(
-        Guid pageId, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null)
+        Guid pageId, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null, Guid? changedBy = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var page = await LockAndLoadAsync(pageId, cancellationToken);
@@ -581,6 +588,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             var conflict = NoteConflict(page, "trash", expectedVersion);
             page.DeletedAt = time.GetUtcNow();
             Touch(page);
+            await PageActivityLog.AddAsync(
+                db, page.WorkspaceId, page.Id, changedBy, page.UpdatedAt, [new PageActivity { Kind = PageActivityKinds.Trashed }], cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new PageChange(ToDto(page), conflict);
@@ -596,7 +605,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// With <paramref name="place"/>, the caller needs editor on where it goes back to.
     /// </summary>
     public async Task<TreeResult<PageChange>> RestoreAsync(
-        Guid pageId, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null)
+        Guid pageId, int? expectedVersion, CancellationToken cancellationToken = default, PlaceRole? place = null, Guid? changedBy = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var page = await LockAndLoadAsync(pageId, cancellationToken);
@@ -626,6 +635,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         var conflict = NoteConflict(page, "restore", expectedVersion);
         var restoredTo = "original";
+        var from = page.ParentId;
 
         if (parentUsable)
         {
@@ -652,6 +662,9 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         page.DeletedAt = null;
         Touch(page);
+        await PageActivityLog.AddAsync(
+            db, page.WorkspaceId, page.Id, changedBy, page.UpdatedAt,
+            [new PageActivity { Kind = PageActivityKinds.Restored, FromParentId = from, ToParentId = page.ParentId }], cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new PageChange(ToDto(page), conflict, restoredTo);

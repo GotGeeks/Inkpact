@@ -28,8 +28,8 @@ public static class TagEndpoints
     }
 
     private static async Task<IResult> ChangePageTags(
-        Guid pageId, ChangeTagsRequest request, TagService tags, CancellationToken cancellationToken) =>
-        Respond(await tags.ChangeTagsAsync(pageId, request.Add, request.Remove, cancellationToken));
+        Guid pageId, ChangeTagsRequest request, HttpContext http, TagService tags, CancellationToken cancellationToken) =>
+        Respond(await tags.ChangeTagsAsync(pageId, request.Add, request.Remove, cancellationToken, http.UserId()));
 
     private static async Task<IResult> GetWorkspaceTags(Guid workspaceId, HttpContext http, TagService tags, CancellationToken cancellationToken) =>
         Results.Ok(await tags.GetWorkspaceTagsAsync(http.UserId(), workspaceId, cancellationToken));

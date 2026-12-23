@@ -41,6 +41,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<PageRestore> PageRestores => Set<PageRestore>();
 
+    public DbSet<PageActivity> PageActivities => Set<PageActivity>();
+
     public DbSet<ArchivedPageUpdate> ArchivedPageUpdates => Set<ArchivedPageUpdate>();
 
     public DbSet<PageLink> PageLinks => Set<PageLink>();
@@ -291,6 +293,17 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             restore.Property(r => r.Title).HasMaxLength(500).IsRequired();
             restore.HasOne<Page>().WithMany().HasForeignKey(r => r.PageId).OnDelete(DeleteBehavior.Cascade);
             restore.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<PageActivity>(activity =>
+        {
+            activity.ToTable("page_activity");
+            activity.Property(a => a.Kind).HasMaxLength(32).IsRequired();
+            activity.Property(a => a.TagName).HasMaxLength(200);
+            activity.HasOne<Page>().WithMany().HasForeignKey(a => a.PageId).OnDelete(DeleteBehavior.Cascade);
+            activity.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.SetNull);
+            // The list, newest first, as page_versions has it.
+            activity.HasIndex(a => new { a.PageId, a.At, a.Id }).IsDescending(false, true, true);
         });
 
         modelBuilder.Entity<PageTitleChange>(change =>

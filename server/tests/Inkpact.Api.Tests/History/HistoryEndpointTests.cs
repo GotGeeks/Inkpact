@@ -430,6 +430,64 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
         (await response.ReadErrorAsync()).Code.ShouldBe("history_unavailable");
     }
 
+    // ---- what else happened (run 2.7b) ------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task What_changed_outside_the_text_is_in_the_list_with_who_did_it_between_the_versions()
+    {
+        var version = new PageVersion(_pageId, new byte[1], "Page", "", Now.AddHours(-1), null, PageVersionKind.Automatic);
+        await AddVersionsAsync(version);
+        var earlier = new PageActivity { PageId = _pageId, Kind = PageActivityKinds.Trashed, At = Now.AddHours(-2) };
+        await AddActivityAsync(earlier);
+        (await _owner.PatchJsonAsync($"/api/pages/{_pageId}/todo", new { isTodo = true, dueAt = "2027-03-01T09:30:00Z" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await _owner.PostJsonAsync($"/api/pages/{_pageId}/tags", new { add = new[] { "work" }, remove = Array.Empty<Guid>() })).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var list = await ListAsync(_pageId);
+
+        list.Versions.ShouldHaveSingleItem().Id.ShouldBe(version.Id);
+        var byId = list.Activity.ToDictionary(a => a.Id);
+        list.Order.Count.ShouldBe(5);
+        list.Order.Skip(3).ShouldBe([version.Id, earlier.Id]);
+        var recent = list.Order.Take(3).Select(id => byId[id]).ToList();
+        recent.Select(a => a.Kind).ShouldBe([PageActivityKinds.DueSet, PageActivityKinds.TodoOn, PageActivityKinds.TagAdded], ignoreOrder: true);
+        recent.ShouldAllBe(a => a.By!.Id == _ownerId && !a.ByImport && a.From == null && a.To == null);
+        recent.Single(a => a.Kind == PageActivityKinds.TagAdded).Tag.ShouldBe("work");
+        recent.Single(a => a.Kind == PageActivityKinds.DueSet).Due.ShouldBe(new DateTimeOffset(2027, 3, 1, 9, 30, 0, TimeSpan.Zero));
+        // Somebody whose account is gone.
+        byId[earlier.Id].By.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(7)]
+    public async Task Going_through_the_list_gives_every_version_and_activity_once_also_at_equal_times(int limit)
+    {
+        // Three moments, each with several of both kinds: only the ids tell them apart.
+        var versions = Enumerable.Range(0, 9).Select(i => new PageVersion(_pageId, new byte[1], "Page", "", Now.AddMinutes(-(i % 3)), null, PageVersionKind.Automatic)).ToArray();
+        var activity = Enumerable.Range(0, 11).Select(i => new PageActivity { PageId = _pageId, UserId = _ownerId, Kind = PageActivityKinds.Completed, At = Now.AddMinutes(-(i % 3)) }).ToArray();
+        await AddVersionsAsync(versions);
+        await AddActivityAsync(activity);
+
+        var ids = new List<Guid>();
+        var times = new List<DateTimeOffset>();
+        string? cursor = null;
+        do
+        {
+            var list = await ListAsync(_pageId, cursor is null ? $"?limit={limit}" : $"?limit={limit}&before={cursor}");
+            list.Order.Count.ShouldBeLessThanOrEqualTo(limit);
+            list.Order.ShouldBe(list.Versions.Select(v => v.Id).Concat(list.Activity.Select(a => a.Id)), ignoreOrder: true);
+            var at = list.Versions.ToDictionary(v => v.Id, v => v.CreatedAt).Concat(list.Activity.ToDictionary(a => a.Id, a => a.At)).ToDictionary();
+            ids.AddRange(list.Order);
+            times.AddRange(list.Order.Select(id => at[id]));
+            cursor = list.Next;
+        }
+        while (cursor is not null);
+
+        ids.ShouldBe(versions.Select(v => v.Id).Concat(activity.Select(a => a.Id)), ignoreOrder: true);
+        times.ShouldBe(times.OrderDescending());
+    }
+
     // ---- who may read -----------------------------------------------------------------------------------------------------
 
     [Theory]
@@ -627,6 +685,12 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
     private Task AddVersionsAsync(params PageVersion[] versions) => UseDbAsync(async db =>
     {
         db.PageVersions.AddRange(versions);
+        return await db.SaveChangesAsync();
+    });
+
+    private Task AddActivityAsync(params PageActivity[] activity) => UseDbAsync(async db =>
+    {
+        db.PageActivities.AddRange(activity);
         return await db.SaveChangesAsync();
     });
 

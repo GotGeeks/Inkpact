@@ -78,7 +78,8 @@ internal sealed class HistoryRetentionWorker(
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var workspaces = db.Workspaces.AsNoTracking().Where(w =>
-            db.Pages.Any(p => p.WorkspaceId == w.Id && db.PageVersions.Any(v => v.PageId == p.Id)));
+            db.Pages.Any(p => p.WorkspaceId == w.Id
+                && (db.PageVersions.Any(v => v.PageId == p.Id) || db.PageActivities.Any(a => a.PageId == p.Id))));
         if (after is { } last)
         {
             workspaces = workspaces.Where(w => w.Id.CompareTo(last) > 0);

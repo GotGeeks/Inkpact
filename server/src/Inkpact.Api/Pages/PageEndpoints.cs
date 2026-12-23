@@ -240,7 +240,7 @@ public static class PageEndpoints
     {
         var result = await tree.MoveAsync(
             pageId, new Position(request.ParentId, request.AfterId, request.BeforeId), request.ExpectedVersion, cancellationToken,
-            PlacesOf(http, permissions));
+            PlacesOf(http, permissions), http.UserId());
         if (result.Value is { } moved)
         {
             // A move out of a shared notebook takes away what the share gave; open pages hear it at once.
@@ -254,7 +254,7 @@ public static class PageEndpoints
         Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncHub hub,
         CancellationToken cancellationToken)
     {
-        var result = await tree.TrashAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions));
+        var result = await tree.TrashAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions), http.UserId());
         if (result.Value is { } trashed)
         {
             // A guest of a share link never sees the trash: the sockets they have open on it end at once.
@@ -268,7 +268,7 @@ public static class PageEndpoints
         Guid pageId, VersionedRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncHub hub,
         CancellationToken cancellationToken)
     {
-        var result = await tree.RestoreAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions));
+        var result = await tree.RestoreAsync(pageId, request.ExpectedVersion, cancellationToken, PlacesOf(http, permissions), http.UserId());
         if (result.Value is { } restored)
         {
             // A restore to the top level, when the old parent is gone, is a move: it leaves the shares above it behind.
