@@ -127,6 +127,11 @@ public static class ResetPasswordCommand
         await transaction.CommitAsync(cancellationToken);
 
         console.Output.WriteLine($"The password of {user.Email} is changed. Signed out of {sessions} session(s); a page that is open stops syncing within a few minutes.");
+        if (user.BlockedAt is not null)
+        {
+            console.Output.WriteLine("The account is blocked by the administrator: nobody can sign in to it, also not with this password, until it is unblocked.");
+        }
+
         if (generate)
         {
             console.Output.WriteLine($"The new password, shown this once: {password}");

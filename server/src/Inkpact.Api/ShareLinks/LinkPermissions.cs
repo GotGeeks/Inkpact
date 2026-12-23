@@ -25,7 +25,7 @@ public interface ILinkPermissions
 {
     /// <summary>
     /// The guest this request's cookie names for the link, or null: no cookie, a cookie for another link, a session that has
-    /// ended, or a link that gives nothing now (revoked, expired, its creator lost the role, its page in the trash). A session
+    /// ended, or a link that gives nothing now (revoked, expired, its creator lost the role or is blocked, its page in the trash). A session
     /// that has not been used for a day is renewed, and its cookie sent again.
     /// </summary>
     Task<LinkGuest?> GetGuestAsync(HttpContext http, Guid linkId, CancellationToken cancellationToken = default);

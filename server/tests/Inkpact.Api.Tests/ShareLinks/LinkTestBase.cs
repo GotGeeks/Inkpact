@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
@@ -10,6 +11,7 @@ using Inkpact.Api.ShareLinks;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -120,6 +122,38 @@ public abstract class LinkTestBase(PostgresFixture postgres) : IClassFixture<Pos
         var guest = https ? Factory.CreateHttpsClient() : Factory.CreateClient();
         (await OpenAsync(guest, link.Token, password)).StatusCode.ShouldBe(HttpStatusCode.OK);
         return guest;
+    }
+
+    /// <summary>A guest's browser of which the cookies can be read, as a socket needs them.</summary>
+    protected sealed record Browser(HttpClient Http, System.Net.CookieContainer Cookies, Guid LinkId)
+    {
+        public string CookieHeader => Cookies.GetCookieHeader(new Uri($"http://localhost/api/links/{LinkId}/sync"));
+    }
+
+    protected async Task<Browser> BrowserAsync(MadeLink link, string? password = null)
+    {
+        var cookies = new System.Net.CookieContainer();
+        var http = Factory.CreateDefaultClient(new Uri("http://localhost"), new CookieContainerHandler(cookies));
+        (await OpenAsync(http, link.Token, password)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        return new Browser(http, cookies, link.Id);
+    }
+
+    protected Task<WebSocket> OpenSocketAsync(Guid linkId, string? cookie, string? origin = "http://localhost")
+    {
+        var socketClient = Factory.Server.CreateWebSocketClient();
+        socketClient.ConfigureRequest = request =>
+        {
+            if (cookie is { Length: > 0 })
+            {
+                request.Headers.Cookie = cookie;
+            }
+
+            if (origin is not null)
+            {
+                request.Headers.Origin = origin;
+            }
+        };
+        return socketClient.ConnectAsync(new Uri($"ws://localhost/api/links/{linkId}/sync"), CancellationToken.None);
     }
 
     protected static async Task ExpectAsync(Task<HttpResponseMessage> request, HttpStatusCode status, string code)

@@ -183,13 +183,20 @@ public static class AuthEndpoints
         {
             // Only over the hash that was checked, and the row stays locked until the session is stored: a password changed
             // meanwhile (run B.9) is not overwritten by the upgrade, and either refuses this login or, waiting for this
-            // commit, removes the session it made.
+            // commit, removes the session it made. The same goes for blocking the account (run 2.9).
             var unchanged = await db.Users
-                .Where(u => u.Id == user.Id && u.PasswordHash == verifiedHash)
+                .Where(u => u.Id == user.Id && u.PasswordHash == verifiedHash && u.BlockedAt == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, rehash), cancellationToken);
             if (unchanged == 0)
             {
                 await transaction.RollbackAsync(cancellationToken);
+                if (await db.Users.AnyAsync(u => u.Id == user.Id && u.PasswordHash == verifiedHash && u.BlockedAt != null, cancellationToken))
+                {
+                    // Only to someone who has the password: for anyone else a blocked account looks like every other.
+                    await audit.WriteAsync(http, AuditEventTypes.LoginBlocked, user.Id, cancellationToken: cancellationToken);
+                    return ApiResults.Error(StatusCodes.Status403Forbidden, "account_blocked");
+                }
+
                 await audit.WriteAsync(http, AuditEventTypes.LoginFailed, user.Id, Typed(request.Email), cancellationToken: cancellationToken);
                 return ApiResults.Error(StatusCodes.Status401Unauthorized, "invalid_credentials");
             }

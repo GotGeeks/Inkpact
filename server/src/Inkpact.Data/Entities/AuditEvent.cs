@@ -128,4 +128,16 @@ public static class AuditEventTypes
 
     /// <summary>A wrong password for a share link (run 2.4). No user, and never the password.</summary>
     public const string LinkPasswordFailed = "link_password_failed";
+
+    /// <summary>The administrator blocked an account (run 2.9). The row names the person who was blocked, as the next two do.</summary>
+    public const string AccountBlocked = "account_blocked";
+
+    /// <summary>The administrator let a blocked account in again (run 2.9).</summary>
+    public const string AccountUnblocked = "account_unblocked";
+
+    /// <summary>The administrator signed someone out on every device (run 2.9).</summary>
+    public const string AccountSignedOut = "account_signed_out";
+
+    /// <summary>A blocked person tried to sign in, with the right password or their login at the identity provider (run 2.9).</summary>
+    public const string LoginBlocked = "login_blocked";
 }

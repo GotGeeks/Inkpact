@@ -34,8 +34,15 @@ public class User
     /// <inheritdoc cref="OidcIssuer"/>
     public string? OidcSubject { get; set; }
 
-    /// <summary>The account created at first-run setup. Admin pages arrive in phase 2.</summary>
+    /// <summary>The account created at first-run setup.</summary>
     public bool IsAdmin { get; set; }
+
+    /// <summary>
+    /// Since when the administrator keeps this person out (run 2.9); null for everyone else. A blocked account cannot sign in, its
+    /// sessions do not count, and neither do the share links and invites it made. Nothing it has is changed, so unblocking gives
+    /// everything back. The administrator cannot be blocked.
+    /// </summary>
+    public DateTimeOffset? BlockedAt { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 }

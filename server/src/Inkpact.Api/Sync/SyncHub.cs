@@ -876,15 +876,16 @@ public sealed class SyncHub(
     }
 
     /// <summary>
-    /// Closes the socket when its session is gone in some other way than a logout (which closes it at once). A check that
-    /// fails is no reason to drop the socket: the next one, an interval later, asks again.
+    /// Closes the socket when its session is gone in some other way than a logout (which closes it at once). The first look is
+    /// at once: a session that ended after the request was let in, and before this socket listened for it, is found here and
+    /// not an interval later. A check that fails is no reason to drop the socket: the next one, an interval later, asks again.
     /// </summary>
     private async Task CheckSessionAsync(SyncConnection connection)
     {
         try
         {
             using var timer = new PeriodicTimer(options.SessionCheckInterval, time);
-            while (await timer.WaitForNextTickAsync(connection.Aborted))
+            do
             {
                 try
                 {
@@ -899,6 +900,7 @@ public sealed class SyncHub(
                     logger.LogWarning(ex, "Checking the session of a sync connection failed; trying again at the next check");
                 }
             }
+            while (await timer.WaitForNextTickAsync(connection.Aborted));
         }
         catch (OperationCanceledException)
         {

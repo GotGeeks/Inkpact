@@ -1,4 +1,5 @@
 using Inkpact.Api.Account;
+using Inkpact.Api.Admin;
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Auth.Oidc;
@@ -140,6 +141,7 @@ app.MapHealthEndpoints();
 app.MapVersionEndpoints();
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
+app.MapPeopleEndpoints();
 app.MapOidcEndpoints();
 app.MapPushEndpoints();
 app.MapWorkspaceEndpoints();

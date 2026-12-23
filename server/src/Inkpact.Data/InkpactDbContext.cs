@@ -71,8 +71,12 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
     {
         modelBuilder.Entity<User>(user =>
         {
-            user.ToTable("users", table => table.HasCheckConstraint(
-                "ck_users_oidc_issuer_and_subject", "(oidc_issuer IS NULL) = (oidc_subject IS NULL)"));
+            user.ToTable("users", table =>
+            {
+                table.HasCheckConstraint("ck_users_oidc_issuer_and_subject", "(oidc_issuer IS NULL) = (oidc_subject IS NULL)");
+                // Nobody could unblock them.
+                table.HasCheckConstraint("ck_users_administrator_not_blocked", "NOT (is_admin AND blocked_at IS NOT NULL)");
+            });
             user.Property(u => u.Email).HasMaxLength(320).IsRequired();
             user.Property(u => u.NormalizedEmail).HasMaxLength(320).IsRequired();
             user.Property(u => u.DisplayName).HasMaxLength(200).IsRequired();

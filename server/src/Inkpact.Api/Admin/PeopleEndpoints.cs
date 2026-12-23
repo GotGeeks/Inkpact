@@ -1,0 +1,172 @@
+using Inkpact.Api.Auth;
+using Inkpact.Api.Permissions;
+using Inkpact.Api.Sync;
+using Inkpact.Data;
+using Inkpact.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Inkpact.Api.Admin;
+
+/// <summary>
+/// An account as the administrator sees it. <c>LastSeenAt</c>: when one of the devices that are signed in was last used, or
+/// else the last login that is still in the security log. <c>Devices</c>: how many are signed in. <c>Workspaces</c>: how many
+/// they own; which ones is theirs to know.
+/// </summary>
+public sealed record AccountSummary(
+    Guid Id, string DisplayName, string Email, bool IsAdmin, DateTimeOffset CreatedAt, DateTimeOffset? LastSeenAt,
+    bool HasPassword, bool Linked, int Devices, int Workspaces, DateTimeOffset? BlockedAt);
+
+public sealed record AccountList(IReadOnlyList<AccountSummary> People);
+
+/// <summary>
+/// The accounts on this server, for the administrator (run 2.9): who there is, signing someone out everywhere, and blocking.
+/// Nothing here reads or changes what a person wrote.
+/// </summary>
+public static class PeopleEndpoints
+{
+    /// <summary>What counts as having been here, for someone who is signed in nowhere.</summary>
+    private static readonly string[] SignIns =
+        [AuditEventTypes.LoginSucceeded, AuditEventTypes.LoginOidc, AuditEventTypes.AccountCreated, AuditEventTypes.SetupCompleted];
+
+    public static IEndpointRouteBuilder MapPeopleEndpoints(this IEndpointRouteBuilder app)
+    {
+        var people = app.MapGroup("/api/admin/people").RequireAuthorization(Policies.Admin);
+        people.MapGet("/", List);
+        people.MapPost("/{userId}/sign-out", SignOut);
+        people.MapPost("/{userId}/block", Block);
+        people.MapPost("/{userId}/unblock", Unblock);
+        return app;
+    }
+
+    /// <summary>All of them: only the administrator brings in someone new, so there are never many.</summary>
+    private static async Task<IResult> List(InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var people = await db.Users.AsNoTracking()
+            .OrderByDescending(u => u.IsAdmin)
+            .ThenBy(u => u.DisplayName)
+            .ThenBy(u => u.Id)
+            .Select(u => new AccountSummary(
+                u.Id,
+                u.DisplayName,
+                u.Email,
+                u.IsAdmin,
+                u.CreatedAt,
+                db.Sessions.Where(s => s.UserId == u.Id && s.ExpiresAt > now).Max(s => (DateTimeOffset?)s.LastSeenAt)
+                    ?? db.AuditEvents.Where(a => a.UserId == u.Id && SignIns.Contains(a.Type)).Max(a => (DateTimeOffset?)a.OccurredAt),
+                u.PasswordHash != null,
+                u.OidcIssuer != null,
+                db.Sessions.Count(s => s.UserId == u.Id && s.ExpiresAt > now),
+                db.Workspaces.Count(w => w.OwnerId == u.Id),
+                u.BlockedAt))
+            .ToListAsync(cancellationToken);
+        return Results.Ok(new AccountList(people));
+    }
+
+    /// <summary>
+    /// Signs someone out on every device; they can sign in again. Not oneself: that is under Settings, where the device in use
+    /// stays signed in.
+    /// </summary>
+    private static async Task<IResult> SignOut(
+        string userId, HttpContext http, InkpactDbContext db, PostgresTicketStore store, IAuditLog audit, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(userId, out var id) || !await db.Users.AnyAsync(u => u.Id == id, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        if (id == http.UserId())
+        {
+            return ApiResults.Error(StatusCodes.Status409Conflict, "account_is_yours");
+        }
+
+        await audit.WriteAsync(http, AuditEventTypes.AccountSignedOut, id, cancellationToken: cancellationToken);
+        await store.RemoveAllForUserAsync(id);
+        return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Keeps someone out until they are unblocked. The mark comes first and locks the account's row, which a login holds until its
+    /// session is stored: that login is either refused or finished, and then its session goes with the others here. After the
+    /// commit the sockets close: the person's own, and those of the guests of their share links, which stop working
+    /// (<c>link_role</c>). Blocking someone who is blocked already changes nothing, but closes what is still open: the first
+    /// request may have been cut off after its commit.
+    /// </summary>
+    private static async Task<IResult> Block(
+        string userId, HttpContext http, InkpactDbContext db, TimeProvider time, SessionEvents sessionEvents, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(userId, out var id))
+        {
+            return NotFound();
+        }
+
+        var now = time.GetUtcNow();
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            var blocked = await db.Users
+                .Where(u => u.Id == id && !u.IsAdmin && u.BlockedAt == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.BlockedAt, now), cancellationToken);
+            if (blocked == 0)
+            {
+                var isAdmin = await db.Users.Where(u => u.Id == id).Select(u => (bool?)u.IsAdmin).SingleOrDefaultAsync(cancellationToken);
+                if (isAdmin is null)
+                {
+                    return NotFound();
+                }
+
+                if (isAdmin.Value)
+                {
+                    return ApiResults.Error(StatusCodes.Status409Conflict, "account_is_admin");
+                }
+            }
+            else
+            {
+                await db.Sessions.Where(s => s.UserId == id).ExecuteDeleteAsync(cancellationToken);
+                db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.AccountBlocked, id, email: null));
+                await db.SaveChangesAsync(cancellationToken);
+                // From here on not given up when the caller goes away: once the account is blocked, what is open has to close.
+                await transaction.CommitAsync(CancellationToken.None);
+            }
+        }
+
+        sessionEvents.AllSessionsEnded(id);
+        var links = await db.LinkShares.AsNoTracking()
+            .Where(l => l.CreatedById == id && l.RevokedAt == null)
+            .Select(l => l.Id)
+            .ToListAsync(CancellationToken.None);
+        foreach (var link in links)
+        {
+            sessionEvents.LinkEnded(link);
+        }
+
+        return Results.NoContent();
+    }
+
+    /// <summary>Lets someone in again. Their links and open invites work again too; on their devices they sign in again.</summary>
+    private static async Task<IResult> Unblock(
+        string userId, HttpContext http, InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(userId, out var id))
+        {
+            return NotFound();
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var unblocked = await db.Users
+            .Where(u => u.Id == id && u.BlockedAt != null)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.BlockedAt, (DateTimeOffset?)null), cancellationToken);
+        if (unblocked == 0)
+        {
+            return await db.Users.AnyAsync(u => u.Id == id, cancellationToken) ? Results.NoContent() : NotFound();
+        }
+
+        // A session that was being made at the moment of the block did not count since then, and must not start to now.
+        await db.Sessions.Where(s => s.UserId == id).ExecuteDeleteAsync(cancellationToken);
+        db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.AccountUnblocked, id, email: null));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static IResult NotFound() => ApiResults.Error(StatusCodes.Status404NotFound, "account_not_found");
+}
