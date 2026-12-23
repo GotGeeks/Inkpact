@@ -146,6 +146,28 @@ public sealed class ImportEndpointTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData("&bringBackDeleted=false", false)]
+    [InlineData("&bringBackDeleted=true", true)]
+    public async Task What_was_deleted_here_for_good_comes_back_only_when_the_upload_asks_for_it(string parameter, bool comesBack)
+    {
+        async Task<JsonElement> ImportAsync(string more)
+        {
+            var response = await SendAsync(_owner, $"/api/workspaces/{_workspaceId}/imports/joplin?name=a.jex{more}", Bytes(SmallExport()));
+            response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+            return await WaitForEndAsync(_owner, (await response.Content.ReadFromJsonAsync<ImportAccepted>())!.Id);
+        }
+
+        await ImportAsync("");
+        await UseDbAsync(db => db.Pages.Where(p => p.ExternalId == JexBuilder.Id("n")).ExecuteDeleteAsync());
+
+        var counts = (await ImportAsync(parameter)).GetProperty("counts");
+
+        counts.GetProperty("deletedHere").GetInt32().ShouldBe(comesBack ? 0 : 1);
+        (await UseDbAsync(db => db.Pages.CountAsync(p => p.ExternalId == JexBuilder.Id("n")))).ShouldBe(comesBack ? 1 : 0);
+    }
+
+    [Theory]
     [InlineData("(Joplin)")]
     [InlineData("{title} {title}")]
     [InlineData("{title}\n(Joplin)")]

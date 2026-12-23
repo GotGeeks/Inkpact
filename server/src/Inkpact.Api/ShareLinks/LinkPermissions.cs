@@ -338,7 +338,7 @@ public static class LinkEndpointExtensions
 
                 return role < requirement.MinimumRole
                     ? ApiResults.Error(StatusCodes.Status403Forbidden, "forbidden")
-                    : await next(context);
+                    : await PermissionEndpointExtensions.NextUnlessPageGoneAsync(next, context);
             });
 
     /// <summary>The guest of this request. Call it only behind <see cref="RequireLinkRole"/>, which every guest endpoint has.</summary>

@@ -78,7 +78,9 @@ public sealed partial class ImportRunner
             return (page, null);
         }
 
-        return (null, run.InTrash.Contains(notebookId) ? NoteCodes.MoveTargetInTrash : NoteCodes.MoveTargetMissing);
+        return (null, run.InTrash.Contains(notebookId) ? NoteCodes.MoveTargetInTrash
+            : run.DeletedHere.Contains(notebookId) ? NoteCodes.MoveTargetDeleted
+            : NoteCodes.MoveTargetMissing);
     }
 
     /// <summary>

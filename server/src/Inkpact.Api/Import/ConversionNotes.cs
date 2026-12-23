@@ -82,6 +82,9 @@ public static class NoteCodes
     /// <summary>The notebook the item belongs to was imported before and is in the trash here; restore it and import again.</summary>
     public const string NotebookInTrash = "notebook_in_trash";
 
+    /// <summary>The notebook the item belongs to was imported before and deleted here for good (run 2.9b), so the item was skipped.</summary>
+    public const string NotebookDeleted = "notebook_deleted";
+
     /// <summary>The notebook the item belongs to could not be imported, so the item was not either.</summary>
     public const string ParentFailed = "parent_failed";
 
@@ -117,6 +120,9 @@ public static class NoteCodes
 
     /// <summary>The note's notebook is in the trash here, so the page was not moved into it. Restore the notebook and import again.</summary>
     public const string MoveTargetInTrash = "move_target_in_trash";
+
+    /// <summary>The note's notebook was deleted here for good (run 2.9b), so the page was not moved into it.</summary>
+    public const string MoveTargetDeleted = "move_target_deleted";
 
     /// <summary>Moving the page there would put it below itself (moved the other way here): it stays where it is.</summary>
     public const string MoveCycle = "move_cycle";

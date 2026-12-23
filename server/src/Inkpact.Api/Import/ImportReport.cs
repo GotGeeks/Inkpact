@@ -82,6 +82,9 @@ public sealed class ImportCounts
     /// <summary>Items an earlier import made that are in the trash here now; left there.</summary>
     public int AlreadyInTrash { get; set; }
 
+    /// <summary>Items an earlier import made that were deleted here for good since; not made again (run 2.9b).</summary>
+    public int DeletedHere { get; set; }
+
     public int Trashed { get; set; }
 
     public int Skipped { get; set; }

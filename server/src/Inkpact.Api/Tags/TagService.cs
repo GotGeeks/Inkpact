@@ -87,9 +87,10 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-            // For update: two changes of this page's tags run one after the other, each on the set the other left.
+            // Locked: two changes of this page's tags run one after the other, each on the set the other left. "No key", as a
+            // compaction, which can take seconds, holds the page from being deleted meanwhile (run 2.9b) and from nothing else.
             var page = (await db.Pages
-                .FromSql($"select * from pages where id = {pageId} for update")
+                .FromSql($"select * from pages where id = {pageId} for no key update")
                 .ToListAsync(cancellationToken)).SingleOrDefault();
             if (page is null)
             {

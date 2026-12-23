@@ -36,8 +36,14 @@ public class ReminderMigrationTests(PostgresFixture postgres) : IClassFixture<Po
             new() { WorkspaceId = workspace.Id, Title = key, SortKey = key, IsTodo = isTodo, DueAt = due, CreatedAt = past, UpdatedAt = past };
         var (twice, overdue, normal, undated, matching) =
             (Todo("a0", true, future), Todo("a1", true, past), Todo("a2", false, null), Todo("a3", true, null), Todo("a4", true, future));
-        db.Pages.AddRange(twice, overdue, normal, undated, matching);
         await db.SaveChangesAsync();
+        foreach (var page in new[] { twice, overdue, normal, undated, matching })
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO pages (id, workspace_id, title, sort_key, is_todo, due_at, created_at, updated_at)
+                VALUES ({page.Id}, {page.WorkspaceId}, {page.Title}, {page.SortKey}, {page.IsTodo}, {page.DueAt}, {past}, {past})
+                """);
+        }
 
         async Task OldReminderAsync(Page page, DateTimeOffset remindAt, DateTimeOffset createdAt) =>
             await db.Database.ExecuteSqlAsync($"""

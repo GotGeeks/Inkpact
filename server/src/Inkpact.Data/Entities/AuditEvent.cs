@@ -117,6 +117,12 @@ public static class AuditEventTypes
     /// </summary>
     public const string UpdateRefused = "update_refused";
 
+    /// <summary>
+    /// The workspace's owner deleted pages in the trash for good (run 2.9b). The row names them and the workspace, and nothing about
+    /// the pages. The daily job that empties the trash writes none: nobody did that.
+    /// </summary>
+    public const string PagesDeleted = "pages_deleted";
+
     /// <summary>A member made a share link for a page (run 2.4). The row names who made it, the workspace and the page; never the token.</summary>
     public const string LinkCreated = "link_created";
 

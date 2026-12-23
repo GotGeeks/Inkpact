@@ -256,3 +256,9 @@ Runs 2.1 to 2.10 add their checks here.
 - **The dot:** stop the sidecar, or make the disk nearly full, and open the app again: Administration in the account menu has a dot, and the page says why. Solve it and open the page: it says that everything works.
 - **On the phone:** the four parts read well with your real data, the security log and its two filters too.
 - **The numbers:** the free room is that of the share `/data` is on, and the size of the files is about that of `/data/attachments`.
+
+### 2.9b: deleting for good (PR 1, the server)
+
+- **After the update on the Unraid box:** nothing in the trash is gone, and each page has 30 days from the update.
+- **A real notebook:** delete a large imported notebook for good while someone else works in the same workspace: they notice nothing, except that a page of it they had open says that it is gone.
+- **Joplin:** import again after deleting a few notes for good: they stay away and the report counts them; asked for, they are back.

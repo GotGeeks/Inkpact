@@ -11,7 +11,9 @@ namespace Inkpact.Api.Pages;
 /// <summary>
 /// A page as the tree shows it. The to-do fields (run 2.5) are written only for a to-do, so a tree without to-dos is no
 /// larger than before them: a page that is not a to-do has no due date and no completion. <c>Reminder</c> (run 2.6): the
-/// person who asks has turned on the reminder of this to-do; only in what is read for one person.
+/// person who asks has turned on the reminder of this to-do; only in what is read for one person. <c>DeletesAt</c> and
+/// <c>PagesBelow</c> (run 2.9b) are only in the trash: when the page is deleted for good, unless the server keeps it until someone
+/// does that, and how many pages go with it.
 /// </summary>
 public sealed record PageDto(
     Guid Id,
@@ -24,7 +26,9 @@ public sealed record PageDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsTodo = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CompletedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DueAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Reminder = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Reminder = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DeletesAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PagesBelow = null);
 
 /// <summary>
 /// A change to a page's to-do fields (run 2.5): only the fields given change. <c>DueGiven</c> tells a due date that is
@@ -179,12 +183,14 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// in the answer. Apart from who may see a page, the rules are those of <see cref="GetTrashAsync"/>: a change to one is a
     /// change to both, and the endpoint tests read the trash of a member through this one.
     /// </summary>
-    public async Task<IReadOnlyList<PageDto>> GetVisibleTrashAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<PageDto>> GetVisibleTrashAsync(
+        Guid userId, Guid workspaceId, TrashOptions options, CancellationToken cancellationToken = default)
     {
-        var rows = await db.Database.SqlQuery<PageRow>($"""
+        var rows = await db.Database.SqlQuery<TrashRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
-                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
+                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder",
+                   p.trash_counts_from AS "TrashCountsFrom"
             FROM pages p
             WHERE p.workspace_id = {workspaceId} AND p.deleted_at IS NOT NULL
               AND (EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = {workspaceId} AND m.user_id = {userId})
@@ -201,7 +207,24 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         var shown = await VisiblePages.AmongAsync(
             db, userId, workspaceId, [.. rows.Where(r => r.ParentId is not null).Select(r => r.ParentId!.Value).Distinct()], cancellationToken);
-        return rows.Select(r => r.ToDto()).Select(p => p.ParentId is { } parent && !shown.Contains(parent) ? p with { ParentId = null } : p).ToList();
+        // In one walk for all of them: a walk for each takes a second for a trash of two thousand pages.
+        var ids = rows.Select(r => r.Id).ToArray();
+        var below = await db.Database.SqlQuery<PagesBelowRow>($"""
+            WITH RECURSIVE below AS (
+                SELECT parent_id AS top, id FROM pages WHERE parent_id = ANY({ids})
+              UNION
+                SELECT b.top, c.id FROM pages c JOIN below b ON c.parent_id = b.id
+            )
+            SELECT top AS "Id", count(*)::integer AS "Count" FROM below GROUP BY top
+            """).ToDictionaryAsync(r => r.Id, r => r.Count, cancellationToken);
+        return rows
+            .Select(r => r.ToDto() with
+            {
+                ParentId = r.ParentId is { } parent && shown.Contains(parent) ? parent : null,
+                DeletesAt = options.DeletesAt(r.DeletedAt!.Value, r.TrashCountsFrom),
+                PagesBelow = below.GetValueOrDefault(r.Id),
+            })
+            .ToList();
     }
 
     /// <summary>One page, and whether it is in the trash, itself or through something above it.</summary>
@@ -732,8 +755,10 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         return await db.Pages.SingleOrDefaultAsync(p => p.Id == pageId, cancellationToken);
     }
 
+    private Task<List<ChainLink>> GetChainAsync(Guid pageId, CancellationToken cancellationToken) => GetChainAsync(db, pageId, cancellationToken);
+
     /// <summary>The page and everything above it, up to the top, each with the time it was trashed, if it was.</summary>
-    private async Task<List<ChainLink>> GetChainAsync(Guid pageId, CancellationToken cancellationToken) =>
+    private static async Task<List<ChainLink>> GetChainAsync(InkpactDbContext db, Guid pageId, CancellationToken cancellationToken) =>
         await db.Database.SqlQuery<ChainLink>($"""
             WITH RECURSIVE chain AS (
                 SELECT id, parent_id, deleted_at FROM pages WHERE id = {pageId}
@@ -743,8 +768,11 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             SELECT id AS "Id", deleted_at AS "DeletedAt" FROM chain
             """).ToListAsync(cancellationToken);
 
-    private async Task<bool> IsInTrashAsync(Guid pageId, CancellationToken cancellationToken) =>
-        (await GetChainAsync(pageId, cancellationToken)).Any(link => link.DeletedAt is not null);
+    private Task<bool> IsInTrashAsync(Guid pageId, CancellationToken cancellationToken) => IsInTrashAsync(db, pageId, cancellationToken);
+
+    /// <summary>Whether the page is in the trash, itself or through what is above it.</summary>
+    internal static async Task<bool> IsInTrashAsync(InkpactDbContext db, Guid pageId, CancellationToken cancellationToken) =>
+        (await GetChainAsync(db, pageId, cancellationToken)).Any(link => link.DeletedAt is not null);
 
     /// <summary>Whether the page exists and is in the tree: neither it nor anything above it is in the trash.</summary>
     internal async Task<bool> IsLiveAsync(Guid pageId, CancellationToken cancellationToken)
@@ -887,7 +915,19 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         new(page.Id, page.ParentId, page.Title, page.SortKey, page.Version, page.UpdatedAt, page.DeletedAt, page.IsTodo, page.CompletedAt, page.DueAt);
 
     // What a raw query returns; the names match the aliases in the SQL.
-    private sealed class PageRow
+    private sealed class TrashRow : PageRow
+    {
+        public DateTimeOffset? TrashCountsFrom { get; set; }
+    }
+
+    private sealed class PagesBelowRow
+    {
+        public Guid Id { get; set; }
+
+        public int Count { get; set; }
+    }
+
+    private class PageRow
     {
         public Guid Id { get; set; }
 

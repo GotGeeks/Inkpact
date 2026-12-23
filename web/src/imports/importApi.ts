@@ -24,6 +24,8 @@ export interface ImportCounts {
   /** Items that were in Joplin's trash and unchanged here, and were put in the trash here too. */
   movedToTrash?: number
   alreadyInTrash: number
+  /** Items an earlier import made that were deleted here for good, and were not made again. */
+  deletedHere?: number
   trashed: number
   skipped: number
   failed: number

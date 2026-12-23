@@ -104,7 +104,15 @@ public static class LinkOpenEndpoints
         var expires = LinkCookies.ExpiryFor(now, link.ExpiresAt);
         db.LinkSessions.Add(new LinkSession { KeyHash = keyHash, LinkId = link.Id, CreatedAt = now, ExpiresAt = expires, LastSeenAt = now });
         db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.LinkOpened, userId: null, email: null, link.WorkspaceId, link.PageId));
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (PermissionEndpointExtensions.IsPageGone(ex))
+        {
+            // Its page was deleted for good meanwhile (run 2.9b), and the link with it.
+            return NotFound();
+        }
 
         // The open endpoint is outside the cookie's path, so an earlier session of this browser cannot be reused: a link keeps
         // its most recently used sessions, and someone who opens it over and over only pushes out the oldest.

@@ -107,6 +107,9 @@ public class InkpactFactory(
         // The same for the job that indexes the links of pages that exist from before (run B.1): tests call it themselves.
         builder.UseSetting("Links:BackfillEnabled", "False");
 
+        // A test runs a look at the trash itself, when its clock says so.
+        builder.UseSetting("Trash:JobEnabled", "False");
+
         // And for the reminder job (run 2.6): tests run a round themselves.
         builder.UseSetting("Reminders:DeliveryEnabled", "False");
 

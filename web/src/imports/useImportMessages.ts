@@ -75,6 +75,8 @@ export function useImportMessages() {
         return t('import.reasons.notebook_cycle')
       case 'notebook_in_trash':
         return t('import.reasons.notebook_in_trash')
+      case 'notebook_deleted':
+        return t('import.reasons.notebook_deleted')
       case 'parent_failed':
         return t('import.reasons.parent_failed')
       case 'content_conflict':
@@ -95,6 +97,8 @@ export function useImportMessages() {
         return t('import.reasons.base_unknown')
       case 'move_target_in_trash':
         return t('import.reasons.move_target_in_trash')
+      case 'move_target_deleted':
+        return t('import.reasons.move_target_deleted')
       case 'move_cycle':
         return t('import.reasons.move_cycle')
       case 'move_target_missing':

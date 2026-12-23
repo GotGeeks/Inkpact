@@ -75,6 +75,7 @@ describe('useErrorMessage', () => {
     'position_invalid',
     'move_cycle',
     'page_in_trash',
+    'page_not_in_trash',
     'restore_the_parent',
     'network_error',
     'server_error',

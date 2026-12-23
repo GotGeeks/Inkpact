@@ -132,7 +132,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         columns["reminders"].ShouldBe(["id", "page_id", "user_id", "remind_at", "delivered_at", "created_at", "attempts", "next_attempt_at"]);
         columns["push_subscriptions"].ShouldBe(["id", "user_id", "session_id", "endpoint", "p256dh", "auth", "locale", "origin", "created_at", "last_delivered_at"]);
         columns["push_keys"].ShouldBe(["id", "public_key", "private_key", "created_at"]);
-        columns["imports"].ShouldBe(["id", "workspace_id", "user_id", "source_type", "file_name", "file_size", "state", "error_code", "total_items", "processed_items", "created_at", "started_at", "finished_at", "counts", "report", "copy_title"]);
+        columns["imports"].ShouldBe(["id", "workspace_id", "user_id", "source_type", "file_name", "file_size", "state", "error_code", "total_items", "processed_items", "created_at", "started_at", "finished_at", "counts", "report", "copy_title", "bring_back_deleted"]);
         columns["import_items"].ShouldBe(["id", "workspace_id", "source_type", "external_id", "kind", "inkpact_id", "content_hash", "state_vector", "import_id", "imported_at", "base", "converter_version", "page_fingerprint", "page_seq"]);
         columns["page_snapshots"].ShouldBe(["page_id", "state", "state_vector", "watermark", "version", "update_count", "history_complete", "updated_at"]);
         columns["page_links"].ShouldBe(["source_page_id", "target_page_id"]);
@@ -144,7 +144,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         columns["pages"].ShouldBe(
         [
             "id", "workspace_id", "parent_id", "title", "sort_key", "created_at", "updated_at", "deleted_at",
-            "is_todo", "completed_at", "due_at", "external_source_type", "external_id", "version", "content_text", "tag_text", "title_vector", "file_text", "search_vector", "links_indexed",
+            "is_todo", "completed_at", "due_at", "external_source_type", "external_id", "version", "content_text", "tag_text", "title_vector", "file_text", "search_vector", "links_indexed", "trash_counts_from",
         ]);
     }
 

@@ -128,7 +128,7 @@ public static class WorkspaceEndpoints
             return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "name");
         }
 
-        // Deleted while the request was on its way (deleting arrives in run 2.9b): not found, as for any other.
+        // Deleted while the request was on its way (deleting arrives in run 2.9c): not found, as for any other.
         var workspace = await db.Workspaces.SingleOrDefaultAsync(w => w.Id == workspaceId, cancellationToken);
         if (workspace is null)
         {

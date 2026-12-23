@@ -82,7 +82,7 @@ public abstract class ReimportHarness(PostgresFixture postgres) : IClassFixture<
         return await action(scope.ServiceProvider.GetRequiredService<TService>());
     }
 
-    protected async Task<ImportRun> ImportAsync(JexBuilder jex)
+    protected async Task<ImportRun> ImportAsync(JexBuilder jex, bool bringBackDeleted = false)
     {
         var options = _factory.Services.GetRequiredService<ImportOptions>();
         var id = Guid.CreateVersion7();
@@ -98,6 +98,7 @@ public abstract class ReimportHarness(PostgresFixture postgres) : IClassFixture<
                 SourceType = ImportRunner.SourceType,
                 FileName = "export.jex",
                 CopyTitle = CopyTitle,
+                BringBackDeleted = bringBackDeleted,
                 State = ImportStates.Queued,
                 CreatedAt = DateTimeOffset.UtcNow,
             });

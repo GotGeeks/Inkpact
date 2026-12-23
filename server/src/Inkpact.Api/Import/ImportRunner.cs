@@ -101,7 +101,7 @@ public sealed partial class ImportRunner(
             new(row.Id, row.Kind, row.InkpactId, row.ContentHash, row.ConverterVersion, row.Base is not null);
     }
 
-    private sealed class Run(Guid id, Guid workspaceId, Guid? userId, string path, string? copyTitle)
+    private sealed class Run(Guid id, Guid workspaceId, Guid? userId, string path, string? copyTitle, bool bringBackDeleted)
     {
         public Guid Id { get; } = id;
 
@@ -113,6 +113,9 @@ public sealed partial class ImportRunner(
 
         /// <summary>The title of a conflict copy, with <c>{title}</c> for the note's (see <see cref="ImportRun.CopyTitle"/>).</summary>
         public string? CopyTitle { get; } = copyTitle;
+
+        /// <summary>Whether what was deleted here for good is imported again (see <see cref="ImportRun.BringBackDeleted"/>).</summary>
+        public bool BringBackDeleted { get; } = bringBackDeleted;
 
         /// <summary>
         /// Each file of the export this run has stored, as the row it made: another page that uses the same file gets a row
@@ -146,6 +149,19 @@ public sealed partial class ImportRunner(
         /// what is above it), and notebooks skipped for being under one. Nothing new is put under them.
         /// </summary>
         public HashSet<string> InTrash { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Notebooks and notes whose page an earlier import made and somebody has since deleted for good (run 2.9b), and notebooks
+        /// skipped for being under one. They stay away, and nothing new is put under them.
+        /// </summary>
+        public HashSet<string> DeletedHere { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Every item whose page was deleted for good, whether or not it comes back now: the id its next page gets
+        /// (<see cref="PageIds.After"/>), which links are written with, and its old record. The record goes when the new page is made
+        /// and not before, so that an import that stops half way leaves the rest deleted.
+        /// </summary>
+        public Dictionary<string, (Guid PageId, Guid RecordId)> NextPage { get; } = new(StringComparer.Ordinal);
 
         public Dictionary<string, Guid> TagOf { get; } = new(StringComparer.Ordinal);
 
@@ -252,7 +268,7 @@ public sealed partial class ImportRunner(
         row.State = ImportStates.Running;
         row.StartedAt = time.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
-        return new Run(row.Id, row.WorkspaceId, row.UserId, ImportFiles.PathOf(options, row.Id), row.CopyTitle) { LastFlush = time.GetUtcNow() };
+        return new Run(row.Id, row.WorkspaceId, row.UserId, ImportFiles.PathOf(options, row.Id), row.CopyTitle, row.BringBackDeleted) { LastFlush = time.GetUtcNow() };
     }
 
     private async Task ImportAsync(Run run, CancellationToken cancellationToken)
@@ -298,8 +314,9 @@ public sealed partial class ImportRunner(
 
     /// <summary>
     /// What earlier imports made, as it is now. A page that is live is where new children go; a page in the trash (itself,
-    /// or through what is above it) is left alone and gets no new children; an item whose page or tag is gone altogether
-    /// is imported again, so its record is removed.
+    /// or through what is above it) is left alone and gets no new children, and so is one that was deleted for good (run 2.9b),
+    /// of which the record is all that is left, unless the person asked to have those back. A tag that is gone is made again, so its
+    /// record is removed.
     /// </summary>
     private async Task LoadExistingAsync(Run run, CancellationToken cancellationToken)
     {
@@ -344,7 +361,13 @@ public sealed partial class ImportRunner(
             }
             else
             {
-                gone.Add(item.Id);
+                run.NextPage[item.ExternalId] = (PageIds.After(run.WorkspaceId, item.ExternalId, item.InkpactId), item.Id);
+                if (!run.BringBackDeleted)
+                {
+                    run.DeletedHere.Add(item.ExternalId);
+                    run.NotImported.Add(item.ExternalId);
+                }
+
                 continue;
             }
 
@@ -410,6 +433,11 @@ public sealed partial class ImportRunner(
         {
             throw;
         }
+        catch (NotebookDeletedException)
+        {
+            SkipUnderDeleted(run, kind, id, title);
+            run.ConsecutiveFailures = 0;
+        }
         catch (NoteTooLargeException)
         {
             // Larger than a file may be: there is nothing to keep it in. The item stays as it was, and says why.
@@ -453,6 +481,46 @@ public sealed partial class ImportRunner(
 
         run.Counts.AlreadyInTrash++;
         return true;
+    }
+
+    /// <summary>Whether an earlier import made this item and somebody has deleted its page for good since: counted, and not made again.</summary>
+    private static bool LeftDeleted(Run run, string id)
+    {
+        if (!run.DeletedHere.Contains(id))
+        {
+            return false;
+        }
+
+        run.Counts.DeletedHere++;
+        return true;
+    }
+
+    /// <summary>An item that is new here, in a notebook that was deleted here for good. A notebook skipped here takes its own children along.</summary>
+    private static void SkipUnderDeleted(Run run, string kind, string id, string title)
+    {
+        run.DeletedHere.Add(id);
+        run.Counts.Skipped++;
+        AddEntry(run, new ReportEntry(kind, id, ShortTitle(title), ReportStatus.Skipped, [new ConversionNote(NoteCodes.NotebookDeleted)]));
+    }
+
+    /// <summary>The notebook an item goes in was deleted for good while the import ran: seen under the tree's lock, before anything is written.</summary>
+    private sealed class NotebookDeletedException : Exception;
+
+    private static async Task RequireParentAsync(InkpactDbContext db, Guid? parentPage, CancellationToken cancellationToken)
+    {
+        if (parentPage is { } parent && !await db.Pages.AnyAsync(p => p.Id == parent, cancellationToken))
+        {
+            throw new NotebookDeletedException();
+        }
+    }
+
+    /// <summary>Removes the old record of an item that comes back, in the transaction that makes its page and its new record.</summary>
+    private static async Task ForgetDeletedAsync(Run run, InkpactDbContext db, string id, CancellationToken cancellationToken)
+    {
+        if (run.NextPage.TryGetValue(id, out var back))
+        {
+            await db.ImportItems.Where(i => i.Id == back.RecordId).ExecuteDeleteAsync(cancellationToken);
+        }
     }
 
     // ---- tags ----------------------------------------------------------------------------------------------------------
@@ -510,7 +578,7 @@ public sealed partial class ImportRunner(
     private async Task ImportNotebookAsync(Run run, ImportStep step, CancellationToken cancellationToken)
     {
         var folder = run.Index.Folders[step.Id];
-        if (LeftInTrash(run, folder.Id))
+        if (LeftDeleted(run, folder.Id) || LeftInTrash(run, folder.Id))
         {
             return;
         }
@@ -538,6 +606,8 @@ public sealed partial class ImportRunner(
         var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(run, db, cancellationToken);
+        await RequireParentAsync(db, parentPage, cancellationToken);
+        await ForgetDeletedAsync(run, db, folder.Id, cancellationToken);
         var now = time.GetUtcNow();
         var page = new Page
         {
@@ -599,7 +669,7 @@ public sealed partial class ImportRunner(
     private async Task ImportNoteAsync(Run run, ImportStep step, CancellationToken cancellationToken)
     {
         var note = run.Index.Notes[step.Id];
-        if (LeftInTrash(run, note.Id))
+        if (LeftDeleted(run, note.Id) || LeftInTrash(run, note.Id))
         {
             return;
         }
@@ -988,6 +1058,8 @@ public sealed partial class ImportRunner(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(run, db, cancellationToken);
+        await RequireParentAsync(db, parentPage, cancellationToken);
+        await ForgetDeletedAsync(run, db, note.Id, cancellationToken);
         var now = time.GetUtcNow();
         var created = note.Created ?? now;
         db.Pages.Add(new Page
@@ -1634,11 +1706,12 @@ public sealed partial class ImportRunner(
     /// <summary>
     /// The id of a new page: the one its Joplin id gives it (<see cref="PageIds"/>), so that links written before it was imported
     /// reach it. Should a page already have that id (one made through the API, which refuses such ids, or a collision), the page
-    /// gets a new id of its own instead: the links to it then do not work, but the note is not lost.
+    /// gets a new id of its own instead: the links to it then do not work, but the note is not lost. One that comes back after it
+    /// was deleted for good has a new id too, which the links written by this import know (<see cref="PageIds.After"/>).
     /// </summary>
     private async Task<Guid> NewPageIdAsync(Run run, InkpactDbContext db, string joplinId, CancellationToken cancellationToken)
     {
-        var id = PageIds.For(run.WorkspaceId, joplinId);
+        var id = PageIdOf(run, joplinId);
         if (!await db.Pages.AnyAsync(p => p.Id == id, cancellationToken))
         {
             return id;
@@ -1666,16 +1739,20 @@ public sealed partial class ImportRunner(
             return null;
         }
 
-        // A note that is skipped (encrypted, in Joplin's trash, too large to read) gets no page from this import.
+        // A note that is skipped (encrypted, in Joplin's trash, too large to read, deleted here) gets no page from this import.
         var imported = (run.Index.Notes.ContainsKey(joplinId) || run.Index.Folders.ContainsKey(joplinId)) && !run.NotImported.Contains(joplinId);
-        return new PageLink(PageIds.For(run.WorkspaceId, joplinId), Known: imported);
+        return new PageLink(PageIdOf(run, joplinId), Known: imported);
     }
+
+    private static Guid PageIdOf(Run run, string joplinId) =>
+        run.NextPage.TryGetValue(joplinId, out var next) ? next.PageId : PageIds.For(run.WorkspaceId, joplinId);
 
     // ---- the tree ------------------------------------------------------------------------------------------------------
 
     /// <summary>
     /// The page a step goes under. False, with the item in the report, when it has no place: its notebook is in the trash
-    /// here (skipped: restore the notebook and import again), or could not be imported (failed).
+    /// here (skipped: restore the notebook and import again) or was deleted here for good (skipped), or it could not be imported
+    /// (failed).
     /// </summary>
     private bool TryFindParent(Run run, ImportStep step, string title, string kind, out Guid? parentPage)
     {
@@ -1697,6 +1774,12 @@ public sealed partial class ImportRunner(
             run.InTrash.Add(step.Id);
             run.Counts.Skipped++;
             AddEntry(run, new ReportEntry(kind, step.Id, ShortTitle(title), ReportStatus.Skipped, [new ConversionNote(NoteCodes.NotebookInTrash)]));
+            return false;
+        }
+
+        if (run.DeletedHere.Contains(step.ParentId))
+        {
+            SkipUnderDeleted(run, kind, step.Id, title);
             return false;
         }
 

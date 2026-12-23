@@ -102,6 +102,8 @@ export function useEventText() {
         return t('admin.log.events.member_left', { name, workspace })
       case 'update_refused':
         return t('admin.log.events.update_refused', { name: inside, page })
+      case 'pages_deleted':
+        return t('admin.log.events.pages_deleted', { name, workspace })
       default:
         // A newer server than this page: the code says more than nothing.
         return event.type

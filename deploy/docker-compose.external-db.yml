@@ -28,6 +28,8 @@ services:
       # A dump of the database every day in /data/backups, and how many stay (0: all of them).
       Backup__Daily: ${BACKUP_DAILY:-true}
       Backup__Keep: ${BACKUP_KEEP:-7}
+      # How many days a page stays in the trash before it is deleted for good (0: until someone deletes it).
+      Trash__RetentionDays: ${TRASH_RETENTION_DAYS:-30}
     ports:
       - '${INKPACT_PORT:-8080}:8080'
     volumes:

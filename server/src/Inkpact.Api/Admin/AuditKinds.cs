@@ -33,7 +33,7 @@ public static class AuditKinds
         [
             AuditEventTypes.WorkspaceCreated, AuditEventTypes.WorkspaceExported, AuditEventTypes.InviteCreated, AuditEventTypes.InviteRevoked,
             AuditEventTypes.InviteAccepted, AuditEventTypes.MemberRoleChanged, AuditEventTypes.MemberRemoved, AuditEventTypes.MemberLeft,
-            AuditEventTypes.UpdateRefused,
+            AuditEventTypes.UpdateRefused, AuditEventTypes.PagesDeleted,
         ],
     };
 

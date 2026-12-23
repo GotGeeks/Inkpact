@@ -1053,6 +1053,27 @@ public sealed class ReimportContentTests(PostgresFixture postgres) : IClassFixtu
     }
 
     [Fact]
+    public async Task A_note_that_is_deleted_for_good_while_the_import_replaces_it_stays_gone_and_is_no_failure()
+    {
+        HookCodec? codec = null;
+        await StartAsync(inner => codec = new HookCodec(inner));
+        await ImportAsync(Library());
+        var plan = await PageOfAsync("plan");
+        codec!.WhileReplacing = async () =>
+        {
+            await UseDbAsync(db => db.Pages.Where(p => p.Id == plan.Id).ExecuteUpdateAsync(set => set.SetProperty(p => p.DeletedAt, DateTimeOffset.UtcNow)));
+            (await Service<Inkpact.Api.Pages.PageDeletion>().EmptyTrashAsync(plan.WorkspaceId, () => new AuditEvent { Type = AuditEventTypes.PagesDeleted }, default)).ShouldBe(1);
+        };
+
+        var import = await ImportAsync(Library("Changed in Joplin"));
+
+        (import.State, CountsOf(import).Failed, CountsOf(import).Updated).ShouldBe((ImportStates.Completed, 0, 0));
+        (await UseDbAsync(db => db.Pages.CountAsync(p => p.Id == plan.Id))).ShouldBe(0);
+        // And at the next one it counts as deleted here.
+        CountsOf(await ImportAsync(Library("Changed in Joplin"))).DeletedHere.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_note_whose_replacement_fails_stays_as_it_was_with_its_base_and_the_next_import_takes_the_change()
     {
         HookCodec? codec = null;

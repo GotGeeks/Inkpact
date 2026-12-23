@@ -225,6 +225,17 @@
     Mask="false">7</Config>
 
   <Config
+    Name="Days in the trash"
+    Target="Trash__RetentionDays"
+    Default="30"
+    Mode=""
+    Description="How many days a page stays in the trash before it is deleted for good. 0 keeps it until someone deletes it."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">30</Config>
+
+  <Config
     Name="Log format"
     Target="Logging__Console__FormatterName"
     Default="simple"

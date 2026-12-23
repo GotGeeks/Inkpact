@@ -135,6 +135,7 @@
     "position_invalid": "That place is no longer valid. The pages have been refreshed.",
     "move_cycle": "A page cannot be moved below itself.",
     "page_in_trash": "That page is in the trash. Restore it first.",
+    "page_not_in_trash": "That page is not in the trash any more.",
     "todo_invalid": "That change to the to-do could not be made. Reload the page and try again.",
     "todo_due_invalid": "The due date must be a whole date and time, from 1970 on.",
     "page_not_todo": "That page is not a to-do any more.",
@@ -618,6 +619,7 @@
       "alreadyImported": "{count} item was already imported earlier and was left alone. | {count} items were already imported earlier and were left alone.",
       "keptInInkpact": "{count} item was left as it is here instead of being brought up to date. | {count} items were left as they are here instead of being brought up to date.",
       "alreadyInTrash": "{count} item imported earlier is in the trash here and was left there. | {count} items imported earlier are in the trash here and were left there.",
+      "deletedHere": "{count} item imported earlier was deleted here for good and was not brought back. | {count} items imported earlier were deleted here for good and were not brought back.",
       "trashed": "{count} note was in Joplin’s trash and was not imported. | {count} notes were in Joplin’s trash and were not imported.",
       "movedToTrash": "{count} item was in Joplin’s trash and was put in the trash here too. | {count} items were in Joplin’s trash and were put in the trash here too.",
       "skipped": "{count} item was skipped. | {count} items were skipped.",
@@ -676,6 +678,7 @@
       "notebook_missing": "Its notebook is not in the export, so it was put at the top level.",
       "notebook_cycle": "Its notebook was inside itself, so it was put at the top level.",
       "notebook_in_trash": "Its notebook is in the trash. Restore the notebook and import again.",
+      "notebook_deleted": "Its notebook was deleted here, so it was not imported.",
       "parent_failed": "Its notebook could not be imported, so this was not imported either.",
       "content_conflict": "The note changed in Joplin and here. Your version is kept as it was; this is Joplin’s version, beside it.",
       "conversion_failed": "Its content could not be converted. This is a fault in Inkpact, not in your note.",
@@ -688,6 +691,7 @@
       "tag_name_kept": "The tag was renamed to “{detail}” in Joplin, but it was left as it is here: it was renamed here too, it was made by hand, or another tag has that name.",
       "base_unknown": "An older version of the import made this, so Inkpact cannot tell what changed where. What differs was left as it is here; the next import will know.",
       "move_target_in_trash": "It was moved to a notebook that is in the trash here, so it stayed where it is. Restore the notebook and import again.",
+      "move_target_deleted": "It was moved to a notebook that was deleted here, so it stayed where it is.",
       "move_cycle": "Moving it as Joplin did would put it inside itself, because of a move made here. It stayed where it is.",
       "move_target_missing": "It was moved to a notebook that was not imported, so it stayed where it is.",
       "deleted_in_joplin_kept": "It is in Joplin’s trash, but it was changed here, so it was not put in the trash.",
@@ -1333,7 +1337,8 @@
         "member_role_changed": "The role of {name} in {workspace} was changed",
         "member_removed": "{name} was removed from {workspace}",
         "member_left": "{name} left {workspace}",
-        "update_refused": "A change by {name} to {page} was refused, because it could not be read"
+        "update_refused": "A change by {name} to {page} was refused, because it could not be read",
+        "pages_deleted": "{name} deleted pages from the trash of {workspace} for good"
       }
     }
   }
