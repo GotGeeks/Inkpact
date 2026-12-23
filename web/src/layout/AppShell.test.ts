@@ -98,6 +98,32 @@ describe('AppShell on a wide screen', () => {
     vi.restoreAllMocks()
   })
 
+  it('shows what others changed in the tree when the tab comes back into view, and after an outage', async () => {
+    screen(true)
+    const { server } = await shell()
+    const rows = () =>
+      wrapper!.findAll('[role="treeitem"]').map((el) => el.attributes('data-page-id'))
+    const sync = useSyncStore()
+    const reads = () =>
+      server.fetch.mock.calls.filter(([path]) => String(path).endsWith('/w1/pages')).length
+
+    // The first connection says nothing new.
+    const before = reads()
+    sync.connection = 'open'
+    await flushPromises()
+    expect(reads()).toBe(before)
+
+    server.setPages(outline(['Notes', 'From a member']))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(rows()).toEqual(['Notes', 'From a member']))
+
+    sync.connection = 'offline'
+    server.setPages(outline(['Notes', 'From a member', 'During the outage']))
+    await flushPromises()
+    sync.connection = 'open'
+    await vi.waitFor(() => expect(rows()).toHaveLength(3))
+  })
+
   it('removes the device’s copy of a workspace the person is no longer in (run 2.1)', async () => {
     screen(true)
     await shell('/', {

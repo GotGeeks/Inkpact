@@ -92,7 +92,7 @@ public static class WorkspaceEndpoints
     private static async Task<IResult> CreateWorkspace(
         WorkspaceNameRequest request, HttpContext http, InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken)
     {
-        if (ValidName(request.Name) is not { } name)
+        if (AuthEndpoints.CleanName(request.Name) is not { } name)
         {
             return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "name");
         }
@@ -123,7 +123,7 @@ public static class WorkspaceEndpoints
     private static async Task<IResult> RenameWorkspace(
         Guid workspaceId, WorkspaceNameRequest request, InkpactDbContext db, CancellationToken cancellationToken)
     {
-        if (ValidName(request.Name) is not { } name)
+        if (AuthEndpoints.CleanName(request.Name) is not { } name)
         {
             return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "name");
         }
@@ -281,13 +281,6 @@ public static class WorkspaceEndpoints
         {
             return false;
         }
-    }
-
-    /// <summary>Setup's rule: 1 to 200 characters once trimmed.</summary>
-    private static string? ValidName(string? name)
-    {
-        var trimmed = name?.Trim() ?? "";
-        return trimmed.Length is 0 or > AuthEndpoints.MaxNameLength ? null : trimmed;
     }
 
     private static string RoleName(WorkspaceRole role) => role.ToString().ToLowerInvariant();

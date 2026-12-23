@@ -334,6 +334,29 @@ public class AddressRateLimitTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
+    public async Task An_ipv6_visitor_who_changes_address_within_their_network_has_one_limit()
+    {
+        var (factory, client) = await StartAsync(perMinute: 2);
+        await using var disposeFactory = factory;
+
+        (await LoginFromAsync(client, "2001:db8:1:2::5", "a@example.com")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await LoginFromAsync(client, "2001:db8:1:2:aaaa:bbbb:cccc:dddd", "b@example.com")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        (await LoginFromAsync(client, "2001:db8:1:2::6", "c@example.com")).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await LoginFromAsync(client, "2001:db8:1:3::6", "d@example.com")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData(null, "unknown")]
+    [InlineData("203.0.113.5", "203.0.113.5")]
+    [InlineData("::ffff:203.0.113.5", "203.0.113.5")]
+    [InlineData("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64")]
+    [InlineData("fe80::1%4", "fe80::/64")]
+    [InlineData("::1", "::/64")]
+    public void What_counts_as_one_address(string? address, string key) =>
+        ThrottlingSetup.AddressKey(address is null ? null : IPAddress.Parse(address)).ShouldBe(key);
+
+    [Fact]
     public async Task Another_address_is_not_affected()
     {
         var (factory, client) = await StartAsync(perMinute: 2);

@@ -160,6 +160,7 @@ public static class PageEndpoints
             return ApiResults.Error(StatusCodes.Status409Conflict, "session_changed");
         }
 
+        var place = PlacesOf(http, permissions);
         PageSeed? seed = null;
         if (request.Id is { } id)
         {
@@ -173,6 +174,12 @@ public static class PageEndpoints
             byte[]? content = null;
             if (request.Content is { } encoded)
             {
+                // Before the content, which is megabytes for the one Yjs sidecar to check: only from someone who may add it.
+                if (await TreeService.CheckMayCreateAsync(place, workspaceId, request.ParentId, cancellationToken) is { } placeError)
+                {
+                    return Respond(placeError);
+                }
+
                 // Content larger than a page that can be opened could not be used anyway (SyncOptions.MaxCopyBytes).
                 if (ReadContent(encoded, sync.MaxCopyBytes, out content) is { } error)
                 {
@@ -196,7 +203,7 @@ public static class PageEndpoints
 
         var position = new Position(request.ParentId, request.AfterId, request.BeforeId);
         var result = await tree.CreateAsync(
-            workspaceId, request.Title, position, seed, cancellationToken, PlacesOf(http, permissions), isTodo: request.IsTodo == true);
+            workspaceId, request.Title, position, seed, cancellationToken, place, isTodo: request.IsTodo == true);
         return Respond(result, StatusCodes.Status201Created);
     }
 

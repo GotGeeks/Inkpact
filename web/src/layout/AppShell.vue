@@ -133,6 +133,7 @@ onMounted(() => {
   if (!auth.offline) void start()
   const userId = auth.user?.id ?? auth.offlineUserId
   if (userId) void sync.loadRecoveries(userId)
+  tree.watchFocus()
   favorites.watchFocus()
   shared.watchFocus()
   window.addEventListener('storage', onStorage)
@@ -157,6 +158,19 @@ watch(
     if (isOffline) routeReady.value = true
     else if (!tree.loaded) void start()
   },
+)
+
+// Back after an outage (a server restart, a phone waking up): others may have changed the tree meanwhile. The first
+// connection is not one of those; the tree is read as the app starts.
+let connectedBefore = false
+watch(
+  () => sync.connection,
+  (status) => {
+    if (status !== 'open') return
+    if (connectedBefore) void tree.refresh()
+    connectedBefore = true
+  },
+  { immediate: true },
 )
 
 // The server ended the session (or connecting kept failing and the sign-in state says so): back to the login page, and

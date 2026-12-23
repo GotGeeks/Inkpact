@@ -357,6 +357,12 @@ internal static partial class ContentRules
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Text for a single line, such as a title or a name: <see cref="CleanText"/> with tabs and line breaks as spaces, trimmed.
+    /// Postgres takes no NUL character, so what a person types goes through this before it is stored.
+    /// </summary>
+    public static string CleanLine(string? text) => CleanText(text ?? "").Replace('\t', ' ').Replace('\n', ' ').Trim();
+
     /// <summary>At most <paramref name="max"/> characters, without cutting a surrogate pair in half.</summary>
     public static string Limit(string text, int max, ConversionNotes notes, string what)
     {

@@ -45,8 +45,7 @@ public static class AccountEndpoints
 
     private static async Task<IResult> Update(AccountUpdate request, HttpContext http, InkpactDbContext db, CancellationToken cancellationToken)
     {
-        var displayName = request.DisplayName?.Trim() ?? "";
-        if (displayName.Length is 0 or > AuthEndpoints.MaxNameLength)
+        if (AuthEndpoints.CleanName(request.DisplayName) is not { } displayName)
         {
             return ApiResults.Error(StatusCodes.Status400BadRequest, "display_name_invalid", "displayName");
         }

@@ -23,11 +23,9 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
-/** A request is not durable until its transaction completes, even after the request itself succeeds. */
-export async function openOfflineDatabase(
-  factory: IDBFactory = indexedDB,
-): Promise<OfflineRepository> {
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+/** One connection to the database. `lost` is called when it closes, by the browser or for another tab's upgrade. */
+function connect(factory: IDBFactory, lost: () => void): Promise<IDBDatabase> {
+  return new Promise<IDBDatabase>((resolve, reject) => {
     const request = factory.open(databaseName, 2)
     let settled = false
     request.onupgradeneeded = (event) => {
@@ -81,21 +79,63 @@ export async function openOfflineDatabase(
         return
       }
       settled = true
-      request.result.onversionchange = () => request.result.close()
+      request.result.onversionchange = () => {
+        request.result.close()
+        lost()
+      }
+      request.result.onclose = lost
       resolve(request.result)
     }
   })
+}
+
+/**
+ * A request is not durable until its transaction completes, even after the request itself succeeds.
+ *
+ * The browser may close the connection while the app is open (the site's data is cleared, a phone takes back memory, another
+ * tab upgrades the database). The open documents hold on to this repository, so it connects again by itself the next time
+ * it is used, and a save that failed meanwhile works when it is tried again.
+ */
+export async function openOfflineDatabase(
+  factory: IDBFactory = indexedDB,
+): Promise<OfflineRepository> {
+  let current: Promise<IDBDatabase> | null = null
+
+  function connection(): Promise<IDBDatabase> {
+    if (current) return current
+    const forget = () => {
+      if (current === opening) current = null
+    }
+    const opening = connect(factory, forget)
+    current = opening
+    opening.catch(forget)
+    return opening
+  }
+
+  async function begin(stores: string | string[], mode: IDBTransactionMode) {
+    const used = connection()
+    const database = await used
+    try {
+      return database.transaction(stores, mode)
+    } catch {
+      // A connection that was lost without a word (WebKit does this): once more, on a new one.
+      if (current === used) current = null
+      return (await connection()).transaction(stores, mode)
+    }
+  }
+
+  await connection()
 
   return {
     async findPage(userId, pageId) {
-      const transaction = database.transaction('pages', 'readonly')
+      const transaction = await begin('pages', 'readonly')
       const request = transaction.objectStore('pages').index('byUserPage').get([userId, pageId])
       await completed(transaction)
       return (request.result as CachedPage | undefined) ?? null
     },
 
     async readSnapshots(key) {
-      const transaction = database.transaction('snapshots', 'readonly')
+      const transaction = await begin('snapshots', 'readonly')
       const request = transaction
         .objectStore('snapshots')
         .index('byPage')
@@ -112,7 +152,7 @@ export async function openOfflineDatabase(
       authoritativeMetadata,
       mergedSnapshots = [],
     ) {
-      const transaction = database.transaction(['pages', 'snapshots'], 'readwrite')
+      const transaction = await begin(['pages', 'snapshots'], 'readwrite')
       const pages = transaction.objectStore('pages')
       const snapshots = transaction.objectStore('snapshots')
       const get = pages.get(pageKey(metadata))
@@ -148,26 +188,26 @@ export async function openOfflineDatabase(
     },
 
     async saveRecovery(recovery) {
-      const transaction = database.transaction('recoveries', 'readwrite')
+      const transaction = await begin('recoveries', 'readwrite')
       transaction.objectStore('recoveries').put(recovery)
       await completed(transaction)
     },
 
     async listRecoveries(userId) {
-      const transaction = database.transaction('recoveries', 'readonly')
+      const transaction = await begin('recoveries', 'readonly')
       const request = transaction.objectStore('recoveries').index('byUser').getAll(userId)
       await completed(transaction)
       return request.result as CachedRecovery[]
     },
 
     async deleteRecovery(id) {
-      const transaction = database.transaction('recoveries', 'readwrite')
+      const transaction = await begin('recoveries', 'readwrite')
       transaction.objectStore('recoveries').delete(id)
       await completed(transaction)
     },
 
     async cleanup(maxCleanPages) {
-      const transaction = database.transaction(['pages', 'snapshots', 'recoveries'], 'readwrite')
+      const transaction = await begin(['pages', 'snapshots', 'recoveries'], 'readwrite')
       const stores = storesOf(transaction)
       const request = stores.pages.getAll()
       let removed = 0
@@ -186,13 +226,13 @@ export async function openOfflineDatabase(
     },
 
     async removePage(key) {
-      const transaction = database.transaction(['pages', 'snapshots', 'recoveries'], 'readwrite')
+      const transaction = await begin(['pages', 'snapshots', 'recoveries'], 'readwrite')
       removePage(storesOf(transaction), key)
       await completed(transaction)
     },
 
     async forgetConfirmed(userId, keepWorkspaces) {
-      const transaction = database.transaction(['pages', 'snapshots', 'recoveries'], 'readwrite')
+      const transaction = await begin(['pages', 'snapshots', 'recoveries'], 'readwrite')
       const stores = storesOf(transaction)
       // Every page key of this account: arrays sort after strings, so [userId, []] is above all of them.
       const request = stores.pages.getAll(IDBKeyRange.bound([userId], [userId, []]))

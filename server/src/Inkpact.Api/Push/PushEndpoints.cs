@@ -62,6 +62,7 @@ public static partial class PushEndpoints
         // A file path is no address: on Linux, Uri reads "/relative/path" as file:///relative/path, on Windows
         // "C:\x" and "\\server\share" become file URIs too. Refuse those as invalid on every platform.
         if (request.Endpoint is not { Length: > 0 and <= MaxEndpointLength } endpoint
+            || endpoint.Any(char.IsControl)
             || !Uri.TryCreate(endpoint, UriKind.Absolute, out var endpointUri)
             || endpointUri.IsFile)
         {

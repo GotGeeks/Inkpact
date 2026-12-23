@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, toRaw } from 'vue'
 import { ApiError, api } from '../api'
+import { onTabVisible } from '../composables/onTabVisible'
 import { ancestorIds, mayEdit, pageRole } from '../tree/treeModel'
 import type {
   PageChange,
@@ -102,6 +103,11 @@ export const useTreeStore = defineStore('tree', () => {
   const expanded = ref<Set<string>>(new Set())
   const notifications = useNotificationsStore()
   let loadGeneration = 0
+  /** Changes to pages made here: how many were started, and how many are on their way. */
+  let changesStarted = 0
+  let changesPending = 0
+  let readsPending = 0
+  let stopWatching: (() => void) | null = null
   /** Raised by every workspace made or renamed here, so a list read before it cannot undo it. */
   let listChanges = 0
   /**
@@ -258,18 +264,21 @@ export const useTreeStore = defineStore('tree', () => {
     return renamed
   }
 
-  async function load(): Promise<boolean> {
+  /** Reads the open workspace's tree and trash. `wanted` is asked once they are read: false leaves the screen as it is. */
+  async function load(wanted: () => boolean = () => true): Promise<boolean> {
     if (!workspace.value) return false
     const id = workspace.value.id
     const mine = ++loadGeneration
+    readsPending++
     const [tree, trashed] = await Promise.all([
       api<TreeResponse>('GET', `/api/workspaces/${id}/pages`),
       api<PageNode[]>('GET', `/api/workspaces/${id}/trash`),
-    ])
+    ]).finally(() => readsPending--)
     if (
       mine !== loadGeneration ||
       workspace.value?.id !== id ||
-      tree.treeVersion < treeVersion.value
+      tree.treeVersion < treeVersion.value ||
+      !wanted()
     ) {
       return false
     }
@@ -278,6 +287,33 @@ export const useTreeStore = defineStore('tree', () => {
     treeVersion.value = tree.treeVersion
     trash.value = trashed
     return true
+  }
+
+  /**
+   * Reads the tree again in the background, for what other people and other devices changed. Never over a change made here:
+   * one on its way reads the tree itself when it is done, and one that starts meanwhile already shows on the screen. A tree
+   * that cannot be read now is read again the next time, and a read that is under way will do.
+   */
+  async function refresh(): Promise<boolean> {
+    if (!loaded.value || changesPending > 0 || readsPending > 0) return false
+    const startedAt = changesStarted
+    return load(() => startedAt === changesStarted).catch(() => false)
+  }
+
+  /** Refreshes the tree whenever the tab comes back into view, as the favorites do. */
+  function watchFocus() {
+    stopWatching ??= onTabVisible(() => void refresh())
+  }
+
+  /** Runs a change to pages, which a refresh in the background leaves alone. */
+  async function changing<T>(run: () => Promise<T>): Promise<T> {
+    changesStarted++
+    changesPending++
+    try {
+      return await run()
+    } finally {
+      changesPending--
+    }
   }
 
   function persistExpanded() {
@@ -309,7 +345,11 @@ export const useTreeStore = defineStore('tree', () => {
    * Runs a change. Returns what the server answered, or null after telling the person why it did not work. Once the server
    * has made the change it is returned, also when reading the tree again fails: the caller must not try it a second time.
    */
-  async function change(call: () => Promise<PageChange>): Promise<PageChange | null> {
+  function change(call: () => Promise<PageChange>): Promise<PageChange | null> {
+    return changing(() => changeNow(call))
+  }
+
+  async function changeNow(call: () => Promise<PageChange>): Promise<PageChange | null> {
     let result: PageChange
     try {
       result = await call()
@@ -433,7 +473,11 @@ export const useTreeStore = defineStore('tree', () => {
    * show a page in another place than its row has (a share's top). Returns the server's answer, or null after telling the
    * person why there is none.
    */
-  async function setTodo(id: string, fields: TodoFields): Promise<PageChange | null> {
+  function setTodo(id: string, fields: TodoFields): Promise<PageChange | null> {
+    return changing(() => setTodoNow(id, fields))
+  }
+
+  async function setTodoNow(id: string, fields: TodoFields): Promise<PageChange | null> {
     const current = byId.value.get(id)
     let queue = todoQueues.get(id)
     if (!queue) {
@@ -487,7 +531,11 @@ export const useTreeStore = defineStore('tree', () => {
    * starts from the server's word, not the tree's: while a to-do change is on its way, the tree may show a bell that
    * change only guessed (a first due date turns it on). Returns whether the server took this change.
    */
-  async function setReminder(id: string, on: boolean): Promise<boolean> {
+  function setReminder(id: string, on: boolean): Promise<boolean> {
+    return changing(() => setReminderNow(id, on))
+  }
+
+  async function setReminderNow(id: string, on: boolean): Promise<boolean> {
     const current = byId.value.get(id)
     let queue = reminderQueues.get(id)
     if (!queue) {
@@ -540,6 +588,8 @@ export const useTreeStore = defineStore('tree', () => {
 
   /** Forgets everything, when the person leaves, so the next one starts clean. */
   function reset() {
+    stopWatching?.()
+    stopWatching = null
     loadGeneration++
     workspace.value = null
     workspaces.value = []
@@ -572,6 +622,8 @@ export const useTreeStore = defineStore('tree', () => {
     byId,
     init,
     load,
+    refresh,
+    watchFocus,
     reset,
     select,
     listVersion,

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Inkpact.Api.Import;
 using Inkpact.Api.Reminders;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -684,6 +685,13 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         };
     }
 
+    /// <summary>
+    /// Whether the caller may make a page in this place, with the answer <see cref="CreateAsync"/> gives otherwise: for a
+    /// caller that has costly work to do before it (checking a new page's content).
+    /// </summary>
+    public static Task<TreeError?> CheckMayCreateAsync(PlaceRole place, Guid workspaceId, Guid? parentId, CancellationToken cancellationToken) =>
+        CheckPlaceAsync(place, workspaceId, parentId, NotFound, cancellationToken);
+
     /// <summary>Raises the workspace's tree version. That locks its row until the transaction ends. False when there is no such workspace.</summary>
     private Task<bool> LockWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken) =>
         LockWorkspaceAsync(db, workspaceId, cancellationToken);
@@ -852,11 +860,14 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         return true;
     }
 
-    /// <summary>The title trimmed, or null when it is too long. A title may be empty: the client shows "Untitled".</summary>
+    /// <summary>
+    /// The title as it is kept (one line without control characters, trimmed, as the import and the tags do it), or null when
+    /// it is too long. A title may be empty: the client shows "Untitled".
+    /// </summary>
     private static string? CleanTitle(string? title)
     {
-        var trimmed = title?.Trim() ?? "";
-        return trimmed.Length > MaxTitleLength ? null : trimmed;
+        var clean = ContentRules.CleanLine(title);
+        return clean.Length > MaxTitleLength ? null : clean;
     }
 
     private static PageDto ToDto(Page page) =>
