@@ -152,6 +152,10 @@ so a restore can be undone the same way. The page's place, tags, favorites and t
 Each version made from this release on also records whose edits it holds, and the history names them; versions from before
 it never get names. **Show changes** marks what was added and removed since the version before.
 
+Between the versions the history lists who changed the page outside its text: ticked it or gave it a due date, tagged it, moved
+it, or put it in the trash. That is kept for as long as the last window below, also starts with this release, and stops while
+history is off.
+
 **History is not a backup.** It lives in the same database as the pages: a lost database or volume takes it along. Keep
 the backups described above.
 

@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, pageIdOf } from './helpers'
+import { closeDrawer, createPageNamed, csrf, pageIdOf } from './helpers'
 
 /**
  * A page's history (run B.5b): the panel lists a page's versions and shows one, looking at a version changes nothing on
@@ -102,6 +102,8 @@ async function answerVersions(
       route.fulfill({
         json: {
           versions: versions.map((v) => ({ ...v, texts: undefined, by: undefined })),
+          activity: [],
+          order: versions.map((v) => v.id),
           next: null,
           state: 'ready',
           failure: null,
@@ -249,6 +251,38 @@ test('a version says who wrote it, and shows what changed since the one before i
   await closePanel(page)
 })
 
+test('what happened to a page outside its text is in its history: a tick, a due date, a tag and a move', async ({
+  page,
+}, testInfo) => {
+  const [title, parent] = [unique(testInfo, 'Active'), unique(testInfo, 'Garden')]
+  const parentId = await newPage(page, parent)
+  const pageId = await newPage(page, title)
+  // Changed over the API, as the app does it; the history below is the server's own.
+  const headers = await csrf(page)
+  const send = async (method: string, path: string, data: object) => {
+    const response = await page.request.fetch(`/api/pages/${pageId}/${path}`, {
+      method,
+      headers,
+      data,
+    })
+    expect(response.ok(), path).toBe(true)
+  }
+  await send('PATCH', 'todo', { isTodo: true, dueAt: '2027-03-01T09:30:00Z' })
+  await send('PATCH', 'todo', { completed: true })
+  await send('POST', 'tags', { add: ['history'], remove: [] })
+  await send('POST', 'move', { parentId })
+
+  await page.getByRole('button', { name: 'Page history' }).click()
+  const lines = panel(page).getByTestId('activity-row')
+  await expect(lines).toHaveCount(5)
+  await expect(lines.nth(0)).toContainText(`moved it from the top level to “${parent}”`)
+  await expect(lines.nth(1)).toContainText('added the tag “history”')
+  await expect(lines.nth(2)).toContainText('ticked it off')
+  await expect(lines.nth(3)).toContainText('set the due date to Mar 1, 2027')
+  await expect(lines.nth(4)).toContainText('made it a to-do')
+  await closePanel(page)
+})
+
 test('a version is restored after a confirmation: the panel closes and a notice says where the page as it was went', async ({
   page,
 }, testInfo) => {
@@ -372,7 +406,15 @@ test('a page without versions says so, and the history closes when another page 
     (url) => url.pathname === `/api/pages/${pageId}/versions`,
     (route) =>
       route.fulfill({
-        json: { versions: [], next: null, state: 'ready', failure: null, pageContent: '0.0' },
+        json: {
+          versions: [],
+          activity: [],
+          order: [],
+          next: null,
+          state: 'ready',
+          failure: null,
+          pageContent: '0.0',
+        },
       }),
   )
 

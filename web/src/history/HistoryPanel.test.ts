@@ -7,7 +7,13 @@ import { createAppI18n, type Locale } from '../i18n'
 import { useTreeStore } from '../stores/tree'
 import { jsonResponse, stubApi, type Route } from '../testing/helpers'
 import HistoryPanel from './HistoryPanel.vue'
-import type { HistoryState, VersionDetail, VersionList, VersionSummary } from './types'
+import type {
+  ActivitySummary,
+  HistoryState,
+  VersionDetail,
+  VersionList,
+  VersionSummary,
+} from './types'
 
 const pageId = '0a1b2c3d-0000-4000-8000-000000000001'
 const owner = { id: '0a1b2c3d-0000-4000-8000-0000000000aa', displayName: 'Jos' }
@@ -43,9 +49,16 @@ function list(
   versions: VersionSummary[],
   state: HistoryState = 'ready',
   next: string | null = null,
+  activity: ActivitySummary[] = [],
 ): VersionList {
+  const entries = [
+    ...versions.map(({ id, createdAt }) => ({ id, at: createdAt })),
+    ...activity.map(({ id, at }) => ({ id, at })),
+  ]
   return {
     versions,
+    activity,
+    order: entries.sort((a, b) => b.at.localeCompare(a.at)).map(({ id }) => id),
     next,
     state,
     failure: state === 'failed' ? 'unreadable' : null,
@@ -224,7 +237,7 @@ describe('HistoryPanel', () => {
       ),
     ])
 
-    buttonNamed('Show older versions')!.click()
+    buttonNamed('Show older')!.click()
     await flushPromises()
     expect(text(panel().querySelector('[role="alert"]'))).toBe(
       'The older versions could not be loaded.',
@@ -232,10 +245,10 @@ describe('HistoryPanel', () => {
     expect(rows()).toHaveLength(1)
 
     fail = false
-    buttonNamed('Show older versions')!.click()
+    buttonNamed('Show older')!.click()
     await flushPromises()
     expect(rows().map((row) => row.dataset.versionId)).toEqual(['v3', 'v2', 'v1'])
-    expect(buttonNamed('Show older versions')).toBeUndefined()
+    expect(buttonNamed('Show older')).toBeUndefined()
   })
 
   it('shows a chosen version read-only, with its title then and its content, and reads it once', async () => {
@@ -818,6 +831,102 @@ describe('who wrote a version', () => {
   })
 })
 
+describe('what else happened', () => {
+  let ids = 0
+  const change = (
+    kind: ActivitySummary['kind'],
+    extra: Partial<ActivitySummary> = {},
+  ): ActivitySummary => ({
+    id: `a${++ids}`,
+    at: '2026-11-12T10:30:00Z',
+    kind,
+    by: { id: 'u2', displayName: 'Robin' },
+    byImport: false,
+    tag: null,
+    due: null,
+    from: null,
+    to: null,
+    ...extra,
+  })
+  const lines = () =>
+    [...document.body.querySelectorAll('[data-testid="activity-row"] span:last-child')].map(text)
+  const top = { kind: 'top' as const, title: null }
+  const hidden = { kind: 'hidden' as const, title: null }
+  const garden = { kind: 'page' as const, title: 'Garden' }
+
+  it('stands between the versions, with its time, and is not something to press', async () => {
+    await open([
+      get(listPath, () =>
+        jsonResponse(200, list([newest, middle], 'ready', null, [change('completed')])),
+      ),
+    ])
+
+    const items = [...document.body.querySelectorAll('[data-testid="version-list"] > li')]
+    expect(items.map((item) => item.querySelector('button') !== null)).toEqual([true, false, true])
+    expect(text(items[1]!)).toBe(`${when('2026-11-12T10:30:00Z')}Robin ticked it off`)
+    expect(rows()).toHaveLength(2)
+  })
+
+  it.each<[string, ActivitySummary]>([
+    ['Robin made it a to-do', change('todo_on')],
+    ['Robin made it an ordinary page again', change('todo_off')],
+    ['Robin unticked it', change('reopened')],
+    [
+      `Robin set the due date to ${when('2027-03-01T09:30:00Z')}`,
+      change('due_set', { due: '2027-03-01T09:30:00Z' }),
+    ],
+    ['Robin removed the due date', change('due_cleared')],
+    ['Robin added the tag “work”', change('tag_added', { tag: 'work' })],
+    ['Robin removed the tag “work”', change('tag_removed', { tag: 'work' })],
+    ['Robin put it in the trash', change('trashed')],
+    ['Robin took it out of the trash', change('restored')],
+    ['Robin took it out of the trash, to the top level', change('restored', { to: top })],
+    ['Robin took it out of the trash', change('restored', { to: hidden })],
+    ['Robin moved it from “Garden” to the top level', change('moved', { from: garden, to: top })],
+    ['Robin moved it to “Garden”', change('moved', { from: hidden, to: garden })],
+    ['Robin moved it out of “Garden”', change('moved', { from: garden, to: hidden })],
+    ['Robin moved it', change('moved', { from: hidden, to: hidden })],
+    [
+      'Robin moved it to “Untitled”',
+      change('moved', { from: hidden, to: { kind: 'page', title: '' } }),
+    ],
+    ['Robin ticked it off, through an import', change('completed', { byImport: true })],
+    ['Someone whose account is gone ticked it off', change('completed', { by: null })],
+  ])('says "%s"', async (line, activity) => {
+    await open([get(listPath, () => jsonResponse(200, list([], 'ready', null, [activity])))])
+
+    expect(lines()).toEqual([line])
+    // A page with activity and no versions is not a page without a history.
+    expect(document.body.querySelector('[data-testid="history-empty"]')).toBeNull()
+  })
+
+  it('leaves out what this app does not know, and does not call a list with more to come empty', async () => {
+    const unknown = change('sealed' as ActivitySummary['kind'])
+    await open([get(listPath, () => jsonResponse(200, list([], 'ready', 'older', [unknown])))])
+
+    expect(lines()).toEqual([])
+    expect(document.body.querySelector('[data-testid="history-empty"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="history-more"]')).not.toBeNull()
+  })
+
+  it('speaks Dutch', async () => {
+    await open(
+      [
+        get(listPath, () =>
+          jsonResponse(
+            200,
+            list([], 'ready', null, [change('moved', { from: garden, to: top, byImport: true })]),
+          ),
+        ),
+      ],
+      'nl',
+    )
+    expect(lines()).toEqual([
+      'Robin verplaatste de pagina van “Garden” naar het bovenste niveau, via een import',
+    ])
+  })
+})
+
 describe('what changed', () => {
   const ready = (version: VersionSummary, words: string, extra: JSONContent[] = []) =>
     get(versionPath(version.id), () => jsonResponse(200, detailOf(version, words, extra)))
@@ -1050,6 +1159,59 @@ describe('what changed', () => {
     failed()!.querySelector('button')!.click()
     await flushPromises()
     expect(marked('ins')).toEqual(['two'])
+  })
+
+  it('keeps the version on the screen when the list, read again, starts without it, and still finds the one before', async () => {
+    const tick = (id: string): ActivitySummary => ({
+      id,
+      at: '2026-11-12T12:30:00Z',
+      kind: 'completed',
+      by: null,
+      byImport: false,
+      tag: null,
+      due: null,
+      from: null,
+      to: null,
+    })
+    let lists = 0
+    await open(
+      [
+        get(listPath, () =>
+          jsonResponse(
+            200,
+            ++lists === 1
+              ? list([newest, middle])
+              : list([], 'ready', 'older', [tick('t1'), tick('t2')]),
+          ),
+        ),
+        get(`${listPath}&before=older`, () => jsonResponse(200, list([newest, middle]))),
+        ready(newest, 'One two'),
+        ready(middle, 'One'),
+        {
+          method: 'POST',
+          path: `${versionPath(newest.id)}/restore`,
+          respond: () => jsonResponse(409, { code: 'page_changed' }),
+        },
+      ],
+      'en',
+      { canEdit: true, pageVersion: 7 },
+    )
+    vi.spyOn(useTreeStore(), 'load').mockResolvedValue(true)
+    await choose(0)
+    buttonNamed('Restore this version')!.click()
+    await flushPromises()
+    buttonNamed('Restore')!.click()
+    await flushPromises()
+    buttonNamed('Refresh')!.click()
+    await flushPromises()
+
+    expect(rows()).toHaveLength(0)
+    expect(text(content())).toBe('One two')
+    expect(buttonNamed('Restore this version')).toBeDefined()
+
+    await toggle()
+    expect(marked('ins')).toEqual(['two'])
+    expect(rows()).toHaveLength(2)
   })
 
   it('shows the version plainly when the one before holds something unknown, or when they are too large', async () => {

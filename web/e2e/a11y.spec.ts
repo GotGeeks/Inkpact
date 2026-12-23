@@ -711,7 +711,32 @@ test('the history panel: its versions, one version, and every state it can be in
   })
   let list: { status: number; body: object } = {
     status: 200,
-    body: { versions, next: 'more', state: 'pending', failure: null, pageContent: '0.0' },
+    body: {
+      versions,
+      activity: [
+        {
+          id: '0a1b2c3d-0000-4000-8000-0000000000c1',
+          at: '2026-11-12T11:00:00Z',
+          kind: 'moved',
+          by: { id: '0a1b2c3d-0000-4000-8000-0000000000ab', displayName: 'Robin' },
+          byImport: true,
+          tag: null,
+          due: null,
+          from: { kind: 'page', title: 'Ideas' },
+          to: { kind: 'top', title: null },
+        },
+      ],
+      order: [
+        versions[0]!.id,
+        '0a1b2c3d-0000-4000-8000-0000000000c1',
+        versions[1]!.id,
+        versions[2]!.id,
+      ],
+      next: 'more',
+      state: 'pending',
+      failure: null,
+      pageContent: '0.0',
+    },
   }
   let detail: { status: number; body: object } = {
     status: 200,
@@ -797,13 +822,25 @@ test('the history panel: its versions, one version, and every state it can be in
   await close()
 
   for (const state of ['failed', 'full'] as const) {
-    list = { status: 200, body: { versions, next: null, state, failure: null, pageContent: '0.0' } }
+    const order = versions.map((version) => version.id)
+    list = {
+      status: 200,
+      body: { versions, activity: [], order, next: null, state, failure: null, pageContent: '0.0' },
+    }
     await open(state)
     await close()
   }
   list = {
     status: 200,
-    body: { versions: [], next: null, state: 'off', failure: null, pageContent: '0.0' },
+    body: {
+      versions: [],
+      activity: [],
+      order: [],
+      next: null,
+      state: 'off',
+      failure: null,
+      pageContent: '0.0',
+    },
   }
   await open('off, without versions')
   await close()
