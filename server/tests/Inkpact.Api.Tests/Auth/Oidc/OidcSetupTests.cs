@@ -79,10 +79,11 @@ public class OidcSetupTests(PostgresFixture postgres) : IClassFixture<PostgresFi
         await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
         using var client = await factory.SignedInClientAsync();
 
-        (await client.GetStateAsync()).Oidc.ShouldBeNull();
+        (await client.GetStateAsync()).ShouldSatisfyAllConditions(s => s.Oidc.ShouldBeNull(), s => s.PasswordLogin.ShouldBeTrue());
         foreach (var response in new[]
         {
             await client.PostJsonAsync("/api/auth/oidc/start"),
+            await client.PostJsonAsync($"/api/invites/{new string('A', 43)}/oidc", new { displayName = "Anna", workspaceName = "notes" }),
             await client.PostJsonAsync("/api/account/oidc/link", new { currentPassword = AuthTestExtensions.Password }),
             await client.PostJsonAsync("/api/account/oidc/unlink", new { currentPassword = AuthTestExtensions.Password }),
             await client.GetAsync("/api/auth/oidc/callback?code=a&state=b"),

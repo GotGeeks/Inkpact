@@ -102,6 +102,13 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
                 provider.Authorize(await StartAsync(browser, "/api/auth/oidc/start", login), $"{Marker}-subject", new FakeToken(Audience: $"{Marker}-audience")),
                 "/login?oidc=oidc_failed");
             await ReturnAsync(provider.Authorize(await StartAsync(browser, "/api/auth/oidc/start", login), $"{Marker}-subject"), "/login?redirect=");
+
+            // Someone new with an invite: a login that has an account already, and one that makes theirs.
+            var newcomer = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email = $"{Marker}-oidc@example.com", role = "editor" });
+            var invite = new Uri((await newcomer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!).AbsolutePath;
+            var names = new { displayName = $"{Marker} newcomer", workspaceName = $"{Marker} notes" };
+            await ReturnAsync(provider.Authorize(await StartAsync(browser, $"/api{invite.Replace("/invite/", "/invites/")}/oidc", names), $"{Marker}-subject"), $"{invite}?oidc=oidc_in_use");
+            await ReturnAsync(provider.Authorize(await StartAsync(browser, $"/api{invite.Replace("/invite/", "/invites/")}/oidc", names), $"{Marker}-newcomer"), $"{invite}?oidc=joined");
         }
 
         // A password change (run B.9): a wrong current one, a refused new one, and one that is made. This device stays signed in.

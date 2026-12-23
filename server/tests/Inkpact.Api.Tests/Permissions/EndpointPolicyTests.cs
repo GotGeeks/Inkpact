@@ -29,6 +29,7 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
         "POST /api/auth/oidc/start", // run 2.8: the address of the identity provider to sign in at; throttled per address, needs the CSRF token
         "GET /api/invites/{token}", // run 2.1: what an invite link says, to whoever holds it; throttled per address, unknown and revoked alike
         "POST /api/invites/{token}/sign-up", // run 2.1: an account for the invited address only, an administrator's invite only; throttled
+        "POST /api/invites/{token}/oidc", // run 2.8: the same with a login at the identity provider: checks the names and the invite, and answers the provider's address; throttled
         "POST /api/links/open", // run 2.4: opens a share link with its token (and password); throttled per address, and a password per link; the session it makes reaches /api/links/{linkId} only
         "ANY /api/{**path}", // JSON 404 for unknown API paths
         "GET,HEAD {*path:nonfile}", // the web app shell: no data in it

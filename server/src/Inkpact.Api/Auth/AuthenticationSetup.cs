@@ -28,10 +28,13 @@ public static class AuthenticationSetup
         services.AddSingleton(SetupCode.FromConfiguration(config["Auth:SetupCode"]));
         services.AddHostedService<SessionCleanupWorker>();
         services.AddHostedService<SetupCodeAnnouncer>();
+        var oidc = OidcOptions.From(config);
+        services.AddSingleton(PasswordLogin.From(config, oidc));
+        services.AddHostedService<UnlinkedAdministratorAnnouncer>();
 
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options => ConfigureCookie(options, securePolicy))
-            .AddInkpactOidc(OidcOptions.From(config), securePolicy);
+            .AddInkpactOidc(oidc, securePolicy);
         // The store is a singleton that needs the database; options are built after the container exists.
         services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
             .Configure<ITicketStore>((options, store) => options.SessionStore = store);

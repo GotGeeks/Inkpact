@@ -37,23 +37,34 @@ public static class OidcCodes
 
     /// <summary>Whoever started linking is not signed in any more, or someone else is.</summary>
     public const string SessionChanged = "oidc_session_changed";
+
+    /// <summary>The account was made from the invite, and is signed in. The page also gets the workspace to open.</summary>
+    public const string Joined = "joined";
+
+    /// <summary>The invite cannot be taken any more, by the same rules and under the same name as with a password.</summary>
+    public const string InviteNotOpen = "invite_not_open";
 }
 
 public enum OidcFlowKind
 {
     Login,
     Link,
+    Invite,
 }
+
+/// <summary>What someone new filled in on the invite's page before they went to the provider, checked already.</summary>
+public sealed record OidcInvite(string Token, string DisplayName, string WorkspaceName);
 
 /// <summary>
 /// What a person went to the provider for. It travels in the flow's <c>state</c>, encrypted by the server, and comes back
 /// with the provider's answer; the handler ties it to the browser that started it with a cookie.
 /// </summary>
-/// <param name="Kind">Signing in, or linking the login to an account.</param>
+/// <param name="Kind">Signing in, linking the login to an account, or making an account from an invite.</param>
 /// <param name="UserId">For linking: whose account.</param>
 /// <param name="Redirect">For signing in: where to go afterwards. Only ever passed on to the client, whose router decides
 /// (<c>safeRedirect</c>).</param>
-public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Redirect = null)
+/// <param name="Invite">For an invite: which one, and the names of the account.</param>
+public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Redirect = null, OidcInvite? Invite = null)
 {
     /// <summary>A longer one is left out: it goes to the provider and back in an address.</summary>
     public const int MaxRedirectLength = 1000;
@@ -66,11 +77,16 @@ public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Re
     private const string KindItem = "inkpact:kind";
     private const string UserItem = "inkpact:user";
     private const string RedirectItem = "inkpact:redirect";
+    private const string InviteItem = "inkpact:invite";
+    private const string DisplayNameItem = "inkpact:name";
+    private const string WorkspaceNameItem = "inkpact:workspace";
 
     public static OidcFlow Login(string? redirect) =>
         new(OidcFlowKind.Login, Redirect: redirect is { Length: > 0 and <= MaxRedirectLength } ? redirect : null);
 
     public static OidcFlow Link(Guid userId) => new(OidcFlowKind.Link, userId);
+
+    public static OidcFlow FromInvite(OidcInvite invite) => new(OidcFlowKind.Invite, Invite: invite);
 
     /// <summary>What makes this flow one of its own, so that its answer is taken once; made when it starts.</summary>
     public string Id { get; private init; } = Guid.NewGuid().ToString("N");
@@ -94,6 +110,13 @@ public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Re
             properties.Items[RedirectItem] = Redirect;
         }
 
+        if (Invite is not null)
+        {
+            properties.Items[InviteItem] = Invite.Token;
+            properties.Items[DisplayNameItem] = Invite.DisplayName;
+            properties.Items[WorkspaceNameItem] = Invite.WorkspaceName;
+        }
+
         return properties;
     }
 
@@ -111,7 +134,12 @@ public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Re
         return new OidcFlow(
             kind,
             properties.Items.TryGetValue(UserItem, out var user) && Guid.TryParse(user, out var userId) ? userId : null,
-            redirect)
+            redirect,
+            properties.Items.TryGetValue(InviteItem, out var token) && token is not null
+                && properties.Items.TryGetValue(DisplayNameItem, out var displayName) && displayName is not null
+                && properties.Items.TryGetValue(WorkspaceNameItem, out var workspaceName) && workspaceName is not null
+                ? new OidcInvite(token, displayName, workspaceName)
+                : null)
         {
             Id = id,
             StartedAt = new DateTimeOffset(ticks, TimeSpan.Zero),
@@ -119,10 +147,27 @@ public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Re
     }
 
     /// <summary>The page of ours that says how the flow ended: the one it was started from.</summary>
-    public static string PageFor(OidcFlow? flow, string code) =>
-        flow?.Kind == OidcFlowKind.Link
-            ? QueryHelpers.AddQueryString("/settings", "oidc", code)
-            : LoginPage(flow?.Redirect, code);
+    public static string PageFor(OidcFlow? flow, string code) => flow switch
+    {
+        { Kind: OidcFlowKind.Link } => QueryHelpers.AddQueryString("/settings", "oidc", code),
+        { Invite: { } invite } => QueryHelpers.AddQueryString(InvitePage(invite), "oidc", code),
+        _ => LoginPage(flow?.Redirect, code),
+    };
+
+    /// <summary>
+    /// The page for an answer that did not prove it comes from the browser that started the flow. It holds nothing of the flow:
+    /// the answer's address is in the logs of the provider and of proxies, and whoever opens it from there would otherwise be
+    /// told what the server encrypted in it, such as the invite's token.
+    /// </summary>
+    public static string PageForStranger(OidcFlow? flow, string code) =>
+        flow?.Kind == OidcFlowKind.Link ? PageFor(flow, code) : LoginPage(redirect: null, code);
+
+    /// <summary>The invite's page, which opens the workspace the person is in now.</summary>
+    public static string JoinedPage(OidcInvite invite, Guid workspaceId) =>
+        QueryHelpers.AddQueryString(InvitePage(invite), new Dictionary<string, string?> { ["oidc"] = OidcCodes.Joined, ["workspace"] = workspaceId.ToString() });
+
+    /// <summary>Escaped, as the token is what stood in the address someone opened, and one with a line break in it decodes too.</summary>
+    private static string InvitePage(OidcInvite invite) => $"/invite/{Uri.EscapeDataString(invite.Token)}";
 
     /// <summary>
     /// The login page, which sends whoever is signed in on to <paramref name="redirect"/> by its own rule: always this path, with
