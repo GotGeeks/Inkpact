@@ -228,3 +228,4 @@ Runs 2.1 to 2.10 add their checks here.
 ### 2.7: who wrote a version (PRs 3 and 4)
 
 - **History:** two accounts type in one page. Wait three minutes and open its history: the version names both. Look again after a week, when the versions have been thinned: the version that stayed names both.
+- **Show changes (PR 4):** turn it on in that version: what was typed since the version before is underlined, and what was deleted is struck through but still readable. Look at it on the phone, in both themes, and with a long page: the marks appear quickly, or the panel says the versions are too large to compare.

@@ -12,6 +12,10 @@ function version(id: string, minutesAgo = 0): VersionSummary {
     kind: 'automatic',
     title: 'Page',
     createdBy: null,
+    authors: [],
+    guests: false,
+    deletedAuthors: false,
+    authorsComplete: false,
     bytes: 100,
   }
 }
@@ -180,6 +184,56 @@ describe('useVersionHistory', () => {
     calls[0]!.resolve(jsonResponse(200, detailOf('v1')))
     await opening
 
+    expect(history.details.get('v1')?.status).toBe('ready')
+  })
+
+  it('reads the version before one, from the next page of the list when that is where it is, once', async () => {
+    const { calls } = controlledFetch()
+    const history = useVersionHistory(pageId)
+    const first = history.load()
+    calls[0]!.resolve(jsonResponse(200, listOf([version('v3'), version('v2', 1)], 'c1')))
+    await first
+
+    const inList = history.openBefore('v3')
+    expect(calls[1]!.url).toBe(`/api/pages/${pageId}/versions/v2`)
+    calls[1]!.resolve(jsonResponse(200, detailOf('v2')))
+    await inList
+    expect(history.details.get('v2')?.status).toBe('ready')
+
+    const onNextPage = history.openBefore('v2')
+    expect(calls[2]!.url).toContain('before=c1')
+    calls[2]!.resolve(jsonResponse(200, listOf([version('v1', 2)])))
+    await vi.waitFor(() => expect(calls).toHaveLength(4))
+    expect(calls[3]!.url).toBe(`/api/pages/${pageId}/versions/v1`)
+    calls[3]!.resolve(jsonResponse(200, detailOf('v1')))
+    await onNextPage
+    expect(history.details.get('v1')?.status).toBe('ready')
+
+    // Kept, and nothing comes before the oldest.
+    await history.openBefore('v2')
+    await history.openBefore('v1')
+    expect(calls).toHaveLength(4)
+  })
+
+  it('says why the version before could not be reached, and reads it when asked again', async () => {
+    const { calls } = controlledFetch()
+    const history = useVersionHistory(pageId)
+    const first = history.load()
+    calls[0]!.resolve(jsonResponse(200, listOf([version('v2')], 'c1')))
+    await first
+
+    const failing = history.openBefore('v2')
+    calls[1]!.reject(new TypeError('offline'))
+    await failing
+    expect(history.list.moreError).toBe('network_error')
+    expect(history.details.size).toBe(0)
+
+    const again = history.openBefore('v2')
+    calls[2]!.resolve(jsonResponse(200, listOf([version('v1', 1)])))
+    await vi.waitFor(() => expect(calls).toHaveLength(4))
+    calls[3]!.resolve(jsonResponse(200, detailOf('v1')))
+    await again
+    expect(history.list.moreError).toBeNull()
     expect(history.details.get('v1')?.status).toBe('ready')
   })
 

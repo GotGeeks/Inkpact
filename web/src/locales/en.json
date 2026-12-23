@@ -777,6 +777,30 @@
     "back": "Back to the versions",
     "heading": "{time} · {kind}",
     "byAuthor": "{kind} · {name}",
+    "authors": {
+      "line": "Edits by {names}",
+      "more": "{count} other | {count} others",
+      "guests": "guests",
+      "deleted": "someone whose account is gone",
+      "others": "possibly others"
+    },
+    "changes": {
+      "show": "Show changes",
+      "legend": "Compared with the version of {time}. On a tinted background, added text is underlined and removed text is struck through.",
+      "none": "The text is the same as in the version of {time}.",
+      "title": "The title was “{title}”.",
+      "loading": "Loading the version before this one…",
+      "failed": "The version before this one could not be loaded, so what changed cannot be shown.",
+      "oldest": "This is the oldest version, so there is nothing to compare it with.",
+      "tooLarge": "These versions are too large to compare. This is the version as it was.",
+      "unreadable": "The version before this one holds something this app cannot display, so what changed cannot be shown.",
+      "added": "Added",
+      "removed": "Removed",
+      "formatting": "Formatting changed",
+      "ticked": "Ticked",
+      "unticked": "Unticked",
+      "changed": "Changed"
+    },
     "versionUnreadable": "This version cannot be shown: it holds something this app cannot display.",
     "kind": {
       "automatic": "Saved automatically",

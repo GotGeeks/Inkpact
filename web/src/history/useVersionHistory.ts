@@ -131,6 +131,18 @@ export function useVersionHistory(pageId: string) {
   }
 
   /**
+   * Reads the version before one in the list, to compare it with; when that is on a page of the list that was not read yet,
+   * the next page is read first. `list.moreError` or that version's own state says why it is not there.
+   */
+  async function openBefore(versionId: string) {
+    const isLast = () => list.versions.at(-1)?.id === versionId
+    if (isLast() && list.next) await loadMore()
+    const before = list.versions[list.versions.findIndex((v) => v.id === versionId) + 1]
+    // The list can have been read again meanwhile, without the version.
+    if (before && list.versions.some((v) => v.id === versionId)) await open(before.id)
+  }
+
+  /**
    * Restores a version, against the page as the list saw it and the page's metadata version as the page view has it.
    * Resolves with the answer, or null when it was refused (`restoring.error` says why). One at a time.
    */
@@ -163,5 +175,5 @@ export function useVersionHistory(pageId: string) {
     }
   }
 
-  return { list, details, restoring, load, loadMore, open, restore }
+  return { list, details, restoring, load, loadMore, open, openBefore, restore }
 }

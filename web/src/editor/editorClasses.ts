@@ -34,7 +34,7 @@ const lists = [
   '[&_li[data-checked]>label]:items-center [&_li[data-checked]>label]:select-none',
   '[&_li[data-checked]>div]:flex-1 [&_li[data-checked]>div>p]:my-space-xs',
   '[&_input[type=checkbox]]:size-6 [&_input[type=checkbox]]:accent-primary-container',
-  '[&_li[data-checked=true]>div]:line-through [&_li[data-checked=true]>div]:text-outline',
+  '[&_li[data-checked=true]>div]:text-outline',
 ]
 
 const blocks = [
@@ -55,4 +55,18 @@ const placeholder = [
   '[&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
 ]
 
-export const editorClasses = [...text, ...headings, ...lists, ...blocks, ...placeholder].join(' ')
+const shared = [...text, ...headings, ...lists, ...blocks, ...placeholder]
+
+export const editorClasses = [...shared, '[&_li[data-checked=true]>div]:line-through'].join(' ')
+
+/**
+ * For showing what changed between two versions (run 2.7), where a line through text says that it was removed: a finished
+ * to-do and a broken link have none, which leaves their grey, and text that someone crossed out themselves has a dotted one.
+ */
+export const comparedClasses = [
+  ...shared,
+  '[&_s]:decoration-dotted',
+  '[&_[data-broken-link]]:no-underline',
+  // A link that came or went is one element with its mark, which keeps its line.
+  '[&_ins[data-broken-link]]:underline [&_del[data-broken-link]]:line-through',
+].join(' ')

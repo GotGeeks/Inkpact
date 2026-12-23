@@ -8,7 +8,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -56,6 +56,42 @@ const previewHeading = useTemplateRef<HTMLElement>('previewHeading')
 const listElement = useTemplateRef<HTMLElement>('listElement')
 
 onMounted(() => void history.load())
+
+// ---- what changed --------------------------------------------------------------------------------------------------------
+
+/** Mark what changed since the version before: stays on from one version to the next while the panel is open. */
+const showChanges = ref(false)
+
+/** The version before the one that is chosen, as far as it is there. Null while changes are not asked for. */
+const before = computed(() => {
+  if (!showChanges.value || !selected.value) return null
+  const index = list.versions.indexOf(selected.value)
+  const version = list.versions[index + 1]
+  if (!version) {
+    if (!list.next) return { status: 'oldest' as const }
+    // Asked of the requests themselves: one that failed can be of the next page or of the whole list.
+    const reading = list.loading || list.loadingMore
+    return { status: reading ? ('loading' as const) : ('error' as const) }
+  }
+  const state = details.get(version.id)
+  if (state?.status === 'error') return { status: 'error' as const }
+  if (state?.status !== 'ready') return { status: 'loading' as const }
+  return {
+    status: 'ready' as const,
+    version: {
+      id: version.id,
+      title: version.title,
+      time: when(version.createdAt),
+      content: state.detail.content,
+    },
+  }
+})
+
+const readBefore = () => {
+  if (showChanges.value && selectedId.value) void history.openBefore(selectedId.value)
+}
+// Also when the list grew or was read again: another version can be the one before it now.
+watch([showChanges, selectedId, () => list.versions], readBefore)
 
 // ---- restoring -----------------------------------------------------------------------------------------------------------
 
@@ -175,6 +211,33 @@ function byLine(version: VersionSummary): string {
     ? t('history.byAuthor', { kind, name: version.createdBy.displayName })
     : kind
 }
+
+/** How many people a row of the list names; the version itself names them all. */
+const NAMES_IN_ROW = 3
+
+/**
+ * Whose edits a version holds, in words; null when nobody is known, as for a version from before they were kept, or when it
+ * is the person the line above names already (a restore).
+ */
+function authorsLine(version: VersionSummary, most = Infinity): string | null {
+  const { authors, createdBy } = version
+  const onlyCreator =
+    version.kind === 'restore' && authors.length === 1 && authors[0]!.id === createdBy?.id
+  if (onlyCreator && !version.guests && !version.deletedAuthors && version.authorsComplete)
+    return null
+  // One more than fit is named, as "1 other" says less in the same place.
+  const shown = authors.length > most + 1 ? authors.slice(0, most) : authors
+  // A plain list: `map` gives a reactive one here, and adding to that while it is drawn would draw the panel again, for ever.
+  const names = [...shown.map((author) => author.displayName)]
+  const rest = authors.length - shown.length
+  if (rest > 0) names.push(t('history.authors.more', { count: rest }, rest))
+  if (version.guests) names.push(t('history.authors.guests'))
+  if (version.deletedAuthors) names.push(t('history.authors.deleted'))
+  if (names.length === 0) return null
+  if (!version.authorsComplete) names.push(t('history.authors.others'))
+  return t('history.authors.line', { names: nameList.value.format(names) })
+}
+const nameList = computed(() => new Intl.ListFormat(locale.value, { type: 'conjunction' }))
 
 const notice = computed(() => {
   if (!list.loaded) return null
@@ -299,6 +362,12 @@ const row =
                   <span class="text-body-sm text-on-surface-variant">
                     {{ byLine(version) }}
                   </span>
+                  <span
+                    v-if="authorsLine(version, NAMES_IN_ROW)"
+                    class="w-full break-words text-body-sm text-on-surface-variant"
+                    data-testid="version-authors"
+                    >{{ authorsLine(version, NAMES_IN_ROW) }}</span
+                  >
                   <span class="w-full truncate text-body-sm">{{
                     version.title || t('tree.untitled')
                   }}</span>
@@ -355,6 +424,13 @@ const row =
                   })
                 }}
               </h3>
+              <p
+                v-if="authorsLine(selected)"
+                class="break-words text-body-sm text-on-surface-variant"
+                data-testid="selected-authors"
+              >
+                {{ authorsLine(selected) }}
+              </p>
               <p
                 v-if="selectedDetail?.status === 'loading'"
                 role="status"
@@ -444,11 +520,46 @@ const row =
                     </AppButton>
                   </div>
                 </div>
-                <!-- Made again in another language: its words are set when it is made. -->
+                <label class="flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9">
+                  <input
+                    v-model="showChanges"
+                    type="checkbox"
+                    role="switch"
+                    class="size-11 accent-primary md:size-5"
+                    data-testid="show-changes"
+                  />
+                  {{ t('history.changes.show') }}
+                </label>
+                <p
+                  v-if="before?.status === 'loading'"
+                  role="status"
+                  class="text-body-sm text-on-surface-variant"
+                >
+                  {{ t('history.changes.loading') }}
+                </p>
+                <p
+                  v-else-if="before?.status === 'oldest'"
+                  class="text-body-sm text-on-surface-variant"
+                  data-testid="changes-oldest"
+                >
+                  {{ t('history.changes.oldest') }}
+                </p>
+                <div
+                  v-else-if="before?.status === 'error'"
+                  role="alert"
+                  class="flex flex-col items-start gap-space-sm text-body-sm"
+                  data-testid="changes-error"
+                >
+                  <p>{{ t('history.changes.failed') }}</p>
+                  <AppButton @click="readBefore">{{ t('history.retry') }}</AppButton>
+                </div>
+                <!-- Made again in another language or to compare: its words and marks are set when it is made. -->
                 <VersionPreview
-                  :key="`${selected.id}-${locale}`"
+                  :key="`${selected.id}-${locale}-${before?.version?.id ?? ''}`"
                   :content="selectedDetail.detail.content"
+                  :title="selectedDetail.detail.title"
                   :label="t('history.preview.label')"
+                  :before="before?.version"
                 />
               </template>
             </template>

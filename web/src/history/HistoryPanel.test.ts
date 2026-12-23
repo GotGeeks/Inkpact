@@ -14,6 +14,11 @@ const owner = { id: '0a1b2c3d-0000-4000-8000-0000000000aa', displayName: 'Jos' }
 const listPath = `/api/pages/${pageId}/versions?limit=50`
 const versionPath = (id: string) => `/api/pages/${pageId}/versions/${id}`
 
+/** As a version from before run 2.7: it names nobody. */
+const nobody = { authors: [], guests: false, deletedAuthors: false, authorsComplete: false }
+const maria = { id: '0a1b2c3d-0000-4000-8000-0000000000ab', displayName: 'Maria' }
+const ahmed = { id: '0a1b2c3d-0000-4000-8000-0000000000ac', displayName: 'Ahmed' }
+
 const newest: VersionSummary = {
   id: 'v3',
   createdAt: '2026-11-12T11:30:00Z',
@@ -21,6 +26,7 @@ const newest: VersionSummary = {
   title: 'Plans, renamed',
   createdBy: owner,
   bytes: 120,
+  ...nobody,
 }
 const middle: VersionSummary = {
   id: 'v2',
@@ -29,6 +35,7 @@ const middle: VersionSummary = {
   title: 'Plans',
   createdBy: null,
   bytes: 110,
+  ...nobody,
 }
 const oldest: VersionSummary = { ...middle, id: 'v1', createdAt: '2026-11-11T09:00:00Z' }
 
@@ -730,5 +737,362 @@ describe('HistoryPanel', () => {
     expect(text(panel().querySelector('[data-testid="history-state"]'))).toContain(
       'De geschiedenis staat uit',
     )
+  })
+})
+
+describe('who wrote a version', () => {
+  const authorsOf = (row: Element) => text(row.querySelector('[data-testid="version-authors"]'))
+  const by = (...names: string[]) =>
+    names.map((displayName, index) => ({ id: `person-${index}`, displayName }))
+
+  async function lines(versions: Partial<VersionSummary>[], locale: Locale = 'en') {
+    const made = versions.map((version, index) => ({
+      ...middle,
+      authorsComplete: true,
+      ...version,
+      id: `v${index}`,
+    }))
+    await open([get(listPath, () => jsonResponse(200, list(made)))], locale)
+    return rows().map(authorsOf)
+  }
+
+  it('names the people, guests and deleted accounts, and says when there may be others', async () => {
+    expect(
+      await lines([
+        { authors: [maria] },
+        { authors: [ahmed, maria] },
+        { authors: [maria], guests: true },
+        { guests: true },
+        { authors: [maria], deletedAuthors: true },
+        { authors: [ahmed, maria], authorsComplete: false },
+      ]),
+    ).toEqual([
+      'Edits by Maria',
+      'Edits by Ahmed and Maria',
+      'Edits by Maria and guests',
+      'Edits by guests',
+      'Edits by Maria and someone whose account is gone',
+      'Edits by Ahmed, Maria, and possibly others',
+    ])
+  })
+
+  it('says nothing when nobody is known, and does not name who restored twice', async () => {
+    const restore = { kind: 'restore', createdBy: owner } as const
+    expect(
+      await lines([
+        {},
+        { authorsComplete: false },
+        { ...restore, authors: [owner] },
+        { ...restore, authors: [owner, maria] },
+        { kind: 'rename', createdBy: owner, authors: [owner] },
+      ]),
+    ).toEqual(['', '', '', 'Edits by Jos and Maria', 'Edits by Jos'])
+  })
+
+  it('names three people in the list, and all of them above the version', async () => {
+    const authors = by('Ada', 'Bo', 'Cas', 'Dee', 'Eva')
+    const version = { ...middle, authors, authorsComplete: true }
+    await open([
+      get(listPath, () =>
+        jsonResponse(200, list([version, { ...version, id: 'v1', authors: authors.slice(0, 4) }])),
+      ),
+      get(versionPath('v2'), () => jsonResponse(200, detailOf(version, 'Text'))),
+    ])
+
+    // A fourth is named: "1 other" is no shorter.
+    expect(rows().map(authorsOf)).toEqual([
+      'Edits by Ada, Bo, Cas, and 2 others',
+      'Edits by Ada, Bo, Cas, and Dee',
+    ])
+    rows()[0]!.click()
+    await flushPromises()
+    expect(text(preview().querySelector('[data-testid="selected-authors"]'))).toBe(
+      'Edits by Ada, Bo, Cas, Dee, and Eva',
+    )
+  })
+
+  it('speaks Dutch', async () => {
+    expect(
+      await lines([{ authors: [ahmed, maria], guests: true, authorsComplete: false }], 'nl'),
+    ).toEqual(['Bewerkt door Ahmed, Maria, gasten en mogelijk anderen'])
+  })
+})
+
+describe('what changed', () => {
+  const ready = (version: VersionSummary, words: string, extra: JSONContent[] = []) =>
+    get(versionPath(version.id), () => jsonResponse(200, detailOf(version, words, extra)))
+  const toggle = async () => {
+    preview().querySelector<HTMLInputElement>('[data-testid="show-changes"]')!.click()
+    await flushPromises()
+  }
+  const content = () => preview().querySelector('[data-testid="version-content"]')!
+  const note = () =>
+    [...preview().querySelectorAll('[data-testid="changes-note"] p')].map(text).join(' ')
+  const marked = (tag: 'ins' | 'del') => [...content().querySelectorAll(tag)].map(text)
+  const labels = () => [...content().querySelectorAll('[data-change-label]')].map(text)
+  const choose = async (index: number) => {
+    rows()[index]!.click()
+    await flushPromises()
+  }
+
+  it('marks what was added and removed since the version before, and stops when asked', async () => {
+    const fetchMock = await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle]))),
+      ready(newest, 'Buy oat milk and cheese'),
+      ready(middle, 'Buy milk and bread'),
+    ])
+    await choose(0)
+    // The older one is read only when it is asked for.
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(text(content())).toBe('Buy oat milk and cheese')
+    const crossesOutFinished = () =>
+      content()
+        .querySelector('.ProseMirror')!
+        .className.includes('[data-checked=true]>div]:line-through')
+    expect(crossesOutFinished()).toBe(true)
+
+    await toggle()
+    // A line through text says that it was removed, so a finished to-do has none here.
+    expect(crossesOutFinished()).toBe(false)
+    expect(marked('ins')).toEqual(['oat', 'cheese'])
+    expect(marked('del')).toEqual(['bread'])
+    expect(note()).toBe(
+      `Compared with the version of ${when(middle.createdAt)}. On a tinted background, added text is underlined and removed text is struck through. The title was “Plans”.`,
+    )
+    // The policy blocks inline styles: the marks are classes.
+    expect(content().querySelector('[style]')).toBeNull()
+
+    await toggle()
+    expect(text(content())).toBe('Buy oat milk and cheese')
+    expect(note()).toBe('')
+    await toggle()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('names what has no words of its own: a picture, a table, formatting, a ticked to-do', async () => {
+    const task = (checked: boolean): JSONContent => ({
+      type: 'taskList',
+      content: [
+        {
+          type: 'taskItem',
+          attrs: { checked },
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Water the plants' }] }],
+        },
+      ],
+    })
+    const heading = (level: number): JSONContent => ({
+      type: 'heading',
+      attrs: { level },
+      content: [{ type: 'text', text: 'Garden' }],
+    })
+    const rule: JSONContent = { type: 'horizontalRule' }
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle]))),
+      ready(newest, 'Same', [heading(2), task(true), rule]),
+      ready(middle, 'Same', [heading(1), task(false)]),
+    ])
+    await choose(0)
+    await toggle()
+
+    expect(labels()).toEqual(['Formatting changed', 'Ticked', 'Added'])
+    // Inside the item, not between the items of the list.
+    expect(content().querySelector('ul > [data-change-label]')).toBeNull()
+    expect(marked('ins')).toEqual([])
+  })
+
+  it('marks a whole paragraph that came or went, at its side too', async () => {
+    const extra = { type: 'paragraph', content: [{ type: 'text', text: 'Something else' }] }
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle]))),
+      ready(newest, 'Same', [extra]),
+      ready(middle, 'Same'),
+    ])
+    await choose(0)
+    await toggle()
+
+    expect(marked('ins')).toEqual(['Something else'])
+    expect(text(content().querySelector('[data-change="added"]'))).toBe('Something else')
+  })
+
+  it('says which file in the text came and which went, in a sentence and alone in a paragraph', async () => {
+    const file = (id: string): JSONContent => ({
+      type: 'attachment',
+      attrs: { attachmentId: `0a1b2c3d-0000-4000-8000-0000000000${id}`, fileName: 'plan.pdf' },
+    })
+    const sentence = (id: string): JSONContent => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'The plan for this year is ' }, file(id)],
+    })
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle]))),
+      ready(newest, 'Same', [sentence('f2'), { type: 'paragraph', content: [file('f3')] }]),
+      ready(middle, 'Same', [sentence('f1')]),
+    ])
+    await choose(0)
+    await toggle()
+
+    expect(labels()).toEqual(['Removed', 'Added', 'Added'])
+  })
+
+  it('says that nothing changed, after a rename', async () => {
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle]))),
+      ready(newest, 'Same'),
+      ready(middle, 'Same'),
+    ])
+    await choose(0)
+    await toggle()
+
+    expect(note()).toBe(
+      `The text is the same as in the version of ${when(middle.createdAt)}. The title was “Plans”.`,
+    )
+  })
+
+  it('stays on for the next version, and says so at the oldest', async () => {
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle, oldest]))),
+      ready(newest, 'One two three'),
+      ready(middle, 'One two'),
+      ready(oldest, 'One'),
+    ])
+    await choose(0)
+    await toggle()
+    await choose(1)
+    expect(marked('ins')).toEqual(['two'])
+
+    await choose(2)
+    expect(text(preview().querySelector('[data-testid="changes-oldest"]'))).toBe(
+      'This is the oldest version, so there is nothing to compare it with.',
+    )
+    expect(text(content())).toBe('One')
+  })
+
+  it('reads the next page of the list when the version before is on it', async () => {
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest], 'ready', 'older'))),
+      get(`${listPath}&before=older`, () => jsonResponse(200, list([middle]))),
+      ready(newest, 'One two'),
+      ready(middle, 'One'),
+    ])
+    await choose(0)
+    await toggle()
+
+    expect(marked('ins')).toEqual(['two'])
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('shows the version plainly when the one before cannot be read, and tries again', async () => {
+    let answers = false
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle]))),
+      ready(newest, 'One two'),
+      get(versionPath('v2'), () =>
+        answers
+          ? jsonResponse(200, detailOf(middle, 'One'))
+          : jsonResponse(503, { code: 'history_unavailable' }),
+      ),
+    ])
+    await choose(0)
+    await toggle()
+    expect(text(preview().querySelector('[role="alert"] p'))).toBe(
+      'The version before this one could not be loaded, so what changed cannot be shown.',
+    )
+    expect(text(content())).toBe('One two')
+
+    answers = true
+    buttonNamed('Try again')!.click()
+    await flushPromises()
+    expect(marked('ins')).toEqual(['two'])
+  })
+
+  it('says so, and tries again, when the list was read again in vain while the version before was still missing', async () => {
+    let online = false
+    let lists = 0
+    await open(
+      [
+        get(listPath, () =>
+          ++lists === 1
+            ? jsonResponse(200, list([newest], 'ready', 'older'))
+            : jsonResponse(503, { code: 'history_unavailable' }),
+        ),
+        get(`${listPath}&before=older`, () =>
+          online
+            ? jsonResponse(200, list([middle]))
+            : jsonResponse(503, { code: 'history_unavailable' }),
+        ),
+        ready(newest, 'One two'),
+        ready(middle, 'One'),
+        {
+          method: 'POST',
+          path: `${versionPath(newest.id)}/restore`,
+          respond: () => jsonResponse(409, { code: 'page_changed' }),
+        },
+      ],
+      'en',
+      { canEdit: true, pageVersion: 7 },
+    )
+    vi.spyOn(useTreeStore(), 'load').mockResolvedValue(true)
+    await choose(0)
+    await toggle()
+    const failed = () => preview().querySelector('[data-testid="changes-error"]')
+    expect(failed()).not.toBeNull()
+
+    buttonNamed('Restore this version')!.click()
+    await flushPromises()
+    buttonNamed('Restore')!.click()
+    await flushPromises()
+    buttonNamed('Refresh')!.click()
+    await flushPromises()
+    expect(lists).toBe(2)
+    expect(failed()).not.toBeNull()
+
+    online = true
+    failed()!.querySelector('button')!.click()
+    await flushPromises()
+    expect(marked('ins')).toEqual(['two'])
+  })
+
+  it('shows the version plainly when the one before holds something unknown, or when they are too large', async () => {
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle, oldest]))),
+      ready(newest, 'One two'),
+      ready(middle, 'One', [{ type: 'hologram' }]),
+    ])
+    await choose(0)
+    await toggle()
+    expect(note()).toContain('holds something this app cannot display')
+    expect(text(content())).toBe('One two')
+    wrapper!.unmount()
+
+    const many = (word: string) =>
+      Array.from({ length: 2200 }, (_, index) => ({
+        type: 'paragraph',
+        content: [{ type: 'text', text: `${word}${index}` }],
+      }))
+    await open([
+      get(listPath, () => jsonResponse(200, list([newest, middle]))),
+      ready(newest, 'One', many('a')),
+      ready(middle, 'Two', many('b')),
+    ])
+    await choose(0)
+    await toggle()
+    expect(note()).toContain('These versions are too large to compare.')
+    expect(content().querySelector('ins, del')).toBeNull()
+  })
+
+  it('speaks Dutch', async () => {
+    await open(
+      [
+        get(listPath, () => jsonResponse(200, list([newest, middle]))),
+        ready(newest, 'Same', [{ type: 'horizontalRule' }]),
+        ready(middle, 'Same'),
+      ],
+      'nl',
+    )
+    await choose(0)
+    expect(text(preview().querySelector('label'))).toBe('Wijzigingen tonen')
+    await toggle()
+    expect(labels()).toEqual(['Toegevoegd'])
+    expect(note()).toContain('is toegevoegde tekst onderstreept')
   })
 })
