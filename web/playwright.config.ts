@@ -148,6 +148,8 @@ export default defineConfig({
             ASPNETCORE_WEBROOT: resolve(import.meta.dirname, 'dist'),
             ConnectionStrings__Inkpact: database,
             Database__BackupOnMigrate: 'false',
+            // No pg_dump where the suite runs.
+            Backup__Daily: 'false',
             Auth__SetupCode: ADMIN.setupCode,
             // The suite signs in about forty times from one address; the real limit (10 a minute) would stop it.
             // The lockout per email stays at its real value: one spec locks an address on purpose.

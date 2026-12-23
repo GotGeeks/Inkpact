@@ -39,21 +39,40 @@ Two settings, both optional:
 Two things hold everything, and they belong together: a page refers to its files by id, and a file is only found again through the database.
 
 - **The database** (`inkpact-db`, the Postgres volume): all notes and accounts.
-- **`/data`** (`inkpact-data`): the files added to pages (`/data/attachments`), the keys that protect sign-in sessions (`/data/keys`; lose them and everyone signs in again) and the dumps written before each database migration (`/data/backups`). `/data/imports` only holds an export while it is being imported and is left out.
+- **`/data`** (`inkpact-data`): the files added to pages (`/data/attachments`), the keys that protect sign-in sessions (`/data/keys`; lose them and everyone signs in again) and the dumps of the database: one a day, and one before each migration (`/data/backups`). `/data/imports` only holds an export while it is being imported and is left out.
 
 Browser storage (the offline copies) is not a backup.
 
-### Backing up
+### What the app does by itself
 
-Run these in the folder with `docker-compose.yml`, while the app runs. `pg_dump` reads one consistent state of the database, so nobody has to stop working.
+**Every day the app writes a dump of the database to `/data/backups`** and keeps the newest seven. So **a copy of `/data` is a whole backup**: the files, the keys, and the database of at most about a day ago. Copy that folder to another disk or machine every day, with whatever you use for backups already; on Unraid, a backup of the appdata folder is enough.
+
+**The dumps alone are not a backup.** They are on the same disk as everything else, and go with it.
+
+- The first one is made a minute after the first account, and then one whenever the newest is a day old. It is made while everyone works on. Only the user the app runs as (UID 1654) can read it: it holds all notes and the password hashes.
+- One is only there under its own name (`inkpact-<time>-daily.dump`) once it is complete. While it is being made, or when that was cut off, it ends in `.partial`; the app removes what was left over.
+- **When it fails,** the good ones stay, the log says why, and the app tries again every hour. It does not start one when the disk has less room than twice the last dump (or, for the first one, than the size of the database).
+
+  | In the log | What to do |
+  | --- | --- |
+  | `the disk has ... bytes free` | Make room, or keep fewer (`Backup__Keep`): the ones too many go at the next look |
+  | `the folder of the dumps cannot be used` | The folder must belong to UID 1654: `chown -R 1654:1654` on it |
+  | `dump_failed` | The database was away, the disk filled up meanwhile, or the database is newer than PostgreSQL 18. To see what `pg_dump` says itself: `docker compose exec app pg_dump -h postgres -U inkpact -d inkpact -f /dev/null` (it asks for the password) |
+  | `tool_missing` | The app does not run from its image, and there is no `pg_dump` |
+
+- **Settings:** `Backup__Daily` (`true`; `false` turns it off) and `Backup__Keep` (`7`; `0` keeps them all).
+
+### Backing up at a moment you choose
+
+For a backup of right now, or when you turned the daily dump off. Run these in the folder with `docker-compose.yml`, while the app runs. `pg_dump` reads one consistent state of the database, so nobody has to stop working.
 
 ```bash
 mkdir -p backup
 docker compose exec -T postgres pg_dump -U inkpact --format=custom inkpact > backup/inkpact.dump
-docker compose exec -T app tar -C /data --exclude=./imports -cf - . > backup/data.tar
+docker compose exec -T app tar -C /data --exclude=./imports --exclude='./backups/*-daily.dump' --exclude='./backups/*-manual.dump' --exclude='./backups/*.partial' -cf - . > backup/data.tar
 ```
 
-Copy the folder somewhere else than the disk Inkpact is on. The aim is to lose at most a day, so run it every night. A script that keeps the last 14:
+The app's own dumps are left out: there is a newer one next to it. Copy the folder somewhere else than the disk Inkpact is on. A script that keeps the last 14:
 
 ```bash
 #!/bin/bash
@@ -62,20 +81,38 @@ cd /mnt/user/appdata/inkpact            # the folder with docker-compose.yml
 target="/mnt/user/backups/inkpact/$(date +%Y-%m-%d)"
 mkdir -p "$target"
 docker compose exec -T postgres pg_dump -U inkpact --format=custom inkpact > "$target/inkpact.dump"
-docker compose exec -T app tar -C /data --exclude=./imports -cf - . > "$target/data.tar"
+docker compose exec -T app tar -C /data --exclude=./imports --exclude='./backups/*-daily.dump' --exclude='./backups/*-manual.dump' --exclude='./backups/*.partial' -cf - . > "$target/data.tar"
 ls -1d /mnt/user/backups/inkpact/*/ | head -n -14 | xargs -r rm -rf
 ```
 
 Schedule it with cron (`0 3 * * * /path/to/inkpact-backup.sh`), or on Unraid with the User Scripts plugin (add the script, schedule "Daily").
 
-With a PostgreSQL you already run, `deploy/inkpact.sh backup [folder]` does the same two steps (into `deploy/backups/<time>` when no folder is named).
+With a PostgreSQL you already run, `deploy/inkpact.sh backup [folder]` does the same two steps (into `deploy/backups/<time>` when no folder is named), and checks that both files can be read. **Backups it made before version 0.16 can be broken:** newer versions of Docker Compose put the text of a build in front of both files. `head -c 5 inkpact.dump` must say `PGDMP`; if it does not, make a new one.
 
 ### Restoring
 
 Use the same version of Inkpact that made the backup, or a newer one. A newer one migrates the database when it starts (and writes its own dump first). The database you restore into must be empty.
 
+**From a copy of `/data`:** put the folder back where it was (it must belong to UID 1654), or into the volume as below. Then load the newest dump that is in it:
+
 ```bash
 docker compose up -d --wait postgres      # the database alone; on a new machine it is empty
+docker compose run --rm --no-deps -T --entrypoint sh app -c 'cat "$(ls -1 /data/backups/inkpact-*.dump | tail -n 1)"' \
+  | docker compose exec -T postgres pg_restore -U inkpact -d inkpact --no-owner --role inkpact
+docker compose up -d
+```
+
+`docker compose run --rm --no-deps --entrypoint ls app -l /data/backups` shows which there are, with their sizes. For another one than the newest, name it instead of the `$(...)`: when you used the app with a new account before you restored, the newest can be a dump of that. With the Unraid template, start only the PostgreSQL container, make the user and the empty database in it (step 1 under "Unraid"), and run this in the Unraid terminal, with the address and the password of your database; then start Inkpact:
+
+```bash
+docker run --rm -v /mnt/user/appdata/inkpact:/data -e PGPASSWORD='...' --entrypoint sh ghcr.io/gotgeeks/inkpact:latest \
+  -c 'pg_restore --no-owner -h 192.168.1.10 -U inkpact -d inkpact "$(ls -1 /data/backups/inkpact-*.dump | tail -n 1)"'
+```
+
+**From `inkpact.dump` and `data.tar`:**
+
+```bash
+docker compose up -d --wait postgres
 docker compose run --rm --no-deps -T --entrypoint tar app -C /data -xf - < backup/data.tar
 docker compose exec -T postgres pg_restore -U inkpact -d inkpact --no-owner --role inkpact < backup/inkpact.dump
 docker compose up -d
@@ -89,20 +126,20 @@ docker compose exec -T postgres dropdb -U inkpact --maintenance-db=postgres inkp
 docker compose exec -T postgres createdb -U inkpact --maintenance-db=postgres inkpact
 ```
 
-With a PostgreSQL you already run: `deploy/inkpact.sh restore <folder>`. It stops the app, refuses a database that is not empty (it never overwrites one), restores both parts and starts the app.
+With a PostgreSQL you already run: `deploy/inkpact.sh restore <folder>`, or `deploy/inkpact.sh restore --from-data [dump]` after you put a copy of the data folder back (it takes the newest dump when you name none). It stops the app, refuses a database that is not empty (it never overwrites one), restores and starts the app.
 
 **What a restore loses:** everything written after the backup was made. People stay signed in when `/data` was restored with it; without the keys in `/data/keys`, everyone signs in again. Offline edits on a device that the server had not received yet are sent when that device reconnects.
 
 **Checking it worked:** `curl http://<host>:8080/api/health/ready` says `"status":"ok"`, you can sign in, a page with a picture shows it, and search finds a word from a note.
 
-The CI of this repository follows these commands on every image it builds (`deploy/test-backup-restore.sh`): it makes a page with a tag and a file, backs up, removes the volumes, restores and checks that all of it is there.
+The CI of this repository follows these commands on every image it builds (`deploy/test-backup-restore.sh`): it makes a page with a tag and a file, copies `/data`, removes the volumes, restores and checks that all of it is there; and then once more with `inkpact.dump` and `data.tar`.
 
 ### The dumps before a migration
 
-Before a new version changes the database, the app writes a dump to `/data/backups`. They are never removed. They are part of `data.tar`, so they make each backup larger; delete the old ones when the version after them has run well for a while:
+Before a new version changes the database, the app writes a dump to `/data/backups` (`inkpact-<time>-before-<migration>.dump`). These are never removed. They are part of `data.tar`, so they make each backup larger; delete the old ones when the version after them has run well for a while:
 
 ```bash
-docker compose exec app sh -c 'ls -1t /data/backups/* | tail -n +4 | xargs -r rm --'   # keeps the newest three
+docker compose exec app sh -c 'ls -1t /data/backups/*-before-*.dump | tail -n +4 | xargs -r rm --'   # keeps the newest three
 ```
 
 ## Health and logs
@@ -363,7 +400,7 @@ with the `traefik` network declared as external at the bottom of the file.
    - **Setup code:** one of your choice.
 4. **Apply,** open the web UI, and create the administrator with the setup code.
 
-The template runs the image as the compose file does: a read-only root filesystem, no extra privileges, and `/data` on the appdata folder. The Docker tab shows whether it is healthy (`/api/health/ready`). **To update,** use Unraid's **Check for updates**, then **Apply update**: the template follows `latest`. Back up the appdata folder and the database as described under "Backup and restore".
+The template runs the image as the compose file does: a read-only root filesystem, no extra privileges, and `/data` on the appdata folder. The Docker tab shows whether it is healthy (`/api/health/ready`). **To update,** use Unraid's **Check for updates**, then **Apply update**: the template follows `latest`. A daily backup of the appdata folder to another disk is a whole backup: Inkpact keeps dumps of its database in it (see "Backup and restore").
 
 **With a stack** (the Docker Compose Manager plugin): add a stack, paste the compose file and the `.env`, and point the volumes at `/mnt/user/appdata/inkpact/...` if you prefer bind mounts (the folder for `/data` must be writable by UID 1654). To run Inkpact alone against a PostgreSQL server you have, from a checkout of this repository, use the next section.
 

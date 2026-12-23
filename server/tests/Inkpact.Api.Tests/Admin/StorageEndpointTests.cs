@@ -7,20 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Inkpact.Api.Tests.Admin;
 
 /// <summary>What the administrator is told of what is stored, whose it is, and of the changes that were refused (run 2.9).</summary>
-public class StorageEndpointTests(PostgresFixture postgres) : AdminTestBase(postgres), IDisposable
+public class StorageEndpointTests(PostgresFixture postgres) : AdminTestBase(postgres)
 {
-    private readonly string _backups = Path.Combine(Path.GetTempPath(), $"inkpact-backups-{Guid.NewGuid():N}");
-
-    protected override IReadOnlyDictionary<string, string>? Settings => new Dictionary<string, string> { ["Database:BackupDirectory"] = _backups };
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_backups))
-        {
-            Directory.Delete(_backups, recursive: true);
-        }
-    }
-
     private static byte[] Bytes(int size, byte fill) => [.. Enumerable.Repeat(fill, size)];
 
     private static async Task<Guid> AttachAsync(SyncUser by, Guid pageId, byte[] bytes)
@@ -110,10 +98,11 @@ public class StorageEndpointTests(PostgresFixture postgres) : AdminTestBase(post
         });
         (await GetAsync<StorageUse>("storage")).Dumps.ShouldBe(0); // no folder yet
 
-        Directory.CreateDirectory(_backups);
-        await File.WriteAllBytesAsync(Path.Combine(_backups, "inkpact-20261223T100000Z-before-X.dump"), new byte[40]);
-        await File.WriteAllBytesAsync(Path.Combine(_backups, "inkpact-20261223T110000Z-before-Y.dump"), new byte[2]);
-        await File.WriteAllBytesAsync(Path.Combine(_backups, "holiday.jpg"), new byte[1000]);
+        var backups = Factory.BackupsDirectory;
+        Directory.CreateDirectory(backups);
+        await File.WriteAllBytesAsync(Path.Combine(backups, "inkpact-20261223T100000Z-before-X.dump"), new byte[40]);
+        await File.WriteAllBytesAsync(Path.Combine(backups, "inkpact-20261223T110000Z-before-Y.dump"), new byte[2]);
+        await File.WriteAllBytesAsync(Path.Combine(backups, "holiday.jpg"), new byte[1000]);
         var use = await GetAsync<StorageUse>("storage");
 
         Of(use, Jos.UserId).Versions.ShouldBe(203);

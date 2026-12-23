@@ -159,7 +159,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         try
         {
             var backup = new PgDumpBackup(new ContainerPgDumpRunner(postgres), TimeProvider.System);
-            var path = await backup.BackupAsync(connectionString, directory, "InitialCreate", default);
+            var path = await backup.BackupAsync(connectionString, directory, "before-InitialCreate", default);
 
             var bytes = await File.ReadAllBytesAsync(path);
             System.Text.Encoding.ASCII.GetString(bytes, 0, 5).ShouldBe("PGDMP");
@@ -187,24 +187,5 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
                 .Options);
 
         public void Dispose() => Db.Dispose();
-    }
-
-    /// <summary>Runs pg_dump inside the Postgres container, so the test does not need the client tools on the host.</summary>
-    private sealed class ContainerPgDumpRunner(PostgresFixture postgres) : IPgDumpRunner
-    {
-        public async Task RunAsync(PgDumpRequest request, CancellationToken cancellationToken)
-        {
-            const string inContainer = "/tmp/inkpact-test.dump";
-            var result = await postgres.Container.ExecAsync(
-                ["pg_dump", "--format=custom", "--username", request.Username, "--dbname", request.Database, "--file", inContainer],
-                cancellationToken);
-            if (result.ExitCode != 0)
-            {
-                throw new BackupFailedException(result.Stderr);
-            }
-
-            await File.WriteAllBytesAsync(
-                request.OutputPath, await postgres.Container.ReadFileAsync(inContainer, cancellationToken), cancellationToken);
-        }
     }
 }

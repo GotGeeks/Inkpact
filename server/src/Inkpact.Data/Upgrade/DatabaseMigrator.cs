@@ -35,7 +35,7 @@ public class DatabaseMigrator(
         if (applied.Count > 0 && options.Value.BackupOnMigrate)
         {
             var path = await backup.BackupAsync(
-                store.ConnectionString, options.Value.BackupDirectory, applied[^1], cancellationToken);
+                store.ConnectionString, options.Value.BackupDirectory, $"before-{applied[^1]}", cancellationToken);
             logger.LogInformation("Wrote a backup to {Path} before applying {Count} migration(s)", path, pending.Count);
         }
 

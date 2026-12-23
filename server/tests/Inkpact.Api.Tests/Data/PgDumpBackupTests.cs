@@ -29,7 +29,7 @@ public sealed class PgDumpBackupTests : IDisposable
         });
 
         var path = await CreateBackup().BackupAsync(
-            "Host=db.example;Port=5433;Database=inkpact;Username=ink;Password=secret", _directory, "20261025_Init", default);
+            "Host=db.example;Port=5433;Database=inkpact;Username=ink;Password=secret", _directory, "before-20261025_Init", default);
 
         Path.GetFileName(path).ShouldBe("inkpact-20261025T113005Z-before-20261025_Init.dump");
         Path.GetDirectoryName(path).ShouldBe(Path.GetFullPath(_directory));
@@ -58,6 +58,31 @@ public sealed class PgDumpBackupTests : IDisposable
         seen.Password.ShouldBe("secret");
     }
 
+    [Theory]
+    [InlineData("", "")]
+    [InlineData(";SSL Mode=Prefer", "")]
+    [InlineData(";SSL Mode=Disable", "PGSSLMODE=disable")]
+    [InlineData(";SSL Mode=Require", "PGSSLMODE=require")]
+    [InlineData(";SSL Mode=VerifyFull", "PGSSLMODE=verify-full PGSSLROOTCERT=system")]
+    [InlineData(";SSL Mode=VerifyCA", "PGSSLMODE=verify-ca PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt")]
+    [InlineData(";SSL Mode=VerifyFull;Root Certificate=/data/ca.crt", "PGSSLMODE=verify-full PGSSLROOTCERT=/data/ca.crt")]
+    [InlineData(";SSL Mode=Require;SSL Certificate=/data/a.crt;SSL Key=/data/a.key", "PGSSLCERT=/data/a.crt PGSSLKEY=/data/a.key PGSSLMODE=require")]
+    [InlineData(";SSL Mode=Require;SSL Certificate=/data/a.pfx", "PGSSLMODE=require")]
+    public async Task The_dump_goes_over_a_connection_that_is_checked_as_the_app_s_own(string settings, string expected)
+    {
+        PgDumpRequest? seen = null;
+        _runner.RunAsync(Arg.Any<PgDumpRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            seen = call.Arg<PgDumpRequest>();
+            File.WriteAllText(seen.OutputPath, "dump");
+            return Task.CompletedTask;
+        });
+
+        await CreateBackup().BackupAsync("Host=db;Database=inkpact;Username=ink" + settings, _directory, "x", default);
+
+        string.Join(' ', seen!.Tls.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => $"{t.Key}={t.Value}")).ShouldBe(expected);
+    }
+
     [Fact]
     public async Task A_failing_runner_leaves_no_partial_file()
     {
@@ -74,6 +99,60 @@ public sealed class PgDumpBackupTests : IDisposable
     }
 
     [Fact]
+    public async Task A_dump_has_its_name_only_once_it_is_complete()
+    {
+        string[]? during = null;
+        _runner.RunAsync(Arg.Any<PgDumpRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            File.WriteAllText(call.Arg<PgDumpRequest>().OutputPath, "dump");
+            during = Directory.GetFiles(_directory, "*.dump");
+            return Task.CompletedTask;
+        });
+
+        var path = await CreateBackup().BackupAsync("Host=db;Database=inkpact;Username=ink", _directory, "daily", default);
+
+        during.ShouldBe([]);
+        Directory.GetFiles(_directory).ShouldBe([path]);
+    }
+
+    [Fact]
+    public void What_a_crash_left_is_removed_and_nothing_else()
+    {
+        Directory.CreateDirectory(_directory);
+        string[] others = ["inkpact-20261024T000000Z-daily.dump", "holiday.partial", "inkpact-notes.txt"];
+        foreach (var name in others.Append("inkpact-20261024T113005Z-daily.dump.partial"))
+        {
+            File.WriteAllText(Path.Combine(_directory, name), "x");
+        }
+
+        PgDumpBackup.RemoveUnfinished(_directory);
+
+        Directory.GetFiles(_directory).Select(Path.GetFileName).ShouldBe(others, ignoreOrder: true);
+        PgDumpBackup.RemoveUnfinished(Path.Combine(_directory, "not there"));
+    }
+
+    [Fact]
+    public async Task Only_the_app_s_own_user_can_read_a_dump()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // No such modes there; CI and the image are Linux.
+        }
+
+        _runner.RunAsync(Arg.Any<PgDumpRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            // As pg_dump opens it: made when it is not there, else emptied.
+            using var stream = new FileStream(call.Arg<PgDumpRequest>().OutputPath, FileMode.Create);
+            stream.WriteByte(1);
+            return Task.CompletedTask;
+        });
+
+        var path = await CreateBackup().BackupAsync("Host=db;Database=inkpact;Username=ink", _directory, "daily", default);
+
+        File.GetUnixFileMode(path).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
+    [Fact]
     public async Task An_empty_dump_is_a_failure()
     {
         _runner.RunAsync(Arg.Any<PgDumpRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
@@ -84,6 +163,8 @@ public sealed class PgDumpBackupTests : IDisposable
 
         await Should.ThrowAsync<BackupFailedException>(() => CreateBackup().BackupAsync(
             "Host=db;Database=inkpact;Username=ink", _directory, "x", default));
+
+        Directory.GetFiles(_directory).ShouldBeEmpty();
     }
 
     [Fact]

@@ -11,6 +11,8 @@
 #   deploy/inkpact.sh logs         follow the app's log
 #   deploy/inkpact.sh backup [folder]     the database and the data folder into a new folder (default: backups/<time>)
 #   deploy/inkpact.sh restore <folder>    put a backup back; the database must be empty
+#   deploy/inkpact.sh restore --from-data [dump]    the newest dump in the data folder, or the one you name, after you put a
+#                                                 copy of that folder back
 #   deploy/inkpact.sh reset-password <email> [--generate | --password-stdin]   a new password for an account
 #   deploy/inkpact.sh down         stop and remove the container (the database and the data folder stay)
 set -euo pipefail
@@ -20,8 +22,10 @@ root="$(cd "$here/.." && pwd)"
 env_file="${INKPACT_ENV_FILE:-$here/.env}"
 compose_file="$here/docker-compose.external-db.yml"
 override=""
+no_build=""
 cleanup() {
   if [[ -n "$override" ]]; then rm -f "$override"; fi
+  if [[ -n "$no_build" ]]; then rm -f "$no_build"; fi
 }
 trap cleanup EXIT
 
@@ -49,6 +53,7 @@ compose() {
     printf 'networks:\n  default:\n    name: %s\n    external: true\n' "$INKPACT_NETWORK" >"$override"
     files+=(-f "$override")
   fi
+  if [[ -n "$no_build" ]]; then files+=(-f "$no_build"); fi
   if docker compose version >/dev/null 2>&1; then
     docker compose --project-directory "$here" --env-file "$env_file" "${files[@]}" "$@"
   elif command -v docker-compose >/dev/null 2>&1; then
@@ -56,6 +61,19 @@ compose() {
   else
     die "Docker Compose is needed (on Unraid: the Docker Compose Manager plugin)"
   fi
+}
+
+# From here on Compose takes the image that is there. The compose file builds it on every run otherwise, and prints that build
+# to standard output, which is where a dump or an archive goes.
+use_built_image() {
+  if ! docker image inspect "${INKPACT_IMAGE:-inkpact:local}" >/dev/null 2>&1; then compose build >&2; fi
+  no_build="$(mktemp)"
+  printf 'services:\n  app:\n    pull_policy: never\n' >"$no_build"
+}
+
+build_again() {
+  rm -f "$no_build"
+  no_build=""
 }
 
 cmd_init() {
@@ -138,7 +156,7 @@ cmd_status() {
 }
 
 # Runs a PostgreSQL client tool from the app's image against the configured database. The password goes in through
-# the environment, never on a command line.
+# the environment, never on a command line. After use_built_image.
 pg_tool() {
   local tool="$1"
   shift
@@ -150,17 +168,37 @@ cmd_backup() {
   local folder="${1:-$here/backups/$(date -u +%Y%m%dT%H%M%SZ)}"
   [[ ! -e "$folder" ]] || die "$folder exists already: name a new folder"
   mkdir -p "$folder"
+  use_built_image
   # Safe while the app runs: pg_dump reads one consistent state of the database.
   pg_tool pg_dump --format=custom -d "${DB_NAME:-inkpact}" >"$folder/inkpact.dump"
-  # /data without the uploads that are being imported: the files of pages, the session keys, the dumps before migrations.
-  compose run --rm --no-deps -T --entrypoint tar app -C /data --exclude=./imports -cf - . >"$folder/data.tar"
+  # /data without the uploads that are being imported and the dumps the app makes by itself, as there is one next to it: the
+  # files of pages, the session keys, the dumps before migrations.
+  compose run --rm --no-deps -T --entrypoint tar app -C /data --exclude=./imports \
+    --exclude='./backups/*-daily.dump' --exclude='./backups/*-manual.dump' --exclude='./backups/*.partial' -cf - . >"$folder/data.tar"
+  # A backup that cannot be read is worse than none: look before saying that there is one.
+  [[ "$(head -c 5 "$folder/inkpact.dump")" == PGDMP ]] || die "$folder/inkpact.dump is not a dump: this is NOT a backup"
+  tar -tf "$folder/data.tar" >/dev/null 2>&1 || die "$folder/data.tar cannot be read: this is NOT a backup"
   echo "Backup written to $folder (inkpact.dump and data.tar). Keep the two together."
 }
 
 cmd_restore() {
   local folder="${1:-}"
-  [[ -n "$folder" ]] || die "which backup? deploy/inkpact.sh restore <folder>"
-  [[ -f "$folder/inkpact.dump" && -f "$folder/data.tar" ]] || die "$folder has no inkpact.dump and data.tar"
+  [[ -n "$folder" ]] || die "which backup? deploy/inkpact.sh restore <folder>, or restore --from-data"
+  use_built_image
+  local newest=""
+  if [[ "$folder" == --from-data ]]; then
+    # The names have the time in them, so the last one is the newest.
+    local dumps
+    dumps="$(compose run --rm --no-deps -T --entrypoint sh app -c 'cd /data/backups 2>/dev/null && ls -1 inkpact-*.dump 2>/dev/null' | tr -d '\r')" || true
+    [[ -n "$dumps" ]] || die "there is no dump in the data folder's backups folder: put the copy of the data folder back first"
+    printf 'The dumps in the data folder:\n%s\n' "$dumps"
+    newest="${2:-$(tail -n 1 <<<"$dumps")}"
+    grep -qxF -- "$newest" <<<"$dumps" || die "there is no $newest in the data folder's backups folder"
+    echo "Restoring $newest."
+    newest="/data/backups/$newest"
+  else
+    [[ -f "$folder/inkpact.dump" && -f "$folder/data.tar" ]] || die "$folder has no inkpact.dump and data.tar"
+  fi
 
   compose stop app >/dev/null 2>&1 || true
   local tables
@@ -168,8 +206,14 @@ cmd_restore() {
   [[ "${tables//[[:space:]]/}" == 0 ]] \
     || die "the database ${DB_NAME:-inkpact} is not empty. A restore never overwrites: drop and create it again (DROP DATABASE, CREATE DATABASE ... OWNER ${DB_USER:-inkpact}), then run this again."
 
-  compose run --rm --no-deps -T --entrypoint tar app -C /data -xf - <"$folder/data.tar"
-  pg_tool pg_restore --no-owner -d "${DB_NAME:-inkpact}" <"$folder/inkpact.dump"
+  if [[ -n "$newest" ]]; then
+    pg_tool pg_restore --no-owner -d "${DB_NAME:-inkpact}" "$newest"
+    folder="$newest"
+  else
+    compose run --rm --no-deps -T --entrypoint tar app -C /data -xf - <"$folder/data.tar"
+    pg_tool pg_restore --no-owner -d "${DB_NAME:-inkpact}" <"$folder/inkpact.dump"
+  fi
+  build_again
   cmd_up
   echo "Restored from $folder. A newer app than the one that made the backup migrates the database when it starts."
 }
@@ -185,7 +229,7 @@ cmd_reset_password() {
 main() {
   local command="${1:-}"
   [[ -n "$command" ]] || {
-    sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 1
   }
   load_env
@@ -198,7 +242,7 @@ main() {
     status) cmd_status ;;
     logs) compose logs -f app ;;
     backup) cmd_backup "${2:-}" ;;
-    restore) cmd_restore "${2:-}" ;;
+    restore) cmd_restore "${@:2}" ;;
     reset-password) cmd_reset_password "${@:2}" ;;
     down) compose down ;;
     *) die "unknown command '$command' (run it without one for the list)" ;;

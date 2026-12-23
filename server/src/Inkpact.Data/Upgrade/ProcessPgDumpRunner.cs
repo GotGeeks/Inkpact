@@ -25,6 +25,11 @@ public class ProcessPgDumpRunner : IPgDumpRunner
             startInfo.Environment["PGPASSWORD"] = request.Password;
         }
 
+        foreach (var (name, value) in request.Tls)
+        {
+            startInfo.Environment[name] = value;
+        }
+
         Process process;
         try
         {
@@ -34,7 +39,8 @@ public class ProcessPgDumpRunner : IPgDumpRunner
         {
             throw new BackupFailedException(
                 "Could not start pg_dump. Install the PostgreSQL client tools, or set Database:BackupOnMigrate to false.",
-                exception);
+                exception)
+            { ToolMissing = true };
         }
 
         using (process)
@@ -48,12 +54,14 @@ public class ProcessPgDumpRunner : IPgDumpRunner
             catch (OperationCanceledException)
             {
                 process.Kill(entireProcessTree: true);
+                // Until it is gone it may still write to the file, which is removed next.
+                await process.WaitForExitAsync(CancellationToken.None);
                 throw;
             }
 
             if (process.ExitCode != 0)
             {
-                throw new BackupFailedException($"pg_dump failed with exit code {process.ExitCode}: {(await standardError).Trim()}");
+                throw new BackupFailedException($"pg_dump failed with exit code {process.ExitCode}: {(await standardError).Trim()}") { ExitCode = process.ExitCode };
             }
         }
     }

@@ -25,6 +25,9 @@ services:
       Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
       Oidc__Name: ${OIDC_NAME:-}
       Auth__PasswordLogin: ${AUTH_PASSWORD_LOGIN:-true}
+      # A dump of the database every day in /data/backups, and how many stay (0: all of them).
+      Backup__Daily: ${BACKUP_DAILY:-true}
+      Backup__Keep: ${BACKUP_KEEP:-7}
     ports:
       - '${INKPACT_PORT:-8080}:8080'
     volumes:

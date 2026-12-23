@@ -60,7 +60,7 @@
     Target="/data"
     Default="/mnt/user/appdata/inkpact"
     Mode="rw"
-    Description="Attachments, the keys that keep you signed in, and the database dump written before each update that changes the database. Must belong to UID 1654 (see Requires). Back it up together with the database."
+    Description="Attachments, the keys that keep you signed in, and a dump of the database for each of the last seven days. Must belong to UID 1654 (see Requires). A copy of this folder on another disk is a whole backup."
     Type="Path"
     Display="always"
     Required="true"
@@ -201,6 +201,28 @@
     Display="advanced"
     Required="false"
     Mask="false">true</Config>
+
+  <Config
+    Name="Daily dump"
+    Target="Backup__Daily"
+    Default="true"
+    Mode=""
+    Description="Every day Inkpact writes a dump of its database to the backups folder in Data, so that a copy of that folder is a whole backup. false stops it: then back up the database yourself."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">true</Config>
+
+  <Config
+    Name="Daily dumps to keep"
+    Target="Backup__Keep"
+    Default="7"
+    Mode=""
+    Description="How many daily dumps stay; older ones are removed. 0 keeps them all."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">7</Config>
 
   <Config
     Name="Log format"

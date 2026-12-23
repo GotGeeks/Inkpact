@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Backup;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Permissions;
@@ -16,12 +17,20 @@ public sealed record StuckPage(PageRef Page, WorkspaceRef Workspace, int Times, 
 public sealed record Attention(
     string Code,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DiskRoom? Disk = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Needed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Count = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StuckPage>? Pages = null);
 
 public static class AttentionCodes
 {
-    /// <summary>Little room on the disk with the files and the dumps (<c>disk</c>).</summary>
+    /// <summary>The last dump of the database was not made (<c>reason</c>, one of <see cref="BackupFailureReasons"/>).</summary>
+    public const string BackupFailed = "backup_failed";
+
+    /// <summary>There has been no daily dump for two days, and nothing said why.</summary>
+    public const string BackupOverdue = "backup_overdue";
+
+    /// <summary>Little room on the disk with the files and the dumps (<c>disk</c>, and how much should be free in <c>needed</c>).</summary>
     public const string DiskLow = "disk_low";
 
     /// <summary>The Yjs sidecar is not there: compaction, history, search text and imports wait.</summary>
@@ -50,12 +59,21 @@ public static class StatusEndpoints
 
     private static async Task<IResult> Status(
         HttpContext http, InkpactDbContext db, IPermissionService permissions, AppVersion version, UpdateCheck updates, YjsSidecar sidecar,
-        CompactionFailures failures, ServerFolders folders, TimeProvider time, CancellationToken cancellationToken)
+        CompactionFailures failures, ServerFolders folders, DatabaseBackups backups, DumpFolder dumps, BackupOptions backupOptions, TimeProvider time, CancellationToken cancellationToken)
     {
         var attention = new List<Attention>();
-        if (folders.Disk() is { } disk && disk.IsLow())
+        if (backupOptions.Daily && backups.Failure is { } failure)
         {
-            attention.Add(new Attention(AttentionCodes.DiskLow, Disk: disk));
+            attention.Add(new Attention(AttentionCodes.BackupFailed, Reason: failure.Reason));
+        }
+        else if (backups.IsOverdue(dumps.TryList() ?? []))
+        {
+            attention.Add(new Attention(AttentionCodes.BackupOverdue));
+        }
+
+        if (folders.Low() is { } low)
+        {
+            attention.Add(new Attention(AttentionCodes.DiskLow, Disk: low.Disk, Needed: low.Needed));
         }
 
         if (!sidecar.IsReady)

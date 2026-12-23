@@ -107,11 +107,11 @@ _Built in run B.5b: capture (PR 1), the panel (PR 2), the protection of typing d
 - [ ] If using an HTTP LAN install, confirm it still works online and does not claim PWA installation or service-worker caching support.
 
 ### B.7: health, logs, backup and restore, password reset
-- [ ] On Unraid, schedule the nightly backup with User Scripts (the script in the self-hosting guide), let it run, then restore it into a spare stack within an hour: notes, tags, attachments and sign-in are there.
+- [ ] On Unraid, let the daily backup of the appdata folder run (or the script in the self-hosting guide, with User Scripts), then restore from that folder alone into a spare stack within an hour, following the guide word for word: notes, tags, attachments and sign-in are there.
 - [ ] Stop Postgres while the app runs: Unraid's Docker tab shows Inkpact unhealthy, and healthy again after Postgres is back. Upgrade across a migration with the real library: the dump before it does not mark the container unhealthy.
 - [ ] Reset the password from the container console, sign in with it, and check that the other signed-in browser (the phone) is signed out within five minutes.
 - [ ] Read the app's log in Unraid's log viewer: one line per entry, nothing from a note in it.
-- [ ] With a PostgreSQL you already run: `deploy/inkpact.sh backup`, then `restore` into an emptied database. These two commands were not run by CI or while building (only their syntax was checked).
+- [ ] With a PostgreSQL you already run: `deploy/inkpact.sh backup`, then `restore` into an emptied database. CI does not run these two; they were run by hand against a stack on a PC in run 2.9.
 
 ### B.8: releases, the Unraid template and the update check
 _Built in three PRs: the version and the update check, the release pipeline, the Unraid template. The first release is cut once the release App is set up (CONTRIBUTING, "Releases")._
@@ -243,3 +243,8 @@ Runs 2.1 to 2.10 add their checks here.
 - **An invite:** someone new takes one with the button and sees the shared workspace.
 - **The provider off:** stop it. The button says that it cannot be reached; signing in with a password still works, and whoever is signed in notices nothing.
 - **Wrong on purpose:** a wrong client secret, and Authentik without a signing key: the log has the line that the guide's table names.
+
+### 2.9: the daily dump (PR 3)
+
+- **On the Unraid box:** the morning after the update there is a dump in the appdata folder's `backups`, and after eight days there are seven. The appdata backup takes them along.
+- **A disk that is nearly full:** with less than 2 GB free on the disk of the appdata folder, or less than twice the last dump, the status says so; with less than twice the last dump, none is made. With plenty of room, on a large array too, it says nothing.
