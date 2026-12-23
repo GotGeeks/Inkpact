@@ -234,3 +234,12 @@ Runs 2.1 to 2.10 add their checks here.
 
 - **Two people:** one ticks a to-do, tags it and moves it to another notebook; the other opens its history and sees three lines with the right name. Someone who only has that page through a share sees that it was moved, but not from where or to where.
 - **A re-import:** change a to-do and a notebook in Joplin and import again: the page's history says so, "through an import".
+
+### 2.8: signing in through your own identity provider (PR 3)
+
+- **Each provider:** Authentik on the Unraid box behind Traefik; Authelia and Keycloak in a container with a test user. Follow "Signing in with Authentik, Authelia or Keycloak" in the guide word for word, link the account, sign out, and sign in with the button.
+- **The phone:** the button in the installed app on an iPhone and on Android: you come back in the app itself, signed in, and not in a browser next to it.
+- **Two-factor:** with passwords off, the provider asks for its second step, and there is no other way in. The login page shows only the button.
+- **An invite:** someone new takes one with the button and sees the shared workspace.
+- **The provider off:** stop it. The button says that it cannot be reached; signing in with a password still works, and whoever is signed in notices nothing.
+- **Wrong on purpose:** a wrong client secret, and Authentik without a signing key: the log has the line that the guide's table names.

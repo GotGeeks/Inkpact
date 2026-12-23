@@ -10,6 +10,7 @@ import { formatAgo } from '../relativeTime'
 import { useAuthStore, type CurrentUser } from '../stores/auth'
 import { deviceOf } from './deviceName'
 import PasswordForm from './PasswordForm.vue'
+import SignInSection from './SignInSection.vue'
 
 /**
  * The person's own account (run B.9): their display name, their password, and the browsers they are signed in on, any of
@@ -53,6 +54,11 @@ async function saveName() {
     nameSaving.value = false
   }
 }
+
+// ---- the password ---------------------------------------------------------------------------------------------------------
+
+/** An account made with a login at the identity provider has none to change (run 2.8). Null until that is known. */
+const hasPassword = ref<boolean | null>(auth.oidc ? null : true)
 
 // ---- the devices --------------------------------------------------------------------------------------------------------
 
@@ -194,7 +200,8 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
     </form>
 
     <!-- A new password signs the other devices out, so the list is read again. -->
-    <PasswordForm @changed="afterPasswordChange" />
+    <PasswordForm v-if="hasPassword" @changed="afterPasswordChange" />
+    <SignInSection v-if="auth.oidc" @has-password="hasPassword = $event" />
 
     <div class="flex flex-col gap-space-sm" data-testid="devices">
       <h3

@@ -19,6 +19,12 @@ services:
       ConnectionStrings__Inkpact: Host=${DB_HOST:?Set DB_HOST};Port=${DB_PORT:-5432};Database=${DB_NAME:-inkpact};Username=${DB_USER:-inkpact};Password=${DB_PASSWORD:?Set DB_PASSWORD}
       # Empty: the app makes a code and writes it to its log until the first account exists.
       Auth__SetupCode: ${AUTH_SETUP_CODE:-}
+      # Signing in with your own identity provider. Empty: there is none.
+      Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Oidc__ClientId: ${OIDC_CLIENT_ID:-}
+      Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
+      Oidc__Name: ${OIDC_NAME:-}
+      Auth__PasswordLogin: ${AUTH_PASSWORD_LOGIN:-true}
     ports:
       - '${INKPACT_PORT:-8080}:8080'
     volumes:

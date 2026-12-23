@@ -38,6 +38,10 @@ export const signedIn = {
   user: { id: '1', email: 'jos@example.com', displayName: 'Jos', isAdmin: true },
 }
 
+/** What the state adds on a server with an identity provider (run 2.8). */
+export const withProvider = { oidc: { name: 'Authentik' }, passwordLogin: true }
+export const providerOnly = { oidc: { name: 'Authentik' }, passwordLogin: false }
+
 export function state(body: unknown): Route {
   return { method: 'GET', path: '/api/auth/state', respond: () => jsonResponse(200, body) }
 }

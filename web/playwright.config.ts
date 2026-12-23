@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 import { ADMIN, AUTH_STATE_FILE } from './e2e/credentials'
+import { OIDC_CLIENT } from './e2e/oidcProvider'
 
 /**
  * The suite runs against the real server serving the production bundle, not the Vite dev server:
@@ -13,6 +14,8 @@ import { ADMIN, AUTH_STATE_FILE } from './e2e/credentials'
  *   docker compose -f deploy/docker-compose.dev.yml up -d --wait
  */
 const port = 5090
+/** The identity provider people sign in through in oidc.spec.ts, next to the server. */
+const providerPort = 5091
 // E2E_BASE_URL points the suite at a server that is already running, such as the container image (CI starts it
 // with the setup code from e2e/credentials.ts). Nothing is built or started then.
 const externalURL = process.env.E2E_BASE_URL
@@ -120,40 +123,51 @@ export default defineConfig({
   ],
   webServer: externalURL
     ? undefined
-    : {
-        // Build the bundle and the server (to its own folder, so a running dev server is not locked), then run it.
-        command: [
-          'pnpm build',
-          `dotnet build ../server/src/Inkpact.Api --configuration Release --output "${serverOutput}" --verbosity quiet`,
-          `dotnet "${resolve(serverOutput, 'Inkpact.Api.dll')}"`,
-        ].join(' && '),
-        url: `${baseURL}/api/health`,
-        timeout: 240_000,
-        reuseExistingServer: !process.env.CI,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        env: {
-          ASPNETCORE_ENVIRONMENT: 'Production',
-          ASPNETCORE_URLS: baseURL,
-          ASPNETCORE_CONTENTROOT: serverOutput,
-          ASPNETCORE_WEBROOT: resolve(import.meta.dirname, 'dist'),
-          ConnectionStrings__Inkpact: database,
-          Database__BackupOnMigrate: 'false',
-          Auth__SetupCode: ADMIN.setupCode,
-          // The suite signs in about forty times from one address; the real limit (10 a minute) would stop it.
-          // The lockout per email stays at its real value: one spec locks an address on purpose.
-          Auth__Throttle__PerAddressPerMinute: '600',
-          DataProtection__KeysDirectory: keysDirectory,
-          Attachments__Directory: attachmentsDirectory,
-          Import__Directory: importsDirectory,
-          Sidecar__ScriptPath: sidecarScript,
-          // Links and search follow compaction, which waits for two idle minutes: a few seconds here, so a spec that
-          // needs a link in the index does not wait for minutes.
-          Compaction__IdleAfter: '00:00:03',
-          Compaction__PollInterval: '00:00:02',
-          // The history's capture keeps its own pace (two idle minutes). At the pace above, other tests of the suite timed
-          // out: one to four a run in three runs, none in a run without it (run B.5b). A capture replays a page three times
-          // in the sidecar, which takes one request at a time; history.spec.ts answers for the versions itself instead.
+    : [
+        {
+          command: `node e2e/oidcProvider.ts ${providerPort}`,
+          url: `http://127.0.0.1:${providerPort}/.well-known/openid-configuration`,
+          reuseExistingServer: !process.env.CI,
         },
-      },
+        {
+          // Build the bundle and the server (to its own folder, so a running dev server is not locked), then run it.
+          command: [
+            'pnpm build',
+            `dotnet build ../server/src/Inkpact.Api --configuration Release --output "${serverOutput}" --verbosity quiet`,
+            `dotnet "${resolve(serverOutput, 'Inkpact.Api.dll')}"`,
+          ].join(' && '),
+          url: `${baseURL}/api/health`,
+          timeout: 240_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+          env: {
+            ASPNETCORE_ENVIRONMENT: 'Production',
+            ASPNETCORE_URLS: baseURL,
+            ASPNETCORE_CONTENTROOT: serverOutput,
+            ASPNETCORE_WEBROOT: resolve(import.meta.dirname, 'dist'),
+            ConnectionStrings__Inkpact: database,
+            Database__BackupOnMigrate: 'false',
+            Auth__SetupCode: ADMIN.setupCode,
+            // The suite signs in about forty times from one address; the real limit (10 a minute) would stop it.
+            // The lockout per email stays at its real value: one spec locks an address on purpose.
+            Auth__Throttle__PerAddressPerMinute: '600',
+            Oidc__Authority: `http://127.0.0.1:${providerPort}/`,
+            Oidc__ClientId: OIDC_CLIENT.id,
+            Oidc__ClientSecret: OIDC_CLIENT.secret,
+            Oidc__Name: OIDC_CLIENT.name,
+            DataProtection__KeysDirectory: keysDirectory,
+            Attachments__Directory: attachmentsDirectory,
+            Import__Directory: importsDirectory,
+            Sidecar__ScriptPath: sidecarScript,
+            // Links and search follow compaction, which waits for two idle minutes: a few seconds here, so a spec that
+            // needs a link in the index does not wait for minutes.
+            Compaction__IdleAfter: '00:00:03',
+            Compaction__PollInterval: '00:00:02',
+            // The history's capture keeps its own pace (two idle minutes). At the pace above, other tests of the suite timed
+            // out: one to four a run in three runs, none in a run without it (run B.5b). A capture replays a page three times
+            // in the sidecar, which takes one request at a time; history.spec.ts answers for the versions itself instead.
+          },
+        },
+      ],
 })
