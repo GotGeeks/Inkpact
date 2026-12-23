@@ -5,7 +5,7 @@ namespace Inkpact.Api.Auth;
 
 /// <summary>
 /// Writes security events to their own table. Each write is awaited and a failing one fails the request, so the
-/// log has no silent gaps. There is no way to read it yet (admin page, run 2.9).
+/// log has no silent gaps. The administrator reads it with <see cref="Admin.AuditEndpoints"/> (run 2.9).
 /// </summary>
 public interface IAuditLog
 {

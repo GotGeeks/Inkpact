@@ -43,12 +43,18 @@ public abstract class LinkTestBase(PostgresFixture postgres) : IClassFixture<Pos
     /// <summary>Further settings for the app, before it starts.</summary>
     protected virtual IReadOnlyDictionary<string, string>? Settings => null;
 
+    protected virtual Inkpact.Api.Admin.IDiskSpace? Disks => null;
+
     protected virtual int PerAddressPerMinute => 1000;
+
+    /// <summary>For a test that starts an app of its own.</summary>
+    protected Task<string> CreateDatabaseAsync() => postgres.CreateMigratedDatabaseAsync();
 
     public async Task InitializeAsync()
     {
         Factory = new InkpactFactory(
-            await postgres.CreateMigratedDatabaseAsync(), time: Time, settings: Settings, perAddressPerMinute: PerAddressPerMinute);
+            await postgres.CreateMigratedDatabaseAsync(), time: Time, settings: Settings, perAddressPerMinute: PerAddressPerMinute,
+            disks: Disks);
         Jos = await SyncUser.SetUpAdministratorAsync(Factory);
         WorkspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
         Notebook = await PageAsync(null, "Household");

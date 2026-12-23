@@ -118,7 +118,7 @@ internal sealed class SidecarSession : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (_ended || Exited.IsCompleted)
         {
-            throw new YjsUnavailableException("The Yjs sidecar is not running");
+            throw new YjsUnavailableException("The Yjs sidecar is not running") { NotRunning = true };
         }
 
         long size = HeaderBytes;

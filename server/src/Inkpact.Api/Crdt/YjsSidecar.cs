@@ -141,7 +141,7 @@ public sealed class YjsSidecar(SidecarOptions options, string contentRoot, TimeP
         SidecarOp op, IReadOnlyList<ReadOnlyMemory<byte>> parts, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var session = Ready
-            ?? throw new YjsUnavailableException(options.Enabled ? "The Yjs sidecar is not running" : "The Yjs sidecar is disabled");
+            ?? throw new YjsUnavailableException(options.Enabled ? "The Yjs sidecar is not running" : "The Yjs sidecar is disabled") { NotRunning = true };
         return session.CallAsync(op, parts, timeout, cancellationToken);
     }
 

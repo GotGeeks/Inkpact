@@ -1,4 +1,5 @@
 using System.Net;
+using Inkpact.Api.Admin;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Push;
@@ -29,6 +30,7 @@ namespace Inkpact.Api.Tests.Testing;
 /// <param name="codec">Replaces the Yjs codec the hub asks for a diff, for tests of how the hub copes with a codec that fails.</param>
 /// <param name="compactionHooks">Replaces the no-op hooks of a compaction, to stop one half way and let the test look around.</param>
 /// <param name="pushService">Answers the server's requests to push services instead of the network (run 2.6).</param>
+/// <param name="disks">Says how much room there is, in place of the real disk (run 2.9).</param>
 public class InkpactFactory(
     string connectionString,
     bool backupOnMigrate = false,
@@ -45,7 +47,8 @@ public class InkpactFactory(
     bool sidecar = false,
     IYjsCodec? codec = null,
     ICompactionHooks? compactionHooks = null,
-    HttpMessageHandler? pushService = null) : WebApplicationFactory<Program>
+    HttpMessageHandler? pushService = null,
+    IDiskSpace? disks = null) : WebApplicationFactory<Program>
 {
     public const string SetupCode = "TESTCODE";
 
@@ -118,6 +121,11 @@ public class InkpactFactory(
         if (pushService is not null)
         {
             builder.ConfigureTestServices(services => services.AddHttpClient(PushSender.ClientName).ConfigurePrimaryHttpMessageHandler(() => pushService));
+        }
+
+        if (disks is not null)
+        {
+            builder.ConfigureTestServices(services => services.AddSingleton(disks));
         }
 
         if (time is not null)

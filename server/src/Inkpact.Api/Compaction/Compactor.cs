@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Links;
 using Inkpact.Data;
@@ -44,6 +45,7 @@ public sealed class Compactor(
     IDbContextFactory<InkpactDbContext> dbFactory,
     IYjsCodec codec,
     ICompactionHooks hooks,
+    CompactionFailures failures,
     CompactionOptions options,
     TimeProvider time,
     ILogger<Compactor> logger)
@@ -70,40 +72,77 @@ public sealed class Compactor(
     {
         try
         {
-            // The sidecar names every bad update at once, so one pass sets them all aside and the next folds the rest. A third pass
-            // would mean the sidecar found a bad update that it did not name: the page is left for the next round.
-            var refused = false;
-            for (var pass = 0; pass < MaxPasses; pass++)
+            var result = await CompactInPassesAsync(pageId, cancellationToken);
+            if (result is CompactionResult.Compacted or CompactionResult.Refused or CompactionResult.NothingToDo)
             {
-                var result = await CompactCoreAsync(pageId, cancellationToken);
-                if (result != CompactionResult.Refused)
-                {
-                    // Setting updates aside was the work of this call when it found nothing more to do.
-                    return refused && (result is CompactionResult.NothingToDo or CompactionResult.Skipped)
-                        ? CompactionResult.Refused
-                        : result;
-                }
-
-                refused = true;
+                failures.Cleared(pageId);
             }
 
-            return CompactionResult.Refused;
+            return result;
         }
         catch (YjsUnavailableException ex)
         {
             logger.LogDebug(ex, "Compaction of page {PageId} waits: the Yjs sidecar is not available", pageId);
+            if (!ex.NotRunning)
+            {
+                failures.Failed(pageId, certain: false);
+            }
+
             return CompactionResult.Unavailable;
         }
         catch (YjsRejectedException ex)
         {
             logger.LogError(ex, "Compaction of page {PageId} failed: Yjs cannot decode one of its updates", pageId);
+            failures.Failed(pageId, certain: true);
             return CompactionResult.Failed;
         }
         catch (CompactionVerificationException ex)
         {
             logger.LogError(ex, "Compaction of page {PageId} aborted: the merged snapshot does not verify", pageId);
+            failures.Failed(pageId, certain: true);
             return CompactionResult.Failed;
         }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            failures.Failed(pageId, certain: !IsTransient(ex));
+            throw;
+        }
+    }
+
+    private async Task<CompactionResult> CompactInPassesAsync(Guid pageId, CancellationToken cancellationToken)
+    {
+        // The sidecar names every bad update at once, so one pass sets them all aside and the next folds the rest. A third pass
+        // would mean the sidecar found a bad update that it did not name: the page is left for the next round.
+        var refused = false;
+        for (var pass = 0; pass < MaxPasses; pass++)
+        {
+            var result = await CompactCoreAsync(pageId, cancellationToken);
+            if (result != CompactionResult.Refused)
+            {
+                // Setting updates aside was the work of this call when it found nothing more to do.
+                return refused && (result is CompactionResult.NothingToDo or CompactionResult.Skipped)
+                    ? CompactionResult.Refused
+                    : result;
+            }
+
+            refused = true;
+        }
+
+        return CompactionResult.Refused;
+    }
+
+    /// <summary>A failure of the database that may be gone next time, however deep EF wrapped it: a lost connection, a timeout.</summary>
+    internal static bool IsTransient(Exception? ex)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is DbException { IsTransient: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<CompactionResult> CompactCoreAsync(Guid pageId, CancellationToken cancellationToken)

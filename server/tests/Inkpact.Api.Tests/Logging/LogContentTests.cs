@@ -125,6 +125,12 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             var address = (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
             (await browser.GetAsync(provider.Authorize(address, $"{Marker}-newcomer"))).Headers.Location!.ToString().ShouldStartWith("/login?oidc=account_blocked");
             (await owner.PostJsonAsync($"/api/admin/people/{newcomerId}/unblock")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            foreach (var list in new[] { "storage", "refused", "status", "audit", $"audit?person={newcomerId}" })
+            {
+                (await owner.GetAsync($"/api/admin/{list}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            }
+
+            (await owner.GetAsync($"/api/admin/audit?kind={Marker}")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         }
 
         // A password change (run B.9): a wrong current one, a refused new one, and one that is made. This device stays signed in.

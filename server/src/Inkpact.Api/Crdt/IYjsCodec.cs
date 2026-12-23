@@ -108,7 +108,11 @@ public interface IYjsCodec
 /// The Yjs sidecar cannot answer right now: it is not running, died while the call waited, or took too long. Expected
 /// while it restarts; nothing is wrong with the input.
 /// </summary>
-public sealed class YjsUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class YjsUnavailableException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>There was no process to ask, so this says nothing about the input. False when it went away or took too long during the call.</summary>
+    public bool NotRunning { get; init; }
+}
 
 /// <summary>The sidecar answered with an error: the input does not decode. Trying again gives the same answer.</summary>
 public class YjsRejectedException(string message, bool invalidContent = false) : Exception(message)

@@ -27,4 +27,17 @@ public static class VisiblePages
                    OR p.id IN (SELECT v.page_id FROM visible_pages({userId}, {workspaceId}) v))
             """).ToListAsync(cancellationToken)).ToHashSet();
     }
+
+    /// <summary>
+    /// The same for someone who is not a member, without the pages in the trash (<c>visible_live_pages</c>): a share shows
+    /// nothing of those.
+    /// </summary>
+    public static async Task<HashSet<Guid>> LiveAmongAsync(
+        InkpactDbContext db, Guid userId, Guid workspaceId, IReadOnlyCollection<Guid> pageIds, CancellationToken cancellationToken)
+    {
+        Guid[] ids = [.. pageIds];
+        return (await db.Database.SqlQuery<Guid>($"""
+            SELECT v.page_id AS "Value" FROM visible_live_pages({userId}, {workspaceId}) v WHERE v.page_id = ANY({ids})
+            """).ToListAsync(cancellationToken)).ToHashSet();
+    }
 }

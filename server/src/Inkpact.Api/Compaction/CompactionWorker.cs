@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Data.Common;
 using Inkpact.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -91,7 +90,7 @@ public sealed class CompactionWorker(
                 // Not one of the failures the compactor knows. The page rests, as any that failed: the pages waiting longest go
                 // first, so it would otherwise end every round before the others had their turn.
                 failed++;
-                if (!IsTransient(ex))
+                if (!Compactor.IsTransient(ex))
                 {
                     logger.LogError(ex, "Compacting page {PageId} failed unexpectedly", pageId);
                     BackOff(pageId, options.FailureBackoff);
@@ -189,20 +188,6 @@ public sealed class CompactionWorker(
             .Take(options.PagesPerRound)
             .ToListAsync(cancellationToken);
         return ([.. asked, .. due.Where(id => !asked.Contains(id))], [.. asked]);
-    }
-
-    /// <summary>A failure of the database that may be gone next time, however deep EF wrapped it: a lost connection, a timeout.</summary>
-    private static bool IsTransient(Exception? ex)
-    {
-        for (; ex is not null; ex = ex.InnerException)
-        {
-            if (ex is DbException { IsTransient: true })
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>Leaves a page alone for <paramref name="first"/>, or twice as long as the last time when it failed before.</summary>
