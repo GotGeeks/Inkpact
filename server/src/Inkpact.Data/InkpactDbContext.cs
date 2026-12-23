@@ -49,6 +49,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<Attachment> Attachments => Set<Attachment>();
 
+    public DbSet<StoredFileRecord> StoredFiles => Set<StoredFileRecord>();
+
     public DbSet<Tag> Tags => Set<Tag>();
 
     public DbSet<PageTag> PageTags => Set<PageTag>();
@@ -346,13 +348,21 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             archived.HasIndex(a => a.RefusedAt).HasFilter("refused_at IS NOT NULL");
         });
 
+        modelBuilder.Entity<StoredFileRecord>(file =>
+        {
+            file.ToTable("stored_files");
+            file.HasKey(f => f.Sha256);
+            file.Property(f => f.Sha256).HasMaxLength(64);
+            file.HasIndex(f => f.UnusedSince).HasFilter("unused_since IS NOT NULL");
+        });
+
         modelBuilder.Entity<Attachment>(attachment =>
         {
             attachment.ToTable("attachments");
             attachment.Property(a => a.FileName).HasMaxLength(255).IsRequired();
             attachment.Property(a => a.ContentType).HasMaxLength(127).IsRequired();
             attachment.Property(a => a.Sha256).HasMaxLength(64).IsRequired();
-            // The stored file stays when its rows go; the cleanup of unreferenced files deals with it.
+            // The stored file stays when its rows go; the daily look at the stored files deals with it.
             attachment.HasOne<Page>().WithMany().HasForeignKey(a => a.PageId).OnDelete(DeleteBehavior.Cascade);
             attachment.HasOne<User>().WithMany().HasForeignKey(a => a.CreatedBy).OnDelete(DeleteBehavior.SetNull);
             attachment.HasIndex(a => a.PageId);

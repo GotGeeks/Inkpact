@@ -1,8 +1,10 @@
 using System.Net;
 using Inkpact.Api.Admin;
+using Inkpact.Api.Attachments;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Inkpact.Api.Tests.Admin;
 
@@ -114,6 +116,70 @@ public class StorageEndpointTests(PostgresFixture postgres) : AdminTestBase(post
 
         Room = null;
         (await GetAsync<StorageUse>("storage")).Disk.ShouldBeNull();
+    }
+
+    private Task<StoredFilesRound> LookAtFilesAsync() => Factory.Services.GetRequiredService<StoredFiles>().RunRoundAsync(default);
+
+    /// <summary>From the upload to the room on the disk, as the owner and the administrator see it.</summary>
+    [Fact]
+    public async Task What_a_page_deleted_for_good_leaves_is_shown_until_it_is_gone_from_the_disk()
+    {
+        await AttachAsync(Jos, Sibling, Bytes(70, 1));
+        await AttachAsync(Jos, Sibling, Bytes(5, 2));
+        await AttachAsync(Jos, Notebook, Bytes(5, 2));
+        await TrashAsync(Jos, Sibling);
+        (await GetAsync<StorageUse>("storage")).Unused.ShouldBe(new UnusedFiles(0, 0, null, null, null));
+
+        (await Jos.Http.DeleteJsonAsync($"/api/pages/{Sibling}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // At once, before any look: the days count from the next one.
+        var deleted = Time.GetUtcNow();
+        var use = await GetAsync<StorageUse>("storage");
+        use.Files.ShouldBe(5);
+        (use.Unused.Count, use.Unused.Bytes, use.Unused.KeptForDump).ShouldBe((1, 70, null));
+        use.Unused.From!.Value.ShouldBe(deleted.AddDays(30), TimeSpan.FromMilliseconds(1));
+        use.Unused.Until.ShouldBe(use.Unused.From);
+
+        Time.Advance(TimeSpan.FromDays(1));
+        var marked = Time.GetUtcNow();
+        (await LookAtFilesAsync()).Removed.ShouldBe(0);
+        Time.Advance(TimeSpan.FromDays(3));
+        (await GetAsync<StorageUse>("storage")).Unused.From!.Value.ShouldBe(marked.AddDays(30), TimeSpan.FromMilliseconds(1));
+
+        Time.Advance(TimeSpan.FromDays(27));
+        (await LookAtFilesAsync()).ShouldBe(new StoredFilesRound(1, 70, 0));
+        (await UseDbAsync(db => db.StoredFiles.CountAsync())).ShouldBe(1);
+        new DirectoryInfo(Factory.AttachmentsDirectory).EnumerateFiles("*", SearchOption.AllDirectories).ShouldHaveSingleItem().Length.ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task The_unused_files_go_between_two_days_and_a_dump_that_keeps_them_is_named()
+    {
+        var now = Time.GetUtcNow();
+        async Task UnusedAsync(char name, int size, int? daysAgo) => await UseDbAsync(db =>
+        {
+            db.StoredFiles.Add(new StoredFileRecord { Sha256 = new string(name, 64), Size = size, AddedAt = now.AddDays(-90), UnusedSince = now.AddDays(-daysAgo ?? 0) });
+            return db.SaveChangesAsync();
+        });
+        await UnusedAsync('a', 10, 20);
+        await UnusedAsync('b', 20, 5);
+
+        var unused = (await GetAsync<StorageUse>("storage")).Unused;
+        (unused.Count, unused.Bytes, unused.KeptForDump).ShouldBe((2, 30, null));
+        unused.From!.Value.ShouldBe(now.AddDays(10), TimeSpan.FromMilliseconds(1));
+        unused.Until!.Value.ShouldBe(now.AddDays(25), TimeSpan.FromMilliseconds(1));
+
+        // Older than both files are unused, but neither has waited long enough: the dump makes no difference yet.
+        var dump = new DateTimeOffset(now.AddDays(-50).Date, TimeSpan.Zero);
+        Directory.CreateDirectory(Factory.BackupsDirectory);
+        await File.WriteAllBytesAsync(Path.Combine(Factory.BackupsDirectory, $"inkpact-{dump:yyyyMMdd}T000000Z-manual.dump"), new byte[1]);
+        (await GetAsync<StorageUse>("storage")).Unused.KeptForDump.ShouldBeNull();
+
+        await UnusedAsync('c', 40, 40);
+        (await GetAsync<StorageUse>("storage")).Unused.KeptForDump.ShouldBe(dump);
+        // One that became unused before the dump was made is not kept by it.
+        await UseDbAsync(db => db.StoredFiles.Where(f => f.Size == 40).ExecuteUpdateAsync(set => set.SetProperty(f => f.UnusedSince, now.AddDays(-60))));
+        (await GetAsync<StorageUse>("storage")).Unused.KeptForDump.ShouldBeNull();
     }
 
     [Fact]

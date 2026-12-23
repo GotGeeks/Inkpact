@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Inkpact.Api.Attachments;
+using Inkpact.Api.Tests.Testing;
 
 namespace Inkpact.Api.Tests.Attachments;
 
@@ -48,6 +49,40 @@ public sealed class LocalAttachmentStoreTests : IDisposable
         await read.CopyToAsync(back);
         back.ToArray().ShouldBe(content);
     }
+
+    [Fact]
+    public async Task A_file_that_was_received_and_not_kept_leaves_nothing()
+    {
+        var store = CreateStore();
+        using (var received = await store.ReceiveAsync(new MemoryStream(RandomBytes(10)), 1000))
+        {
+            (await store.OpenReadAsync(received.File.Sha256)).ShouldBeNull();
+        }
+
+        Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).ShouldBeEmpty();
+        store.List().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_file_can_be_listed_and_removed_and_removed_again()
+    {
+        var store = CreateStore();
+        var stored = await store.PutAsync(new MemoryStream(RandomBytes(10)), 1000);
+        var other = await store.PutAsync(new MemoryStream(RandomBytes(20)), 1000);
+        store.List().Select(f => (f.Sha256, f.Size)).Order().ShouldBe(new[] { (stored.Sha256, 10L), (other.Sha256, 20L) }.Order());
+
+        await store.RemoveAsync(stored.Sha256);
+        await store.RemoveAsync(stored.Sha256);
+        await store.RemoveAsync(Sha256Of([1, 2, 3])); // never there, nor its folder
+
+        store.List().Select(f => f.Sha256).ShouldBe([other.Sha256]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("../../../../etc/passwd")]
+    public async Task Only_a_hash_can_be_removed(string name) =>
+        await Should.ThrowAsync<ArgumentException>(() => CreateStore().RemoveAsync(name));
 
     [Fact]
     public async Task The_same_content_twice_is_one_file()

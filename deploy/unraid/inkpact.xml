@@ -236,6 +236,17 @@
     Mask="false">30</Config>
 
   <Config
+    Name="Days an unused file is kept"
+    Target="Attachments__KeepUnusedDays"
+    Default="30"
+    Mode=""
+    Description="How many days a stored file stays after the last page that had it is gone. 0 keeps it for good."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">30</Config>
+
+  <Config
     Name="Log format"
     Target="Logging__Console__FormatterName"
     Default="simple"

@@ -17,6 +17,7 @@ public sealed record AttachmentDto(Guid Id, string FileName, string ContentType,
 public sealed class AttachmentService(
     InkpactDbContext db,
     IAttachmentStore store,
+    StoredFiles files,
     AttachmentOptions options,
     IPermissionService permissions,
     TimeProvider time,
@@ -45,7 +46,7 @@ public sealed class AttachmentService(
     /// </summary>
     public async Task<Attachment?> StoreAsync(Guid pageId, Guid? userId, string? fileName, Stream content, CancellationToken cancellationToken = default)
     {
-        var stored = await store.PutAsync(content, options.MaxFileSize, cancellationToken);
+        var stored = await files.AddAsync(content, options.MaxFileSize, cancellationToken);
         if (stored.Size == 0)
         {
             return null;

@@ -119,8 +119,8 @@ public sealed partial class ImportRunner(
 
         /// <summary>
         /// Each file of the export this run has stored, as the row it made: another page that uses the same file gets a row
-        /// of its own without the bytes being read and stored again. (Stored files are never removed while their rows may
-        /// still come: a cleanup of unreferenced files has to leave recent ones alone.)
+        /// of its own without the bytes being read and stored again, for as long as the file is certain to be there
+        /// (<see cref="StoredFiles.JustAdded"/>).
         /// </summary>
         public Dictionary<string, Attachment> Stored { get; } = new(StringComparer.Ordinal);
 
@@ -1641,7 +1641,9 @@ public sealed partial class ImportRunner(
     private async Task<Attachment?> StoreResourceAsync(
         Run run, AttachmentService attachments, Guid pageId, JexResource resource, ConversionNotes reasons, CancellationToken cancellationToken)
     {
-        if (run.Stored.TryGetValue(resource.Id, out var known))
+        // Half of that time, as the row is written a while after this. A file that was stored longer ago may be gone when no page
+        // got it, or when the page that did was deleted meanwhile.
+        if (run.Stored.TryGetValue(resource.Id, out var known) && time.GetUtcNow() - known.CreatedAt < StoredFiles.JustAdded / 2)
         {
             // Stored earlier in this run, for another page: the same file, a row of this page's own.
             return new Attachment
