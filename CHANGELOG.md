@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.15.0](https://github.com/GotGeeks/Inkpact/compare/v0.14.0...v0.15.0) (2026-12-23)
+
+
+### Features
+
+* **server:** a page's versions say whose edits they hold (2.7) ([#313](https://github.com/GotGeeks/Inkpact/issues/313)) ([ada4de7](https://github.com/GotGeeks/Inkpact/commit/ada4de7e276aad7f40dd9036760145767ba77bbf))
+* **server:** record who changed a page outside its text (2.7b) ([#316](https://github.com/GotGeeks/Inkpact/issues/316)) ([aa37ca6](https://github.com/GotGeeks/Inkpact/commit/aa37ca668f55a33508c100a173878ae6d481a692))
+* **server:** the server says who is on a page (2.7) ([#308](https://github.com/GotGeeks/Inkpact/issues/308)) ([4324ed0](https://github.com/GotGeeks/Inkpact/commit/4324ed00e41e22b6f5065bae3cd4d428f3a4f6fb))
+* **web:** see who else is on a page, and their carets (2.7) ([#311](https://github.com/GotGeeks/Inkpact/issues/311)) ([9103314](https://github.com/GotGeeks/Inkpact/commit/9103314b3790c5e5fe9c252d1ce02d090bbdb8a7))
+* **web:** the history names who wrote a version and shows what changed (2.7) ([#314](https://github.com/GotGeeks/Inkpact/issues/314)) ([eebce67](https://github.com/GotGeeks/Inkpact/commit/eebce6751d5e632af3fd4349610a78be7ccd2c1d))
+* **web:** the history shows who ticked, moved, tagged or trashed a page (2.7b) ([#317](https://github.com/GotGeeks/Inkpact/issues/317)) ([dad3e9b](https://github.com/GotGeeks/Inkpact/commit/dad3e9bc527c2fa7506cf1b480d17114b1027c25))
+
+
+### Fixes
+
+* **deps:** parse5 8.1.1, for GHSA-wp8c-jm64-5g84 ([#304](https://github.com/GotGeeks/Inkpact/issues/304)) ([2c8bec4](https://github.com/GotGeeks/Inkpact/commit/2c8bec4631732b74962be5f0fdbef24ffffa3c31))
+* recover from database failures, and show others' page changes in the sidebar ([#312](https://github.com/GotGeeks/Inkpact/issues/312)) ([42ac467](https://github.com/GotGeeks/Inkpact/commit/42ac467142fef06c49cd73b5a38617d0a9d7a4d7))
+* **web:** open saved pages when a proxy answers for a server that is down ([#309](https://github.com/GotGeeks/Inkpact/issues/309)) ([f70cd24](https://github.com/GotGeeks/Inkpact/commit/f70cd2496d85f7e9736f031b34cc305231b97a05))
+* **web:** try again in the quick switcher always retries, and steadier e2e specs ([#310](https://github.com/GotGeeks/Inkpact/issues/310)) ([467e76b](https://github.com/GotGeeks/Inkpact/commit/467e76b373d968571026892a1faae7ae021e9f6c))
+
 ## [0.14.0](https://github.com/GotGeeks/Inkpact/compare/v0.13.0...v0.14.0) (2026-12-21)
 
 
