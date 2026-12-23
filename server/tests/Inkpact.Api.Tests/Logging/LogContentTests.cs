@@ -34,12 +34,19 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
     public async Task No_log_entry_holds_what_a_person_wrote_or_typed()
     {
         var pushService = new FakePushService();
+        await using var provider = await FakeOidcProvider.StartAsync();
         await using var factory = new InkpactFactory(
             await postgres.CreateMigratedDatabaseAsync(pooled: true),
             sidecar: true,
             pushService: pushService,
             // Everything the app can log, not only what the shipped levels let through.
-            settings: new Dictionary<string, string> { ["Logging:LogLevel:Default"] = "Debug", ["Logging:LogLevel:Inkpact"] = "Trace" });
+            settings: new Dictionary<string, string>(provider.Settings($"{Marker} provider"))
+            {
+                ["Logging:LogLevel:Default"] = "Debug",
+                ["Logging:LogLevel:Inkpact"] = "Trace",
+                ["Logging:LogLevel:Microsoft.AspNetCore.Authentication"] = "Trace",
+                ["Logging:LogLevel:Microsoft.IdentityModel"] = "Trace",
+            });
         using var owner = await factory.SignedInClientAsync();
         await factory.Services.GetRequiredService<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
         Guid workspaceId;
@@ -73,6 +80,28 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
                 1, 2, SeenPresence.StateWithCaret($"{{\"tname\":\"{Marker}\"}}", $"{{\"tname\":\"{Marker}\"}}")));
             SeenPresence.Read(await watching.ReceiveAsync()).Single().ShouldSatisfyAllConditions(
                 e => e.Name.ShouldBe($"{Marker} name"), e => e.HasCursor.ShouldBeTrue());
+        }
+
+        // The identity provider (run 2.8): linked with a subject, logins that work, that belong to nobody, that the provider
+        // refuses with words of its own, and one with a token that is not right. No token or code is logged either.
+        using (var browser = factory.CreateClient(new() { AllowAutoRedirect = false }))
+        {
+            async Task<string> StartAsync(HttpClient client, string path, object body) =>
+                (await (await client.PostJsonAsync(path, body)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
+            async Task ReturnAsync(string address, string page) =>
+                (await browser.GetAsync(address)).Headers.Location!.ToString().ShouldStartWith(page);
+
+            (await browser.LoginAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            var link = await StartAsync(browser, "/api/account/oidc/link", new { currentPassword = AuthTestExtensions.Password });
+            await ReturnAsync(provider.Authorize(link, $"{Marker}-subject"), "/settings?oidc=linked");
+            (await browser.PostJsonAsync("/api/auth/logout")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            var login = new { redirect = $"/{Marker}" };
+            await ReturnAsync(provider.Authorize(await StartAsync(browser, "/api/auth/oidc/start", login), $"{Marker}-nobody"), "/login?oidc=oidc_not_linked");
+            await ReturnAsync(provider.Refuse(await StartAsync(browser, "/api/auth/oidc/start", login), Marker, $"{Marker} error"), "/login?oidc=oidc_failed");
+            await ReturnAsync(
+                provider.Authorize(await StartAsync(browser, "/api/auth/oidc/start", login), $"{Marker}-subject", new FakeToken(Audience: $"{Marker}-audience")),
+                "/login?oidc=oidc_failed");
+            await ReturnAsync(provider.Authorize(await StartAsync(browser, "/api/auth/oidc/start", login), $"{Marker}-subject"), "/login?redirect=");
         }
 
         // A password change (run B.9): a wrong current one, a refused new one, and one that is made. This device stays signed in.
@@ -273,6 +302,12 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             .Where(e => e.Message.Contains(Marker, StringComparison.OrdinalIgnoreCase))
             .Select(e => $"{e.Level} {e.Category}: {e.Message}")
             .ShouldBeEmpty();
+        provider.Secrets.Count.ShouldBeGreaterThan(8);
+        foreach (var secret in provider.Secrets.Append(FakeOidcProvider.ClientSecret))
+        {
+            factory.Logs.Entries.Where(e => e.Message.Contains(secret, StringComparison.Ordinal)).Select(e => e.Category).ShouldBeEmpty();
+        }
+
         // A share link's token is a secret like a password, and has no marker in it.
         factory.Logs.Entries.Where(e => e.Message.Contains(linkToken, StringComparison.Ordinal)).Select(e => e.Category).ShouldBeEmpty();
 

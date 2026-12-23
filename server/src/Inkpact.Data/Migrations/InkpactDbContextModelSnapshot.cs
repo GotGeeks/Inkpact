@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223093720_AddPageActivity";
+    public override string LastMigrationId => "20261223110437_AddOidcIssuer";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1452,6 +1452,11 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(320)")
                     .HasColumnName("normalized_email");
 
+                b.Property<string>("OidcIssuer")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("oidc_issuer");
+
                 b.Property<string>("OidcSubject")
                     .HasMaxLength(512)
                     .HasColumnType("character varying(512)")
@@ -1468,12 +1473,15 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasDatabaseName("ix_users_normalized_email");
 
-                b.HasIndex("OidcSubject")
+                b.HasIndex("OidcIssuer", "OidcSubject")
                     .IsUnique()
-                    .HasDatabaseName("ix_users_oidc_subject")
+                    .HasDatabaseName("ix_users_oidc_issuer_oidc_subject")
                     .HasFilter("oidc_subject IS NOT NULL");
 
-                b.ToTable("users");
+                b.ToTable("users", t =>
+                    {
+                        t.HasCheckConstraint("ck_users_oidc_issuer_and_subject", "(oidc_issuer IS NULL) = (oidc_subject IS NULL)");
+                    });
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.Workspace", b =>

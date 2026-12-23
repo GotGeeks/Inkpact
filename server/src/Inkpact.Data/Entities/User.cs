@@ -25,6 +25,13 @@ public class User
     /// <summary>Argon2id hash. Null for accounts that only sign in through OIDC.</summary>
     public string? PasswordHash { get; set; }
 
+    /// <summary>
+    /// The identity provider the person signs in through (run 2.8), and who they are there. The two together name one person: a
+    /// subject alone says nothing, as another provider can use the same one. Both are set, or neither.
+    /// </summary>
+    public string? OidcIssuer { get; set; }
+
+    /// <inheritdoc cref="OidcIssuer"/>
     public string? OidcSubject { get; set; }
 
     /// <summary>The account created at first-run setup. Admin pages arrive in phase 2.</summary>

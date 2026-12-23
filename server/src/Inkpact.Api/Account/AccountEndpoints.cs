@@ -165,19 +165,9 @@ public static class AccountEndpoints
 
         // The login's guard and counter for this address, so a lock here is a lock there, and the other way round.
         var throttleKey = LoginThrottling.KeyFor(user.Email);
-        var check = await AuthEndpoints.CheckPasswordAsync(throttle, hasher, throttleKey, user.PasswordHash, currentPassword, cancellationToken);
-        if (check.Outcome == AuthEndpoints.PasswordCheckOutcome.Locked)
+        if (await RefusePasswordAsync(http, user, currentPassword, throttle, hasher, audit, AuditEventTypes.PasswordChangeFailed, cancellationToken) is { } refused)
         {
-            await audit.WriteAsync(http, AuditEventTypes.LoginLocked, userId, cancellationToken: cancellationToken);
-            http.Response.Headers.RetryAfter = AuthEndpoints.RetryAfterSeconds(check.LockedFor);
-            return ApiResults.Error(StatusCodes.Status429TooManyRequests, "login_locked");
-        }
-
-        if (check.Outcome == AuthEndpoints.PasswordCheckOutcome.Wrong)
-        {
-            await audit.WriteAsync(http, AuditEventTypes.PasswordChangeFailed, userId, cancellationToken: cancellationToken);
-            // 400, not 401: a 401 means "not signed in", and this person still is.
-            return CurrentPasswordInvalid();
+            return refused;
         }
 
         if (string.Equals(newPassword, currentPassword, StringComparison.Ordinal))
@@ -232,9 +222,49 @@ public static class AccountEndpoints
         return Results.NoContent();
     }
 
+    /// <summary>
+    /// The current password, asked again before something that changes how a person gets in: guarded as a login is, with the
+    /// login's counter for their address. Null when it is right; otherwise the answer to give.
+    /// </summary>
+    private static async Task<IResult?> RefusePasswordAsync(
+        HttpContext http, User user, string password, LoginThrottling throttle, IPasswordHasher hasher, IAuditLog audit,
+        string failedEvent, CancellationToken cancellationToken)
+    {
+        var check = await AuthEndpoints.CheckPasswordAsync(throttle, hasher, LoginThrottling.KeyFor(user.Email), user.PasswordHash, password, cancellationToken);
+        if (check.Outcome == AuthEndpoints.PasswordCheckOutcome.Locked)
+        {
+            await audit.WriteAsync(http, AuditEventTypes.LoginLocked, user.Id, cancellationToken: cancellationToken);
+            http.Response.Headers.RetryAfter = AuthEndpoints.RetryAfterSeconds(check.LockedFor);
+            return ApiResults.Error(StatusCodes.Status429TooManyRequests, "login_locked");
+        }
+
+        if (check.Outcome == AuthEndpoints.PasswordCheckOutcome.Wrong)
+        {
+            await audit.WriteAsync(http, failedEvent, user.Id, cancellationToken: cancellationToken);
+            // 400, not 401: a 401 means "not signed in", and this person still is.
+            return CurrentPasswordInvalid();
+        }
+
+        return null;
+    }
+
+    /// <summary>As above, for a request that needs nothing but the password (run 2.8): a right one starts the count again.</summary>
+    internal static async Task<IResult?> RefuseWithoutPasswordAsync(
+        HttpContext http, User user, string? password, LoginThrottling throttle, IPasswordHasher hasher, IAuditLog audit,
+        string failedEvent, CancellationToken cancellationToken)
+    {
+        if (await RefusePasswordAsync(http, user, password ?? "", throttle, hasher, audit, failedEvent, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
+        await throttle.ResetAsync(LoginThrottling.KeyFor(user.Email), cancellationToken);
+        return null;
+    }
+
     private static IResult CurrentPasswordInvalid() =>
         ApiResults.Error(StatusCodes.Status400BadRequest, "current_password_invalid", "currentPassword");
 
     /// <summary>The answer the cookie handler gives a request without a session, so the client says the same.</summary>
-    private static IResult NotSignedIn() => ApiResults.Error(StatusCodes.Status401Unauthorized, "not_authenticated");
+    internal static IResult NotSignedIn() => ApiResults.Error(StatusCodes.Status401Unauthorized, "not_authenticated");
 }

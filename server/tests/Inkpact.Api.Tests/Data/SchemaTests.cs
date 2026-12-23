@@ -1,6 +1,8 @@
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace Inkpact.Api.Tests.Data;
@@ -10,7 +12,7 @@ public class SchemaTests(PostgresFixture postgres) : DatabaseTestBase(postgres)
     private static readonly DateTimeOffset Now = new(2026, 10, 25, 12, 0, 0, TimeSpan.Zero);
 
     private static User NewUser(string email = "jos@example.com", string? oidcSubject = null) =>
-        new() { Email = email, DisplayName = "Jos", CreatedAt = Now, OidcSubject = oidcSubject };
+        new() { Email = email, DisplayName = "Jos", CreatedAt = Now, OidcSubject = oidcSubject, OidcIssuer = oidcSubject is null ? null : "https://auth.example.org/" };
 
     private async Task<(User User, Workspace Workspace)> SeedWorkspaceAsync()
     {
@@ -65,7 +67,56 @@ public class SchemaTests(PostgresFixture postgres) : DatabaseTestBase(postgres)
         other.Users.Add(NewUser("d@example.com", "sub-1"));
 
         var exception = await Should.ThrowAsync<DbUpdateException>(() => other.SaveChangesAsync());
-        ((PostgresException)exception.InnerException!).ConstraintName.ShouldBe("ix_users_oidc_subject");
+        ((PostgresException)exception.InnerException!).ConstraintName.ShouldBe("ix_users_oidc_issuer_oidc_subject");
+    }
+
+    [Fact]
+    public async Task The_same_subject_at_two_providers_is_two_people()
+    {
+        await using var db = CreateContext();
+        var elsewhere = NewUser("b@example.com", "sub-1");
+        elsewhere.OidcIssuer = "https://another.example.org/";
+        db.Users.AddRange(NewUser("a@example.com", "sub-1"), elsewhere);
+
+        (await db.SaveChangesAsync()).ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("https://auth.example.org/", null)]
+    [InlineData(null, "sub-1")]
+    public async Task A_provider_and_a_subject_come_together_or_not_at_all(string? issuer, string? subject)
+    {
+        await using var db = CreateContext();
+        var user = NewUser();
+        (user.OidcIssuer, user.OidcSubject) = (issuer, subject);
+        db.Users.Add(user);
+
+        var exception = await Should.ThrowAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        ((PostgresException)exception.InnerException!).ConstraintName.ShouldBe("ck_users_oidc_issuer_and_subject");
+    }
+
+    [Fact]
+    public async Task Accounts_from_before_the_provider_had_a_column_stay_and_a_subject_without_one_goes()
+    {
+        var connectionString = await Postgres.CreateDatabaseAsync();
+        await using var db = CreateContext(connectionString);
+        await db.GetService<IMigrator>().MigrateAsync("AddPageActivity");
+        foreach (var (email, subject) in new[] { ("a@example.com", null), ("b@example.com", "put there by hand") })
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO users (id, email, normalized_email, display_name, password_hash, oidc_subject, created_at, is_admin)
+                VALUES ({Guid.CreateVersion7()}, {email}, {email}, 'Old', 'hash', {subject}, {Now}, false)
+                """);
+        }
+
+        await db.Database.MigrateAsync();
+
+        var users = await db.Users.AsNoTracking().OrderBy(u => u.Email).ToListAsync();
+        users.Select(u => u.Email).ShouldBe(["a@example.com", "b@example.com"]);
+        users.ShouldAllBe(u => u.PasswordHash == "hash" && u.OidcIssuer == null && u.OidcSubject == null);
+
+        await db.GetService<IMigrator>().MigrateAsync("AddPageActivity");
+        (await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM users").SingleAsync()).ShouldBe(2);
     }
 
     [Fact]

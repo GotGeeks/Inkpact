@@ -51,6 +51,24 @@ public static class AuditEventTypes
     /// <summary>A password change with a wrong current password (run B.9). It counts toward the login lockout too.</summary>
     public const string PasswordChangeFailed = "password_change_failed";
 
+    /// <summary>A login through the identity provider (run 2.8).</summary>
+    public const string LoginOidc = "login_oidc";
+
+    /// <summary>
+    /// A login through the identity provider that signed nobody in (run 2.8): no account has it, or the provider's answer was
+    /// refused. No user, and nothing of what the provider said.
+    /// </summary>
+    public const string LoginOidcRefused = "login_oidc_refused";
+
+    /// <summary>A person linked their login at the identity provider to their account (run 2.8).</summary>
+    public const string OidcLinked = "oidc_linked";
+
+    /// <summary>A person took that link away (run 2.8).</summary>
+    public const string OidcUnlinked = "oidc_unlinked";
+
+    /// <summary>A wrong current password when linking or unlinking (run 2.8). It counts toward the login lockout too.</summary>
+    public const string OidcLinkFailed = "oidc_link_failed";
+
     /// <summary>Someone took the export of a workspace: all of its pages and files.</summary>
     public const string WorkspaceExported = "workspace_exported";
 

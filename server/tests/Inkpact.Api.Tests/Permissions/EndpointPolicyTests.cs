@@ -26,6 +26,7 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
         "GET /api/auth/state", // says whether to show setup or login, and hands out the CSRF token
         "POST /api/auth/setup", // first-run account, protected by the setup code and closed afterwards
         "POST /api/auth/login", // throttled per address and per email
+        "POST /api/auth/oidc/start", // run 2.8: the address of the identity provider to sign in at; throttled per address, needs the CSRF token
         "GET /api/invites/{token}", // run 2.1: what an invite link says, to whoever holds it; throttled per address, unknown and revoked alike
         "POST /api/invites/{token}/sign-up", // run 2.1: an account for the invited address only, an administrator's invite only; throttled
         "POST /api/links/open", // run 2.4: opens a share link with its token (and password); throttled per address, and a password per link; the session it makes reaches /api/links/{linkId} only

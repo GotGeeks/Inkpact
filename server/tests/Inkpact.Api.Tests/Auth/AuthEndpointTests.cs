@@ -275,6 +275,39 @@ public class AuthEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     // ---- logout and sessions -------------------------------------------------------------------------------
 
     [Fact]
+    public async Task Signing_in_over_someone_elses_session_ends_that_one_and_makes_one_of_its_own()
+    {
+        var shared = await _factory.SignedInClientAsync();
+        var hash = _factory.Services.GetRequiredService<IPasswordHasher>().Hash(AuthTestExtensions.Password);
+        var sam = new Inkpact.Data.Entities.User { Email = "sam@example.com", DisplayName = "Sam", PasswordHash = hash, CreatedAt = DateTimeOffset.UtcNow };
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
+        db.Users.Add(sam);
+        await db.SaveChangesAsync();
+
+        (await shared.LoginAsync(sam.Email)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await shared.GetStateAsync()).User!.Id.ShouldBe(sam.Id);
+        (await db.Sessions.AsNoTracking().Select(s => s.UserId).ToListAsync()).ShouldBe([sam.Id]);
+        // The owner's list of devices, and signing out everywhere, are about the owner's sessions.
+        using var owner = _factory.CreateClient();
+        (await owner.LoginAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await owner.PostJsonAsync("/api/auth/logout-everywhere")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await shared.GetStateAsync()).User!.Id.ShouldBe(sam.Id);
+    }
+
+    [Fact]
+    public async Task Signing_in_again_as_the_same_person_keeps_the_session_that_other_tabs_use()
+    {
+        var browser = await _factory.SignedInClientAsync();
+        var before = await QueryAsync(db => db.Sessions.Select(s => s.Id).SingleAsync());
+
+        (await browser.LoginAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await QueryAsync(db => db.Sessions.Select(s => s.Id).SingleAsync())).ShouldBe(before);
+    }
+
+    [Fact]
     public async Task Logout_ends_this_session_only()
     {
         await _factory.SignedInClientAsync();
