@@ -69,10 +69,12 @@ public sealed class DataDirectoriesTests : IDisposable
     }
 
     [Fact]
-    public void Leaves_the_dump_folder_alone_when_no_dump_is_made()
+    public void Leaves_the_dump_folder_alone_when_no_dump_is_made_before_a_migration()
     {
         var settings = Folders(backup: false);
         settings["Database:BackupDirectory"] = Unwritable();
+        // The daily dump fails there and says so; an app that ran well before it had one must not stop for it.
+        settings["Backup:Daily"] = "true";
 
         DataDirectories.Check(Config(settings), _logger).ShouldBeTrue();
     }

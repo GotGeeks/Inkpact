@@ -7,7 +7,11 @@ public sealed record PgDumpRequest(
     string Database,
     string Username,
     string? Password,
-    string OutputPath);
+    string OutputPath)
+{
+    /// <summary>How the connection is encrypted and checked, as libpq's environment variables; empty for its defaults.</summary>
+    public IReadOnlyDictionary<string, string> Tls { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>Runs pg_dump. A seam so tests can run it inside the database container.</summary>
 public interface IPgDumpRunner

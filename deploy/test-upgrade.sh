@@ -99,7 +99,7 @@ wait_for() {
 }
 
 migrations() { compose exec -T postgres psql -U inkpact -d inkpact -tAc 'select count(*) from "__EFMigrationsHistory"'; }
-dumps() { compose exec -T app sh -c 'ls /data/backups 2>/dev/null | wc -l' | tr -d ' \r'; }
+dumps() { compose exec -T app sh -c 'ls -1 /data/backups/*-before-*.dump 2>/dev/null | wc -l' | tr -d ' \r'; }
 
 # What the app says about everything that was put in, in a form that can be compared: one file per answer.
 record() {

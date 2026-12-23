@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Follows the backup and restore commands of docs/self-hosting.md against a real stack, and checks that what was there
-# is there again: an account, a page, a tag and a file. Then it resets the password with the guide's command. Run by .github/workflows/image.yml on the image it built, and
-# by hand: INKPACT_IMAGE=inkpact:local deploy/test-backup-restore.sh
+# is there again: an account, a page, a tag and a file. It does so twice: from only a copy of /data, with the dump the app
+# makes by itself in it, and from the two commands that make a dump and a copy. Then it resets the password with the guide's
+# command. Run by .github/workflows/image.yml on the image it built, and by hand: INKPACT_IMAGE=inkpact:local deploy/test-backup-restore.sh
 #
 # When a command here changes, the guide's "Backup and restore" section changes with it: they are the same commands.
 # Needs Docker with Compose, curl and node.
@@ -73,10 +74,55 @@ head -c 20000 /dev/urandom >"$work/file.bin"
 attachment="$(curl -fsS -b "$jar" -c "$jar" -X POST "$base/api/pages/$page/attachments?name=file.bin" \
   -H "X-CSRF-Token: $(token)" -H 'Content-Type: application/octet-stream' --data-binary "@$work/file.bin" | field .id)"
 
-echo "== Back up, as the guide says"
+check_it_is_all_there() {
+  echo "== Check that it is all there"
+  rm -f "$jar"
+  curl -fsS -b "$jar" -c "$jar" -X POST "$base/api/auth/login" -H "X-CSRF-Token: $(token)" -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$email\",\"password\":\"$password\"}" >/dev/null
+  [[ "$(api GET "/api/pages/$page" | field .page.title)" == "Kept through a restore" ]] || { echo "the page is not there" >&2; exit 1; }
+  [[ "$(api GET "/api/pages/$page" | field '.tags.[0].name')" == "restored" ]] || { echo "the tag is not there" >&2; exit 1; }
+  curl -fsS -b "$jar" "$base/api/attachments/$attachment" -o "$work/restored.bin"
+  cmp "$work/file.bin" "$work/restored.bin" || { echo "the file's bytes differ" >&2; exit 1; }
+}
+
+dumps() { compose exec -T app sh -c "ls -1 /data/backups/inkpact-*-$1.dump 2>/dev/null | wc -l" | tr -d ' \r'; }
+
+echo "== The app makes a dump by itself, a minute after it started"
+for _ in $(seq 1 60); do
+  [[ "$(dumps daily)" == 0 ]] || break
+  sleep 2
+done
+[[ "$(dumps daily)" == 1 ]] || { echo "there is no daily dump" >&2; exit 1; }
+
+echo "== Back up now, as on the administrator's page"
+api POST /api/admin/backups '{}' >/dev/null
+for _ in $(seq 1 60); do
+  [[ "$(api GET /api/admin/backups | field .running)" == true ]] || break
+  sleep 1
+done
+[[ "$(api GET /api/admin/backups | field '.dumps.[0].kind')" == manual ]] || { echo "the dump was not made: $(api GET /api/admin/backups)" >&2; exit 1; }
+[[ "$(compose exec -T app sh -c 'stat -c %a /data/backups/*.dump | sort -u' | tr -d '\r')" == 600 ]] || { echo "others can read a dump" >&2; exit 1; }
+
+echo "== Copy /data and nothing else, and lose everything"
+compose exec -T app tar -C /data -cf - . >"$work/copy-of-data.tar"
+compose down -v
+
+echo "== Restore from that copy, as the guide says"
+compose up -d --wait postgres
+compose run --rm --no-deps -T --entrypoint tar app -C /data -xf - <"$work/copy-of-data.tar"
+# shellcheck disable=SC2016 # the app's container expands it
+compose run --rm --no-deps -T --entrypoint sh app -c 'cat "$(ls -1 /data/backups/inkpact-*.dump | tail -n 1)"' \
+  | compose exec -T postgres pg_restore -U inkpact -d inkpact --no-owner --role inkpact
+compose up -d app
+wait_until_ready
+check_it_is_all_there
+
+echo "== Back up with the two commands, as the guide says"
 mkdir "$work/backup"
 compose exec -T postgres pg_dump -U inkpact --format=custom inkpact >"$work/backup/inkpact.dump"
-compose exec -T app tar -C /data --exclude=./imports -cf - . >"$work/backup/data.tar"
+compose exec -T app tar -C /data --exclude=./imports --exclude='./backups/*-daily.dump' --exclude='./backups/*-manual.dump' --exclude='./backups/*.partial' -cf - . >"$work/backup/data.tar"
+tar -tf "$work/backup/data.tar" >"$work/in-data"
+if grep -q 'backups/.*\.dump' "$work/in-data"; then echo "the app's own dumps are in data.tar" >&2; exit 1; fi
 
 echo "== Lose everything"
 compose down -v
@@ -87,15 +133,7 @@ compose run --rm --no-deps -T --entrypoint tar app -C /data -xf - <"$work/backup
 compose exec -T postgres pg_restore -U inkpact -d inkpact --no-owner --role inkpact <"$work/backup/inkpact.dump"
 compose up -d app
 wait_until_ready
-
-echo "== Check that it is all there"
-rm -f "$jar"
-curl -fsS -b "$jar" -c "$jar" -X POST "$base/api/auth/login" -H "X-CSRF-Token: $(token)" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$email\",\"password\":\"$password\"}" >/dev/null
-[[ "$(api GET "/api/pages/$page" | field .page.title)" == "Kept through a restore" ]] || { echo "the page is not there" >&2; exit 1; }
-[[ "$(api GET "/api/pages/$page" | field '.tags.[0].name')" == "restored" ]] || { echo "the tag is not there" >&2; exit 1; }
-curl -fsS -b "$jar" "$base/api/attachments/$attachment" -o "$work/restored.bin"
-cmp "$work/file.bin" "$work/restored.bin" || { echo "the file's bytes differ" >&2; exit 1; }
+check_it_is_all_there
 
 echo "== A forgotten password, as the guide says"
 generated="$(compose exec -T app dotnet Inkpact.Api.dll reset-password "$email" --generate | tail -n 1 | awk '{print $NF}')"
@@ -104,4 +142,4 @@ generated="$(compose exec -T app dotnet Inkpact.Api.dll reset-password "$email" 
 rm -f "$jar"
 curl -fsS -b "$jar" -c "$jar" -X POST "$base/api/auth/login" -H "X-CSRF-Token: $(token)" -H 'Content-Type: application/json'   -d "{\"email\":\"$email\",\"password\":\"$generated\"}" >/dev/null
 
-echo "The backup restored: sign-in, the page, its tag and its file are there. The password reset signs in."
+echo "Both backups restored: sign-in, the page, its tag and its file are there. The password reset signs in."

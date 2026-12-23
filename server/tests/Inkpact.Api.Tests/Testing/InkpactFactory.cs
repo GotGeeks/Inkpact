@@ -3,6 +3,7 @@ using Inkpact.Api.Admin;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Push;
+using Inkpact.Data.Upgrade;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -31,6 +32,7 @@ namespace Inkpact.Api.Tests.Testing;
 /// <param name="compactionHooks">Replaces the no-op hooks of a compaction, to stop one half way and let the test look around.</param>
 /// <param name="pushService">Answers the server's requests to push services instead of the network (run 2.6).</param>
 /// <param name="disks">Says how much room there is, in place of the real disk (run 2.9).</param>
+/// <param name="pgDump">Makes the dumps, in place of pg_dump, which is not there where the tests run (run 2.9).</param>
 public class InkpactFactory(
     string connectionString,
     bool backupOnMigrate = false,
@@ -48,7 +50,8 @@ public class InkpactFactory(
     IYjsCodec? codec = null,
     ICompactionHooks? compactionHooks = null,
     HttpMessageHandler? pushService = null,
-    IDiskSpace? disks = null) : WebApplicationFactory<Program>
+    IDiskSpace? disks = null,
+    IPgDumpRunner? pgDump = null) : WebApplicationFactory<Program>
 {
     public const string SetupCode = "TESTCODE";
 
@@ -65,6 +68,9 @@ public class InkpactFactory(
     /// <summary>Where this app keeps uploaded exports for the import job; its own folder, removed with the factory.</summary>
     public string ImportsDirectory { get; } = Path.Combine(Path.GetTempPath(), $"inkpact-imports-{Guid.NewGuid():N}");
 
+    /// <summary>Where this app keeps its dumps; its own folder, removed with the factory.</summary>
+    public string BackupsDirectory { get; } = Path.Combine(Path.GetTempPath(), $"inkpact-dumps-{Guid.NewGuid():N}");
+
     /// <summary>What the app logged, at the levels its configuration lets through (EF Core: warnings and up).</summary>
     public CapturingLoggerProvider Logs { get; } = new();
 
@@ -77,6 +83,7 @@ public class InkpactFactory(
         builder.UseSetting("DataProtection:KeysDirectory", _keysDirectory);
         builder.UseSetting("Attachments:Directory", AttachmentsDirectory);
         builder.UseSetting("Import:Directory", ImportsDirectory);
+        builder.UseSetting("Database:BackupDirectory", BackupsDirectory);
         builder.UseSetting("Auth:SetupCode", SetupCode);
         builder.UseSetting("Auth:Throttle:PerAddressPerMinute", perAddressPerMinute.ToString());
         if (failuresBeforeLock is not null)
@@ -103,6 +110,9 @@ public class InkpactFactory(
         // And for the reminder job (run 2.6): tests run a round themselves.
         builder.UseSetting("Reminders:DeliveryEnabled", "False");
 
+        // And for the daily dump (run 2.9).
+        builder.UseSetting("Backup:Daily", "False");
+
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);
@@ -126,6 +136,11 @@ public class InkpactFactory(
         if (disks is not null)
         {
             builder.ConfigureTestServices(services => services.AddSingleton(disks));
+        }
+
+        if (pgDump is not null)
+        {
+            builder.ConfigureTestServices(services => services.AddSingleton(pgDump));
         }
 
         if (time is not null)
@@ -168,6 +183,11 @@ public class InkpactFactory(
         if (disposing && Directory.Exists(ImportsDirectory))
         {
             Directory.Delete(ImportsDirectory, recursive: true);
+        }
+
+        if (disposing && Directory.Exists(BackupsDirectory))
+        {
+            Directory.Delete(BackupsDirectory, recursive: true);
         }
 
         if (disposing && Directory.Exists(AttachmentsDirectory))

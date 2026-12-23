@@ -39,6 +39,7 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             await postgres.CreateMigratedDatabaseAsync(pooled: true),
             sidecar: true,
             pushService: pushService,
+            pgDump: new FakePgDumpRunner { Run = (_, _) => throw new Inkpact.Data.Upgrade.BackupFailedException($"pg_dump: error: {Marker} in a row") { ExitCode = 1 } },
             // Everything the app can log, not only what the shipped levels let through.
             settings: new Dictionary<string, string>(provider.Settings($"{Marker} provider"))
             {
@@ -132,6 +133,15 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
 
             (await owner.GetAsync($"/api/admin/audit?kind={Marker}")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         }
+
+        // A dump that fails (run 2.9): pg_dump can quote what is in the database.
+        (await owner.PostJsonAsync("/api/admin/backups")).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        for (var i = 0; i < 200 && (await owner.GetFromJsonAsync<JsonElement>("/api/admin/backups")).GetProperty("running").GetBoolean(); i++)
+        {
+            await Task.Delay(50);
+        }
+
+        factory.Logs.Entries.ShouldContain(e => e.Message.Contains("No manual dump of the database"));
 
         // A password change (run B.9): a wrong current one, a refused new one, and one that is made. This device stays signed in.
         (await owner.PostJsonAsync("/api/account/password", new { currentPassword = $"{Marker}-wrong", newPassword = $"{Marker}-new passphrase" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

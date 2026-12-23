@@ -69,7 +69,7 @@ public class DatabaseMigratorTests
 
         calls.ShouldBe(["backup", "migrate"]);
         await _backup.Received(1).BackupAsync(
-            "Host=db;Database=inkpact", "backups", "001", Arg.Any<CancellationToken>());
+            "Host=db;Database=inkpact", "backups", "before-001", Arg.Any<CancellationToken>());
     }
 
     [Fact]

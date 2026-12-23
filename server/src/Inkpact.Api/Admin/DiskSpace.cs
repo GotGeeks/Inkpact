@@ -1,18 +1,10 @@
 using Inkpact.Api.Attachments;
-using Inkpact.Data.Upgrade;
-using Microsoft.Extensions.Options;
+using Inkpact.Api.Backup;
 
 namespace Inkpact.Api.Admin;
 
 /// <summary>The room on a disk, in bytes: what the app may still write, and how large the disk is.</summary>
-public sealed record DiskRoom(long Free, long Total)
-{
-    private const long LowBytes = 2L * 1024 * 1024 * 1024;
-    private const int LowPercent = 10;
-
-    /// <summary>Whether the administrator should make room: less than a tenth is free, or less than 2 GB.</summary>
-    public bool IsLow() => Free < LowBytes || (decimal)Free * 100 < (decimal)Total * LowPercent;
-}
+public sealed record DiskRoom(long Free, long Total);
 
 public interface IDiskSpace
 {
@@ -44,31 +36,43 @@ public sealed class DiskSpace : IDiskSpace
     }
 }
 
+/// <summary>A disk with too little room, and how much should be free on it.</summary>
+public sealed record LowDisk(DiskRoom Disk, long Needed);
+
 /// <summary>
 /// What the administrator's page tells of the folders the app writes to (run 2.9). Files and dumps are under <c>/data</c> in the
 /// image, and each can have a volume of its own.
 /// </summary>
-public sealed class ServerFolders(AttachmentOptions attachments, IOptions<DatabaseOptions> database, IDiskSpace disks)
+public sealed class ServerFolders(AttachmentOptions attachments, DumpFolder dumps, IDiskSpace disks)
 {
+    /// <summary>
+    /// What should be free on any disk the app writes to: enough for the files and imports of a while. More is asked only of the
+    /// disk the dumps are on, when they are large. Never a part of the disk's size: a tenth of a large disk is plenty of room, and
+    /// a warning that is always there is not read.
+    /// </summary>
+    internal const long LowBytes = 2L * 1024 * 1024 * 1024;
+
     /// <summary>The disk the files and the dumps are on; with a disk for each, one that is low, and else the one with the least room.</summary>
-    public DiskRoom? Disk() =>
-        new[] { disks.Of(attachments.Directory), disks.Of(database.Value.BackupDirectory) }
-            .Where(room => room is not null)
-            .OrderByDescending(room => room!.IsLow())
-            .ThenBy(room => room!.Free)
-            .FirstOrDefault();
+    public DiskRoom? Disk() => First()?.Disk;
+
+    /// <summary>That disk when it has too little room: less than <see cref="LowBytes"/>, or no room for the next dump.</summary>
+    public LowDisk? Low() => First() is { } first && IsLow(first) ? first : null;
 
     /// <summary>What the dumps take together; 0 when there is no folder yet, null when it cannot be read.</summary>
-    public long? DumpBytes()
+    public long? DumpBytes() => dumps.TryList()?.Sum(d => d.Bytes);
+
+    private static bool IsLow(LowDisk disk) => disk.Disk.Free < disk.Needed;
+
+    private LowDisk? First()
     {
-        try
-        {
-            var folder = new DirectoryInfo(database.Value.BackupDirectory);
-            return folder.Exists ? folder.EnumerateFiles("inkpact-*.dump").Sum(file => file.Length) : 0;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        // The same number the dump itself goes by, so that the warning is there before or when a dump is not made.
+        var forDump = Math.Max(LowBytes, DumpFolder.RoomForNext(dumps.TryList() ?? []) ?? 0);
+        return new[] { (Folder: attachments.Directory, Needed: LowBytes), (Folder: dumps.Path, Needed: forDump) }
+            .Select(f => disks.Of(f.Folder) is { } room ? new LowDisk(room, f.Needed) : null)
+            .OfType<LowDisk>()
+            .OrderByDescending(IsLow)
+            .ThenBy(d => d.Disk.Free)
+            .ThenByDescending(d => d.Needed)
+            .FirstOrDefault();
     }
 }

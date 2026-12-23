@@ -24,7 +24,8 @@ public static class DataDirectories
             ("Import:Directory", Or(config["Import:Directory"], "data/imports")),
         };
 
-        // The dumps are only written when backing up before a migration is on (it is by default).
+        // The dump before a migration is on by default, and the app does not migrate without it. With that one turned off, a folder
+        // that cannot be written does not stop the app: the daily dump (run 2.9) then fails, and the administrator is told.
         if (!bool.TryParse(config["Database:BackupOnMigrate"], out var backup) || backup)
         {
             folders.Add(("Database:BackupDirectory", Or(config["Database:BackupDirectory"], "data/backups")));

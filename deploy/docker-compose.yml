@@ -22,6 +22,10 @@ services:
       # Attachments__MaxFileSize: 52428800
       # Once a day the app asks GitHub for its newest release, to tell the administrator about an update. This stops it.
       # UpdateCheck__Enabled: 'false'
+      # Every day the app writes a dump of the database to /data/backups and keeps the newest seven, so that a copy of /data
+      # is a whole backup. The first turns that off; the second says how many stay (0: all of them).
+      # Backup__Daily: 'false'
+      # Backup__Keep: 7
       # One JSON object per log entry, for a log collector (Loki, Graylog), instead of one readable line.
       # Logging__Console__FormatterName: json
       # Reminders by web push: an address the browsers' push services can reach you by (mailto: or https://). Without it,
@@ -39,8 +43,8 @@ services:
     ports:
       - '${INKPACT_PORT:-8080}:8080'
     volumes:
-      # Attachments, Data Protection keys (signing in survives a restart) and the database backup written before a
-      # migration.
+      # Attachments, Data Protection keys (signing in survives a restart) and the dumps of the database: one a day, and one
+      # before each migration.
       - inkpact-data:/data
     # Hardening: nothing is written outside /data and /tmp, no extra privileges.
     read_only: true
