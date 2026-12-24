@@ -54,6 +54,7 @@ describe('PasswordForm', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({
       currentPassword: 'the old passphrase',
       newPassword: 'a whole new passphrase',
+      language: 'en',
     })
     expect(field('current-password').value).toBe('')
     expect(field('new-password').value).toBe('')

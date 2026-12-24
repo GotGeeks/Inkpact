@@ -57,6 +57,22 @@ describe('LoginPage', () => {
     expect(wrapper.get('[data-testid="account-deleted"]').text()).toBe('Your account is deleted.')
   })
 
+  it('leads to a new password by mail, or says whom to ask where there is no mail', async () => {
+    stubApi([state({ ...signedOut, passwordReset: true })])
+    const { wrapper } = await mountAt(LoginPage, '/login')
+    expect(wrapper.get('a[href="/forgot-password"]').text()).toBe('Forgot your password?')
+    expect(wrapper.find('[data-testid="forgot-ask"]').exists()).toBe(false)
+
+    stubApi([state(signedOut)])
+    const without = await mountAt(LoginPage, '/login')
+    expect(without.wrapper.find('a[href="/forgot-password"]').exists()).toBe(false)
+    expect(without.wrapper.get('[data-testid="forgot-ask"]').text()).toContain('Ask whoever runs')
+
+    stubApi([state({ ...signedOut, passwordLogin: false, oidc: { name: 'Authentik' } })])
+    const provider = await mountAt(LoginPage, '/login')
+    expect(provider.wrapper.text()).not.toContain('Forgot')
+  })
+
   it('is in Dutch when the language is Dutch', async () => {
     stubApi([state(signedOut)])
     const { wrapper } = await mountAt(LoginPage, '/login', 'nl')

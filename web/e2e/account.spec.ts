@@ -170,7 +170,11 @@ test('a new password is sent with the current one, and the device list is read a
   await expect(next).toHaveValue('')
   await expect(page.getByTestId('device')).toHaveCount(1)
   expect(sent).toEqual([
-    { currentPassword: 'a wrong guess', newPassword: 'a whole new passphrase' },
-    { currentPassword: 'the current passphrase', newPassword: 'a whole new passphrase' },
+    { currentPassword: 'a wrong guess', newPassword: 'a whole new passphrase', language: 'en' },
+    {
+      currentPassword: 'the current passphrase',
+      newPassword: 'a whole new passphrase',
+      language: 'en',
+    },
   ])
 })

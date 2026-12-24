@@ -1,9 +1,10 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Locale } from '../i18n'
+import { useAdminStatusStore } from '../stores/adminStatus'
 import { jsonResponse, ok, refused, type Route } from '../testing/helpers'
 import PeopleSection from './PeopleSection.vue'
-import { account, administrator, get, offline, openPart, words } from './testing'
+import { account, administrator, get, offline, openPart, status, words } from './testing'
 import type { Account } from './types'
 
 let wrapper: Awaited<ReturnType<typeof openPart>>['wrapper'] | null = null
@@ -406,5 +407,58 @@ describe('deleting someone’s account', () => {
     await press('Robin', 'Delete')
     expect(button('Robin', 'Delete for good')).toBeUndefined()
     expect(button('Robin', 'Cancel')).toBeDefined()
+  })
+
+  describe('a link for a new password', () => {
+    const path = '/api/admin/people/r/password-reset'
+    const text = 'Mail a link for a new password'
+
+    async function withMail(mail: boolean | undefined, people: Account[], ...routes: Route[]) {
+      const part = await open([
+        listed(...people),
+        get('/api/admin/status', status({ mail })),
+        ...routes,
+      ])
+      await useAdminStatusStore().load(true)
+      await flushPromises()
+      return part
+    }
+
+    it('goes to their own mailbox, and the page says so', async () => {
+      const { press, done, calls } = await withMail(
+        true,
+        [administrator, account()],
+        ok('POST', path),
+      )
+      await press('Robin', text)
+      expect(calls()).toContain(`POST ${path}`)
+      expect(done().text()).toBe(
+        'A link for a new password is on its way to Robin, at robin@example.com.',
+      )
+      expect(document.activeElement?.textContent?.trim()).toBe('People')
+    })
+
+    it('says why it did not go', async () => {
+      const { press, wrapper } = await withMail(
+        true,
+        [administrator, account()],
+        refused('POST', path, 409, 'account_is_blocked'),
+      )
+      await press('Robin', text)
+      expect(wrapper.get('[role="alert"]').text()).toContain('This person is blocked.')
+    })
+
+    it('is not there for someone who is blocked, or on a server without mail', async () => {
+      const blocked = await withMail(true, [
+        administrator,
+        account({ blockedAt: '2026-12-20T10:00:00Z' }),
+      ])
+      expect(blocked.button('Robin', text)).toBeUndefined()
+      expect(blocked.button('Jos', text)).toBeDefined()
+      wrapper!.unmount()
+
+      const without = await withMail(false, [administrator, account()])
+      expect(without.button('Robin', text)).toBeUndefined()
+    })
   })
 })

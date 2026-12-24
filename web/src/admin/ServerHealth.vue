@@ -6,6 +6,7 @@ import { formatFileSize } from '../fileSize'
 import { formatAgo } from '../relativeTime'
 import { useAdminStatusStore } from '../stores/adminStatus'
 import LoadFailed from './LoadFailed.vue'
+import MailTest from './MailTest.vue'
 import type { Attention } from './types'
 import { useBackupReason } from './useBackupReason'
 import { useMailReason } from './useMailReason'
@@ -149,6 +150,14 @@ const link =
         <RouterLink v-if="status.info.update" :to="{ name: 'settings' }" :class="link">{{
           t('user.updateAvailable', { version: status.info.update.version })
         }}</RouterLink>
+      </p>
+      <MailTest v-if="status.info.mail" />
+      <p
+        v-else-if="status.info.mail === false"
+        class="text-body-sm text-on-surface-variant"
+        data-testid="no-mail"
+      >
+        {{ t('admin.mail.off') }}
       </p>
     </template>
   </section>

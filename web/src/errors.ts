@@ -266,6 +266,22 @@ export function useErrorMessage() {
         return t('errors.account_is_admin')
       case 'account_is_yours':
         return t('errors.account_is_yours')
+      case 'mail_off':
+        return t('errors.mail_off')
+      case 'mail_busy':
+        return t('errors.mail_busy')
+      case 'password_reset_not_found':
+        return t('errors.password_reset_not_found')
+      case 'account_is_blocked':
+        return t('errors.account_is_blocked')
+      case 'email_unchanged':
+        return t('errors.email_unchanged')
+      case 'email_taken':
+        return t('errors.email_taken')
+      case 'email_change_limit':
+        return t('errors.email_change_limit')
+      case 'time_zone_unknown':
+        return t('errors.time_zone_unknown')
       case 'backup_running':
         return t('errors.backup_running')
       default:

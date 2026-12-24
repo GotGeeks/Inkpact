@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AuthLayout from '../components/AuthLayout.vue'
@@ -109,6 +109,15 @@ async function submit() {
         required
       />
       <SubmitButton :busy="busy">{{ t('login.submit') }}</SubmitButton>
+      <RouterLink
+        v-if="auth.passwordReset"
+        :to="{ name: 'forgotPassword' }"
+        class="inline-flex min-h-11 items-center self-start text-body-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:min-h-9"
+        >{{ t('login.forgot') }}</RouterLink
+      >
+      <p v-else class="text-body-sm text-on-surface-variant" data-testid="forgot-ask">
+        {{ t('login.forgotNoMail') }}
+      </p>
     </form>
     <template v-if="auth.oidc">
       <OrDivider v-if="auth.passwordLogin" />

@@ -58,7 +58,39 @@
     "title": "Sign in",
     "submit": "Sign in",
     "notLinkedNoPasswords": "No Inkpact account belongs to this login. Ask the administrator for an invite, or to help you link your account.",
-    "accountDeleted": "Your account is deleted."
+    "accountDeleted": "Your account is deleted.",
+    "forgot": "Forgot your password?",
+    "forgotNoMail": "Forgot your password? Ask whoever runs this server for a new one."
+  },
+  "forgot": {
+    "title": "Forgot your password",
+    "intro": "Enter the address of your account, and you get a link to choose a new one.",
+    "submit": "Send the link",
+    "asked": "If {email} has an account here, a mail with a link is on its way. It works once, for an hour at most.",
+    "nothing": "Nothing there after a few minutes? Look among the unwanted mail, and check the address. You get one mail in five minutes at most, and five in a day.",
+    "again": "Ask again",
+    "back": "Back to signing in",
+    "noMail": "This server sends no mail. Ask whoever runs it for a new password."
+  },
+  "reset": {
+    "title": "Choose a new password",
+    "signsOut": "You are signed out on every device, and sign in again with the new password.",
+    "submit": "Save the new password",
+    "done": "Your password is changed. You are signed out on every device.",
+    "noToken": "There is no link here to choose a password with. Open the link in the mail again, or ask for a new one.",
+    "askAgain": "Ask for a new link"
+  },
+  "confirmEmail": {
+    "title": "Confirm your new address",
+    "who": "You are signed in as {name}, with {email}. The address this link was sent to takes its place.",
+    "submit": "Use the new address",
+    "signIn": "Sign in first, to the account whose address changes. You come back here after that.",
+    "done": "Your address is {email} now. You sign in with it from now on.",
+    "notFound": "This link does not work for {name} ({email}). It works once, for an hour at most, and only the last one you asked for. It may also be for another account of yours.",
+    "noToken": "There is no link here. Open the link in the mail again, in this browser.",
+    "otherAccount": "Sign in with another account",
+    "home": "Go to your notes",
+    "settings": "Go to the settings"
   },
   "oidc": {
     "continue": "Continue with single sign-on",
@@ -220,7 +252,15 @@
     "account_not_found": "That account is not there any more.",
     "account_is_admin": "The administrator cannot be blocked or deleted.",
     "account_is_yours": "That is your own account. Sign out your other devices under Settings.",
-    "backup_running": "A backup is being made already."
+    "backup_running": "A backup is being made already.",
+    "mail_off": "This server sends no mail.",
+    "mail_busy": "Too many mails are waiting. Try again in a few minutes.",
+    "password_reset_not_found": "This link does not work any more. It works once, for an hour at most, and not after your password was changed.",
+    "account_is_blocked": "This person is blocked. Unblock them first.",
+    "email_unchanged": "This is your address already.",
+    "email_taken": "There is already an account with this address.",
+    "email_change_limit": "You asked for five changes in a day. Try again tomorrow.",
+    "time_zone_unknown": "The server does not know the time zone of this browser."
   },
   "shell": {
     "sidebar": "Navigation",
@@ -996,6 +1036,14 @@
         "password": "Your password",
         "confirm": "Delete my account for good",
         "deleting": "Deleting…"
+      },
+      "email": {
+        "title": "Address",
+        "now": "You sign in with {email}, and mails go there.",
+        "new": "New address",
+        "password": "Your password",
+        "submit": "Change address",
+        "sent": "A link is on its way to {email}. Open it within an hour, in a browser where you are signed in. Your address stays as it is until then."
       }
     },
     "history": {
@@ -1120,6 +1168,15 @@
       "unsupported": "This browser cannot show reminders.",
       "homeScreen": "On an iPhone or iPad, reminders work only in Inkpact added to the home screen: tap Share, then Add to Home Screen, and open it from there.",
       "blocked": "Notifications are blocked for Inkpact. Allow them in the browser’s settings, then open this screen again."
+    },
+    "mailReminders": {
+      "title": "Reminders by mail",
+      "description": "A mail to {email} when a to-do of yours is due. This is for your account, whichever device you use.",
+      "switch": "Send my reminders by mail",
+      "readable": "The mail has the title of the page in it. Unlike a notification, every mail server on the way can read that.",
+      "how": "The mails are in this language and time zone: {language}, {zone}.",
+      "useHere": "Use those of this browser: {language}, {zone}",
+      "loadFailed": "Whether you get reminders by mail could not be read."
     },
     "signIn": {
       "titleUnnamed": "Single sign-on",
@@ -1300,6 +1357,12 @@
       "other": "Something needs a look: {code}"
     },
     "mail": {
+      "test": "Send a test mail",
+      "sending": "Sending…",
+      "sent": "The mail server took it. Look whether it arrives at {email}.",
+      "notSent": "The test mail did not go out.",
+      "code": "The mail server’s code: {code}.",
+      "off": "No mail server is set, so nobody can get a new password or a reminder by mail. The guide for self-hosting says how to set one.",
       "reasons": {
         "unreachable": "The mail server cannot be reached. Check Mail__Host and Mail__Port.",
         "timeout": "The mail server did not answer in time. Check Mail__Host and Mail__Port.",
@@ -1365,7 +1428,10 @@
         "confirm": "Delete for good",
         "deleting": "Deleting…",
         "done": "The account of {name} is deleted."
-      }
+      },
+      "mailLink": "Mail a link for a new password",
+      "mailLinkFor": "Mail a link for a new password: {name}",
+      "linkMailed": "A link for a new password is on its way to {name}, at {email}."
     },
     "storage": {
       "title": "Storage",

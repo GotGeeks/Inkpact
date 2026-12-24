@@ -83,6 +83,22 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
         ],
       },
       { path: '/login', name: 'login', component: () => import('./pages/LoginPage.vue') },
+      {
+        path: '/forgot-password',
+        name: 'forgotPassword',
+        component: () => import('./pages/ForgotPasswordPage.vue'),
+      },
+      {
+        // The links in the mails (run 2.10): the token is in the fragment, as in a share link.
+        path: '/reset-password',
+        name: 'resetPassword',
+        component: () => import('./pages/ResetPasswordPage.vue'),
+      },
+      {
+        path: '/confirm-email',
+        name: 'confirmEmail',
+        component: () => import('./pages/ConfirmEmailPage.vue'),
+      },
       { path: '/setup', name: 'setup', component: () => import('./pages/SetupPage.vue') },
       {
         // An invite link (run 2.1): open to everyone, signed in or not, as the page says what to do in each case.
@@ -130,6 +146,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
     // A share link is the same for everyone, signed in or not, and online only: its pages say what to do in each case.
     if (to.name === 'link' || to.name === 'linkPage') return true
 
+    // So are the links in a mail. Sending someone on from here would put the token in the address of the next page, where the server
+    // sees it.
+    if (to.name === 'resetPassword' || to.name === 'confirmEmail') return true
+
     // The cached identity only selects a local partition. Offline routes never grant access to server operations.
     if (auth.offline) {
       return to.name === 'page' || to.name === 'offline'
@@ -144,7 +164,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
     }
 
     if (!auth.user) {
-      if (to.name === 'login' || to.name === 'invite') return true
+      if (to.name === 'login' || to.name === 'invite' || to.name === 'forgotPassword') return true
       // The setup page is closed once an account exists.
       return loginRoute(to.name === 'setup' ? undefined : to.fullPath)
     }

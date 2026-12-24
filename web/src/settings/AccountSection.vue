@@ -7,15 +7,17 @@ import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
 import { formatAgo } from '../relativeTime'
+import { useAccountMailStore } from '../stores/accountMail'
 import { useAuthStore, type CurrentUser } from '../stores/auth'
 import AccountStorage from './AccountStorage.vue'
 import DeleteAccount from './DeleteAccount.vue'
+import EmailForm from './EmailForm.vue'
 import PasswordForm from './PasswordForm.vue'
 import SignInSection from './SignInSection.vue'
 import { useDeviceName } from './useDeviceName'
 
 /**
- * The person's own account (run B.9): their display name, their password, and the browsers they are signed in on, any of
+ * The person's own account (run B.9): their display name, their address (run 2.10), their password, and the browsers they are signed in on, any of
  * which they can sign out from here; what their files take, and deleting the account (run 2.9c). This device is signed out from the account menu instead, which also clears what it kept for
  * offline use.
  */
@@ -30,6 +32,7 @@ interface SessionSummary {
 const { t, locale } = useI18n()
 const message = useErrorMessage()
 const auth = useAuthStore()
+const mail = useAccountMailStore()
 const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : 'unknown')
 
 // ---- the display name ---------------------------------------------------------------------------------------------------
@@ -89,6 +92,7 @@ async function load() {
 }
 
 onMounted(load)
+onMounted(() => mail.load())
 
 const others = computed(() => (sessions.value ?? []).filter((session) => !session.current))
 
@@ -195,6 +199,9 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
         <p v-if="nameSaved" role="status" class="text-body-sm">{{ t('settings.saved') }}</p>
       </div>
     </form>
+
+    <!-- The link to the new address goes by mail, and the password is asked. -->
+    <EmailForm v-if="hasPassword && mail.current?.available" />
 
     <!-- A new password signs the other devices out, so the list is read again. -->
     <PasswordForm v-if="hasPassword" @changed="afterPasswordChange" />

@@ -127,6 +127,8 @@ export interface ServerStatus {
   development: boolean
   update: { version: string; url: string } | null
   attention: Attention[]
+  /** Whether a mail server is set (run 2.10); not there on an older server. */
+  mail?: boolean
 }
 
 export interface AuditLine {

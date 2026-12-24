@@ -60,7 +60,7 @@ self.addEventListener('fetch', (event) => {
   )
     return
 
-  // The router's addresses, but not those that need the server anyway (an invite, a share link): a test compares the two.
+  // The router's addresses, but not those that need the server anyway (an invite, a share link, a link from a mail): a test compares the two.
   const appRoute =
     /^\/(?:$|p\/[^/]+\/?$|trash\/?$|tags(?:\/[^/]+)?\/?$|todos\/?$|settings\/?$|admin(?:\/(?:people|storage|backups|log))?\/?$|import\/joplin(?:\/[^/]+)?\/?$|login\/?$|setup\/?$|offline\/?$)/.test(
       url.pathname,

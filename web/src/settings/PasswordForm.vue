@@ -13,7 +13,7 @@ import { useAuthStore } from '../stores/auth'
  */
 const emit = defineEmits<{ changed: [] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const message = useErrorMessage()
 const auth = useAuthStore()
 
@@ -38,7 +38,7 @@ async function submit() {
   delete fieldErrors.currentPassword
   delete fieldErrors.newPassword
   try {
-    await api('POST', '/api/account/password', { ...form })
+    await api('POST', '/api/account/password', { ...form, language: locale.value })
     form.currentPassword = ''
     form.newPassword = ''
     changed.value = true

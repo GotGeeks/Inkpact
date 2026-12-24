@@ -23,6 +23,8 @@ export interface AuthState {
   oidc?: OidcProvider | null
   /** Whether a password signs anyone in; it does unless the server says it does not. */
   passwordLogin?: boolean
+  /** Whether a forgotten password can be replaced with a link by mail (run 2.10). */
+  passwordReset?: boolean
 }
 
 export interface SetupForm {
@@ -39,6 +41,7 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<CurrentUser | null>(null)
   const oidc = ref<OidcProvider | null>(null)
   const passwordLogin = ref(true)
+  const passwordReset = ref(false)
   const offline = ref(false)
   const offlineUserId = ref<string | null>(null)
   const offlineIdentityFailed = ref(false)
@@ -50,6 +53,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = state.user
     oidc.value = state.oidc ?? null
     passwordLogin.value = state.passwordLogin ?? true
+    passwordReset.value = state.passwordReset ?? false
     setCsrfToken(state.csrfToken)
     offlineIdentityFailed.value = !writeOfflineIdentity(state.user?.id ?? null)
     offlineUserId.value = null
@@ -93,6 +97,7 @@ export const useAuthStore = defineStore('auth', () => {
       csrfToken: null,
       oidc: oidc.value,
       passwordLogin: passwordLogin.value,
+      passwordReset: passwordReset.value,
     })
   }
 
@@ -122,6 +127,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     oidc,
     passwordLogin,
+    passwordReset,
     offline,
     offlineUserId,
     offlineIdentityFailed,

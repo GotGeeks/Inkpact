@@ -127,6 +127,30 @@ describe('navigation guard', () => {
     }
   })
 
+  it('opens the links in a mail for everyone, and never puts their token in another address', async () => {
+    for (const who of [signedOut, signedIn, freshInstall]) {
+      setActivePinia(createPinia())
+      router = createAppRouter(createMemoryHistory())
+      stubApi([state(who)])
+      expect((await go('/reset-password#a-token')).name).toBe('resetPassword')
+      expect((await go('/confirm-email#a-token')).name).toBe('confirmEmail')
+    }
+
+    setActivePinia(createPinia())
+    router = createAppRouter(createMemoryHistory())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+    expect((await go('/reset-password#a-token')).name).toBe('resetPassword')
+    expect((await go('/confirm-email#a-token')).name).toBe('confirmEmail')
+  })
+
+  it('opens the page for a forgotten password for someone who is not signed in', async () => {
+    stubApi([state(signedOut)])
+    expect((await go('/forgot-password')).name).toBe('forgotPassword')
+  })
+
   it('leaves a share link where it is when the server cannot be reached: it says so itself', async () => {
     vi.stubGlobal(
       'fetch',

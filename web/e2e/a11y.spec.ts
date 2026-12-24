@@ -151,12 +151,97 @@ test.describe('signed out', () => {
     await expect(page.getByRole('alert')).toBeVisible()
     await scan(page, testInfo, 'sign in with an error')
   })
+
+  test('a forgotten password: asking for a link, and choosing a new one with it', async ({
+    page,
+  }, testInfo) => {
+    // Answered here, so that it is the same on a server without mail.
+    await page.route('**/api/auth/state', async (route) => {
+      const answer = await route.fetch()
+      await route.fulfill({
+        response: answer,
+        json: { ...((await answer.json()) as object), passwordReset: true },
+      })
+    })
+    let code: string | null = 'email_invalid'
+    await page.route('**/api/auth/password-reset**', (route) =>
+      code
+        ? route.fulfill({ status: 400, json: { code, field: 'email' } })
+        : route.fulfill({ status: 204 }),
+    )
+    await page.goto('/forgot-password')
+    // From the keyboard: a pointer left on the button would be scanned in its hover state.
+    await page.getByRole('button', { name: 'Send the link' }).press('Enter')
+    await expect(page.getByLabel('Email')).toBeFocused()
+    await scan(page, testInfo, 'forgotten password with an error')
+    code = null
+    await page
+      .getByLabel('Email')
+      .fill('someone.with.a.long.address.indeed@a-long-name.example.com')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('forgot-asked')).toBeVisible()
+    await scan(page, testInfo, 'forgotten password, asked')
+
+    await page.goto(`/reset-password#${'A'.repeat(43)}`)
+    await expect(page.getByTestId('reset-form')).toBeVisible()
+    await scan(page, testInfo, 'new password')
+    await page.unroute('**/api/auth/password-reset**')
+    await page.route('**/api/auth/password-reset/complete', (route) =>
+      route.fulfill({ status: 404, json: { code: 'password_reset_not_found' } }),
+    )
+    await page.getByLabel('New password').fill('a whole new passphrase')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('reset-notFound')).toBeVisible()
+    await scan(page, testInfo, 'new password with an old link')
+
+    await page.goto(`/confirm-email#${'A'.repeat(43)}`)
+    await expect(page.getByTestId('confirm-sign-in')).toBeVisible()
+    await scan(page, testInfo, 'new address, not signed in')
+  })
 })
 
 test('the start page', async ({ page }, testInfo) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
   await scan(page, testInfo, 'start page')
+})
+
+test('the link to a new address, and one that does not work', async ({ page }, testInfo) => {
+  await page.route('**/api/account/email/confirm', (route) =>
+    route.fulfill({ status: 404, json: { code: 'email_change_not_found' } }),
+  )
+  await page.goto(`/confirm-email#${'A'.repeat(43)}`)
+  await expect(page.getByTestId('confirm-who')).toBeVisible()
+  await scan(page, testInfo, 'new address')
+  await page.getByRole('button', { name: 'Use the new address' }).press('Enter')
+  await expect(page.getByTestId('confirm-notFound')).toBeVisible()
+  await scan(page, testInfo, 'new address with an old link')
+})
+
+test('the settings for mail: another address, and reminders in another language', async ({
+  page,
+}, testInfo) => {
+  await page.route('**/api/account/mail', (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        reminders: true,
+        language: 'nl',
+        timeZone: 'America/Argentina/Buenos_Aires',
+      },
+    }),
+  )
+  await page.route('**/api/account/email/change', (route) => route.fulfill({ status: 204 }))
+  await page.goto('/settings')
+  await expect(page.getByTestId('mail-reminders-here')).toBeVisible()
+  const form = page.getByTestId('email-form')
+  await form
+    .getByLabel('New address')
+    .fill('someone.with.a.long.address.indeed@a-long-name.example')
+  await form.getByLabel('Your password').fill('a password')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('email-sent')).toBeVisible()
+  await scan(page, testInfo, 'settings with mail')
 })
 
 test('a cached page remains accessible while offline', async ({ page }, testInfo) => {
@@ -1065,6 +1150,7 @@ test('the administrator’s page: its link with a dot, and its four parts', asyn
   const answers: Record<string, unknown> = {
     status: {
       version: '0.15.0',
+      mail: true,
       development: false,
       update: { version: '0.16.0', url: 'https://github.com/GotGeeks/Inkpact/releases' },
       attention: [
