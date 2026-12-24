@@ -60,6 +60,9 @@ services:
       # Mail__Username: inkpact@example.org
       # Mail__Password: ${MAIL_PASSWORD:?Set MAIL_PASSWORD in .env}
       # Mail__From: Inkpact <inkpact@example.org>
+      # Numbers for your own Prometheus at /metrics, for whoever sends this token. Without it that address does not exist.
+      # Make one with: openssl rand -hex 32. See "Metrics" in docs/self-hosting.md.
+      # Metrics__Token: ${METRICS_TOKEN:?Set METRICS_TOKEN in .env}
     ports:
       - '${INKPACT_PORT:-8080}:8080'
     volumes:

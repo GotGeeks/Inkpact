@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tests.Testing;
 using Microsoft.Extensions.Logging;
@@ -169,7 +170,8 @@ public sealed class YjsSidecarTests : IAsyncLifetime
     public async Task A_call_over_its_timeout_kills_the_process_and_it_is_restarted()
     {
         var logger = new CapturingLogger<YjsSidecar>();
-        var sidecar = await StartRealAsync(options => options.DiffTimeout = TimeSpan.FromMilliseconds(30), logger);
+        var metrics = new ServerMetrics(new MetricsOptions());
+        var sidecar = await StartAsync(YjsSidecars.Create(options => options.DiffTimeout = TimeSpan.FromMilliseconds(30), logger, metrics));
         var before = sidecar.ProcessId!.Value;
         var fixture = YjsFixture.Load("tiptap-10k");
 
@@ -181,6 +183,8 @@ public sealed class YjsSidecarTests : IAsyncLifetime
         sidecar.ProcessId.ShouldNotBe(before, $"{thrown.Message} ({thrown.InnerException?.GetType().Name}: {thrown.InnerException?.Message})");
         IsRunning(before).ShouldBeFalse();
         logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("Killing the Yjs sidecar"));
+        metrics.SidecarFailures.Of("unavailable")!.Value.ShouldBe(1);
+        metrics.SidecarCalls.Of("diff")!.Counts.Sum().ShouldBe(1, "it took time, though it did not answer");
         // Other calls have their own, longer timeout.
         (await sidecar.CompactAsync(fixture.UpdateBytes.Take(10).ToList(), default)).StateFingerprint.ShouldNotBeEmpty();
     }

@@ -2,6 +2,7 @@ using FsCheck;
 using FsCheck.Fluent;
 using FsCheck.Xunit;
 using Inkpact.Api.Mail;
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Tests.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -39,7 +40,7 @@ public sealed class MailSenderTests : IAsyncDisposable
         }
 
         var options = MailOptions.From(new ConfigurationBuilder().AddInMemoryCollection(settings!).Build());
-        return new MailSender(options, TimeProvider.System, _log)
+        return new MailSender(options, TimeProvider.System, new ServerMetrics(new MetricsOptions()), _log)
         {
             CertificateCheck = trusted ? (_, certificate, _, _) => certificate!.GetCertHashString() == _server.Certificate.GetCertHashString() : null,
             TimeLimit = TimeSpan.FromSeconds(20),

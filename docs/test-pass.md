@@ -286,3 +286,7 @@ Runs 2.1 to 2.10 add their checks here.
 - **A reminder by mail** in the container on the Unraid box: at the right time in your own zone, with the date in your language. With both switches on, the notification and the mail both come, once.
 - **On the phone, from the mail app:** ask for a new password, open the link, choose one, sign in. The laptop is signed out. The link opens in the browser and not in the installed app: see whether that is clear enough.
 - **Another address:** change it to a second mailbox of yours. The link works only where you are signed in, the old mailbox hears of it, and "Forgot your password?" goes to the new one from then on.
+
+### 2.10: metrics (PR 4)
+
+- **Prometheus on the Unraid box,** set up from the guide alone, reads the numbers for a day of normal use. Put them next to the performance targets in `docs/architecture.md`: searching, opening a page, a change that goes on, memory when nobody works.

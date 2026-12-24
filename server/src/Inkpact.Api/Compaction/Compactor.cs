@@ -1,8 +1,10 @@
 using System.Data.Common;
+using System.Diagnostics;
 using Inkpact.Api.Account;
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Links;
+using Inkpact.Api.Metrics;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -50,6 +52,7 @@ public sealed class Compactor(
     CompactionFailures failures,
     CompactionOptions options,
     TimeProvider time,
+    ServerMetrics metrics,
     ILogger<Compactor> logger)
 {
     /// <summary>
@@ -82,6 +85,22 @@ public sealed class Compactor(
             .ToListAsync(cancellationToken)).Count == 1;
 
     public async Task<CompactionResult> CompactAsync(Guid pageId, CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            var result = await CompactOrSayWhyAsync(pageId, cancellationToken);
+            metrics.Compaction(result, started);
+            return result;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            metrics.Compaction(CompactionResult.Failed, started);
+            throw;
+        }
+    }
+
+    private async Task<CompactionResult> CompactOrSayWhyAsync(Guid pageId, CancellationToken cancellationToken)
     {
         try
         {

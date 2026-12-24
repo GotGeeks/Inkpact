@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Push;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -7,12 +8,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Inkpact.Api.Reminders;
 
 /// <summary>Reminders as web push (run 2.6), to every device where their person turned reminders on.</summary>
-public sealed class ReminderDelivery(IServiceScopeFactory scopes, PushSender sender, TimeProvider time, ILogger<ReminderDelivery> logger)
-    : ReminderRounds(scopes, time, logger)
+public sealed class ReminderDelivery(IServiceScopeFactory scopes, PushSender sender, TimeProvider time, ServerMetrics metrics, ILogger<ReminderDelivery> logger)
+    : ReminderRounds(scopes, time, metrics, logger)
 {
     private readonly TimeProvider _time = time;
 
-    protected override string Way => "push";
+    protected override string Way => ReminderWays.Push;
 
     protected override StateColumns Columns { get; } = new(nameof(Reminder.DeliveredAt), nameof(Reminder.Attempts), nameof(Reminder.NextAttemptAt));
 

@@ -33,6 +33,8 @@ services:
       Mail__Username: ${MAIL_USERNAME:-}
       Mail__Password: ${MAIL_PASSWORD:-}
       Mail__From: ${MAIL_FROM:-}
+      # Numbers for your own Prometheus at /metrics. Empty: there are none.
+      Metrics__Token: ${METRICS_TOKEN:-}
       # A dump of the database every day in /data/backups, and how many stay (0: all of them).
       Backup__Daily: ${BACKUP_DAILY:-true}
       Backup__Keep: ${BACKUP_KEEP:-7}

@@ -105,8 +105,8 @@ public static class HealthEndpoints
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder app)
     {
         // Is the process there? Reads nothing, so it answers while the database is down. Anonymous: the container's
-        // own check and a proxy call it without a session.
-        app.MapGet("/api/health", () => Results.Ok(new { status = ReadinessReport.Ok })).AllowAnonymous();
+        // own check and a proxy call it without a session. Not counted in the metrics: nobody waits for it.
+        app.MapGet("/api/health", () => Results.Ok(new { status = ReadinessReport.Ok })).AllowAnonymous().DisableHttpMetrics();
 
         // Can it do its work? Anonymous for the same callers; the answer is three words and says nothing else.
         app.MapGet("/api/health/ready", async (Readiness readiness, CancellationToken cancellationToken) =>
@@ -115,7 +115,7 @@ public static class HealthEndpoints
             return Results.Json(report, statusCode: report.Status == ReadinessReport.Unhealthy
                 ? StatusCodes.Status503ServiceUnavailable
                 : StatusCodes.Status200OK);
-        }).AllowAnonymous();
+        }).AllowAnonymous().DisableHttpMetrics();
         return app;
     }
 }

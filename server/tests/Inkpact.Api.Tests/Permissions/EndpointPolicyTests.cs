@@ -23,6 +23,7 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
     [
         "GET /api/health", // the container health check: is the process there
         "GET /api/health/ready", // can it do its work: three words (database, sidecar), cached for five seconds, nothing else about the server
+        "GET /metrics", // run 2.10: the metrics, for Prometheus: a 404 until Metrics__Token is set, and then only with that token
         "GET /api/auth/state", // says whether to show setup or login, and hands out the CSRF token
         "POST /api/auth/setup", // first-run account, protected by the setup code and closed afterwards
         "POST /api/auth/login", // throttled per address and per email

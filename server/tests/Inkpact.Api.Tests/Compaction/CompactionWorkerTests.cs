@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Tests.Crdt;
 using Inkpact.Api.Tests.Testing;
+using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,6 +81,45 @@ public class CompactionWorkerTests(PostgresFixture postgres, YjsSidecarFixture y
         (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(1, 0, 0, 0, false));
         (await ReadStoredAsync(large)).Snapshot.ShouldNotBeNull();
         (await ReadStoredAsync(small)).Snapshot.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task What_waits_is_counted_for_the_metrics_and_a_count_that_fails_does_not_stop_the_round()
+    {
+        var pageId = await AddPageAsync();
+        await AppendBulkAsync(pageId, Stream().Take(3));
+        Clock.Advance(Options.IdleAfter * 2);
+        Metrics.UpdatesWaiting = 99;
+
+        var log = new CapturingLogger<CompactionWorker>();
+        (await CreateWorker(logger: log, factory: new FailsFirst(Factory)).RunRoundAsync(default)).Compacted.ShouldBe(1);
+
+        Metrics.UpdatesWaiting.ShouldBeNull("not the number from before");
+        log.Entries.ShouldContain(e => e.Message.StartsWith("Counting the updates"));
+        await CreateWorker().RunRoundAsync(default);
+        Metrics.UpdatesWaiting.ShouldBe(0);
+
+        // Nobody can read it without a token, so nobody has to count.
+        var off = new ServerMetrics(new MetricsOptions());
+        await CreateWorker(metrics: off).RunRoundAsync(default);
+        off.UpdatesWaiting.ShouldBeNull();
+    }
+
+    /// <summary>A database that is away for one question.</summary>
+    private sealed class FailsFirst(IDbContextFactory<InkpactDbContext> inner) : IDbContextFactory<InkpactDbContext>
+    {
+        private bool _failed;
+
+        public InkpactDbContext CreateDbContext()
+        {
+            if (_failed)
+            {
+                return inner.CreateDbContext();
+            }
+
+            _failed = true;
+            throw new TimeoutException("the database is away");
+        }
     }
 
     [Fact]
@@ -252,6 +293,8 @@ public class CompactionWorkerTests(PostgresFixture postgres, YjsSidecarFixture y
         (await worker.RunRoundAsync(default)).ShouldBe(new CompactionRound(1, 0, 0, 1, false));
         (await ReadStoredAsync(first)).Snapshot.ShouldBeNull();
         (await ReadStoredAsync(second)).Snapshot.ShouldNotBeNull();
+        Metrics.Compactions.Of("failed")!.Value.ShouldBe(1);
+        Metrics.Compactions.Of("compacted")!.Value.ShouldBe(1);
 
         // It rests as long as a page Yjs cannot decode.
         Clock.Advance(Options.FailureBackoff - TimeSpan.FromSeconds(1));

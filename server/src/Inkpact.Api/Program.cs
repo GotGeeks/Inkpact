@@ -10,6 +10,7 @@ using Inkpact.Api.Export;
 using Inkpact.Api.Import;
 using Inkpact.Api.Links;
 using Inkpact.Api.Mail;
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Push;
@@ -80,6 +81,7 @@ builder.Services.AddVersions(builder.Configuration);
 builder.Services.AddPush(builder.Configuration);
 builder.Services.AddReminders(builder.Configuration);
 builder.Services.AddMail(builder.Configuration);
+builder.Services.AddInkpactMetrics(builder.Configuration);
 builder.Services.AddSingleton<PasswordResets>();
 
 var app = builder.Build();
@@ -148,6 +150,7 @@ app.UseAuthorization();
 // The health endpoints are anonymous, and say so explicitly.
 app.MapHealthEndpoints();
 app.MapVersionEndpoints();
+app.MapMetricsEndpoints();
 app.MapAuthEndpoints();
 app.MapPasswordResetEndpoints();
 app.MapAccountEndpoints();

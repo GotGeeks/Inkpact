@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Threading.RateLimiting;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.ShareLinks;
 using Inkpact.Data;
@@ -78,6 +80,7 @@ public sealed class SyncHub(
     SidecarOptions sidecarOptions,
     TimeProvider time,
     IHostApplicationLifetime lifetime,
+    ServerMetrics metrics,
     ILogger<SyncHub> logger)
 {
     private readonly ConcurrentDictionary<Guid, PageRoom> _rooms = new();
@@ -316,6 +319,7 @@ public sealed class SyncHub(
 
     private async Task HandleAsync(SyncConnection connection, byte[] message)
     {
+        var arrived = Stopwatch.GetTimestamp();
         // A phone that loses its network never closes its socket, so clients ping and give up on silence.
         if (message is [(byte)MessageType.Ping])
         {
@@ -327,7 +331,7 @@ public sealed class SyncHub(
         switch (frame.Type)
         {
             case MessageType.Subscribe:
-                await SubscribeAsync(connection, frame.PageId, frame.Payload);
+                await SubscribeAsync(connection, frame.PageId, frame.Payload, arrived);
                 break;
 
             case MessageType.Unsubscribe:
@@ -389,6 +393,7 @@ public sealed class SyncHub(
 
                     room.StoredBytes += length;
                     room.Broadcast(message, except: connection);
+                    metrics.UpdateStored(arrived);
                 }, connection.Aborted);
                 break;
 
@@ -429,7 +434,7 @@ public sealed class SyncHub(
     /// subscriber therefore gets each update exactly once: in the sync if it was stored before, live if after. The wait
     /// for the sidecar is under the lock on purpose, and bounded by its diff timeout.
     /// </summary>
-    private async Task SubscribeAsync(SyncConnection connection, Guid pageId, ReadOnlyMemory<byte> clientStateVector)
+    private async Task SubscribeAsync(SyncConnection connection, Guid pageId, ReadOnlyMemory<byte> clientStateVector, long arrived)
     {
         // Subscriptions the hub ended (run 2.1) are forgotten here, so that they do not count against the limit, and a page
         // subscribed to again reads the role anew.
@@ -465,6 +470,7 @@ public sealed class SyncHub(
             // Read under the lock, so it is the page's size right now.
             room.StoredBytes = content.Bytes;
             connection.Enqueue(await EncodeSyncAsync(pageId, clientStateVector, content, connection.Aborted));
+            metrics.PageOpened(arrived);
             if (room.Awareness.EncodeAll(forGuest: connection.LinkId is not null) is { } presence)
             {
                 connection.Enqueue(Frame.Encode(MessageType.Awareness, pageId, presence));

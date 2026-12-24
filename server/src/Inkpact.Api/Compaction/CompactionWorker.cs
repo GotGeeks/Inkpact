@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Inkpact.Api.Metrics;
 using Inkpact.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +20,7 @@ public sealed class CompactionWorker(
     ArchivePurge purge,
     CompactionOptions options,
     TimeProvider time,
+    ServerMetrics metrics,
     ILogger<CompactionWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromHours(24);
@@ -76,6 +78,7 @@ public sealed class CompactionWorker(
         int compacted = 0, skipped = 0, nothingToDo = 0, failed = 0, refused = 0;
         var unavailable = false;
 
+        await CountWaitingAsync(cancellationToken);
         var (candidates, asked) = await FindCandidatesAsync(cancellationToken);
         for (var next = 0; next < candidates.Count; next++)
         {
@@ -157,6 +160,29 @@ public sealed class CompactionWorker(
             {
                 requests.Request(pageId);
             }
+        }
+    }
+
+    /// <summary>
+    /// For the metrics, which ask the database nothing themselves. Unknown, and not the last number, when it cannot be counted; the
+    /// round goes on then, as compacting matters more than the number.
+    /// </summary>
+    private async Task CountWaitingAsync(CancellationToken cancellationToken)
+    {
+        if (!metrics.Enabled)
+        {
+            return;
+        }
+
+        metrics.UpdatesWaiting = null;
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            metrics.UpdatesWaiting = await db.PageUpdates.LongCountAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Counting the updates that wait for compaction failed; the metrics go without that number");
         }
     }
 

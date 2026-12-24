@@ -15,6 +15,7 @@ public static class YjsSidecarExtensions
             options,
             sp.GetRequiredService<IHostEnvironment>().ContentRootPath,
             sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<Metrics.ServerMetrics>(),
             sp.GetRequiredService<ILogger<YjsSidecar>>()));
         services.AddSingleton<IYjsCodec>(sp => sp.GetRequiredService<YjsSidecar>());
         services.AddHostedService(sp => sp.GetRequiredService<YjsSidecar>());

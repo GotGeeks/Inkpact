@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Inkpact.Api.Metrics;
 using Microsoft.Extensions.Hosting;
 
 namespace Inkpact.Api.Crdt;
@@ -12,7 +13,7 @@ namespace Inkpact.Api.Crdt;
 /// it: it starts in the background, and until it is up, or when Node is missing, calls fail with
 /// <see cref="YjsUnavailableException"/> and the callers fall back to the stored log.
 /// </summary>
-public sealed class YjsSidecar(SidecarOptions options, string contentRoot, TimeProvider time, ILogger<YjsSidecar> logger)
+public sealed class YjsSidecar(SidecarOptions options, string contentRoot, TimeProvider time, ServerMetrics metrics, ILogger<YjsSidecar> logger)
     : BackgroundService, IYjsCodec
 {
     private const string ProtocolVersion = "4";
@@ -40,6 +41,29 @@ public sealed class YjsSidecar(SidecarOptions options, string contentRoot, TimeP
 
     /// <summary>How many processes were started, successfully or not.</summary>
     internal int Starts => Volatile.Read(ref _starts);
+
+    /// <summary>The memory its process has in use; null when there is none.</summary>
+    internal long? MemoryBytes
+    {
+        get
+        {
+            if (Ready is not { } session)
+            {
+                return null;
+            }
+
+            try
+            {
+                using var process = Process.GetProcessById(session.ProcessId);
+                return process.WorkingSet64;
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // It ended a moment ago.
+                return null;
+            }
+        }
+    }
 
     internal void KillForTest() => Ready?.Kill("a test killed it");
 
@@ -137,12 +161,34 @@ public sealed class YjsSidecar(SidecarOptions options, string contentRoot, TimeP
     private static YjsUnavailableException Unexpected(byte[][] answer) =>
         new($"The Yjs sidecar answered with {answer.Length} parts, which this server does not expect");
 
-    private Task<byte[][]> CallAsync(
+    private async Task<byte[][]> CallAsync(
         SidecarOp op, IReadOnlyList<ReadOnlyMemory<byte>> parts, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        var session = Ready
-            ?? throw new YjsUnavailableException(options.Enabled ? "The Yjs sidecar is not running" : "The Yjs sidecar is disabled") { NotRunning = true };
-        return session.CallAsync(op, parts, timeout, cancellationToken);
+        if (Ready is not { } session)
+        {
+            metrics.SidecarUnavailable();
+            throw new YjsUnavailableException(options.Enabled ? "The Yjs sidecar is not running" : "The Yjs sidecar is disabled") { NotRunning = true };
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            var answer = await session.CallAsync(op, parts, timeout, cancellationToken);
+            metrics.SidecarCall(op, started);
+            return answer;
+        }
+        catch (YjsRejectedException)
+        {
+            metrics.SidecarCall(op, started);
+            metrics.SidecarRefused();
+            throw;
+        }
+        catch (YjsUnavailableException)
+        {
+            metrics.SidecarCall(op, started);
+            metrics.SidecarUnavailable();
+            throw;
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

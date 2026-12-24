@@ -1,4 +1,5 @@
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Metrics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,11 +11,11 @@ internal static class YjsSidecars
     public static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>The real sidecar, not started yet.</summary>
-    public static YjsSidecar Create(Action<SidecarOptions>? configure = null, ILogger<YjsSidecar>? logger = null)
+    public static YjsSidecar Create(Action<SidecarOptions>? configure = null, ILogger<YjsSidecar>? logger = null, ServerMetrics? metrics = null)
     {
         var options = new SidecarOptions { ScriptPath = SidecarFiles.ScriptPath };
         configure?.Invoke(options);
-        return new YjsSidecar(options, AppContext.BaseDirectory, TimeProvider.System, logger ?? NullLogger<YjsSidecar>.Instance);
+        return new YjsSidecar(options, AppContext.BaseDirectory, TimeProvider.System, metrics ?? new ServerMetrics(new MetricsOptions()), logger ?? NullLogger<YjsSidecar>.Instance);
     }
 
     /// <summary>A stand-in that misbehaves on purpose (Fixtures/sidecars), not started yet.</summary>
