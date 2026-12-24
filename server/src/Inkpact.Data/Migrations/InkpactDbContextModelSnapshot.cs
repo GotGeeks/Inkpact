@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224091639_AddDeletedAuthors";
+    public override string LastMigrationId => "20261224105423_AddQuota";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1577,6 +1577,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("password_hash");
 
+                b.Property<long?>("QuotaBytes")
+                    .HasColumnType("bigint")
+                    .HasColumnName("quota_bytes");
+
                 b.HasKey("Id")
                     .HasName("pk_users");
 
@@ -1594,6 +1598,8 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_users_administrator_not_blocked", "NOT (is_admin AND blocked_at IS NOT NULL)");
 
                         t.HasCheckConstraint("ck_users_oidc_issuer_and_subject", "(oidc_issuer IS NULL) = (oidc_subject IS NULL)");
+
+                        t.HasCheckConstraint("ck_users_quota_not_negative", "quota_bytes >= 0");
                     });
             });
 

@@ -326,9 +326,17 @@ A file added to a page is stored once per content (by its SHA-256), however ofte
 - **A dump keeps files too:** one of the daily dumps, or one made with **Back up now**, that is older than the moment a file became unused keeps it. The daily ones are gone after a week, but a dump you once made by hand can hold files for as long as it is there. Remove it when you want the room back.
 - **Leftovers** of uploads that were cut off are found as well. The app only ever removes files that it named itself, so anything else in the folder stays.
 
+**A limit on what one person's files take:** set `Storage__QuotaPerPerson` to a number of bytes (10 GB is `10737418240`). Without it, or with `0`, there is no limit.
+
+- **What counts** is every file in the workspaces that someone owns, whoever added it, with the trash, and each file once. Text and version history do not count.
+- **At the limit** a new file is refused, and nothing else: everyone can go on writing, and nothing is ever removed. Deleting pages for good makes room at once.
+- **An import** has to fit as a whole. If it does not, nothing is imported.
+
 ## Exporting everything
 
 **Account menu → Export everything** downloads a zip of every note you can read in the workspace, as Markdown files, with their pictures and files. It needs no Inkpact to read: open it in a text editor, Obsidian, or any tool that reads Markdown folders. A note is `Title.md` and the notes under it are in a folder with the same name beside it; pictures and files are in `_attachments`; links between notes are relative paths; and the title, dates, tags and to-do state of each note are at the top of its file. The `README.md` inside says the same.
+
+One person makes one export at a time, and the server makes three at the same time; `Export__MaxAtOnce` changes that number.
 
 This is a copy you can read, **not a replacement for the backup** above: it leaves out the trash, the edit history and accounts, and a note's tags and to-do state are text in its file, not something you can restore from it. Take one now and then, so that your notes are never only in a form that needs Inkpact.
 

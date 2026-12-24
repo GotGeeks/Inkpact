@@ -161,6 +161,8 @@ export default defineConfig({
             DataProtection__KeysDirectory: keysDirectory,
             Attachments__Directory: attachmentsDirectory,
             Import__Directory: importsDirectory,
+            // The specs that export run next to each other; the real limit is three at once.
+            Export__MaxAtOnce: '20',
             Sidecar__ScriptPath: sidecarScript,
             // Links and search follow compaction, which waits for two idle minutes: a few seconds here, so a spec that
             // needs a link in the index does not wait for minutes.

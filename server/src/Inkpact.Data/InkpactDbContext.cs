@@ -82,6 +82,7 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
                 table.HasCheckConstraint("ck_users_oidc_issuer_and_subject", "(oidc_issuer IS NULL) = (oidc_subject IS NULL)");
                 // Nobody could unblock them.
                 table.HasCheckConstraint("ck_users_administrator_not_blocked", "NOT (is_admin AND blocked_at IS NOT NULL)");
+                table.HasCheckConstraint("ck_users_quota_not_negative", "quota_bytes >= 0");
             });
             user.Property(u => u.Email).HasMaxLength(320).IsRequired();
             user.Property(u => u.NormalizedEmail).HasMaxLength(320).IsRequired();

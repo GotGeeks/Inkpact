@@ -30,6 +30,11 @@ services:
       # Trash__RetentionDays: 30
       # How many days a stored file stays after the last page that had it is gone (0: for good).
       # Attachments__KeepUnusedDays: 30
+      # How many bytes of files the workspaces of one person may hold (0: no limit). The administrator can give one person
+      # another limit. 10 GB is 10737418240.
+      # Storage__QuotaPerPerson: 0
+      # How many exports the server makes at the same time.
+      # Export__MaxAtOnce: 3
       # One JSON object per log entry, for a log collector (Loki, Graylog), instead of one readable line.
       # Logging__Console__FormatterName: json
       # Reminders by web push: an address the browsers' push services can reach you by (mailto: or https://). Without it,

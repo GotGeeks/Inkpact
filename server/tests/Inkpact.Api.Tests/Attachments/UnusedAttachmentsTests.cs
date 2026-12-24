@@ -351,7 +351,7 @@ public class UnusedAttachmentsTests(PostgresFixture postgres) : FilesInUseHarnes
     private async Task<IReadOnlyDictionary<Guid, Guid>> AdoptAsync(Guid page, params Guid[] files)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<AttachmentService>().AdoptAsync(page, UserId, files);
+        return (await scope.ServiceProvider.GetRequiredService<AttachmentService>().AdoptAsync(page, UserId, files)).Ids;
     }
 
     [Fact]

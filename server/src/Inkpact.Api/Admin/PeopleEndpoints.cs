@@ -1,4 +1,5 @@
 using Inkpact.Api.Account;
+using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Sync;
@@ -11,13 +12,18 @@ namespace Inkpact.Api.Admin;
 /// <summary>
 /// An account as the administrator sees it. <c>LastSeenAt</c>: when one of the devices that are signed in was last used, or
 /// else the last login that is still in the security log. <c>Devices</c>: how many are signed in. <c>Workspaces</c>: how many
-/// they own; which ones is theirs to know.
+/// they own; which ones is theirs to know. <c>QuotaBytes</c>: their own limit on files (run 2.9c), 0 for none and null for everyone's.
 /// </summary>
 public sealed record AccountSummary(
     Guid Id, string DisplayName, string Email, bool IsAdmin, DateTimeOffset CreatedAt, DateTimeOffset? LastSeenAt,
-    bool HasPassword, bool Linked, int Devices, int Workspaces, DateTimeOffset? BlockedAt);
+    bool HasPassword, bool Linked, int Devices, int Workspaces, DateTimeOffset? BlockedAt, long? QuotaBytes);
 
-public sealed record AccountList(IReadOnlyList<AccountSummary> People);
+/// <param name="People">Everyone.</param>
+/// <param name="QuotaPerPerson">The limit on files for whoever has none of their own, in bytes; 0 for none.</param>
+public sealed record AccountList(IReadOnlyList<AccountSummary> People, long QuotaPerPerson);
+
+/// <summary>Someone's own limit on files, in bytes: 0 is none, and null (or nothing) is everyone's.</summary>
+public sealed record QuotaChange(long? Bytes);
 
 /// <summary>
 /// The accounts on this server, for the administrator (run 2.9): who there is, signing someone out everywhere, blocking, and
@@ -36,13 +42,14 @@ public static class PeopleEndpoints
         people.MapPost("/{userId}/sign-out", SignOut);
         people.MapPost("/{userId}/block", Block);
         people.MapPost("/{userId}/unblock", Unblock);
+        people.MapPut("/{userId}/quota", SetQuota);
         people.MapGet("/{userId}/deletion", PreviewDeletion);
         people.MapDelete("/{userId}", Delete);
         return app;
     }
 
     /// <summary>All of them: only the administrator brings in someone new, so there are never many.</summary>
-    private static async Task<IResult> List(InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> List(InkpactDbContext db, StorageOptions storage, TimeProvider time, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         var people = await db.Users.AsNoTracking()
@@ -61,9 +68,10 @@ public static class PeopleEndpoints
                 u.OidcIssuer != null,
                 db.Sessions.Count(s => s.UserId == u.Id && s.ExpiresAt > now),
                 db.Workspaces.Count(w => w.OwnerId == u.Id),
-                u.BlockedAt))
+                u.BlockedAt,
+                u.QuotaBytes))
             .ToListAsync(cancellationToken);
-        return Results.Ok(new AccountList(people));
+        return Results.Ok(new AccountList(people, storage.QuotaPerPerson));
     }
 
     /// <summary>
@@ -180,6 +188,23 @@ public static class PeopleEndpoints
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Gives someone a limit of their own (run 2.9c), the administrator included. It may be less than what they have: nothing is
+    /// removed for it, and they add no files until there is room.
+    /// </summary>
+    private static async Task<IResult> SetQuota(string userId, QuotaChange request, InkpactDbContext db, CancellationToken cancellationToken)
+    {
+        if (request.Bytes < 0)
+        {
+            return ApiResults.Error(StatusCodes.Status400BadRequest, "quota_invalid", "bytes");
+        }
+
+        return Guid.TryParse(userId, out var id)
+            && await db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(set => set.SetProperty(u => u.QuotaBytes, request.Bytes), cancellationToken) == 1
+                ? Results.NoContent()
+                : NotFound();
     }
 
     /// <summary>What goes with the account, in numbers only: which workspaces someone has is theirs to know.</summary>

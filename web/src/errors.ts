@@ -154,6 +154,8 @@ export function useErrorMessage() {
         return t('errors.discard_failed')
       case 'export_unavailable':
         return t('errors.export_unavailable')
+      case 'export_busy':
+        return t('errors.export_busy')
       case 'title_invalid':
         return t('errors.title_invalid')
       case 'parent_invalid':
@@ -194,6 +196,10 @@ export function useErrorMessage() {
         return t('errors.too_many_pages')
       case 'attachment_too_large':
         return t('errors.attachment_too_large')
+      case 'quota_reached':
+        return t('errors.quota_reached')
+      case 'quota_invalid':
+        return t('errors.quota_invalid')
       case 'attachment_empty':
         return t('errors.attachment_empty')
       case 'attachment_not_added':
@@ -220,6 +226,8 @@ export function useErrorMessage() {
         return t('errors.sidecar_unavailable')
       case 'import_failed':
         return t('errors.import_failed')
+      case 'import_no_room':
+        return t('errors.import_no_room')
       case 'interrupted':
         return t('errors.interrupted')
       case 'workspace_missing':

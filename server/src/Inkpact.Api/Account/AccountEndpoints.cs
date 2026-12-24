@@ -1,3 +1,4 @@
+using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
@@ -26,6 +27,9 @@ public sealed record SessionsEnded(int Ended);
 /// <summary>The person's password, to delete their account (run 2.9c).</summary>
 public sealed record AccountDelete(string? Password);
 
+/// <summary>The bytes of the files in the workspaces someone owns, whoever added them, and how many it may be (run 2.9c); null for no limit.</summary>
+public sealed record AccountStorage(long Files, long? Limit);
+
 public sealed record PasswordChange(string? CurrentPassword, string? NewPassword);
 
 /// <summary>
@@ -46,6 +50,7 @@ public static class AccountEndpoints
         group.MapPost("/sessions/sign-out-others", EndOtherSessions);
         // The same per-address limit as login and setup: a stolen session must not be a faster way to guess the password.
         group.MapPost("/password", ChangePassword).RequireRateLimiting(ThrottleOptions.RateLimitPolicy);
+        group.MapGet("/storage", Storage);
         group.MapGet("/deletion", PreviewDeletion);
         group.MapPost("/delete", Delete).RequireRateLimiting(ThrottleOptions.RateLimitPolicy);
         return app;
@@ -228,6 +233,13 @@ public static class AccountEndpoints
 
         sessionEvents.AllSessionsEndedExcept(userId, current);
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> Storage(HttpContext http, InkpactDbContext db, FileQuota quota, CancellationToken cancellationToken)
+    {
+        var userId = http.UserId();
+        var own = await db.Users.Where(u => u.Id == userId).Select(u => u.QuotaBytes).SingleOrDefaultAsync(cancellationToken);
+        return Results.Ok(new AccountStorage(await FileQuota.UsedAsync(db, userId, cancellationToken), quota.LimitOf(own)));
     }
 
     /// <summary>What goes with the account and what stays, for the question before it is deleted (run 2.9c).</summary>

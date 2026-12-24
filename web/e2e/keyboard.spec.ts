@@ -149,7 +149,7 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   await page.keyboard.type('Written without a mouse')
   await expect(body).toContainText('Written without a mouse')
 
-  // 7. The export from the account menu starts a download.
+  // 7. The export from the account menu starts a download. No other spec exports as the administrator: one at a time.
   const account = page.getByRole('button', { name: /account menu$/ })
   await tabTo(page, account)
   await page.keyboard.press('Enter')

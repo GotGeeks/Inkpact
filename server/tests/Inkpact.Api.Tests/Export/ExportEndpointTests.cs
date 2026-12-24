@@ -42,14 +42,14 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
         NpgsqlConnection.ClearAllPools();
     }
 
-    private async Task StartAsync(IYjsCodec? codec = null, bool sidecar = false)
+    private async Task StartAsync(IYjsCodec? codec = null, bool sidecar = false, IReadOnlyDictionary<string, string>? settings = null)
     {
         if (_factory is not null)
         {
             await _factory.DisposeAsync();
         }
 
-        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), codec: sidecar ? null : codec ?? new JsonCodec(), sidecar: sidecar);
+        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), codec: sidecar ? null : codec ?? new JsonCodec(), sidecar: sidecar, settings: settings);
         _owner = await _factory.SignedInClientAsync();
         if (sidecar)
         {
@@ -674,8 +674,12 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
         /// <summary>What happens during the read with this number, from 1.</summary>
         public (int Call, Func<Task> Action)? During { get; init; }
 
+        /// <summary>What happens during every read, with what is read.</summary>
+        public Func<IReadOnlyList<byte[]>, Task>? Each { get; init; }
+
         public async Task<YjsRead> ReadAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken)
         {
+            await (Each?.Invoke(inputs) ?? Task.CompletedTask);
             var call = Interlocked.Increment(ref _calls);
             if (Down || (DownAfter is { } limit && call > limit))
             {
