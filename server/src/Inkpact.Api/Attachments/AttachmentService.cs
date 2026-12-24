@@ -19,23 +19,48 @@ public sealed class AttachmentService(
     IAttachmentStore store,
     StoredFiles files,
     AttachmentOptions options,
+    FileQuota quota,
     IPermissionService permissions,
     TimeProvider time,
     ILogger<AttachmentService> logger)
 {
     /// <summary>
     /// Stores the content and adds it to the page under the given name. Null when the file is empty. Throws
-    /// <see cref="FileTooLargeException"/> when it is over the limit. The caller has checked the role on the page.
+    /// <see cref="FileTooLargeException"/> when it is over the limit, and <see cref="QuotaReachedException"/> when the owner of the
+    /// workspace has no room for it (run 2.9c). <paramref name="announced"/>: the size that was said beforehand, to refuse a file
+    /// before it is sent. The caller has checked the role on the page.
     /// </summary>
-    public async Task<AttachmentDto?> AddAsync(Guid pageId, Guid? userId, string? fileName, Stream content, CancellationToken cancellationToken = default)
+    public async Task<AttachmentDto?> AddAsync(
+        Guid pageId, Guid? userId, string? fileName, Stream content, long? announced = null, CancellationToken cancellationToken = default)
     {
-        if (await StoreAsync(pageId, userId, fileName, content, cancellationToken) is not { } attachment)
+        // A page that is gone has no workspace: then the row that refers to it is refused below, as it always was.
+        var workspaceId = await db.Pages.Where(p => p.Id == pageId).Select(p => p.WorkspaceId).SingleOrDefaultAsync(cancellationToken);
+        if (announced is { } size && !await quota.MayFitAsync(db, workspaceId, size, cancellationToken))
+        {
+            throw new QuotaReachedException();
+        }
+
+        var attachment = await StoreAsync(pageId, userId, fileName, content, cancellationToken, async file =>
+        {
+            if (!await quota.FitsNowAsync(db, workspaceId, new FileContent(file.Sha256, file.Size), cancellationToken))
+            {
+                throw new QuotaReachedException();
+            }
+        });
+        if (attachment is null)
         {
             return null;
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if ((await quota.AdmitAsync(db, workspaceId, [new FileContent(attachment.Sha256, attachment.Size)], cancellationToken)).Count > 0)
+        {
+            throw new QuotaReachedException();
+        }
+
         db.Attachments.Add(attachment);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return AttachmentDto.From(attachment);
     }
 
@@ -44,9 +69,10 @@ public sealed class AttachmentService(
     /// writes the row in a transaction of its own (the import, which stores the files before it takes the workspace's
     /// lock). Null when the file is empty; throws <see cref="FileTooLargeException"/> when it is over the limit.
     /// </summary>
-    public async Task<Attachment?> StoreAsync(Guid pageId, Guid? userId, string? fileName, Stream content, CancellationToken cancellationToken = default)
+    public async Task<Attachment?> StoreAsync(
+        Guid pageId, Guid? userId, string? fileName, Stream content, CancellationToken cancellationToken = default, Func<StoredFile, Task>? refuse = null)
     {
-        var stored = await files.AddAsync(content, options.MaxFileSize, cancellationToken);
+        var stored = await files.AddAsync(content, options.MaxFileSize, cancellationToken, refuse);
         if (stored.Size == 0)
         {
             return null;
@@ -71,11 +97,12 @@ public sealed class AttachmentService(
     /// <summary>
     /// Gives the page a row of its own for each attachment id that came with something pasted or dropped into it (run 2.3),
     /// and answers which id to use instead of each. An id that is on this page answers itself; one the person may read on
-    /// another page gets a new row here, with the same stored file (no new file, no new quota), once: asking again finds
-    /// it. An id that is unknown, or on a page the person may not read, is left out, so the answer does not say which.
+    /// another page gets a new row here, with the same stored file, once: asking again finds
+    /// it. An id that is unknown, or on a page the person may not read, is left out, so the answer does not say which. One that the
+    /// owner of the workspace has no room for (run 2.9c: it does not count for them yet) is left out too, and named.
     /// The caller has checked the editor role on <paramref name="pageId"/>.
     /// </summary>
-    public async Task<IReadOnlyDictionary<Guid, Guid>> AdoptAsync(
+    public async Task<(IReadOnlyDictionary<Guid, Guid> Ids, IReadOnlyList<Guid> NoRoom)> AdoptAsync(
         Guid pageId, Guid userId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
     {
         // Two requests for the same id at once meet the unique index: once more, and the second finds the first's row.
@@ -92,7 +119,7 @@ public sealed class AttachmentService(
         }
     }
 
-    private async Task<IReadOnlyDictionary<Guid, Guid>> TryAdoptAsync(
+    private async Task<(IReadOnlyDictionary<Guid, Guid> Ids, IReadOnlyList<Guid> NoRoom)> TryAdoptAsync(
         Guid pageId, Guid userId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         var wanted = ids.Distinct().ToList();
@@ -105,7 +132,8 @@ public sealed class AttachmentService(
         var readable = new Dictionary<Guid, bool>();
         var added = new List<Attachment>();
         var now = time.GetUtcNow();
-        foreach (var source in found)
+        // In the order they were asked for: that is what goes first when not everything fits.
+        foreach (var source in found.OrderBy(a => wanted.IndexOf(a.Id)))
         {
             if (source.PageId == pageId)
             {
@@ -149,16 +177,28 @@ public sealed class AttachmentService(
             }
         }
 
+        var noRoom = new List<Guid>();
         if (added.Count > 0)
         {
+            var workspaceId = await db.Pages.Where(p => p.Id == pageId).Select(p => p.WorkspaceId).SingleOrDefaultAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var refused = await quota.AdmitAsync(db, workspaceId, [.. added.Select(a => new FileContent(a.Sha256, a.Size))], cancellationToken);
+            foreach (var file in added.Where(a => refused.Contains(a.Sha256)))
+            {
+                noRoom.Add(file.AdoptedFromId!.Value);
+                answer.Remove(file.AdoptedFromId.Value);
+            }
+
+            added.RemoveAll(a => refused.Contains(a.Sha256));
             db.Attachments.AddRange(added);
             await db.SaveChangesAsync(cancellationToken);
-            logger.LogInformation("Page {PageId} adopted {Count} attachments from other pages", pageId, added.Count);
+            await transaction.CommitAsync(cancellationToken);
+            logger.LogInformation("Page {PageId} adopted {Count} attachments from other pages; {NoRoom} did not fit", pageId, added.Count, noRoom.Count);
         }
 
         await UseAgainAsync(answer, cancellationToken);
 
-        return answer;
+        return (answer, noRoom);
     }
 
     /// <summary>

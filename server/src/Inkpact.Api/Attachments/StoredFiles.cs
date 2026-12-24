@@ -43,9 +43,10 @@ public sealed class StoredFiles(
 
     /// <summary>
     /// Stores the content, unless it is there already. The caller gives a page a row for it soon after. Throws
-    /// <see cref="FileTooLargeException"/> when it is over <paramref name="maxSize"/>; an empty file is not stored.
+    /// <see cref="FileTooLargeException"/> when it is over <paramref name="maxSize"/>; an empty file is not stored. What
+    /// <paramref name="refuse"/> throws, once the content is known, leaves nothing in the store.
     /// </summary>
-    public async Task<StoredFile> AddAsync(Stream content, long maxSize, CancellationToken cancellationToken = default)
+    public async Task<StoredFile> AddAsync(Stream content, long maxSize, CancellationToken cancellationToken = default, Func<StoredFile, Task>? refuse = null)
     {
         // Before the lock: an upload can take minutes.
         using var received = await store.ReceiveAsync(content, maxSize, cancellationToken);
@@ -53,6 +54,11 @@ public sealed class StoredFiles(
         if (file.Size == 0)
         {
             return file;
+        }
+
+        if (refuse is not null)
+        {
+            await refuse(file);
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);

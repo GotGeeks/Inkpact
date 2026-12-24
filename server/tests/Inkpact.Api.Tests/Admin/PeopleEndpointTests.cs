@@ -73,6 +73,7 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
             {
                 "GET" => client.GetAsync(path),
                 "DELETE" => client.DeleteJsonAsync(path),
+                "PUT" => client.PutJsonAsync(path, new { }),
                 _ => client.PostJsonAsync(path),
             };
 

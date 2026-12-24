@@ -32,6 +32,9 @@ services:
       Trash__RetentionDays: ${TRASH_RETENTION_DAYS:-30}
       # How many days a stored file stays after the last page that had it is gone (0: for good).
       Attachments__KeepUnusedDays: ${ATTACHMENTS_KEEP_UNUSED_DAYS:-30}
+      # How many bytes of files the workspaces of one person may hold (0: no limit), and how many exports run at the same time.
+      Storage__QuotaPerPerson: ${STORAGE_QUOTA_PER_PERSON:-0}
+      Export__MaxAtOnce: ${EXPORT_MAX_AT_ONCE:-3}
     ports:
       - '${INKPACT_PORT:-8080}:8080'
     volumes:

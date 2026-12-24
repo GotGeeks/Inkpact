@@ -12,8 +12,11 @@ public sealed record AttachmentLimits(long MaxFileSize);
 /// <summary>The ids that came with a paste or a drop into a page.</summary>
 public sealed record AdoptRequest(List<Guid>? Ids);
 
-/// <summary>For each id that could be used on the page, the id to use there (see <see cref="AttachmentService.AdoptAsync"/>).</summary>
-public sealed record AdoptedAttachments(Dictionary<Guid, Guid> Ids);
+/// <summary>
+/// For each id that could be used on the page, the id to use there (see <see cref="AttachmentService.AdoptAsync"/>). <c>NoRoom</c>:
+/// the ids that were left out because the owner of the workspace has no room for them.
+/// </summary>
+public sealed record AdoptedAttachments(Dictionary<Guid, Guid> Ids, IReadOnlyList<Guid> NoRoom);
 
 /// <summary>
 /// Files on pages. Uploading needs the editor role on the page, downloading the viewer role on the page the file was
@@ -38,6 +41,15 @@ public static class AttachmentEndpoints
                 "Attachments:LookEvery must be positive, Attachments:FirstLookAfter not negative, and both no longer than the timer supports.");
         }
 
+        var storage = new StorageOptions();
+        config.GetSection(StorageOptions.SectionName).Bind(storage);
+        if (storage.QuotaPerPerson < 0)
+        {
+            throw new InvalidOperationException($"Storage:QuotaPerPerson is {storage.QuotaPerPerson}, but must be 0 (no limit) or a number of bytes.");
+        }
+
+        services.AddSingleton(storage);
+        services.AddSingleton<FileQuota>();
         services.AddSingleton(options);
         services.AddSingleton<IAttachmentStore>(_ => new LocalAttachmentStore(options));
         services.AddSingleton<StoredFiles>();
@@ -103,11 +115,15 @@ public static class AttachmentEndpoints
         AttachmentDto? added;
         try
         {
-            added = await attachments.AddAsync(pageId, userId, name, http.Request.Body, cancellationToken);
+            added = await attachments.AddAsync(pageId, userId, name, http.Request.Body, http.Request.ContentLength, cancellationToken);
         }
         catch (FileTooLargeException)
         {
             return TooLarge();
+        }
+        catch (QuotaReachedException)
+        {
+            return ApiResults.Error(StatusCodes.Status409Conflict, "quota_reached");
         }
         catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
@@ -130,8 +146,8 @@ public static class AttachmentEndpoints
             return ApiResults.Error(StatusCodes.Status400BadRequest, "attachment_ids_invalid", "ids");
         }
 
-        var adopted = await attachments.AdoptAsync(pageId, http.UserId(), ids, cancellationToken);
-        return Results.Ok(new AdoptedAttachments(adopted.ToDictionary(pair => pair.Key, pair => pair.Value)));
+        var (adopted, noRoom) = await attachments.AdoptAsync(pageId, http.UserId(), ids, cancellationToken);
+        return Results.Ok(new AdoptedAttachments(adopted.ToDictionary(pair => pair.Key, pair => pair.Value), noRoom));
     }
 
     internal static async Task<IResult> Download(Guid attachmentId, HttpContext http, AttachmentService attachments, CancellationToken cancellationToken)

@@ -247,6 +247,28 @@
     Mask="false">30</Config>
 
   <Config
+    Name="Room for files per person"
+    Target="Storage__QuotaPerPerson"
+    Default="0"
+    Mode=""
+    Description="How many bytes of files the workspaces of one person may hold together. 0 is no limit. 10 GB is 10737418240. The administrator can give one person another limit."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">0</Config>
+
+  <Config
+    Name="Exports at the same time"
+    Target="Export__MaxAtOnce"
+    Default="3"
+    Mode=""
+    Description="How many exports the server makes at the same time. One person makes one at a time."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">3</Config>
+
+  <Config
     Name="Log format"
     Target="Logging__Console__FormatterName"
     Default="simple"

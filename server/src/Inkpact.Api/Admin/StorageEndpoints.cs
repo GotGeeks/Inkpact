@@ -13,9 +13,9 @@ public sealed record WorkspaceUse(WorkspaceRef Workspace, int Pages, long Files,
 /// <summary>
 /// What the workspaces that someone owns hold together. A file that is in two of them counts once here, so <c>Files</c> can be
 /// less than what their workspaces add up to; and one that two people have counts for both, so the people can add up to more than
-/// the server's total.
+/// the server's total. <c>Limit</c>: how large <c>Files</c> may get (run 2.9c); null when there is no limit.
 /// </summary>
-public sealed record PersonUse(PersonRef Person, int Pages, long Files, long Versions, IReadOnlyList<WorkspaceUse> Workspaces);
+public sealed record PersonUse(PersonRef Person, int Pages, long Files, long Versions, long? Limit, IReadOnlyList<WorkspaceUse> Workspaces);
 
 /// <summary>
 /// The stored files that no page has any more (run 2.9b), not counted in the rest. The first goes on <c>From</c> and the last on
@@ -55,12 +55,12 @@ public static class StorageEndpoints
     /// </summary>
     private static async Task<IResult> Storage(
         HttpContext http, InkpactDbContext db, IPermissionService permissions, ServerFolders folders, DumpFolder dumps, AttachmentOptions attachments,
-        TimeProvider time, CancellationToken cancellationToken)
+        FileQuota quota, TimeProvider time, CancellationToken cancellationToken)
     {
         var database = await db.Database.SqlQuery<long>($"""SELECT pg_database_size(current_database()) AS "Value" """).SingleAsync(cancellationToken);
         var total = await db.Attachments.Select(a => new { a.Sha256, a.Size }).Distinct().SumAsync(f => f.Size, cancellationToken);
 
-        var people = await db.Users.AsNoTracking().Select(u => new PersonRef(u.Id, u.DisplayName)).ToListAsync(cancellationToken);
+        var people = await db.Users.AsNoTracking().Select(u => new { Person = new PersonRef(u.Id, u.DisplayName), u.QuotaBytes }).ToListAsync(cancellationToken);
         var workspaces = await db.Workspaces.AsNoTracking().Select(w => new { w.Id, w.OwnerId }).ToListAsync(cancellationToken);
         var pages = await db.Pages.GroupBy(p => p.WorkspaceId).Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
@@ -77,8 +77,9 @@ public static class StorageEndpoints
         var names = await SeenNames.LoadAsync(db, permissions, http.UserId(), workspaces.Select(w => w.Id), [], cancellationToken);
 
         var owned = workspaces.ToLookup(w => w.OwnerId, w => w.Id);
-        var uses = people.Select(person =>
+        var uses = people.Select(one =>
             {
+                var person = one.Person;
                 // A workspace made after the names were read is left for the next look.
                 var theirs = owned[person.Id]
                     .Where(id => names.Workspace(id) is not null)
@@ -87,7 +88,8 @@ public static class StorageEndpoints
                     .OrderByDescending(w => w.Files + w.Versions).ThenByDescending(w => w.Pages).ThenBy(w => w.Workspace.Id)
                     .ToList();
                 return new PersonUse(
-                    person, theirs.Sum(w => w.Pages), filesOfOwner.GetValueOrDefault(person.Id), theirs.Sum(w => w.Versions), theirs);
+                    person, theirs.Sum(w => w.Pages), filesOfOwner.GetValueOrDefault(person.Id), theirs.Sum(w => w.Versions),
+                    quota.LimitOf(one.QuotaBytes), theirs);
             })
             .OrderByDescending(p => p.Files + p.Versions).ThenBy(p => p.Person.DisplayName).ThenBy(p => p.Person.Id)
             .ToList();

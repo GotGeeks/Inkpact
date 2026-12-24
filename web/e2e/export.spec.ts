@@ -1,10 +1,17 @@
 import { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
-import type { Download, Page } from '@playwright/test'
+import type { Browser, Download, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseLanguage, closeDrawer, createPageNamed, openUserMenu } from './helpers'
+import { chooseLanguage, closeDrawer, createPageNamed, openUserMenu, secondPerson } from './helpers'
 
 const unique = () => `Export ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+/** Somebody new for each test: a person exports once at a time, and the specs run next to each other. */
+function exporter(browser: Browser, admin: Page, testInfo: TestInfo) {
+  const stamp = Math.random().toString(36).slice(2, 8)
+  const email = `exporter-${testInfo.project.name}-${Date.now().toString(36)}-${stamp}@example.com`
+  return secondPerson(browser, admin, 'Exporter', email)
+}
 
 /** From the account menu, the way a person gets there. On a phone the menu is in the drawer. */
 async function takeExport(page: Page, label: string): Promise<Download> {
@@ -20,7 +27,11 @@ async function bytesOf(download: Download) {
   return readFile(await download.path())
 }
 
-test('the account menu downloads the library as a zip that is whole', async ({ page }) => {
+test('the account menu downloads the library as a zip that is whole', async ({
+  page: admin,
+  browser,
+}, testInfo) => {
+  const { page, leave } = await exporter(browser, admin, testInfo)
   const title = unique()
   await page.goto('/')
   await createPageNamed(page, title)
@@ -36,9 +47,11 @@ test('the account menu downloads the library as a zip that is whole', async ({ p
   // Names are stored uncompressed.
   expect(zip.includes(Buffer.from(`${title}.md`))).toBe(true)
   expect(zip.includes(Buffer.from('README.md'))).toBe(true)
+  await leave()
 })
 
-test('the export is offered in Dutch', async ({ page }) => {
+test('the export is offered in Dutch', async ({ page: admin, browser }, testInfo) => {
+  const { page, leave } = await exporter(browser, admin, testInfo)
   await page.goto('/')
   await chooseLanguage(page, 'Nederlands')
 
@@ -47,4 +60,5 @@ test('the export is offered in Dutch', async ({ page }) => {
   expect(download.suggestedFilename()).toMatch(/\.zip$/)
   const zip = await bytesOf(download)
   expect(zip.includes(Buffer.from('README.md'))).toBe(true)
+  await leave()
 })

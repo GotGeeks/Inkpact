@@ -14,7 +14,22 @@ public static class ExportEndpoints
     /// <summary>The export cannot be made now (the sidecar does not answer); the client says so in the person's language.</summary>
     public const string Unavailable = "export_unavailable";
 
-    public static IServiceCollection AddExport(this IServiceCollection services) => services.AddScoped<ExportService>();
+    /// <summary>The person has an export running, or as many run as the server makes at once (run 2.9c).</summary>
+    public const string Busy = "export_busy";
+
+    public static IServiceCollection AddExport(this IServiceCollection services, IConfiguration config)
+    {
+        var options = new ExportOptions();
+        config.GetSection(ExportOptions.SectionName).Bind(options);
+        if (options.MaxAtOnce < 1)
+        {
+            throw new InvalidOperationException($"Export:MaxAtOnce is {options.MaxAtOnce}, but must be at least 1.");
+        }
+
+        services.AddSingleton(options);
+        services.AddSingleton<ExportSlots>();
+        return services.AddScoped<ExportService>();
+    }
 
     public static IEndpointRouteBuilder MapExportEndpoints(this IEndpointRouteBuilder app)
     {
@@ -27,21 +42,38 @@ public static class ExportEndpoints
     /// Asked by the client right before the download, which is a plain link the app cannot read the answer of: a session that
     /// ended or a sidecar that is down become a message here, as a code the client translates.
     /// </summary>
-    private static async Task<IResult> Check(ExportService export, CancellationToken cancellationToken) =>
-        await export.CanExportAsync(cancellationToken)
+    private static async Task<IResult> Check(HttpContext http, ExportService export, ExportSlots slots, CancellationToken cancellationToken)
+    {
+        if (!slots.IsFree(http.UserId()))
+        {
+            return NoPlace();
+        }
+
+        return await export.CanExportAsync(cancellationToken)
             ? Results.NoContent()
             : Results.Json(new ApiError(Unavailable), statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    private static IResult NoPlace() => ApiResults.Error(StatusCodes.Status429TooManyRequests, Busy);
 
     private static async Task<IResult> Export(
         Guid workspaceId,
         string? lang,
         HttpContext http,
         ExportService export,
+        ExportSlots slots,
         IAuditLog audit,
         ILogger<ExportService> logger,
         CancellationToken cancellationToken)
     {
-        Guid? userId = http.UserId();
+        var userId = http.UserId();
+        // Until the last byte has left, or the download ended in any other way. One that hangs is ended by Kestrel, which cuts a
+        // connection that takes the answer too slowly.
+        using var slot = slots.TryTake(userId);
+        if (slot is null)
+        {
+            return NoPlace();
+        }
 
         async Task<Stream> StartAsync(string fileName, CancellationToken token)
         {

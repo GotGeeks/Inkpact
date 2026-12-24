@@ -44,5 +44,11 @@ public class User
     /// </summary>
     public DateTimeOffset? BlockedAt { get; set; }
 
+    /// <summary>
+    /// How many bytes of files the workspaces of this person may hold (run 2.9c), set by the administrator: 0 is no limit, and null is
+    /// what holds for everyone.
+    /// </summary>
+    public long? QuotaBytes { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 }

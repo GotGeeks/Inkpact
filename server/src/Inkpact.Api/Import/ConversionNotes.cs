@@ -67,6 +67,9 @@ public static class NoteCodes
     /// <summary>The item is larger than the importer reads (<see cref="JexArchive.MaxItemSize"/>), or a note whose text is larger than a file may be (so it cannot be kept as one either); it was skipped.</summary>
     public const string ItemTooLarge = "item_too_large";
 
+    /// <summary>The note is too large for a page, and the owner of the workspace has no room for it as a file (run 2.9c); it was skipped.</summary>
+    public const string NoRoom = "no_room";
+
     /// <summary>A file the note uses is larger than an attachment may be; it is not in the note. Detail: its name.</summary>
     public const string ResourceTooLarge = "resource_too_large";
 

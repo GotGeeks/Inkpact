@@ -91,6 +91,9 @@ public sealed class ImportCounts
 
     public int Failed { get; set; }
 
+    /// <summary>How many bytes of room were missing for the files of the export (run 2.9c). Then nothing was imported.</summary>
+    public long MissingBytes { get; set; }
+
     /// <summary>Lines left out of the report because it is full.</summary>
     public int Unlisted { get; set; }
 }

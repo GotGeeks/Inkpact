@@ -60,6 +60,8 @@ public sealed partial class ImportRunner(
     Compactor compactor,
     SyncOptions syncOptions,
     ImportOptions options,
+    AttachmentOptions attachmentOptions,
+    FileQuota quota,
     TimeProvider time,
     ILogger<ImportRunner> logger)
 {
@@ -124,6 +126,9 @@ public sealed partial class ImportRunner(
         /// (<see cref="StoredFiles.JustAdded"/>).
         /// </summary>
         public Dictionary<string, Attachment> Stored { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The files there is room kept for, by their hash (run 2.9c); null when there was no limit as the import began.</summary>
+        public IReadOnlyDictionary<string, long>? Reserved { get; set; }
 
         public JexIndex Index { get; set; } = null!;
 
@@ -223,6 +228,10 @@ public sealed partial class ImportRunner(
             error = "import_failed";
             logger.LogError(e, "Import {ImportId} failed", importId);
         }
+        finally
+        {
+            quota.Release(importId);
+        }
 
         // The file must be gone before the end is written: the end is what the person and the tests read as "done".
         await DeleteFileAsync(run.Path);
@@ -284,6 +293,7 @@ public sealed partial class ImportRunner(
         }
 
         await LoadExistingAsync(run, cancellationToken);
+        await ReserveRoomAsync(run, cancellationToken);
 
         run.Total = run.Index.Tags.Count + run.Plan.Steps.Count + run.Plan.Skipped.Count + run.Index.Oversized.Count;
         await FlushAsync(run, cancellationToken);
@@ -439,11 +449,11 @@ public sealed partial class ImportRunner(
             SkipUnderDeleted(run, kind, id, title);
             run.ConsecutiveFailures = 0;
         }
-        catch (NoteTooLargeException)
+        catch (NoteNotKeptException e)
         {
             // Larger than a file may be: there is nothing to keep it in. The item stays as it was, and says why.
             run.Counts.Skipped++;
-            AddEntry(run, new ReportEntry(kind, id, ShortTitle(title), ReportStatus.Skipped, [new ConversionNote(NoteCodes.ItemTooLarge)]));
+            AddEntry(run, new ReportEntry(kind, id, ShortTitle(title), ReportStatus.Skipped, [new ConversionNote(e.Code)]));
             run.ConsecutiveFailures = 0;
         }
         catch (YjsRejectedException e)
@@ -759,7 +769,7 @@ public sealed partial class ImportRunner(
         // is left in the store without a row.
         if (bodyBytes > options.MaxNoteTextBytes && bodyBytes > scope.ServiceProvider.GetRequiredService<AttachmentOptions>().MaxFileSize)
         {
-            throw new NoteTooLargeException();
+            throw new NoteNotKeptException(NoteCodes.ItemTooLarge);
         }
 
         // The page's own copy of each file the note uses, stored before the note is converted: the conversion only ever
@@ -915,7 +925,7 @@ public sealed partial class ImportRunner(
             }
             catch (FileTooLargeException)
             {
-                throw new NoteTooLargeException();
+                throw new NoteNotKeptException(NoteCodes.ItemTooLarge);
             }
 
             bodyFile.ExternalSourceType = SourceType;
@@ -934,12 +944,18 @@ public sealed partial class ImportRunner(
 
         var converted = new ConvertedContent(PmNode.Doc(blocks), [new ConversionNote(NoteCodes.StoredAsFile)]);
         var built = await MakeUpdateAsync(note, converted, current, added, retired, cancellationToken)
-            ?? throw new NoteTooLargeException();
+            ?? throw new NoteNotKeptException(NoteCodes.ItemTooLarge);
         return built with { FileText = NoteFileText.Of(body, note.IsHtml) };
     }
 
-    /// <summary>A note that cannot be kept even as a file (its body is larger than a file may be, or the page of files would be too large to open): skipped.</summary>
-    private sealed class NoteTooLargeException : Exception;
+    /// <summary>
+    /// A note that cannot be kept even as a file, with the reason for the report: its body is larger than a file may be, the page of
+    /// files would be too large to open, or there is no room for that file (run 2.9c). It is skipped.
+    /// </summary>
+    private sealed class NoteNotKeptException(string code) : Exception
+    {
+        public string Code { get; } = code;
+    }
 
     /// <summary>
     /// Whether a file of the export has the bytes of the page's earlier row for it: known when this run stored it already,
@@ -1058,6 +1074,7 @@ public sealed partial class ImportRunner(
         var files = built.NewFiles;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await AdmitAsync(run, db, files, cancellationToken);
         await LockAsync(run, db, cancellationToken);
         await RequireParentAsync(db, parentPage, cancellationToken);
         await ForgetDeletedAsync(run, db, note.Id, cancellationToken);
@@ -1167,7 +1184,7 @@ public sealed partial class ImportRunner(
         var text = Encoding.UTF8.GetString(bytes);
         var hash = ContentHashOf(run, note, bytes, text);
         var outdated = existing.ConverterVersion < ImportOptions.ConverterVersion;
-        if (existing.HasBase && hash == existing.ContentHash && !outdated)
+        if (IsUnchanged(existing, hash))
         {
             // Nothing at all changed in Joplin, neither the note nor a file it uses: not even parsed, so a library that did
             // not change is quick.
@@ -1189,7 +1206,7 @@ public sealed partial class ImportRunner(
             baseInfo = BaseOf(run, note, CleanTitle(note.Title, new ConversionNotes()), contentKey) with { TagIds = null };
         }
 
-        var changedInJoplin = baseInfo?.ContentKey is { } known ? known != contentKey : fileHash != existing.ContentHash;
+        var changedInJoplin = IsContentChanged(existing, baseInfo, fileHash, contentKey);
         var contentToDo = changedInJoplin || outdated;
 
         // The fields first: title, place, to-do fields and tags. The hash moves only when nothing more is to be done to the
@@ -1222,7 +1239,7 @@ public sealed partial class ImportRunner(
         {
             await ReplaceContentAsync(run, note, item.Body, existing, row, fields, baseInfo, contentKey, hashToStore, changedInJoplin, cancellationToken);
         }
-        catch (NoteTooLargeException)
+        catch (NoteNotKeptException e)
         {
             // Too large to keep even as a file: the page's content stays, what the field step took stays taken, and the line
             // says both. The hash does not move, so the next import tries the content again.
@@ -1237,9 +1254,20 @@ public sealed partial class ImportRunner(
 
             AddEntry(
                 run,
-                new ReportEntry("note", note.Id, ShortTitle(note.Title), fields.Taken ? ReportStatus.Updated : ReportStatus.Skipped, [.. fields.Reasons, new ConversionNote(NoteCodes.ItemTooLarge)], existing.InkpactId));
+                new ReportEntry("note", note.Id, ShortTitle(note.Title), fields.Taken ? ReportStatus.Updated : ReportStatus.Skipped, [.. fields.Reasons, new ConversionNote(e.Code)], existing.InkpactId));
         }
     }
+
+    /// <summary>Whether an earlier import left nothing to do for an item with this hash.</summary>
+    private static bool IsUnchanged(ExistingItem existing, string hash) =>
+        existing.HasBase && hash == existing.ContentHash && existing.ConverterVersion >= ImportOptions.ConverterVersion;
+
+    /// <summary>
+    /// Whether the note's text or a file it uses changed in Joplin since it was last imported, and not only its title, place, to-do
+    /// fields or tags. An item without a base (run 1.15) has the hash of the note's file.
+    /// </summary>
+    private static bool IsContentChanged(ExistingItem existing, ImportBase? baseInfo, string fileHash, string contentKey) =>
+        baseInfo?.ContentKey is { } known ? known != contentKey : fileHash != existing.ContentHash;
 
     /// <summary>
     /// The content step of a note imported before: compared with the page, then replaced, or a conflict copy made, or left as
@@ -1458,6 +1486,7 @@ public sealed partial class ImportRunner(
         var written = await hub.PublishAsync(pageId, built.Update, built.StateVector, async token =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(token);
+            await AdmitAsync(run, db, built.NewFiles, token);
             // The tree's own lock, so the page cannot be put in the trash between this look and the write.
             await LockAsync(run, db, token);
             if (!await tree.IsLiveAsync(pageId, token))
@@ -1587,6 +1616,7 @@ public sealed partial class ImportRunner(
         var copyTitle = CopyTitleOf(run, title);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await AdmitAsync(run, db, built.NewFiles, cancellationToken);
         await LockAsync(run, db, cancellationToken);
         var original = await db.Pages.AsNoTracking()
             .Where(p => p.Id == existing.InkpactId)

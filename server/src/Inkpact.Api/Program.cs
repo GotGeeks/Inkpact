@@ -70,7 +70,7 @@ builder.Services.AddSync(builder.Configuration);
 builder.Services.AddAttachments(builder.Configuration);
 builder.Services.AddShareLinks(builder.Configuration);
 builder.Services.AddImport(builder.Configuration);
-builder.Services.AddExport();
+builder.Services.AddExport(builder.Configuration);
 builder.Services.AddHealth();
 builder.Services.AddSingleton<IDiskSpace, DiskSpace>();
 builder.Services.AddSingleton<ServerFolders>();
