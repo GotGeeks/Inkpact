@@ -10,6 +10,7 @@ import {
   state,
   stubApi,
 } from '../testing/helpers'
+import { useAuthStore } from '../stores/auth'
 import LoginPage from './LoginPage.vue'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -44,6 +45,16 @@ describe('LoginPage', () => {
       required: '',
     })
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('says that the account is gone, right after the person deleted it', async () => {
+    stubApi([state(signedOut)])
+    const { wrapper } = await mountAt(LoginPage, '/login')
+    expect(wrapper.find('[data-testid="account-deleted"]').exists()).toBe(false)
+
+    useAuthStore().accountDeleted = true
+    await flushPromises()
+    expect(wrapper.get('[data-testid="account-deleted"]').text()).toBe('Your account is deleted.')
   })
 
   it('is in Dutch when the language is Dutch', async () => {

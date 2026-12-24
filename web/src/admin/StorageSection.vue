@@ -79,10 +79,12 @@ const unusedText = computed(() => {
   return parts.join(' ')
 })
 
-const useText = (use: Use) =>
+const useText = (use: Use, limit: number | null = null) =>
   [
     t('admin.storage.pages', { n: number.value.format(use.pages) }, use.pages),
-    t('admin.storage.filesOf', { size: size(use.files) }),
+    limit === null
+      ? t('admin.storage.filesOf', { size: size(use.files) })
+      : t('admin.storage.filesOfLimit', { size: size(use.files), limit: size(limit) }),
     t('admin.storage.versionsOf', { size: size(use.versions) }),
   ].join(' · ')
 
@@ -136,7 +138,14 @@ function refusedText(line: RefusedChanges): string {
             data-testid="person-use"
           >
             <p class="text-body-lg wrap-anywhere">{{ use.person.displayName }}</p>
-            <p class="text-body-sm text-on-surface-variant">{{ useText(use) }}</p>
+            <p class="text-body-sm text-on-surface-variant">{{ useText(use, use.limit) }}</p>
+            <p
+              v-if="use.limit !== null && use.files >= use.limit"
+              class="text-body-sm text-error"
+              data-testid="person-full"
+            >
+              {{ t('admin.storage.full') }}
+            </p>
             <!-- With one workspace it would say the same again. -->
             <ul
               v-if="use.workspaces.length > 1"

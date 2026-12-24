@@ -22,6 +22,7 @@ const use: StorageUse = {
   people: [
     {
       person: robin,
+      limit: null,
       pages: 1300,
       files: 3_000_000_000,
       versions: 5_000_000,
@@ -37,6 +38,7 @@ const use: StorageUse = {
     },
     {
       person: jos,
+      limit: null,
       pages: 0,
       files: 400_000_000,
       versions: 0,
@@ -66,6 +68,30 @@ async function open(routes: Route[], locale: Locale = 'en') {
     part.wrapper.findAll('[data-testid="refused-line"]').map((row) => words(row.text()))
   return { ...part, total, people, lines }
 }
+
+describe('the limit on files', () => {
+  it('stands beside what someone uses, and says when it is reached', async () => {
+    const [first, second] = use.people
+    const { people, wrapper } = await open([
+      get('/api/admin/storage', {
+        ...use,
+        people: [
+          { ...first!, limit: 5_000_000_000 },
+          { ...second!, limit: 400_000_000 },
+        ],
+      }),
+      none,
+    ])
+
+    expect(people()[0]).toContain('files 3 GB of at most 5 GB')
+    expect(people()[0]).not.toContain('The limit is reached')
+    // Of each workspace only what it takes: the limit is for all of them together.
+    expect(people()[0]!.match(/at most/g)).toHaveLength(1)
+    expect(people()[1]).toContain('files 400 MB of at most 400 MB')
+    expect(people()[1]).toContain('The limit is reached: no new files.')
+    expect(wrapper.findAll('[data-testid="person-full"]')).toHaveLength(1)
+  })
+})
 
 describe('the files that no page has any more', () => {
   const DAY = 24 * 60 * 60 * 1000

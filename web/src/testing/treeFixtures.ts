@@ -158,6 +158,7 @@ export function fakeTree(
   let members = [...(initial.members ?? [memberJos(initial.role ?? 'owner')])]
   let membersAnswer: Response | null = null
   let left = false
+  let handedOver = false
   const writes: { method: string; path: string; body: Record<string, unknown> }[] = []
   const searches: string[] = []
   const backlinks = new Map<string, BacklinksAnswer | Response>(
@@ -218,7 +219,16 @@ export function fakeTree(
         return jsonResponse(200, [
           ...(left
             ? []
-            : [{ ...workspace, role: initial.role === undefined ? 'owner' : initial.role }]),
+            : [
+                {
+                  ...workspace,
+                  role: handedOver
+                    ? ('editor' as const)
+                    : initial.role === undefined
+                      ? 'owner'
+                      : initial.role,
+                },
+              ]),
           ...[...others.values()].map((other) => other.summary),
         ])
       if (path === `/api/workspaces/${workspace.id}/members`)
@@ -355,6 +365,7 @@ export function fakeTree(
           createdAt: '2026-12-12T10:00:00Z',
           expiresAt,
           invitedBy: 'Jos',
+          counts: true,
         },
       ]
       return jsonResponse(200, { id, url: `http://inkpact:8080/invite/token-${id}`, expiresAt })
@@ -393,6 +404,23 @@ export function fakeTree(
       }
       others.set(summary.id, { summary, pages: [], shares: [] })
       return jsonResponse(201, summary)
+    }
+    // Handing over (run 2.9c): the member becomes the owner, and Jos an editor, in the list of workspaces too.
+    if (path === `/api/workspaces/${workspace.id}/owner` && method === 'POST') {
+      if (!members.some((item) => item.userId === body.userId))
+        return jsonResponse(404, { code: 'member_not_found' })
+      members = members.map((item) => ({
+        ...item,
+        role: item.userId === body.userId ? 'owner' : item.you ? 'editor' : item.role,
+      }))
+      handedOver = true
+      return new Response(null, { status: 204 })
+    }
+    if (path === `/api/workspaces/${workspace.id}` && method === 'DELETE') {
+      if (body.name !== workspace.name)
+        return jsonResponse(400, { code: 'workspace_name_wrong', field: 'name' })
+      left = true
+      return new Response(null, { status: 204 })
     }
     const renamed = /^\/api\/workspaces\/([^/]+)$/.exec(path)
     if (renamed && method === 'PATCH') {

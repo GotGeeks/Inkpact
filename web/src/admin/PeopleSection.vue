@@ -6,22 +6,27 @@ import AppButton from '../components/AppButton.vue'
 import { useErrorMessage } from '../errors'
 import { formatAgo } from '../relativeTime'
 import { useAuthStore } from '../stores/auth'
+import { formatFileSize } from '../fileSize'
+import DeletePerson from './DeletePerson.vue'
 import LoadFailed from './LoadFailed.vue'
-import type { Account } from './types'
+import PersonQuota from './PersonQuota.vue'
+import type { Account, People } from './types'
 import { codeOf, useAdminRead } from './useAdminRead'
 
 /**
  * Everyone with an account (run 2.9, decisions 3 and 4). Signing someone out and blocking them ask first, in place;
- * unblocking gives back what blocking took, and does not.
+ * unblocking gives back what blocking took, and does not. Deleting someone and their limit on files (run 2.9c) are forms of
+ * their own in the row.
  */
 const { t, locale } = useI18n()
 const message = useErrorMessage()
 const auth = useAuthStore()
-const { data, error, load } = useAdminRead<{ people: Account[] }>('/api/admin/people')
+const { data, error, load } = useAdminRead<People>('/api/admin/people')
 
 type Action = 'sign-out' | 'block'
+type Question = Action | 'quota' | 'delete'
 /** What is being asked about, and of whom. */
-const confirming = ref<{ id: string; action: Action } | null>(null)
+const confirming = ref<{ id: string; action: Question } | null>(null)
 const busy = ref(false)
 const done = ref<string | null>(null)
 const actionError = ref<string | null>(null)
@@ -51,9 +56,21 @@ const counts = (person: Account) =>
     t('admin.people.workspaces', { n: number.value.format(person.workspaces) }, person.workspaces),
   ].join(' · ')
 
-const isAsking = (person: Account) => confirming.value?.id === person.id
+/** The limit on their files, when there is one or they are the exception to it. */
+function limitOf(person: Account): string | null {
+  const everyone = data.value?.quotaPerPerson ?? 0
+  const size = (bytes: number) => formatFileSize(bytes, locale.value)
+  if (person.quotaBytes === null)
+    return everyone > 0 ? t('admin.people.limit', { size: size(everyone) }) : null
+  if (person.quotaBytes > 0) return t('admin.people.limitOwn', { size: size(person.quotaBytes) })
+  return everyone > 0 ? t('admin.people.limitNone') : null
+}
 
-async function ask(person: Account, action: Action) {
+/** What is being asked about this person, if anything. */
+const asked = (person: Account) =>
+  confirming.value?.id === person.id ? confirming.value.action : null
+
+async function ask(person: Account, action: Question) {
   done.value = null
   actionError.value = null
   confirming.value = { id: person.id, action }
@@ -62,10 +79,10 @@ async function ask(person: Account, action: Action) {
 }
 
 async function cancel() {
-  const asked = confirming.value
+  const was = confirming.value
   confirming.value = null
   await nextTick()
-  if (asked) document.getElementById(`${asked.action}-${asked.id}`)?.focus()
+  if (was) document.getElementById(`${was.action}-${was.id}`)?.focus()
 }
 
 async function act(person: Account, action: Action | 'unblock') {
@@ -83,7 +100,16 @@ async function act(person: Account, action: Action | 'unblock') {
   } finally {
     busy.value = false
   }
-  // The list changes under the person's hands: the focus goes to its heading rather than to the page.
+  await afterChange()
+}
+
+async function finished(text: string) {
+  done.value = text
+  await afterChange()
+}
+
+/** The list changes under the person's hands: the focus goes to its heading rather than to the page. */
+async function afterChange() {
   confirming.value = null
   await load()
   await nextTick()
@@ -131,9 +157,16 @@ const badge =
           <p class="text-body-sm text-on-surface-variant">{{ seen(person) }}</p>
           <p class="text-body-sm text-on-surface-variant">{{ signsInWith(person) }}</p>
           <p class="text-body-sm text-on-surface-variant">{{ counts(person) }}</p>
+          <p
+            v-if="limitOf(person)"
+            class="text-body-sm text-on-surface-variant"
+            data-testid="person-limit"
+          >
+            {{ limitOf(person) }}
+          </p>
 
           <div
-            v-if="isAsking(person)"
+            v-if="asked(person) === 'block' || asked(person) === 'sign-out'"
             role="group"
             :aria-labelledby="`confirm-${person.id}`"
             class="flex flex-col gap-space-sm"
@@ -153,7 +186,7 @@ const badge =
               <AppButton
                 variant="primary"
                 :disabled="busy"
-                @click="act(person, confirming!.action)"
+                @click="act(person, asked(person) === 'block' ? 'block' : 'sign-out')"
               >
                 {{
                   confirming?.action === 'block'
@@ -164,15 +197,36 @@ const badge =
               <AppButton :disabled="busy" @click="cancel">{{ t('settings.cancel') }}</AppButton>
             </div>
           </div>
-          <div v-else-if="person.id !== auth.user?.id" class="flex flex-wrap gap-space-sm">
+          <PersonQuota
+            v-else-if="asked(person) === 'quota'"
+            :person="person"
+            :quota-per-person="data.quotaPerPerson"
+            @saved="finished(t('admin.people.quota.saved', { name: person.displayName }))"
+            @cancel="cancel"
+          />
+          <DeletePerson
+            v-else-if="asked(person) === 'delete'"
+            :person="person"
+            @deleted="finished(t('admin.people.delete.done', { name: person.displayName }))"
+            @cancel="cancel"
+          />
+          <div v-else class="flex flex-wrap gap-space-sm">
             <AppButton
-              v-if="person.devices > 0"
+              v-if="person.id !== auth.user?.id && person.devices > 0"
               :id="`sign-out-${person.id}`"
               :disabled="busy"
               :aria-label="t('admin.people.signOutFor', { name: person.displayName })"
               @click="ask(person, 'sign-out')"
             >
               {{ t('admin.people.signOut') }}
+            </AppButton>
+            <AppButton
+              :id="`quota-${person.id}`"
+              :disabled="busy"
+              :aria-label="t('admin.people.quota.startFor', { name: person.displayName })"
+              @click="ask(person, 'quota')"
+            >
+              {{ t('admin.people.quota.start') }}
             </AppButton>
             <template v-if="!person.isAdmin">
               <AppButton
@@ -191,6 +245,14 @@ const badge =
                 @click="ask(person, 'block')"
               >
                 {{ t('admin.people.block') }}
+              </AppButton>
+              <AppButton
+                :id="`delete-${person.id}`"
+                :disabled="busy"
+                :aria-label="t('admin.people.delete.startFor', { name: person.displayName })"
+                @click="ask(person, 'delete')"
+              >
+                {{ t('admin.people.delete.start') }}
               </AppButton>
             </template>
           </div>

@@ -65,11 +65,17 @@ public static class AttachmentEndpoints
         // browser as a reset connection rather than as the 413.
         app.MapGet("/api/attachments/limits", (AttachmentOptions options) => Results.Ok(new AttachmentLimits(options.MaxFileSize)))
             .RequireAuthorization(Policies.SignedIn);
+        // And for the same reason it asks whether a large one fits in what the owner of the workspace may store.
+        app.MapGet("/api/pages/{pageId}/attachments/room", HasRoom).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/attachments", Upload).RequirePageRole(WorkspaceRole.Editor).AcceptsFileUpload();
         app.MapPost("/api/pages/{pageId}/attachments/adopt", Adopt).RequirePageRole(WorkspaceRole.Editor);
         app.MapGet("/api/attachments/{attachmentId}", Download).RequireAttachmentRole(WorkspaceRole.Viewer).ServesUserFile();
         return app;
     }
+
+    /// <summary>Whether a file of this size could be let in now, as the upload itself asks first; also for a guest of a share link.</summary>
+    internal static async Task<IResult> HasRoom(Guid pageId, long size, AttachmentService attachments, CancellationToken cancellationToken) =>
+        await attachments.MayFitAsync(pageId, size, cancellationToken) ? Results.NoContent() : NoRoom();
 
     /// <summary>The raw file is the body; its name is in the query, as headers cannot carry every name a file can have.</summary>
     private static Task<IResult> Upload(
@@ -123,7 +129,7 @@ public static class AttachmentEndpoints
         }
         catch (QuotaReachedException)
         {
-            return ApiResults.Error(StatusCodes.Status409Conflict, "quota_reached");
+            return NoRoom();
         }
         catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
@@ -174,6 +180,8 @@ public static class AttachmentEndpoints
             entityTag: new EntityTagHeaderValue($"\"{attachment.Sha256}\""),
             enableRangeProcessing: true);
     }
+
+    private static IResult NoRoom() => ApiResults.Error(StatusCodes.Status409Conflict, "quota_reached");
 
     private static IResult TooLarge() => ApiResults.Error(StatusCodes.Status413PayloadTooLarge, "attachment_too_large");
 

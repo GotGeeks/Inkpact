@@ -107,6 +107,13 @@ watch(
     if (state === 'synced') everSynced.value = true
   },
 )
+/** The limit on files is the owner's (run 2.9c): they can make room, and anyone else can only ask them to. */
+function uploadErrorCode(error: unknown): string {
+  const code = error instanceof ApiError ? error.code : 'unknown'
+  return code === 'quota_reached' && !guest && tree.openRoles[props.pageId] === 'owner'
+    ? 'quota_reached_own'
+    : code
+}
 /** A page whose state is this large may be slow to open and to edit (run 1.16d): an imported note is where one comes from. */
 const LARGE_PAGE_BYTES = 5 * 1024 * 1024
 /** The size of the page as the server sent it the first time (the sync client counts it), so the document is not encoded again. */
@@ -369,7 +376,7 @@ const editor = useEditor({
       onError: (error) =>
         notifications.post({
           type: 'error',
-          code: error instanceof ApiError ? error.code : 'unknown',
+          code: uploadErrorCode(error),
         }),
       onBusyChange: (count) => (uploading.value = count),
     },
@@ -382,6 +389,7 @@ const editor = useEditor({
             sync.connection === 'open'
               ? adoptAttachmentIds(props.pageId, ids)
               : Promise.reject(new ApiError(0, 'offline_upload')),
+          onNoRoom: () => notifications.post({ type: 'error', code: 'paste_no_room' }),
         },
   }),
   editable: editable.value,

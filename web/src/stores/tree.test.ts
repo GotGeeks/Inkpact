@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeTree, outline, workspace } from '../testing/treeFixtures'
+import { ApiError } from '../api'
 import { jsonResponse } from '../testing/helpers'
 import { useNotificationsStore } from './notifications'
 import { useTreeStore } from './tree'
@@ -609,6 +610,78 @@ describe('tree store: several workspaces (run 2.1)', () => {
 
     expect(tree.workspaces.map((w) => w.id)).toEqual(['w0'])
     expect(tree.workspace?.id).toBe('w0')
+    expect(useNotificationsStore().notices).toEqual([
+      expect.objectContaining({ type: 'workspaceGone', name: workspace.name }),
+    ])
+  })
+
+  it('says nothing when a workspace goes that is not open', async () => {
+    fakeTree({ pages, otherWorkspaces: [older] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    await tree.select(older.summary.id)
+
+    tree.updateWorkspaces([older.summary])
+    await flushPromises()
+
+    expect(tree.workspace?.id).toBe('w0')
+    expect(useNotificationsStore().notices).toEqual([])
+  })
+
+  it('says nothing of a workspace the person gives up here, also when the list is read before the answer is back', async () => {
+    fakeTree({ pages, otherWorkspaces: [older] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    await tree.select(workspace.id)
+
+    await tree.giveUpWorkspace(workspace.id, async () => {
+      // The page that was open heard that it is gone, and asked for the list.
+      tree.updateWorkspaces([older.summary])
+    })
+
+    expect(tree.workspace?.id).toBe('w0')
+    expect(useNotificationsStore().notices).toEqual([])
+  })
+
+  it('has left a workspace that was given up, also when the list cannot be read then', async () => {
+    fakeTree({ pages, otherWorkspaces: [older] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    await tree.select(workspace.id)
+    const answer = fetch
+
+    await tree.giveUpWorkspace(workspace.id, async () => {
+      vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+        path === '/api/workspaces'
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : answer(path, init),
+      )
+    })
+
+    expect(tree.workspace?.id).toBe('w0')
+    expect(tree.workspaces.map((item) => item.id)).toEqual(['w0'])
+    expect(useNotificationsStore().notices).toEqual([])
+  })
+
+  it('says it after all when giving up was refused and the workspace goes later', async () => {
+    fakeTree({ pages, otherWorkspaces: [older] })
+    await signedIn()
+    const tree = useTreeStore()
+    await tree.init()
+    await tree.select(workspace.id)
+
+    await expect(
+      tree.giveUpWorkspace(workspace.id, () =>
+        Promise.reject(new ApiError(409, 'import_in_progress')),
+      ),
+    ).rejects.toMatchObject({ code: 'import_in_progress' })
+    expect(tree.workspace?.id).toBe(workspace.id)
+
+    tree.updateWorkspaces([older.summary])
+    expect(useNotificationsStore().notices).toHaveLength(1)
   })
 
   it('stays in the open workspace when a list read before a change here does not have it, or none is listed', async () => {

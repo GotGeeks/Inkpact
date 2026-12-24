@@ -206,4 +206,19 @@ describe('NoticeToaster', () => {
 
     expect(notices.notices.map((n) => n.type)).toEqual(['editsKept'])
   })
+
+  it.each([
+    ['en', 'You are no longer in “Family”', '“Family” was deleted for good.'],
+    ['nl', 'Je zit niet meer in “Family”', '“Family” is definitief verwijderd.'],
+  ] as const)(
+    'says in %s that a workspace is gone, or was deleted',
+    async (locale, gone, deleted) => {
+      const { notices, shown } = await toaster(locale)
+      notices.post({ type: 'workspaceGone', name: 'Family' })
+      notices.post({ type: 'workspaceDeleted', name: 'Family' })
+      const texts = (await shown()).join(' ')
+      expect(texts).toContain(gone)
+      expect(texts).toContain(deleted)
+    },
+  )
 })

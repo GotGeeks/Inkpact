@@ -57,7 +57,8 @@
   "login": {
     "title": "Inloggen",
     "submit": "Inloggen",
-    "notLinkedNoPasswords": "Bij deze login hoort geen Inkpact-account. Vraag de beheerder om een uitnodiging, of om hulp bij het koppelen van je account."
+    "notLinkedNoPasswords": "Bij deze login hoort geen Inkpact-account. Vraag de beheerder om een uitnodiging, of om hulp bij het koppelen van je account.",
+    "accountDeleted": "Je account is verwijderd."
   },
   "oidc": {
     "continue": "Verder met single sign-on",
@@ -128,6 +129,8 @@
     "history_open_failed": "De geschiedenis kon niet worden geopend. Laad de pagina opnieuw en probeer het nog eens.",
     "discard_failed": "De niet-opgeslagen wijziging kon niet worden verworpen. Herlaad de pagina en probeer het opnieuw.",
     "export_busy": "Er wordt nog een andere export gemaakt. Probeer het opnieuw als die klaar is.",
+    "export_in_progress": "Je laatste export wordt nog gemaakt. Wacht tot de download klaar is en controleer die voordat je verwijdert.",
+    "unsent_edits": "Een deel van je wijzigingen staat nog niet op de server. Wacht even of kijk naar de pagina’s die je open hebt, en probeer het opnieuw.",
     "export_unavailable": "De export kan nu niet worden gemaakt, omdat het deel van de server dat de pagina’s leest niet beschikbaar is. Probeer het zo opnieuw.",
     "csrf_invalid": "De pagina was verouderd. Laad hem opnieuw en probeer het nog eens.",
     "title_invalid": "De titel mag hooguit 500 tekens hebben.",
@@ -148,7 +151,9 @@
     "tag_name_taken": "Een ander label heeft die naam al.",
     "tag_name_taken_in_trash": "Een label op pagina's in de prullenbak heeft die naam al. Zet die pagina's terug of kies een andere naam.",
     "attachment_too_large": "Dat bestand is te groot om toe te voegen.",
-    "quota_reached": "Dat bestand past niet: de limiet voor bestanden van de eigenaar van deze werkruimte is bereikt.",
+    "quota_reached": "Dat bestand past niet: de eigenaar van deze werkruimte heeft de limiet voor bestanden bereikt. Vraag die om ruimte te maken.",
+    "quota_reached_own": "Dat bestand past niet: je hebt je limiet voor bestanden bereikt. Verwijder pagina’s met bestanden definitief om ruimte te maken, of vraag wie deze server beheert om een hogere limiet.",
+    "paste_no_room": "Niet elk bestand dat je plakte past: de limiet voor bestanden van de eigenaar van deze werkruimte is bereikt. Die bestanden blijven bij de pagina waar ze vandaan komen, en zijn hier alleen te zien voor wie die pagina kan openen.",
     "quota_invalid": "De limiet moet 0 of hoger zijn.",
     "attachment_empty": "Dat bestand is leeg.",
     "attachment_not_added": "Sommige bestanden zijn niet toegevoegd: de pagina is gesloten, alleen-lezen geworden, of de plek ervoor is verwijderd.",
@@ -634,7 +639,10 @@
     },
     "failed": {
       "title": "De import is gestopt",
-      "keep": "Wat vóór het stoppen is geïmporteerd blijft bewaard. Hetzelfde bestand opnieuw importeren gaat verder waar het is gestopt, en voegt niets dubbel toe."
+      "keep": "Wat vóór het stoppen is geïmporteerd blijft bewaard. Hetzelfde bestand opnieuw importeren gaat verder waar het is gestopt, en voegt niets dubbel toe.",
+      "missingRoom": "Er is {size} te weinig ruimte.",
+      "makeRoom": "Verwijder pagina’s met bestanden definitief om ruimte te maken, of vraag wie deze server beheert om een hogere limiet.",
+      "askOwner": "Vraag de eigenaar van deze werkruimte om ruimte te maken."
     },
     "counts": {
       "title": "Wat is geïmporteerd",
@@ -778,7 +786,9 @@
     "dismiss": "Sluiten",
     "versionRestored": "“{title}” is terug zoals het toen was. Wat het daarvoor was, blijft bewaard in de geschiedenis.",
     "editsKeptOwn": "Wat je offline in “{title}” typte, is intussen elders weggehaald. Je mag daar geen pagina’s naast zetten, dus het staat in een kopie in je eigen werkruimte.",
-    "deletedForGood": "Er is niets verwijderd: de prullenbak was al leeg. | {n} pagina is definitief verwijderd. | {n} pagina’s zijn definitief verwijderd."
+    "deletedForGood": "Er is niets verwijderd: de prullenbak was al leeg. | {n} pagina is definitief verwijderd. | {n} pagina’s zijn definitief verwijderd.",
+    "workspaceDeleted": "“{name}” is definitief verwijderd.",
+    "workspaceGone": "Je zit niet meer in “{name}”: de werkruimte is verwijderd, of je bent eruit gehaald. Je eigen werkruimte is nu open."
   },
   "todos": {
     "doneLabel": "Klaar: {title}",
@@ -963,7 +973,30 @@
       "signedOutOthers": "Er was geen ander apparaat ingelogd. | {count} ander apparaat is uitgelogd. | {count} andere apparaten zijn uitgelogd.",
       "alreadyGone": "Dat apparaat was al uitgelogd.",
       "more": "En nog {count}, niet getoond. | En nog {count}, niet getoond.",
-      "offlineNote": "Een apparaat uitloggen beëindigt zijn sessie meteen. Pagina's die het voor offline gebruik bewaarde, blijven erop staan tot iemand daar met een ander account inlogt; houd een kwijtgeraakt apparaat dus vergrendeld."
+      "offlineNote": "Een apparaat uitloggen beëindigt zijn sessie meteen. Pagina's die het voor offline gebruik bewaarde, blijven erop staan tot iemand daar met een ander account inlogt; houd een kwijtgeraakt apparaat dus vergrendeld.",
+      "storage": {
+        "title": "Je bestanden",
+        "failed": "Hoeveel ruimte je bestanden innemen kon niet worden gelezen.",
+        "used": "{used} in gebruik",
+        "usedOf": "{used} in gebruik, van hoogstens {limit}",
+        "full": "Je limiet is bereikt: er kunnen geen bestanden bij tot er ruimte is. Al het andere gaat gewoon door.",
+        "note": "Dit telt de bestanden in de werkruimtes waarvan jij eigenaar bent, wie ze ook toevoegde, met die in de prullenbak. Pagina’s definitief verwijderen maakt meteen ruimte."
+      },
+      "delete": {
+        "title": "Je account verwijderen",
+        "start": "Mijn account verwijderen…",
+        "noPassword": "Je account heeft geen wachtwoord om dit mee te bevestigen. Wie deze server beheert kan het voor je verwijderen.",
+        "question": "Je account definitief verwijderen? Je kunt dit niet ongedaan maken.",
+        "previewFailed": "Wat er met je account verdwijnt kon niet worden gelezen.",
+        "goes": "Er verdwijnt geen werkruimte mee. | {n} werkruimte die alleen jij gebruikt verdwijnt, met alles erin: {pages}. | {n} werkruimtes die alleen jij gebruikt verdwijnen, met alles erin: {pages}.",
+        "pages": "geen pagina’s | {n} pagina | {n} pagina’s",
+        "shared": "{n} van die pagina’s is gedeeld met anderen, die haar ook kwijtraken. | {n} van die pagina’s is gedeeld met anderen, die haar ook kwijtraken. | {n} van die pagina’s zijn gedeeld met anderen, die ze ook kwijtraken.",
+        "handedOver": "“{workspace}” blijft, omdat anderen die gebruiken: {name} wordt de eigenaar.",
+        "stays": "Wat je schreef in werkruimtes die blijven, blijft bewaard, zonder je naam. Wat je daar deelde is niet meer gedeeld.",
+        "password": "Je wachtwoord",
+        "confirm": "Mijn account definitief verwijderen",
+        "deleting": "Bezig met verwijderen…"
+      }
     },
     "history": {
       "title": "Geschiedenis van deze werkruimte",
@@ -1012,7 +1045,19 @@
       "name": "Naam",
       "nameHint": "Iedereen in de werkruimte ziet deze naam.",
       "editor": "Je kunt de pagina's hier lezen en wijzigen. Alleen de eigenaar kan de werkruimte een andere naam geven.",
-      "viewer": "Je kunt de pagina's hier lezen. Alleen de eigenaar kan de werkruimte een andere naam geven."
+      "viewer": "Je kunt de pagina's hier lezen. Alleen de eigenaar kan de werkruimte een andere naam geven.",
+      "delete": {
+        "title": "Deze werkruimte verwijderen",
+        "start": "Deze werkruimte verwijderen…",
+        "question": "“{workspace}” definitief verwijderen? De werkruimte verdwijnt meteen, voor iedereen. Je kunt dit niet ongedaan maken.",
+        "allPages": "Alle pagina’s erin verdwijnen, met hun bestanden en geschiedenis. Hoeveel het er zijn, is nu niet te lezen.",
+        "pages": "Er staan geen pagina’s in. | {n} pagina verdwijnt, met haar bestanden en geschiedenis. | {n} pagina’s verdwijnen, met hun bestanden en geschiedenis. Die in de prullenbak tellen mee.",
+        "members": "Er zit niemand anders in. | {n} ander lid raakt de werkruimte ook kwijt. | {n} andere leden raken de werkruimte ook kwijt.",
+        "export": "Eerst alles exporteren",
+        "name": "Typ de naam van de werkruimte",
+        "confirm": "Definitief verwijderen",
+        "deleting": "Bezig met verwijderen…"
+      }
     },
     "members": {
       "title": "Leden",
@@ -1032,7 +1077,11 @@
       "alreadyGone": "Die persoon had de werkruimte al verlaten.",
       "leave": "Deze werkruimte verlaten",
       "confirmLeave": "{workspace} verlaten? Je kunt de pagina's dan niet meer openen, tot je opnieuw wordt uitgenodigd.",
-      "leaving": "Bezig met verlaten…"
+      "leaving": "Bezig met verlaten…",
+      "handOver": "Overdragen",
+      "handOverFor": "Overdragen aan {name}",
+      "confirmHandOver": "“{workspace}” overdragen aan {name}? Die wordt de eigenaar: die bepaalt wie erin zit, kan de werkruimte verwijderen, en de bestanden tellen voor die persoon. Jij blijft erin als bewerker, en alleen {name} kan de werkruimte teruggeven.",
+      "handedOver": "{name} is nu de eigenaar, en jij bent bewerker."
     },
     "invites": {
       "title": "Iemand uitnodigen",
@@ -1055,7 +1104,8 @@
       "revoke": "Intrekken",
       "revokeFor": "Intrekken: de uitnodiging voor {email}",
       "revoked": "De uitnodiging voor {email} is ingetrokken: de link werkt niet meer.",
-      "alreadyGone": "Die uitnodiging was al gebruikt of ingetrokken."
+      "alreadyGone": "Die uitnodiging was al gebruikt of ingetrokken.",
+      "inactiveHint": "De link opent nu niets: wie hem maakte heeft deze werkruimte verlaten, kan hier alleen lezen of is geblokkeerd. Je kunt hem intrekken en een nieuwe maken."
     },
     "reminders": {
       "title": "Herinneringen op dit apparaat",
@@ -1272,7 +1322,36 @@
       "signedOutNow": "{name} is op elk apparaat uitgelogd.",
       "blockedNow": "{name} is geblokkeerd.",
       "unblockedNow": "{name} kan weer inloggen.",
-      "alone": "Verder heeft niemand een account. Mensen uitnodigen doe je bij Instellingen, in de werkruimte waar je ze in wilt."
+      "alone": "Verder heeft niemand een account. Mensen uitnodigen doe je bij Instellingen, in de werkruimte waar je ze in wilt.",
+      "limit": "Bestanden: hoogstens {size}",
+      "limitOwn": "Bestanden: hoogstens {size}, ingesteld voor deze persoon",
+      "limitNone": "Bestanden: geen limiet, ingesteld voor deze persoon",
+      "quota": {
+        "start": "Limiet voor bestanden",
+        "startFor": "Limiet voor bestanden: {name}",
+        "question": "Hoeveel ruimte mogen de bestanden van {name} innemen?",
+        "everyone": "Zoals voor iedereen: {size}",
+        "everyoneNone": "Zoals voor iedereen: nu geen limiet",
+        "own": "Een eigen limiet",
+        "none": "Geen limiet",
+        "amount": "Limiet in GB",
+        "note": "Het telt de bestanden in de werkruimtes waarvan die persoon eigenaar is. Wat er al is blijft, ook als het meer is.",
+        "invalid": "Vul een getal boven 0 in, zoals 5 of 0,5.",
+        "saved": "De limiet voor {name} is opgeslagen."
+      },
+      "delete": {
+        "start": "Verwijderen",
+        "startFor": "Verwijderen: het account van {name}",
+        "question": "Het account van {name} definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+        "goes": "Er verdwijnt geen werkruimte mee. | {n} werkruimte die niemand anders gebruikt verdwijnt mee: {pages}. | {n} werkruimtes die niemand anders gebruikt verdwijnen mee: {pages}.",
+        "shared": "{n} van die pagina’s is gedeeld met anderen, die haar ook kwijtraken. | {n} van die pagina’s is gedeeld met anderen, die haar ook kwijtraken. | {n} van die pagina’s zijn gedeeld met anderen, die ze ook kwijtraken.",
+        "handedOver": "Geen werkruimte krijgt een andere eigenaar. | {n} werkruimte die anderen gebruiken blijft, en een van hen wordt de eigenaar. | {n} werkruimtes die anderen gebruiken blijven, en van elk wordt een van de leden de eigenaar.",
+        "stays": "Wat die persoon schreef in werkruimtes die blijven, blijft bewaard, zonder naam.",
+        "blockInstead": "Wil je alleen dat die persoon er niet meer in kan, blokkeer dan: dat verwijdert niets, en je kunt het ongedaan maken.",
+        "confirm": "Definitief verwijderen",
+        "deleting": "Bezig met verwijderen…",
+        "done": "Het account van {name} is verwijderd."
+      }
     },
     "storage": {
       "title": "Opslag",
@@ -1286,6 +1365,8 @@
       "countNote": "Wat in een werkruimte staat telt voor de eigenaar, wie het ook toevoegde. Een bestand dat twee mensen hebben staat er één keer maar telt voor allebei, dus samen kunnen ze meer zijn dan het totaal.",
       "pages": "geen pagina’s | {n} pagina | {n} pagina’s",
       "filesOf": "bestanden {size}",
+      "filesOfLimit": "bestanden {size} van hoogstens {limit}",
+      "full": "De limiet is bereikt: geen nieuwe bestanden.",
       "versionsOf": "geschiedenis {size}",
       "unused": "{n} bestand staat op geen enkele pagina meer ({size}). | {n} bestand staat op geen enkele pagina meer ({size}). | {n} bestanden staan op geen enkele pagina meer ({size}).",
       "unusedKept": "Deze server is ingesteld om ze te bewaren.",

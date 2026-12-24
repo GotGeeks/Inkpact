@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Inkpact.Api.Account;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Export;
 using Inkpact.Api.Import;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
@@ -353,6 +354,19 @@ public class AccountDeletionTests(PostgresFixture postgres) : LinkTestBase(postg
         {
             (await answer.ReadErrorAsync()).Code.ShouldBe("import_in_progress");
         }
+    }
+
+    [Fact]
+    public async Task An_export_of_theirs_ends_before_they_delete_their_account_and_does_not_stop_the_administrator()
+    {
+        var robin = await PersonAsync("Robin", WorkspaceRole.Editor);
+        using var export = Factory.Services.GetRequiredService<ExportSlots>().TryTake(robin.Id, WorkspaceId);
+
+        await ExpectAsync(DeleteOwnAsync(robin.User), HttpStatusCode.Conflict, "export_in_progress");
+        (await ExistsAsync(robin.Id)).ShouldBeTrue();
+
+        (await DeleteAsync(robin.Id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ExistsAsync(robin.Id)).ShouldBeFalse();
     }
 
     [Fact]

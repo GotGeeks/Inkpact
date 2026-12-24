@@ -698,6 +698,18 @@ describe('ImportPage report', () => {
     expect(failure.text()).toContain('What was imported before it stopped is kept.')
   })
 
+  it('says how much room is missing when an import does not fit', async () => {
+    await openReport({
+      state: 'failed',
+      errorCode: 'import_no_room',
+      counts: { ...importRun().counts, missingBytes: 1_300_000_000 },
+    })
+    const failure = wrapper!.get('[data-testid="import-failure"]').text()
+    expect(failure).toContain('Nothing was imported')
+    expect(failure).toContain('There is 1.3 GB too little room.')
+    expect(failure).toMatch(/Delete pages with files for good|Ask the owner/)
+  })
+
   it('has a way to import another file, which goes back to the start', async () => {
     const { router } = await openReport()
 

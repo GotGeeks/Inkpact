@@ -100,6 +100,8 @@ export const useTreeStore = defineStore('tree', () => {
   const openRoles = ref<Record<string, Role>>({})
   const treeVersion = ref(0)
   const loaded = ref(false)
+  /** Whether `pages` and `trash` are those of the open workspace: not while they are read, or when that did not work. */
+  const treeRead = ref(false)
   const expanded = ref<Set<string>>(new Set())
   const notifications = useNotificationsStore()
   let loadGeneration = 0
@@ -108,6 +110,8 @@ export const useTreeStore = defineStore('tree', () => {
   let changesPending = 0
   let readsPending = 0
   let stopWatching: (() => void) | null = null
+  /** The workspaces that the person is leaving or deleting here, so that nothing tells them that it is gone. */
+  const givenUp = new Set<string>()
   /** Raised by every workspace made or renamed here, so a list read before it cannot undo it. */
   let listChanges = 0
   /**
@@ -176,6 +180,7 @@ export const useTreeStore = defineStore('tree', () => {
     pages.value = []
     trash.value = []
     shares.value = []
+    treeRead.value = false
     treeVersion.value = 0
     expanded.value = readExpanded(next.id)
   }
@@ -218,7 +223,8 @@ export const useTreeStore = defineStore('tree', () => {
   /**
    * Takes a fresh list of the person's workspaces, and the open one's name and role from it. A list read before a workspace
    * was made or renamed here (`readAt`, from `listVersion`) would undo that: only the open one's role is taken from it.
-   * When the open one is no longer listed (run 2.1: the person was removed from it, or left it), their own one opens.
+   * When the open one is no longer listed (run 2.1: the person was removed from it, or left it; run 2.9c: it was deleted),
+   * their own one opens, and a notice says so unless they did it themselves here.
    */
   function updateWorkspaces(list: WorkspaceSummary[], readAt = listChanges) {
     const current = list.find((item) => item.id === workspace.value?.id)
@@ -227,7 +233,10 @@ export const useTreeStore = defineStore('tree', () => {
       return
     }
     takeListed(list)
+    const open = workspace.value
     applyList(list)
+    if (open && workspace.value?.id !== open.id && !givenUp.delete(open.id))
+      notifications.post({ type: 'workspaceGone', name: open.name })
   }
 
   /** Shows a list of the workspaces; when the open one is not in it, the person's own one opens. */
@@ -264,6 +273,27 @@ export const useTreeStore = defineStore('tree', () => {
     return renamed
   }
 
+  /**
+   * Leaves or deletes a workspace with `call`, and opens the person's own one instead. A workspace that turns out to be gone
+   * already (404) is what they wanted too; any other refusal is thrown for the question to show.
+   */
+  async function giveUpWorkspace(id: string, call: () => Promise<unknown>) {
+    givenUp.add(id)
+    try {
+      await call()
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) {
+        givenUp.delete(id)
+        throw error
+      }
+    }
+    // Off the list here, also when it cannot be read now; a list read before this may still have it.
+    listChanges++
+    applyList(workspaces.value.filter((item) => item.id !== id))
+    givenUp.delete(id)
+    await refreshWorkspaces().catch(() => undefined)
+  }
+
   /** Reads the open workspace's tree and trash. `wanted` is asked once they are read: false leaves the screen as it is. */
   async function load(wanted: () => boolean = () => true): Promise<boolean> {
     if (!workspace.value) return false
@@ -286,6 +316,7 @@ export const useTreeStore = defineStore('tree', () => {
     shares.value = tree.shares ?? []
     treeVersion.value = tree.treeVersion
     trash.value = trashed
+    treeRead.value = true
     return true
   }
 
@@ -628,6 +659,7 @@ export const useTreeStore = defineStore('tree', () => {
     loaded.value = false
     expanded.value = new Set()
     listedIds.value = null
+    givenUp.clear()
   }
 
   return {
@@ -640,6 +672,7 @@ export const useTreeStore = defineStore('tree', () => {
     openRoles,
     treeVersion,
     loaded,
+    treeRead,
     expanded,
     canEdit,
     roleOf,
@@ -656,6 +689,7 @@ export const useTreeStore = defineStore('tree', () => {
     listVersion,
     updateWorkspaces,
     refreshWorkspaces,
+    giveUpWorkspace,
     createWorkspace,
     renameWorkspace,
     setExpanded,

@@ -8,13 +8,15 @@ import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
 import { formatAgo } from '../relativeTime'
 import { useAuthStore, type CurrentUser } from '../stores/auth'
+import AccountStorage from './AccountStorage.vue'
+import DeleteAccount from './DeleteAccount.vue'
 import PasswordForm from './PasswordForm.vue'
 import SignInSection from './SignInSection.vue'
 import { useDeviceName } from './useDeviceName'
 
 /**
  * The person's own account (run B.9): their display name, their password, and the browsers they are signed in on, any of
- * which they can sign out from here. This device is signed out from the account menu instead, which also clears what it kept for
+ * which they can sign out from here; what their files take, and deleting the account (run 2.9c). This device is signed out from the account menu instead, which also clears what it kept for
  * offline use.
  */
 interface SessionSummary {
@@ -305,5 +307,12 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
         <p class="text-body-sm text-on-surface-variant">{{ t('settings.account.offlineNote') }}</p>
       </template>
     </div>
+
+    <AccountStorage />
+    <!-- The administrator's account cannot go. -->
+    <DeleteAccount
+      v-if="auth.user && !auth.user.isAdmin && hasPassword !== null"
+      :has-password="hasPassword"
+    />
   </section>
 </template>

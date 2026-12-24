@@ -6,9 +6,18 @@ import { isAttachmentId } from './attachmentNodes'
 /** How many ids the server takes in one request. */
 export const ADOPT_CHUNK = 200
 
+export interface AdoptAnswer {
+  /** The id to use on this page, for each id that can be used. */
+  ids: Record<string, string>
+  /** The ids that do not fit within the limit on files (run 2.9c). */
+  noRoom: string[]
+}
+
 export interface AttachmentAdoptOptions {
   /** Asks the server for the id to use on this page for each of these; an id it leaves out cannot be used. */
-  adopt: (ids: string[]) => Promise<Record<string, string>>
+  adopt: (ids: string[]) => Promise<AdoptAnswer>
+  /** Files that were just pasted or dropped did not fit. Not called for what was in the page already when it was opened. */
+  onNoRoom: () => void
 }
 
 /** What the extension keeps: the ids that are known to belong to this page, so that nothing asks about them twice. */
@@ -44,13 +53,14 @@ export function attachmentIdsIn(content: {
  * that page's id, which shows only to people who can read that page and breaks when it is deleted for good. The server
  * makes a row of its own for the file on this page; the nodes then name that row, in one step that is not added to the
  * undo history. Anything that goes wrong (offline, an error) leaves the ids as they are, and the answer is false: the caller
- * may try again, and an editor's next opening of the page does.
+ * may try again, and an editor's next opening of the page does. A file that does not fit within the limit keeps its id too.
  */
 export async function adoptAttachments(
   editor: Editor,
   options: AttachmentAdoptOptions,
   storage: AttachmentAdoptStorage,
   ids: string[],
+  pasted = false,
 ): Promise<boolean> {
   const wanted = [...new Set(ids.map((id) => id.toLowerCase()))].filter(
     (id) => !storage.known.has(id),
@@ -58,14 +68,18 @@ export async function adoptAttachments(
   if (wanted.length === 0) return true
   const answer: Record<string, string> = {}
   let asked = true
+  let noRoom = false
   try {
     for (let from = 0; from < wanted.length; from += ADOPT_CHUNK) {
-      Object.assign(answer, await options.adopt(wanted.slice(from, from + ADOPT_CHUNK)))
+      const part = await options.adopt(wanted.slice(from, from + ADOPT_CHUNK))
+      Object.assign(answer, part.ids)
+      noRoom ||= part.noRoom.length > 0
     }
   } catch {
     // Kept as they are; nothing to tell the person, who sees the file as before.
     asked = false
   }
+  if (noRoom && pasted) options.onNoRoom()
   for (const [from, to] of Object.entries(answer)) {
     // What the server answers is the page's own; an id that was answered with another one is not, and is asked about again
     // when it comes in again (a second paste of the same picture), which finds the copy that is there.
@@ -94,7 +108,7 @@ export const AttachmentAdopt = Extension.create<AttachmentAdoptOptions, Attachme
   name: 'attachmentAdopt',
 
   addOptions() {
-    return { adopt: () => Promise.resolve({}) }
+    return { adopt: () => Promise.resolve({ ids: {}, noRoom: [] }), onNoRoom: () => {} }
   },
 
   addStorage() {
@@ -116,14 +130,14 @@ export const AttachmentAdopt = Extension.create<AttachmentAdoptOptions, Attachme
           handlePaste(_view, _event, slice) {
             const ids = attachmentIdsIn(slice.content)
             if (ids.length > 0)
-              queueMicrotask(() => void adoptAttachments(editor, options, storage, ids))
+              queueMicrotask(() => void adoptAttachments(editor, options, storage, ids, true))
             return false
           },
           handleDrop(_view, _event, slice, moved) {
             // A file moved within this page is the page's own already.
             const ids = moved ? [] : attachmentIdsIn(slice.content)
             if (ids.length > 0)
-              queueMicrotask(() => void adoptAttachments(editor, options, storage, ids))
+              queueMicrotask(() => void adoptAttachments(editor, options, storage, ids, true))
             return false
           },
         },

@@ -198,6 +198,12 @@ export function useErrorMessage() {
         return t('errors.attachment_too_large')
       case 'quota_reached':
         return t('errors.quota_reached')
+      // Not from the server: the same, for whoever can make room themselves.
+      case 'quota_reached_own':
+        return t('errors.quota_reached_own')
+      // Not from the server either: it leaves these files out of its answer to a paste.
+      case 'paste_no_room':
+        return t('errors.paste_no_room')
       case 'quota_invalid':
         return t('errors.quota_invalid')
       case 'attachment_empty':
@@ -216,6 +222,10 @@ export function useErrorMessage() {
         return t('errors.import_invalid')
       case 'import_too_large':
         return t('errors.import_too_large')
+      case 'export_in_progress':
+        return t('errors.export_in_progress')
+      case 'unsent_edits':
+        return t('errors.unsent_edits')
       case 'import_in_progress':
         return t('errors.import_in_progress')
       case 'import_copy_title_invalid':

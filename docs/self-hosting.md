@@ -175,12 +175,31 @@ Inkpact sends no email. You invite someone with a link: open the workspace, go t
 
 Making, revoking and accepting invites are in the audit log, with the workspace.
 
+## Deleting a workspace or an account
+
+**A workspace:** its owner finds **Delete this workspace** at the end of **Settings → This workspace**. It asks for the workspace's name, says how many pages go, and offers the export first; while that is being made, the workspace stays. It is gone at once for everyone, with its history and what was shared of it; its files go [a while later](#attachments). Nothing undoes it, except a [dump](#what-you-delete-for-good-is-in-the-dumps-a-little-longer) from before. The last workspace that someone owns stays: make another one first.
+
+**Handing one over:** the owner chooses **Hand over** beside a member. That person is the owner at once and is not asked first; the old owner stays as an editor. The files in it count for the new owner from then on.
+
+**An account:** someone deletes their own under **Settings → Your account**, with their password. You can delete anyone's under **Administration → People**, also that of someone who has no password. Your own account, the administrator's, cannot be deleted.
+
+- **Workspaces that nobody else is in** go with it, with everything in them, also what was shared with others by page or by link.
+- **Workspaces with other members** stay, and the editor who has been in it the longest becomes the owner; without an editor, the viewer who has. Hand it over first when it should be someone else.
+- **What they wrote in workspaces that stay** is kept, without their name: the history says "a deleted account". What they shared there themselves stops being shared.
+- **The question says what goes,** with the number of pages. As the administrator you see numbers only, not which workspaces someone has.
+- **To only keep someone out,** block them: that deletes nothing and can be undone.
+- **What still has the account:** the daily dumps, for a week by default, and the line in the security log that says which address was deleted. The address can be invited again, for a new and empty account.
+
+Neither works while an import is running in a workspace that would go.
+
 ## The administrator's page
 
 Whoever made the first account finds **Administration** in the account menu. It has a dot when something needs you: a backup that failed or did not come, a disk that gets full, the part that reads pages being away, or changes and pages that Inkpact could not handle. The app looks once per session, and again whenever you open the page. It does not send a message; for that, let a monitor watch `/api/health/ready`.
 
 - **People:** every account, when it was last used, and how it signs in. **Sign out everywhere** ends someone's sessions; they can sign in again.
 - **Block** does more: the person is out on every device within seconds, and does not get in again with a password, the identity provider or a link they made themselves. Their share links and open invites stop working. Their notes stay, and so does what they shared with people who have an account. **Unblock** gives everything back. A device that is offline keeps its copy until it reaches the server.
+- **Limit on files** gives one person another limit than everyone has, or none; see [Attachments](#attachments).
+- **Delete** removes the account for good; see [Deleting a workspace or an account](#deleting-a-workspace-or-an-account).
 - **Storage:** how large the database, the files and the backups are, how much room the disk has, and whose it is. What is in a workspace counts for its owner. Below it are the changes Inkpact refused because it could not read them; they do no harm.
 - **Backups:** see "What the app does by itself".
 - **Security log:** who signed in, what failed, what was shared, by person and by kind.
@@ -326,11 +345,11 @@ A file added to a page is stored once per content (by its SHA-256), however ofte
 - **A dump keeps files too:** one of the daily dumps, or one made with **Back up now**, that is older than the moment a file became unused keeps it. The daily ones are gone after a week, but a dump you once made by hand can hold files for as long as it is there. Remove it when you want the room back.
 - **Leftovers** of uploads that were cut off are found as well. The app only ever removes files that it named itself, so anything else in the folder stays.
 
-**A limit on what one person's files take:** set `Storage__QuotaPerPerson` to a number of bytes (10 GB is `10737418240`). Without it, or with `0`, there is no limit.
+**A limit on what one person's files take:** set `Storage__QuotaPerPerson` to a number of bytes (10 GB is `10737418240`). Without it, or with `0`, there is no limit. Under **Administration → People** you give one person another limit, or none, and **Storage** there shows what everyone uses of theirs. Everyone sees their own under **Settings → Your account**.
 
 - **What counts** is every file in the workspaces that someone owns, whoever added it, with the trash, and each file once. Text and version history do not count.
 - **At the limit** a new file is refused, and nothing else: everyone can go on writing, and nothing is ever removed. Deleting pages for good makes room at once.
-- **An import** has to fit as a whole. If it does not, nothing is imported.
+- **An import** has to fit as a whole. If it does not, nothing is imported, and the page says how much room is missing.
 
 ## Exporting everything
 

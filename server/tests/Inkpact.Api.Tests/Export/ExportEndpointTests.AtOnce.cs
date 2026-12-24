@@ -179,13 +179,30 @@ public sealed partial class ExportEndpointTests
     {
         var slots = new ExportSlots(new ExportOptions { MaxAtOnce = 1 });
         var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
-        var place = slots.TryTake(first).ShouldNotBeNull();
-        slots.TryTake(second).ShouldBeNull();
+        var workspace = Guid.NewGuid();
+        var place = slots.TryTake(first, workspace).ShouldNotBeNull();
+        slots.TryTake(second, workspace).ShouldBeNull();
         place.Dispose();
 
-        slots.TryTake(first).ShouldNotBeNull();
+        slots.TryTake(first, workspace).ShouldNotBeNull();
         place.Dispose();
 
-        slots.TryTake(second).ShouldBeNull();
+        slots.TryTake(second, workspace).ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_export_is_of_one_person_and_one_workspace_until_it_ends()
+    {
+        var slots = new ExportSlots(new ExportOptions());
+        var (person, workspace) = (Guid.NewGuid(), Guid.NewGuid());
+        var place = slots.TryTake(person, workspace).ShouldNotBeNull();
+
+        slots.IsExporting(person, workspace).ShouldBeTrue();
+        slots.IsExporting(person).ShouldBeTrue();
+        slots.IsExporting(person, Guid.NewGuid()).ShouldBeFalse();
+        slots.IsExporting(Guid.NewGuid(), workspace).ShouldBeFalse();
+
+        place.Dispose();
+        slots.IsExporting(person).ShouldBeFalse();
     }
 }

@@ -57,6 +57,7 @@ function server(
     // own files.
     if (path === `/api/workspaces/${workspace.id}/invites`) return jsonResponse(200, [])
     if (path === `/api/workspaces/${workspace.id}/members`) return jsonResponse(200, [])
+    if (path === '/api/account/storage') return jsonResponse(200, { files: 0, limit: null })
     if (path === '/api/account/sessions') return jsonResponse(200, { sessions: [], more: 0 })
     if (path === '/api/version')
       return jsonResponse(200, { version: '0.1.0', development: false, update: null })

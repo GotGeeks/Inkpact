@@ -39,11 +39,16 @@ afterEach(() => {
 
 type Answer = (init?: RequestInit) => Response | Promise<Response>
 
+/** What the parts with tests of their own ask for. */
+const defaults: Record<string, Answer> = {
+  'GET /api/account/storage': () => jsonResponse(200, { files: 0, limit: null }),
+}
+
 /** The server: the sessions it lists, and what each write answers. Calls are kept, in order. */
 function server(routes: Record<string, Answer>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const key = `${init?.method ?? 'GET'} ${String(input)}`
-    const answer = routes[key]
+    const answer = routes[key] ?? defaults[key]
     if (!answer) throw new Error(`Unexpected request: ${key}`)
     return answer(init)
   })
@@ -352,7 +357,10 @@ describe('AccountSection', () => {
       buttonIn(byTestId('devices')!, 'Try again')!.click()
       await flushPromises()
 
-      expect(fetchMock).toHaveBeenCalledTimes(2)
+      const reads = fetchMock.mock.calls.filter(
+        ([input]) => String(input) === '/api/account/sessions',
+      )
+      expect(reads).toHaveLength(2)
       expect(devices()).toHaveLength(1)
     })
   })

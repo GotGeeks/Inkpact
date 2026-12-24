@@ -34,7 +34,7 @@ public sealed class AttachmentService(
         Guid pageId, Guid? userId, string? fileName, Stream content, long? announced = null, CancellationToken cancellationToken = default)
     {
         // A page that is gone has no workspace: then the row that refers to it is refused below, as it always was.
-        var workspaceId = await db.Pages.Where(p => p.Id == pageId).Select(p => p.WorkspaceId).SingleOrDefaultAsync(cancellationToken);
+        var workspaceId = await WorkspaceOfAsync(pageId, cancellationToken);
         if (announced is { } size && !await quota.MayFitAsync(db, workspaceId, size, cancellationToken))
         {
             throw new QuotaReachedException();
@@ -63,6 +63,13 @@ public sealed class AttachmentService(
         await transaction.CommitAsync(cancellationToken);
         return AttachmentDto.From(attachment);
     }
+
+    /// <summary>Whether a file of this size could be added to the page (<see cref="FileQuota.MayFitAsync"/>).</summary>
+    public async Task<bool> MayFitAsync(Guid pageId, long size, CancellationToken cancellationToken) =>
+        await quota.MayFitAsync(db, await WorkspaceOfAsync(pageId, cancellationToken), size, cancellationToken);
+
+    private Task<Guid> WorkspaceOfAsync(Guid pageId, CancellationToken cancellationToken) =>
+        db.Pages.Where(p => p.Id == pageId).Select(p => p.WorkspaceId).SingleOrDefaultAsync(cancellationToken);
 
     /// <summary>
     /// Stores the content and returns the row that adds it to the page, not yet added to the database: for a caller that

@@ -34,6 +34,10 @@ function text(notice: PostedNotice): string {
         : t('notices.restored', { title })
     case 'deletedForGood':
       return t('notices.deletedForGood', { n: n(notice.count) }, notice.count)
+    case 'workspaceDeleted':
+      return t('notices.workspaceDeleted', { name: notice.name })
+    case 'workspaceGone':
+      return t('notices.workspaceGone', { name: notice.name })
     case 'pageCreated':
       return t('notices.pageCreated', { title })
     case 'editsKept':
@@ -53,9 +57,10 @@ async function undo(notice: PostedNotice) {
   if (notice.type === 'trashed') await tree.restore(notice.pageId)
 }
 
-/** Notices that must not slip by: they say where the person's own words went. */
+/** Notices that must not slip by: they say where the person's own words went, or why the screen changed by itself. */
 const IMPORTANT = new Set<PostedNotice['type']>([
   'error',
+  'workspaceGone',
   'editsKept',
   'editsWaiting',
   'editsTooLarge',

@@ -42,6 +42,8 @@ export const useAuthStore = defineStore('auth', () => {
   const offline = ref(false)
   const offlineUserId = ref<string | null>(null)
   const offlineIdentityFailed = ref(false)
+  /** The person just deleted their account (run 2.9c): the login page says that it is gone. */
+  const accountDeleted = ref(false)
 
   function acceptState(state: AuthState) {
     setupRequired.value = state.setupRequired
@@ -53,6 +55,7 @@ export const useAuthStore = defineStore('auth', () => {
     offlineUserId.value = null
     offline.value = false
     loaded.value = true
+    if (state.user) accountDeleted.value = false
   }
 
   async function readState(): Promise<AuthState> {
@@ -105,6 +108,14 @@ export const useAuthStore = defineStore('auth', () => {
     await load()
   }
 
+  /** Deletes the person's account for good (run 2.9c). Once it is gone, a server that cannot be read is no failure. */
+  async function deleteAccount(password: string) {
+    await api('POST', '/api/account/delete', { password })
+    acceptSignedOut()
+    accountDeleted.value = true
+    await load().catch(() => undefined)
+  }
+
   return {
     loaded,
     setupRequired,
@@ -114,6 +125,7 @@ export const useAuthStore = defineStore('auth', () => {
     offline,
     offlineUserId,
     offlineIdentityFailed,
+    accountDeleted,
     readState,
     acceptState,
     enterOffline,
@@ -122,5 +134,6 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     logout,
     logoutEverywhere,
+    deleteAccount,
   }
 })
