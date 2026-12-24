@@ -151,6 +151,8 @@ app.MapVersionEndpoints();
 app.MapAuthEndpoints();
 app.MapPasswordResetEndpoints();
 app.MapAccountEndpoints();
+app.MapAccountMailEndpoints();
+app.MapEmailChangeEndpoints();
 app.MapPeopleEndpoints();
 app.MapStorageEndpoints();
 app.MapStatusEndpoints();

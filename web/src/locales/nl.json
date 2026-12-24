@@ -1459,6 +1459,9 @@
         "password_reset_completed": "{name} koos een nieuw wachtwoord met de link uit een mail",
         "password_changed": "{name} veranderde het eigen wachtwoord",
         "password_change_failed": "{name} gaf een verkeerd wachtwoord bij het veranderen ervan",
+        "email_change_asked": "{name} wil het adres wijzigen in {email}",
+        "email_change_failed": "{name} gaf een verkeerd wachtwoord bij het wijzigen van het adres",
+        "email_changed": "{name} wijzigde het adres, dat was {email}",
         "oidc_linked": "{name} koppelde een login bij de inlogdienst",
         "oidc_unlinked": "{name} verwijderde de koppeling met de inlogdienst",
         "oidc_link_failed": "{name} gaf een verkeerd wachtwoord bij het koppelen of ontkoppelen van de inlogdienst",
@@ -1506,6 +1509,22 @@
       "you": "Heb je dit zelf gedaan, dan hoef je niets te doen.",
       "reset": "Was jij het niet, vraag dan meteen een nieuw wachtwoord aan op de inlogpagina, en laat het weten aan wie deze server beheert.",
       "tell": "Was jij het niet, laat het dan meteen weten aan wie deze server beheert."
+    },
+    "confirm": {
+      "subject": "Bevestig je nieuwe adres voor Inkpact",
+      "what": "Iemand wil dit adres gebruiken voor een account op {address}.",
+      "link": "Ben jij dat, open deze link dan in een browser waarin je bent ingelogd. De link werkt één keer, en hooguit een uur:",
+      "ignore": "Was dit niet jouw idee, dan kun je deze mail laten liggen: er verandert niets zolang niemand de link gebruikt. Geef de link niet door."
+    },
+    "moved": {
+      "subject": "Je adres voor Inkpact is gewijzigd",
+      "what": "Je account op {address} heeft nu een ander adres. Daarmee log je in, en hier komen geen mails meer."
+    },
+    "reminder": {
+      "subject": "Herinnering: {title}",
+      "what": "Je wilde herinnerd worden aan “{title}”.",
+      "due": "Moet klaar zijn op {date}, {time} ({zone}).",
+      "off": "Je krijgt deze mail omdat herinneringen per mail aanstaan voor je account op {address}. Je zet ze daar uit bij Instellingen."
     },
     "test": {
       "subject": "Een testmail van Inkpact",

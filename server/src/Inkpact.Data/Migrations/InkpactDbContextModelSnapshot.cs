@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224142252_AddPasswordResets";
+    public override string LastMigrationId => "20261224161446_AddMailReminders";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -227,6 +227,40 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_audit_events_user_id_occurred_at");
 
                 b.ToTable("audit_events");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.EmailChange", b =>
+            {
+                b.Property<byte[]>("TokenHash")
+                    .HasMaxLength(32)
+                    .HasColumnType("bytea")
+                    .HasColumnName("token_hash");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<string>("NewEmail")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("new_email");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("TokenHash")
+                    .HasName("pk_email_changes");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_email_changes_user_id");
+
+                b.ToTable("email_changes");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.Favorite", b =>
@@ -1399,6 +1433,18 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("delivered_at");
 
+                b.Property<int>("MailAttempts")
+                    .HasColumnType("integer")
+                    .HasColumnName("mail_attempts");
+
+                b.Property<DateTimeOffset?>("MailDeliveredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("mail_delivered_at");
+
+                b.Property<DateTimeOffset?>("MailNextAttemptAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("mail_next_attempt_at");
+
                 b.Property<DateTimeOffset?>("NextAttemptAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("next_attempt_at");
@@ -1428,6 +1474,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PageId", "UserId")
                     .IsUnique()
                     .HasDatabaseName("ix_reminders_page_id_user_id");
+
+                b.HasIndex(new[] { "RemindAt" }, "ix_reminders_remind_at_mail")
+                    .HasDatabaseName("ix_reminders_remind_at_mail")
+                    .HasFilter("mail_delivered_at IS NULL");
 
                 b.ToTable("reminders");
             });
@@ -1589,6 +1639,11 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("is_admin");
 
+                b.Property<string>("Locale")
+                    .HasMaxLength(35)
+                    .HasColumnType("character varying(35)")
+                    .HasColumnName("locale");
+
                 b.Property<string>("NormalizedEmail")
                     .IsRequired()
                     .HasMaxLength(320)
@@ -1612,6 +1667,15 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.Property<long?>("QuotaBytes")
                     .HasColumnType("bigint")
                     .HasColumnName("quota_bytes");
+
+                b.Property<DateTimeOffset?>("ReminderMailSince")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reminder_mail_since");
+
+                b.Property<string>("TimeZone")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("time_zone");
 
                 b.HasKey("Id")
                     .HasName("pk_users");
@@ -1851,6 +1915,18 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("WorkspaceId")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_audit_events_workspace_id");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.EmailChange", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_email_changes_user_id");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.Favorite", b =>

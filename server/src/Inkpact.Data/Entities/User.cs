@@ -50,5 +50,17 @@ public class User
     /// </summary>
     public long? QuotaBytes { get; set; }
 
+    /// <summary>
+    /// Since when this person wants their reminders by mail too (run 2.10); null: they do not. A moment and not a yes, so that nothing
+    /// that came due before it is sent.
+    /// </summary>
+    public DateTimeOffset? ReminderMailSince { get; set; }
+
+    /// <summary>The language for mails, as the browser had it when reminders by mail were turned on; null: not known.</summary>
+    public string? Locale { get; set; }
+
+    /// <summary>The time zone of that browser, by its IANA name: for the time in a reminder.</summary>
+    public string? TimeZone { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 }

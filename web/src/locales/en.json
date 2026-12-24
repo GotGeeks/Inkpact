@@ -1459,6 +1459,9 @@
         "password_reset_completed": "{name} chose a new password with the link from a mail",
         "password_changed": "{name} changed their password",
         "password_change_failed": "{name} gave a wrong password when changing it",
+        "email_change_asked": "{name} wants to change their address to {email}",
+        "email_change_failed": "{name} gave a wrong password when changing their address",
+        "email_changed": "{name} changed their address, which was {email}",
         "oidc_linked": "{name} linked their login at the sign-in provider",
         "oidc_unlinked": "{name} removed the link with the sign-in provider",
         "oidc_link_failed": "{name} gave a wrong password when linking or unlinking the sign-in provider",
@@ -1506,6 +1509,22 @@
       "you": "If you did this, there is nothing left to do.",
       "reset": "If it was not you, ask for a new password on the login page right away, and tell whoever runs this server.",
       "tell": "If it was not you, tell whoever runs this server right away."
+    },
+    "confirm": {
+      "subject": "Confirm your new address for Inkpact",
+      "what": "Someone wants to use this address for their account on {address}.",
+      "link": "If that is you, open this link in a browser where you are signed in. It works once, and for an hour at most:",
+      "ignore": "If this was not your idea, you can leave this mail: nothing changes as long as nobody uses the link. Do not pass the link on."
+    },
+    "moved": {
+      "subject": "Your address for Inkpact was changed",
+      "what": "Your account on {address} has another address now. You sign in with that one, and mails no longer come here."
+    },
+    "reminder": {
+      "subject": "Reminder: {title}",
+      "what": "You wanted to be reminded of “{title}”.",
+      "due": "Due: {date}, {time} ({zone}).",
+      "off": "You get this mail because reminders by mail are on for your account on {address}. You turn them off there under Settings."
     },
     "test": {
       "subject": "A test mail from Inkpact",

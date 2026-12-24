@@ -145,6 +145,7 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         // A forgotten password (run 2.10): asked for with and without an account, a mail server that is not trusted, that refuses
         // the login and that repeats the address in its refusals, the mail that is taken, its link refused and used.
         string resetToken;
+        string changeToken;
         {
             var sender = factory.Services.GetRequiredService<MailSender>();
             var mails = factory.Services.GetRequiredService<MailQueue>();
@@ -191,6 +192,33 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             (await CompleteAsync(resetToken, $"{Marker}-chosen password")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
             await mails.SendDueAsync();
             mailServer.Mails.Count.ShouldBe(2);
+        }
+
+        // Another address for an account (run 2.10), to a mailbox that is refused and to one that is there, and its link.
+        {
+            var mails = factory.Services.GetRequiredService<MailQueue>();
+            Task<HttpResponseMessage> AskAsync(string newEmail, string password) =>
+                owner.PostJsonAsync("/api/account/email/change", new { newEmail, password, language = Marker });
+            (await AskAsync($"{Marker} not an address", AuthTestExtensions.Password)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await AskAsync($"{Marker}-new@example.com", $"{Marker}-wrong")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            mailServer.RecipientAnswer = $"550 {Marker}-typo@example.com is not here";
+            (await AskAsync($"{Marker}-typo@example.com", AuthTestExtensions.Password)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            await mails.SendDueAsync();
+            mailServer.RecipientAnswer = null;
+            mailServer.Mails.Clear();
+            (await AskAsync($"{Marker}-new@example.com", AuthTestExtensions.Password)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            await mails.SendDueAsync();
+            var text = mailServer.Mails.ShouldHaveSingleItem().Text;
+            changeToken = text[(text.IndexOf('#') + 1)..].Split('\n')[0];
+            (await owner.PostJsonAsync("/api/account/email/confirm", new { token = $"{Marker}-not-a-token" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await owner.PostJsonAsync("/api/account/email/confirm", new { token = changeToken })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            await mails.SendDueAsync();
+            (await owner.PutJsonAsync("/api/account/mail/reminders", new { language = Marker, timeZone = $"{Marker}/Zone" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await owner.PutJsonAsync("/api/account/mail/reminders", new { language = "nl", timeZone = "Europe/Amsterdam" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            await using var scope = factory.Services.CreateAsyncScope();
+            // The reminders below are due a minute ago.
+            await scope.ServiceProvider.GetRequiredService<InkpactDbContext>().Users
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.ReminderMailSince, u => u.ReminderMailSince!.Value.AddHours(-1)));
         }
 
         // A dump that fails (run 2.9): pg_dump can quote what is in the database.
@@ -249,6 +277,12 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
 
             var round = await factory.Services.GetRequiredService<Inkpact.Api.Reminders.ReminderDelivery>().DeliverDueAsync();
             (round.Sent, round.NotSent).ShouldBe((1, 1));
+
+            // And by mail (run 2.10), where the title stands in the subject.
+            mailServer.Mails.Clear();
+            var mailed = await factory.Services.GetRequiredService<Inkpact.Api.Reminders.ReminderMail>().DeliverDueAsync();
+            (mailed.Sent, mailed.NotSent).ShouldBe((1, 1));
+            mailServer.Mails.ShouldHaveSingleItem().Message.Subject!.ShouldContain(Marker);
         }
 
         // A workspace (run 2.1): made, renamed, and a name that is refused.
@@ -434,7 +468,7 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         }
 
         // A share link's token is a secret like a password, and has no marker in it; and so is the one in a mail.
-        foreach (var token in new[] { linkToken, resetToken })
+        foreach (var token in new[] { linkToken, resetToken, changeToken })
         {
             factory.Logs.Entries.Where(e => e.Message.Contains(token, StringComparison.Ordinal)).Select(e => e.Category).ShouldBeEmpty();
         }

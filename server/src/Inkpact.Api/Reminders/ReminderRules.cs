@@ -11,7 +11,7 @@ public readonly record struct TodoState(bool IsTodo, DateTimeOffset? Due);
 /// What becomes of a page's reminders when its to-do fields change (run 2.6, decision 1), the same for a person's change and
 /// for the Joplin re-import. A reminder is at the to-do's due date, one per person; it goes off only for a time that was still
 /// to come when it was set, so a due date set or moved into the past, or a bell turned on for an overdue to-do, is stored as
-/// delivered and never goes off late.
+/// delivered and never goes off late. Web push and mail (run 2.10) each have their state, and the rules hold for both.
 /// </summary>
 public static class ReminderRules
 {
@@ -54,14 +54,19 @@ public static class ReminderRules
                     .SetProperty(r => r.RemindAt, due)
                     .SetProperty(r => r.DeliveredAt, (DateTimeOffset?)null)
                     .SetProperty(r => r.Attempts, 0)
-                    .SetProperty(r => r.NextAttemptAt, (DateTimeOffset?)null), cancellationToken);
+                    .SetProperty(r => r.NextAttemptAt, (DateTimeOffset?)null)
+                    .SetProperty(r => r.MailDeliveredAt, (DateTimeOffset?)null)
+                    .SetProperty(r => r.MailAttempts, 0)
+                    .SetProperty(r => r.MailNextAttemptAt, (DateTimeOffset?)null), cancellationToken);
             }
             else
             {
                 await reminders.ExecuteUpdateAsync(set => set
                     .SetProperty(r => r.RemindAt, due)
                     .SetProperty(r => r.DeliveredAt, r => r.DeliveredAt ?? now)
-                    .SetProperty(r => r.NextAttemptAt, (DateTimeOffset?)null), cancellationToken);
+                    .SetProperty(r => r.NextAttemptAt, (DateTimeOffset?)null)
+                    .SetProperty(r => r.MailDeliveredAt, r => r.MailDeliveredAt ?? now)
+                    .SetProperty(r => r.MailNextAttemptAt, (DateTimeOffset?)null), cancellationToken);
             }
 
             return;
@@ -90,6 +95,9 @@ public static class ReminderRules
             reminder.DeliveredAt = due > now ? null : reminder.DeliveredAt ?? now;
             reminder.Attempts = 0;
             reminder.NextAttemptAt = null;
+            reminder.MailDeliveredAt = due > now ? null : reminder.MailDeliveredAt ?? now;
+            reminder.MailAttempts = 0;
+            reminder.MailNextAttemptAt = null;
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -102,6 +110,7 @@ public static class ReminderRules
         UserId = userId,
         RemindAt = due,
         DeliveredAt = due > now ? null : now,
+        MailDeliveredAt = due > now ? null : now,
         CreatedAt = now,
     };
 }

@@ -48,6 +48,15 @@ public static class AuditEventTypes
     /// <summary>A person chose a new password with the link from the mail; every device was signed out (run 2.10).</summary>
     public const string PasswordResetCompleted = "password_reset_completed";
 
+    /// <summary>A person asked for another address for their account (run 2.10). The row has the new one.</summary>
+    public const string EmailChangeAsked = "email_change_asked";
+
+    /// <summary>A wrong password when asking for another address (run 2.10). It counts toward the login lockout too.</summary>
+    public const string EmailChangeFailed = "email_change_failed";
+
+    /// <summary>A person's address was changed, with the link that was mailed to the new one (run 2.10). The row has the old one.</summary>
+    public const string EmailChanged = "email_changed";
+
     /// <summary>A person signed one of their other devices out, from the settings screen (run B.9).</summary>
     public const string SessionRevoked = "session_revoked";
 

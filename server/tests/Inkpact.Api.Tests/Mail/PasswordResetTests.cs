@@ -142,6 +142,17 @@ public class PasswordResetTests(PostgresFixture postgres) : MailTestBase(postgre
         (await UseDbAsync(db => db.Users.Where(u => u.Id == Robin.Id).Select(u => u.OidcSubject).SingleAsync())).ShouldBe("robin");
     }
 
+    [Fact]
+    public async Task The_mail_is_in_the_persons_own_language_where_that_is_known()
+    {
+        await AddRobinAsync();
+        await UseDbAsync(db => db.Users.Where(u => u.Id == Robin.Id).ExecuteUpdateAsync(set => set.SetProperty(u => u.Locale, "nl")));
+
+        await DoneAsync(AskAsync(Robin.Email));
+
+        (await DeliverAsync()).ShouldHaveSingleItem().Message.Subject.ShouldBe("Een nieuw wachtwoord voor Inkpact");
+    }
+
     // ---- what a stranger learns ------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -618,7 +629,11 @@ public class PasswordResetTests(PostgresFixture postgres) : MailTestBase(postgre
         Server.Greeting = "421 not now";
         (await LinksAfterAskingAsync(Queue, Stranger())).ShouldBe(1);
         (await LinksAfterAskingAsync(Queue, Stranger())).ShouldBe(1);
-        await UseDbAsync(db => PasswordResets.EndAllAsync(db, Robin.Id, Time.GetUtcNow(), CancellationToken.None));
+        await UseDbAsync(async db =>
+        {
+            await PasswordResets.EndAllAsync(db, Robin.Id, Time.GetUtcNow(), CancellationToken.None);
+            return 0;
+        });
         (await LinksAfterAskingAsync(Queue, Stranger())).ShouldBe(2);
 
         // A restart loses what waits, and asking again has to help at once.

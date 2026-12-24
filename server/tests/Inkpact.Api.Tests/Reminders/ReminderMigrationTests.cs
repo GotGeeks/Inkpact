@@ -67,7 +67,8 @@ public class ReminderMigrationTests(PostgresFixture postgres) : IClassFixture<Po
             r => r.DeliveredAt.ShouldBeNull());
         reminders.Single(r => r.PageId == overdue.Id).ShouldSatisfyAllConditions(
             r => r.RemindAt.ShouldBe(past),
-            r => r.DeliveredAt.ShouldNotBeNull("a due date gone by never goes off late"));
+            r => r.DeliveredAt.ShouldNotBeNull("a due date gone by never goes off late"),
+            r => r.MailDeliveredAt.ShouldBe(r.DeliveredAt, "nor by mail (run 2.10)"));
         reminders.Single(r => r.PageId == matching.Id).ShouldSatisfyAllConditions(
             r => r.RemindAt.ShouldBe(future),
             r => r.DeliveredAt.ShouldBeNull(),

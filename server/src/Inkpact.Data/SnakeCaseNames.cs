@@ -32,7 +32,8 @@ internal static class SnakeCaseNames
 
             foreach (var index in entity.GetIndexes())
             {
-                index.SetDatabaseName($"ix_{table}_{Join(index.Properties)}");
+                // A second index on the same columns has a name of its own.
+                index.SetDatabaseName(index.Name ?? $"ix_{table}_{Join(index.Properties)}");
             }
         }
     }

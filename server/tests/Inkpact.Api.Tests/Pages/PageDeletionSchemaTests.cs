@@ -179,6 +179,7 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
             session,
             new WorkspaceMember { WorkspaceId = goes.Id, UserId = robin.Id, Role = WorkspaceRole.Owner, CreatedAt = Now },
             new WorkspaceMember { WorkspaceId = stays, UserId = robin.Id, Role = WorkspaceRole.Editor, CreatedAt = Now },
+            new EmailChange { TokenHash = new byte[32], UserId = robin.Id, NewEmail = "new@example.com", CreatedAt = Now, ExpiresAt = Now.AddHours(1) },
             new PasswordReset { TokenHash = new byte[32], UserId = robin.Id, CreatedAt = Now, ExpiresAt = Now.AddHours(1) },
             new PushSubscription { UserId = robin.Id, SessionId = session.Id, Endpoint = "https://push.example.com/1", P256dh = new byte[65], Auth = new byte[16], CreatedAt = Now });
         await db.SaveChangesAsync();
