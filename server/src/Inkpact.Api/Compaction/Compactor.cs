@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Inkpact.Api.Attachments;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Links;
 using Inkpact.Data;
@@ -236,6 +237,7 @@ public sealed class Compactor(
         snapshot.Version = version;
         snapshot.UpdateCount += batch.Count;
         snapshot.UpdatedAt = now;
+        snapshot.FilesRead = true;
         await db.SaveChangesAsync(cancellationToken);
         await hooks.AfterStageAsync(pageId, CompactionStage.SnapshotWritten, cancellationToken);
 
@@ -266,6 +268,7 @@ public sealed class Compactor(
         // The links of what was merged, in the same transaction: the index (run B.1) is never ahead of or behind the snapshot.
         // A page with more live updates than one batch folds in rounds, and is indexed as far as each round has got.
         await LinkIndex.ReplaceAsync(db, pageId, merged.Links, cancellationToken);
+        await FilesInUse.ReplaceAsync(db, pageId, merged.State, batch.Select(u => u.Data), cancellationToken);
         await hooks.AfterStageAsync(pageId, CompactionStage.LinksWritten, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);

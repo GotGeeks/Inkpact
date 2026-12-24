@@ -39,4 +39,9 @@ public class Attachment
     /// copy outlives the original, which only tells a second paste that the page has its copy already.
     /// </summary>
     public Guid? AdoptedFromId { get; set; }
+
+    /// <summary>
+    /// Since when no page's content names it (run 2.9b), as the daily look found; null while one does, and before the first look.
+    /// </summary>
+    public DateTimeOffset? UnusedSince { get; set; }
 }

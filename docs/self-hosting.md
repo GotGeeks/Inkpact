@@ -320,7 +320,8 @@ A file added to a page is stored once per content (by its SHA-256), however ofte
 
 **A file that no page has any more is removed after 30 days,** so emptying the trash makes room about a month later. A page in the trash still has its files. The app looks once a day, and first 20 minutes after it starts.
 
-- **Setting:** `Attachments__KeepUnusedDays` (`30`) is the number of days; `0` keeps every file for good.
+- **A picture that you took out of a page** goes as well: 30 days after no page shows it any more, and not while a version of the page still has it. Then the file has 30 days of its own, so the room comes back about two months later, or once the last version that has it is gone. The same holds for a file that was uploaded and never got into a page's text.
+- **Setting:** `Attachments__KeepUnusedDays` (`30`) is the number of days, for both; `0` keeps every file for good.
 - **A dump keeps files too:** one of the daily dumps, or one made with **Back up now**, that is older than the moment a file became unused keeps it. The daily ones are gone after a week, but a dump you once made by hand can hold files for as long as it is there. Remove it when you want the room back.
 - **Leftovers** of uploads that were cut off are found as well. The app only ever removes files that it named itself, so anything else in the folder stays.
 

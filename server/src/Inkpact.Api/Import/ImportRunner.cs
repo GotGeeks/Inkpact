@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.History;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tags;
@@ -1448,6 +1449,10 @@ public sealed partial class ImportRunner(
         var updatedAt = note.Updated ?? now;
         Guid[] retired = [.. built.RetiredFiles];
 
+        // The files the page had already.
+        var reused = HistoryRestore.AttachmentIds(built.Converted.Document.ToUtf8Json());
+        reused.ExceptWith(built.NewFiles.Select(f => f.Id));
+
         // Why the commit wrote nothing; whether it wrote is what the hub answers.
         var refused = Replaced.Written;
         var written = await hub.PublishAsync(pageId, built.Update, built.StateVector, async token =>
@@ -1464,6 +1469,13 @@ public sealed partial class ImportRunner(
             // A client's update stored meanwhile is still in the log, or the compactor has folded it into the snapshot.
             if (await db.PageUpdates.AnyAsync(u => u.PageId == pageId && u.Seq > content.LastSeq, token)
                 || await db.PageSnapshots.AnyAsync(s => s.PageId == pageId && s.Watermark > content.LastSeq, token))
+            {
+                refused = Replaced.PageChanged;
+                return false;
+            }
+
+            // One that the page no longer used can have gone since the note was compared (run 2.9b); then it is stored again.
+            if (reused.Count > 0 && await db.Attachments.CountAsync(a => reused.Contains(a.Id), token) != reused.Count)
             {
                 refused = Replaced.PageChanged;
                 return false;

@@ -1,5 +1,8 @@
 using System.Security.Cryptography;
 using Inkpact.Api.Attachments;
+using Inkpact.Api.Crdt;
+using Inkpact.Api.History;
+using Inkpact.Api.Sync;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -51,5 +54,41 @@ public class ImportStoredFilesTests(PostgresFixture postgres) : ReimportHarness(
         await using var content = await store.OpenReadAsync(HashOf(Picture), default);
         content.ShouldNotBeNull();
         (await UseDbAsync(db => db.StoredFiles.CountAsync(f => f.UnusedSince == null))).ShouldBe(2);
+    }
+
+    /// <summary>The note comes back to a picture that its page still has a row for, and that row goes while the import is at work on the note.</summary>
+    [Fact]
+    public async Task A_file_of_the_page_that_goes_during_a_re_import_is_stored_again()
+    {
+        var deleted = 0;
+        var armed = false;
+        await StartAsync(attachmentStore: inner => new WatchedStore(inner)
+        {
+            BeforeKeep = async hash =>
+            {
+                if (armed && hash == HashOf(Other))
+                {
+                    deleted += await UseDbAsync(db => db.Attachments.Where(a => a.Sha256 == HashOf(Picture)).ExecuteDeleteAsync());
+                    armed = false;
+                }
+            },
+        });
+        JexBuilder Export(string body) => new JexBuilder().Folder("f")
+            .Note("a", "f", body: body)
+            .Resource("picture", "picture.png", Picture)
+            .Resource("other", "other.png", Other);
+        var picture = $"![x](:/{JexBuilder.Id("picture")})";
+        await ImportAsync(Export(picture));
+        await ImportAsync(Export("nothing"));
+        armed = true;
+
+        var import = await ImportAsync(Export($"{picture}\n\n![y](:/{JexBuilder.Id("other")})"));
+
+        (import.State, deleted).ShouldBe((ImportStates.Completed, 1));
+        var page = (await PageOfAsync("a")).Id;
+        var content = await Service<PageUpdateStore>().LoadAsync(page, default);
+        var shown = HistoryRestore.AttachmentIds((await Service<IYjsCodec>().ReadAsync(content.Inputs, default)).Json);
+        shown.Count.ShouldBe(2);
+        (await UseDbAsync(db => db.Attachments.Where(a => a.PageId == page).Select(a => a.Id).ToListAsync())).Order().ShouldBe(shown.Order());
     }
 }

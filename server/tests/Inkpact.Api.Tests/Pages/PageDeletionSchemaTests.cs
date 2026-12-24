@@ -73,6 +73,7 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
         }
 
         (await db.PageVersionAuthors.CountAsync()).ShouldBe(1);
+        (await db.PageVersionFiles.CountAsync()).ShouldBe(1);
         (await db.LinkSessions.CountAsync()).ShouldBe(1);
         // A link in a page that stays is still in its text, so it stays in the index, to a page that is not there.
         (await db.PageLinks.Where(l => l.SourcePageId == kept && l.TargetPageId == doomed).CountAsync()).ShouldBe(1);
@@ -171,7 +172,9 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
             db.AddRange(
                 new PageUpdate { PageId = page.Id, UserId = userId, Data = [0, 0], CreatedAt = Now },
                 new ArchivedPageUpdate { Seq = 1000 + hash, PageId = page.Id, UserId = userId, Data = [0, 0], CreatedAt = Now, ArchivedAt = Now },
-                new PageSnapshot { PageId = page.Id, State = [0, 0], StateVector = [0], Watermark = 1, Version = 1, UpdateCount = 1, UpdatedAt = Now },
+                new PageSnapshot { PageId = page.Id, State = [0, 0], StateVector = [0], Watermark = 1, Version = 1, UpdateCount = 1, UpdatedAt = Now, FilesRead = true },
+                new PageFile { PageId = page.Id, AttachmentId = attachment.Id },
+                new PageVersionFile { VersionId = version.Id, AttachmentId = attachment.Id },
                 new PageVersionAuthor { VersionId = version.Id, UserId = userId },
                 new PageHistoryState { PageId = page.Id, CapturedSeq = 1, CapturedUpdates = 1 },
                 new PageTitleChange { PageId = page.Id, Title = "Before", PageVersion = 1, ChangedAt = Now, ChangedBy = userId },

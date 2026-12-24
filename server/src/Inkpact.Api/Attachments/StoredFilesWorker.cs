@@ -1,7 +1,10 @@
 namespace Inkpact.Api.Attachments;
 
-/// <summary>Looks at the stored files once a day, and removes what no page has had for a while (run 2.9b).</summary>
-public sealed class StoredFilesWorker(StoredFiles files, AttachmentOptions options, TimeProvider time, ILogger<StoredFilesWorker> logger)
+/// <summary>
+/// Looks once a day at the files that pages have and do not use, and then at the stored files that no page has (run 2.9b).
+/// </summary>
+public sealed class StoredFilesWorker(
+    UnusedAttachments unused, StoredFiles files, AttachmentOptions options, TimeProvider time, ILogger<StoredFilesWorker> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -18,6 +21,15 @@ public sealed class StoredFilesWorker(StoredFiles files, AttachmentOptions optio
             {
                 await Task.Delay(wait, time, stoppingToken);
                 wait = options.LookEvery;
+                try
+                {
+                    await unused.RunRoundAsync(stoppingToken);
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    logger.LogError(ex, "Looking for files that no page uses failed; the next look tries again");
+                }
+
                 try
                 {
                     await files.RunRoundAsync(stoppingToken);

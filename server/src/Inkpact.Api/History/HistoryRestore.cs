@@ -274,7 +274,8 @@ internal sealed class HistoryRestore(
     }
 
     /// <summary>What the restore was built from: the page as one observation, the version as a document, and the page after it.</summary>
-    private sealed record Prepared(HistorySnapshot Current, YjsReplacement Replacement, YjsCompaction After, bool MissingAttachments);
+    private sealed record Prepared(
+        HistorySnapshot Current, YjsReplacement Replacement, YjsCompaction After, IReadOnlySet<Guid> Files, bool MissingAttachments);
 
     private sealed class PageUnreadableException : Exception;
 
@@ -300,14 +301,8 @@ internal sealed class HistoryRestore(
             return null;
         }
 
-        // A file is the workspace's: one copied into another page keeps the row of the page it was added to, and the id
-        // in the document is all the copy is (see the architecture, "Attachments"). So it counts when it is in a page of
-        // this workspace, not only of this page.
         var files = AttachmentIds(target.Json);
-        var known = files.Count == 0
-            ? 0
-            : await db.Attachments.AsNoTracking().CountAsync(
-                a => files.Contains(a.Id) && db.Pages.Any(p => p.Id == a.PageId && p.WorkspaceId == workspaceId), cancellationToken);
+        var missing = await MissesFilesAsync(files, workspaceId, cancellationToken);
 
         HistorySnapshot? current;
         try
@@ -344,14 +339,27 @@ internal sealed class HistoryRestore(
             throw new InvalidOperationException($"The restore of page {pageId} does not read back as what was built.");
         }
 
-        return new Prepared(current, replacement, after, known != files.Count);
+        return new Prepared(current, replacement, after, files, missing);
     }
+
+    /// <summary>
+    /// Whether one of the files is gone. A file is the workspace's: one copied into another page keeps the row of the page it was
+    /// added to, and the id in the document is all the copy is (see the architecture, "Attachments"). So it counts when it is in a
+    /// page of this workspace, not only of this page.
+    /// </summary>
+    private async Task<bool> MissesFilesAsync(IReadOnlySet<Guid> files, Guid workspaceId, CancellationToken cancellationToken) =>
+        files.Count > 0
+        && await db.Attachments.AsNoTracking().CountAsync(
+            a => files.Contains(a.Id) && db.Pages.Any(p => p.Id == a.PageId && p.WorkspaceId == workspaceId), cancellationToken) != files.Count;
+
+    /// <summary>Lists in lists and tables in tables: a few levels of JSON for each, which add up to more than the 64 that is the default.</summary>
+    private const int MaxDocumentDepth = 1000;
 
     /// <summary>The files a document names (pictures and files in the text), once each.</summary>
     internal static HashSet<Guid> AttachmentIds(byte[] json)
     {
         var ids = new HashSet<Guid>();
-        using var document = JsonDocument.Parse(json);
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxDocumentDepth });
         var pending = new Stack<JsonElement>([document.RootElement]);
         while (pending.TryPop(out var node))
         {
@@ -456,6 +464,12 @@ internal sealed class HistoryRestore(
         if (await RefusalAsync(pageId, workspaceId, cancellationToken) is { } refusal)
         {
             return refusal;
+        }
+
+        // Once more, now that nothing can take one away: the jobs that do (run 2.9b) hold these locks too.
+        if (await MissesFilesAsync(prepared.Files, workspaceId, cancellationToken))
+        {
+            return RestoreResult.Refused(StatusCodes.Status409Conflict, "attachment_missing");
         }
 
         // Exactly the page the replacement was built against: no update stored since (none can be now, the hub holds the

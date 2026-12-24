@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223225328_AddStoredFiles";
+    public override string LastMigrationId => "20261223234052_AddFilesInUse";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -132,6 +132,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("size");
 
+                b.Property<DateTimeOffset?>("UnusedSince")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("unused_since");
+
                 b.HasKey("Id")
                     .HasName("pk_attachments");
 
@@ -143,6 +147,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("Sha256")
                     .HasDatabaseName("ix_attachments_sha256");
+
+                b.HasIndex("UnusedSince")
+                    .HasDatabaseName("ix_attachments_unused_since")
+                    .HasFilter("unused_since IS NOT NULL");
 
                 b.HasIndex("PageId", "AdoptedFromId")
                     .IsUnique()
@@ -725,6 +733,25 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("page_activity");
             });
 
+        modelBuilder.Entity("Inkpact.Data.Entities.PageFile", b =>
+            {
+                b.Property<Guid>("PageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("page_id");
+
+                b.Property<Guid>("AttachmentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("attachment_id");
+
+                b.HasKey("PageId", "AttachmentId")
+                    .HasName("pk_page_files");
+
+                b.HasIndex("AttachmentId")
+                    .HasDatabaseName("ix_page_files_attachment_id");
+
+                b.ToTable("page_files");
+            });
+
         modelBuilder.Entity("Inkpact.Data.Entities.PageHistoryState", b =>
             {
                 b.Property<Guid>("PageId")
@@ -896,6 +923,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("page_id");
 
+                b.Property<bool>("FilesRead")
+                    .HasColumnType("boolean")
+                    .HasColumnName("files_read");
+
                 b.Property<bool>("HistoryComplete")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("boolean")
@@ -930,6 +961,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("PageId")
                     .HasName("pk_page_snapshots");
+
+                b.HasIndex("PageId")
+                    .HasDatabaseName("ix_page_snapshots_page_id")
+                    .HasFilter("NOT files_read");
 
                 b.ToTable("page_snapshots");
             });
@@ -1064,6 +1099,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("file_text");
 
+                b.Property<bool>("FilesRead")
+                    .HasColumnType("boolean")
+                    .HasColumnName("files_read");
+
                 b.Property<byte[]>("Fingerprint")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
@@ -1109,6 +1148,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CreatedBy")
                     .HasDatabaseName("ix_page_versions_created_by");
 
+                b.HasIndex("PageId")
+                    .HasDatabaseName("ix_page_versions_page_id")
+                    .HasFilter("NOT files_read");
+
                 b.HasIndex("PageId", "CreatedAt", "Id")
                     .IsDescending(false, true, true)
                     .HasDatabaseName("ix_page_versions_page_id_created_at_id");
@@ -1151,6 +1194,25 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_page_version_authors_guest", "not (is_guest and user_id is not null)");
                     });
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PageVersionFile", b =>
+            {
+                b.Property<Guid>("VersionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("version_id");
+
+                b.Property<Guid>("AttachmentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("attachment_id");
+
+                b.HasKey("VersionId", "AttachmentId")
+                    .HasName("pk_page_version_files");
+
+                b.HasIndex("AttachmentId")
+                    .HasDatabaseName("ix_page_version_files_attachment_id");
+
+                b.ToTable("page_version_files");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageVisit", b =>
@@ -1868,6 +1930,16 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_page_activity_user_id");
             });
 
+        modelBuilder.Entity("Inkpact.Data.Entities.PageFile", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.Page", null)
+                    .WithMany()
+                    .HasForeignKey("PageId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_page_files_page_id");
+            });
+
         modelBuilder.Entity("Inkpact.Data.Entities.PageHistoryState", b =>
             {
                 b.HasOne("Inkpact.Data.Entities.Page", null)
@@ -2023,6 +2095,16 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_page_version_authors_version_id");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PageVersionFile", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.PageVersion", null)
+                    .WithMany()
+                    .HasForeignKey("VersionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_page_version_files_version_id");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageVisit", b =>

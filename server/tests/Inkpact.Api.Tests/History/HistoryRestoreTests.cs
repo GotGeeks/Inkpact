@@ -569,6 +569,46 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
     }
 
     [Fact]
+    public void The_files_of_a_document_with_lists_in_lists_are_found()
+    {
+        var id = Guid.NewGuid();
+        var json = $$$"""{"type":"image","attrs":{"attachmentId":"{{{id}}}"}}""";
+        for (var level = 0; level < 80; level++)
+        {
+            json = $$$"""{"type":"bulletList","content":[{{{json}}}]}""";
+        }
+
+        HistoryRestore.AttachmentIds(Encoding.UTF8.GetBytes(json)).ShouldBe([id]);
+    }
+
+    [Fact]
+    public async Task A_picture_that_goes_while_a_restore_is_prepared_stops_it()
+    {
+        var page = await PageWithTwoVersionsAsync();
+        var picture = await UseDbAsync(async db =>
+        {
+            var attachment = new Attachment { PageId = page.Id, FileName = "p.png", ContentType = "image/png", Size = 3, Sha256 = new string('a', 64), CreatedAt = Start };
+            db.Attachments.Add(attachment);
+            await db.SaveChangesAsync();
+            return attachment.Id;
+        });
+        var withPicture = $$$$"""{"type":"doc","content":[{"type":"image","attrs":{"attachmentId":"{{{{picture}}}}","alt":"gone"}}]}""";
+        var version = await AddVersionAsync(page.Id, await Codec.BuildAsync(Encoding.UTF8.GetBytes(withPicture), default), "Picture", "");
+        var before = await ContentAsync(page.Id);
+
+        var result = await RestoreDirectAsync(page.Id, version, await MarkAsync(page.Id), _owner.UserId, new Hooks(async stage =>
+        {
+            if (stage == RestoreStage.Prepared)
+            {
+                await UseDbAsync(db => db.Attachments.ExecuteDeleteAsync());
+            }
+        }));
+
+        (result.Status, result.Code).ShouldBe((StatusCodes.Status409Conflict, "attachment_missing"));
+        (await ContentAsync(page.Id)).ShouldBe(before);
+    }
+
+    [Fact]
     public void The_files_a_version_names_are_found_at_any_depth_once_each()
     {
         var a = Guid.NewGuid();

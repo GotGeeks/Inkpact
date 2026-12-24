@@ -47,6 +47,10 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<PageLink> PageLinks => Set<PageLink>();
 
+    public DbSet<PageFile> PageFiles => Set<PageFile>();
+
+    public DbSet<PageVersionFile> PageVersionFiles => Set<PageVersionFile>();
+
     public DbSet<Attachment> Attachments => Set<Attachment>();
 
     public DbSet<StoredFileRecord> StoredFiles => Set<StoredFileRecord>();
@@ -254,6 +258,7 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             snapshot.Property(s => s.State).IsRequired();
             snapshot.Property(s => s.StateVector).IsRequired();
             snapshot.Property(s => s.HistoryComplete).HasDefaultValue(true);
+            snapshot.HasIndex(s => s.PageId).HasFilter("NOT files_read");
             snapshot.HasOne<Page>().WithOne().HasForeignKey<PageSnapshot>(s => s.PageId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -273,6 +278,7 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             version.HasIndex(v => v.CreatedAt);
             version.Property(v => v.Fingerprint).IsRequired().HasDefaultValueSql("'\\x'::bytea");
             version.Property(v => v.ContentSeq).HasDefaultValue(0L);
+            version.HasIndex(v => v.PageId).HasFilter("NOT files_read");
         });
 
         modelBuilder.Entity<PageVersionAuthor>(author =>
@@ -333,6 +339,22 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             link.HasIndex(l => l.TargetPageId);
         });
 
+        modelBuilder.Entity<PageFile>(file =>
+        {
+            file.ToTable("page_files");
+            file.HasKey(f => new { f.PageId, f.AttachmentId });
+            file.HasOne<Page>().WithMany().HasForeignKey(f => f.PageId).OnDelete(DeleteBehavior.Cascade);
+            file.HasIndex(f => f.AttachmentId);
+        });
+
+        modelBuilder.Entity<PageVersionFile>(file =>
+        {
+            file.ToTable("page_version_files");
+            file.HasKey(f => new { f.VersionId, f.AttachmentId });
+            file.HasOne<PageVersion>().WithMany().HasForeignKey(f => f.VersionId).OnDelete(DeleteBehavior.Cascade);
+            file.HasIndex(f => f.AttachmentId);
+        });
+
         modelBuilder.Entity<ArchivedPageUpdate>(archived =>
         {
             archived.ToTable("page_updates_archive");
@@ -368,6 +390,7 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             attachment.HasIndex(a => a.PageId);
             // Which rows share a stored file, for the cleanup and the export.
             attachment.HasIndex(a => a.Sha256);
+            attachment.HasIndex(a => a.UnusedSince).HasFilter("unused_since IS NOT NULL");
             attachment.Property(a => a.ExternalSourceType).HasMaxLength(50);
             attachment.Property(a => a.ExternalId).HasMaxLength(200);
             // An imported file is on a page once; a page that uses it again finds this row instead of adding another.
