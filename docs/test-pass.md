@@ -257,9 +257,10 @@ Runs 2.1 to 2.10 add their checks here.
 - **On the phone:** the four parts read well with your real data, the security log and its two filters too.
 - **The numbers:** the free room is that of the share `/data` is on, and the size of the files is about that of `/data/attachments`.
 
-### 2.9b: deleting for good (PRs 1 and 2, the server)
+### 2.9b: deleting for good (PRs 1 to 3, the server)
 
 - **After the update on the Unraid box:** nothing in the trash is gone, and each page has 30 days from the update.
 - **A real notebook:** delete a large imported notebook for good while someone else works in the same workspace: they notice nothing, except that a page of it they had open says that it is gone.
 - **Joplin:** import again after deleting a few notes for good: they stay away and the report counts them; asked for, they are back.
 - **The room comes back:** set `Attachments__KeepUnusedDays` to `1`, delete a page with a large file for good, and look three days later: `/data/attachments` is smaller by about its size, and every other picture still opens. With a dump made by **Back up now** just before, the file stays until that dump is removed.
+- **Every picture is still there:** after the update, a day after the first look, open some imported notes with many pictures, and an old version of one that had others: all of them show. Two months later once more.

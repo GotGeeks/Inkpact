@@ -41,6 +41,7 @@ public static class AttachmentEndpoints
         services.AddSingleton(options);
         services.AddSingleton<IAttachmentStore>(_ => new LocalAttachmentStore(options));
         services.AddSingleton<StoredFiles>();
+        services.AddSingleton<UnusedAttachments>();
         services.AddHostedService<StoredFilesWorker>();
         services.AddScoped<AttachmentService>();
         return services;

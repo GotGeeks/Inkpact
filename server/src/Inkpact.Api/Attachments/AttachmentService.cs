@@ -156,7 +156,25 @@ public sealed class AttachmentService(
             logger.LogInformation("Page {PageId} adopted {Count} attachments from other pages", pageId, added.Count);
         }
 
+        await UseAgainAsync(answer, cancellationToken);
+
         return answer;
+    }
+
+    /// <summary>
+    /// A file that the page has and did not use for a while is used again: it gets its full time back (run 2.9b), as the content that
+    /// names it comes later than this. One that went at this very moment is left out of the answer.
+    /// </summary>
+    private async Task UseAgainAsync(Dictionary<Guid, Guid> answer, CancellationToken cancellationToken)
+    {
+        var ids = answer.Values.ToList();
+        await db.Attachments.Where(a => ids.Contains(a.Id) && a.UnusedSince != null)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.UnusedSince, (DateTimeOffset?)null), cancellationToken);
+        var there = await db.Attachments.Where(a => ids.Contains(a.Id)).Select(a => a.Id).ToHashSetAsync(cancellationToken);
+        foreach (var (asked, _) in answer.Where(a => !there.Contains(a.Value)).ToList())
+        {
+            answer.Remove(asked);
+        }
     }
 
     /// <summary>The attachment and its content, or null when either is missing. The caller has checked the role.</summary>

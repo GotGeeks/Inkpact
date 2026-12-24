@@ -240,7 +240,7 @@
     Target="Attachments__KeepUnusedDays"
     Default="30"
     Mode=""
-    Description="How many days a stored file stays after the last page that had it is gone. 0 keeps it for good."
+    Description="How many days a file stays on a page that no longer shows it, and a stored file after the last page that had it is gone. 0 keeps both for good."
     Type="Variable"
     Display="advanced"
     Required="false"

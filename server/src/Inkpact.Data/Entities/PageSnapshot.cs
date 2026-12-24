@@ -27,5 +27,8 @@ public class PageSnapshot
     /// </summary>
     public bool HistoryComplete { get; set; } = true;
 
+    /// <summary>Whether <see cref="PageFile"/> has the files this state names. False for a snapshot from before run 2.9b until it is read.</summary>
+    public bool FilesRead { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 }

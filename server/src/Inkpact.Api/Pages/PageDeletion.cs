@@ -1,3 +1,4 @@
+using Inkpact.Api.Attachments;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.History;
 using Inkpact.Api.Import;
@@ -18,6 +19,9 @@ namespace Inkpact.Api.Pages;
 /// delete holds before it comes to what belongs to them. Whoever writes something of a page holds that row first too (a compaction
 /// through <see cref="Compactor.HoldPageAsync"/>, an update through its insert), so this waits for them, and they find the page gone
 /// when they waited for this.
+/// </para>
+/// <para>
+/// A file that was added to one of these pages and that another page names too goes to that page instead (<see cref="KeepUsedFilesAsync"/>).
 /// </para>
 /// </summary>
 public sealed class PageDeletion(
@@ -98,6 +102,12 @@ public sealed class PageDeletion(
     private async Task<int> DeleteAsync(
         Guid workspaceId, Func<InkpactDbContext, CancellationToken, Task<List<Guid>>> choose, Func<AuditEvent>? audit, CancellationToken cancellationToken)
     {
+        await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
+        {
+            // Before the locks: right after the update this is every page and version of the workspace, and later next to nothing.
+            await FilesInUse.ReadUnreadAsync(db, workspaceId, cancellationToken);
+        }
+
         List<Guid> pages;
         for (var attempt = 1; ; attempt++)
         {
@@ -154,6 +164,10 @@ public sealed class PageDeletion(
             )
             SELECT id AS "Value" FROM below
             """).ToListAsync(cancellationToken);
+
+        // The pages before what belongs to them, as everyone takes them: what follows changes rows of their files.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pages WHERE id = ANY({pages}) ORDER BY id FOR UPDATE", cancellationToken);
+        await KeepUsedFilesAsync(db, workspaceId, pages, cancellationToken);
         await db.Pages.Where(p => pages.Contains(p.Id)).ExecuteDeleteAsync(cancellationToken);
         await ForgetTitlesAsync(db, workspaceId, pages, cancellationToken);
         if (audit is not null)
@@ -165,6 +179,56 @@ public sealed class PageDeletion(
         // Not cancelled from here: whoever has one of these pages open has to hear it.
         await transaction.CommitAsync(CancellationToken.None);
         return pages;
+    }
+
+    /// <summary>
+    /// Content names a file by the id of its row, and that row goes with the page the file was added to. When a page of the workspace
+    /// that stays names it as well (copied before run 2.3, or while offline), or a version of one, the row becomes that page's. A
+    /// page of another workspace does not get it: that would show the file to people who could not read it.
+    /// </summary>
+    private static async Task KeepUsedFilesAsync(InkpactDbContext db, Guid workspaceId, List<Guid> pages, CancellationToken cancellationToken)
+    {
+        var files = await db.Attachments.Where(a => pages.Contains(a.PageId)).Select(a => a.Id).ToHashSetAsync(cancellationToken);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        var waiting = await FilesInUse.InUpdatesAsync(db, files, workspaceId, [], cancellationToken);
+        await FilesInUse.ReadUnreadAsync(db, workspaceId, cancellationToken);
+        var stays = db.Pages.Where(p => p.WorkspaceId == workspaceId && !pages.Contains(p.Id)).Select(p => p.Id);
+        var inContent = await db.PageFiles.AsNoTracking()
+            .Where(f => files.Contains(f.AttachmentId) && stays.Contains(f.PageId))
+            .ToListAsync(cancellationToken);
+        var inVersions = await db.PageVersionFiles
+            .Where(f => files.Contains(f.AttachmentId))
+            .Join(db.PageVersions, f => f.VersionId, v => v.Id, (f, v) => new { v.PageId, f.AttachmentId })
+            .Where(f => stays.Contains(f.PageId))
+            .Distinct()
+            .Select(f => new PageFile { PageId = f.PageId, AttachmentId = f.AttachmentId })
+            .ToListAsync(cancellationToken);
+        var now = inContent.Concat(waiting.Where(f => !pages.Contains(f.PageId))).OrderBy(f => f.PageId);
+        var uses = now.Concat(inVersions.OrderBy(f => f.PageId)).ToList();
+        if (uses.Count == 0)
+        {
+            return;
+        }
+
+        // One page gets it, as the id is one row: a page that people can open before one in the trash, what a page shows now before what
+        // a version of it had, and then the oldest page. The others show it to whoever may read that page, as they did until now.
+        var live = await db.Database.SqlQuery<Guid>($"""SELECT page_id AS "Value" FROM live_pages({workspaceId})""").ToHashSetAsync(cancellationToken);
+        var heirs = uses.OrderBy(f => live.Contains(f.PageId) ? 0 : 1).DistinctBy(f => f.AttachmentId).GroupBy(f => f.PageId, f => f.AttachmentId);
+        foreach (var heir in heirs)
+        {
+            var kept = heir.ToList();
+            // Neither the file of an import nor a copy any more: a page has each of those once.
+            await db.Attachments.Where(a => kept.Contains(a.Id)).ExecuteUpdateAsync(
+                set => set.SetProperty(a => a.PageId, heir.Key)
+                    .SetProperty(a => a.ExternalSourceType, (string?)null)
+                    .SetProperty(a => a.ExternalId, (string?)null)
+                    .SetProperty(a => a.AdoptedFromId, (Guid?)null),
+                cancellationToken);
+        }
     }
 
     /// <summary>

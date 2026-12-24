@@ -120,7 +120,8 @@ public sealed class StoredFilesTests(PostgresFixture postgres) : IClassFixture<P
 
     private async Task<StoredFilesRound> LookAsync(double daysLater, int keep = 30)
     {
-        _clock.Advance(TimeSpan.FromDays(daysLater));
+        // In whole seconds: 10, 19.9 and 0.1 days are together a fraction less than 30.
+        _clock.Advance(TimeSpan.FromSeconds(Math.Round(daysLater * 86_400)));
         return await Files(keep).RunRoundAsync(default);
     }
 

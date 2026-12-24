@@ -106,6 +106,9 @@ public class PageVersion
     /// </summary>
     public static long PayloadOf(byte[] state, string fileText) => checked(state.LongLength + Encoding.UTF8.GetByteCount(fileText));
 
+    /// <summary>Whether <see cref="PageVersionFile"/> has the files this state names. A new version is read when someone needs to know (run 2.9b).</summary>
+    public bool FilesRead { get; set; }
+
     /// <summary>Bytes counted against the workspace cap: the Yjs state and the file-note search text.</summary>
     public long PayloadBytes { get; private set; }
 }
