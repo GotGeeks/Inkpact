@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Inkpact.Api.Crdt;
 
 namespace Inkpact.Api.Export;
 
@@ -28,7 +29,7 @@ internal sealed record DocNode(
     /// <summary>The document of <paramref name="json"/>. Deeper than <paramref name="maxDepth"/> is left out, so a hostile page cannot exhaust the stack.</summary>
     public static DocNode Parse(ReadOnlySpan<byte> json, int maxDepth = 200)
     {
-        using var document = JsonDocument.Parse(json.ToArray(), new JsonDocumentOptions { MaxDepth = 1024 });
+        using var document = DocumentJson.Parse(json.ToArray());
         return Read(document.RootElement, 0, maxDepth);
     }
 
