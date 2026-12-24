@@ -25,6 +25,14 @@ services:
       Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
       Oidc__Name: ${OIDC_NAME:-}
       Auth__PasswordLogin: ${AUTH_PASSWORD_LOGIN:-true}
+      # Mail, for a forgotten password. Empty: none is sent.
+      App__PublicUrl: ${APP_PUBLIC_URL:-}
+      Mail__Host: ${MAIL_HOST:-}
+      Mail__Port: ${MAIL_PORT:-587}
+      Mail__Security: ${MAIL_SECURITY:-starttls}
+      Mail__Username: ${MAIL_USERNAME:-}
+      Mail__Password: ${MAIL_PASSWORD:-}
+      Mail__From: ${MAIL_FROM:-}
       # A dump of the database every day in /data/backups, and how many stay (0: all of them).
       Backup__Daily: ${BACKUP_DAILY:-true}
       Backup__Keep: ${BACKUP_KEEP:-7}

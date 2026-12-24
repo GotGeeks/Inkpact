@@ -4,6 +4,7 @@ using System.Text;
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Sync;
+using Inkpact.Api.Texts;
 using Inkpact.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,7 +51,7 @@ public sealed class ExportService(
         }
 
         var plan = ExportPlan.Build(await LoadPagesAsync(workspaceId, cancellationToken), await LoadFilesAsync(workspaceId, cancellationToken));
-        var readmeLanguage = ExportReadme.LanguageOf(language);
+        var readmeLanguage = ServerTexts.LanguageOf(language);
         var date = time.GetUtcNow().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var missingFiles = new List<string>();
         var unreadablePages = new List<string>();

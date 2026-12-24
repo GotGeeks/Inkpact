@@ -194,7 +194,7 @@ Neither works while an import is running in a workspace that would go.
 
 ## The administrator's page
 
-Whoever made the first account finds **Administration** in the account menu. It has a dot when something needs you: a backup that failed or did not come, a disk that gets full, the part that reads pages being away, or changes and pages that Inkpact could not handle. The app looks once per session, and again whenever you open the page. It does not send a message; for that, let a monitor watch `/api/health/ready`.
+Whoever made the first account finds **Administration** in the account menu. It has a dot when something needs you: a backup that failed or did not come, a disk that gets full, the part that reads pages being away, mail that does not go out, or changes and pages that Inkpact could not handle. The app looks once per session, and again whenever you open the page. It does not send a message; for that, let a monitor watch `/api/health/ready`.
 
 - **People:** every account, when it was last used, and how it signs in. **Sign out everywhere** ends someone's sessions; they can sign in again.
 - **Block** does more: the person is out on every device within seconds, and does not get in again with a password, the identity provider or a link they made themselves. Their share links and open invites stop working. Their notes stay, and so does what they shared with people who have an account. **Unblock** gives everything back. A device that is offline keeps its copy until it reaches the server.
@@ -208,7 +208,11 @@ Whoever made the first account finds **Administration** in the account menu. It 
 
 ## A forgotten password
 
-Someone who knows their password changes it under **Settings → Your account**; that signs out their other devices. For a forgotten one there is no reset by email yet. Whoever can run a command in the container can set a new password for any account:
+Someone who knows their password changes it under **Settings → Your account**; that signs out their other devices.
+
+For a forgotten one, the server can mail a link once you [set up mail](#mail). It works once, for an hour at most, and signs the person out everywhere when they use it. Someone who asks more than once gets one mail in five minutes, and five a day.
+
+Without mail, or when the administrator's own mail does not work, whoever can run a command in the container can set a new password for any account:
 
 ```bash
 docker compose exec app dotnet Inkpact.Api.dll reset-password you@example.com
@@ -220,6 +224,37 @@ It asks for the new password twice, without showing it (12 to 128 characters). O
 - `--password-stdin` reads it from standard input, for a script. The password is never given as an argument, where the shell's history and the process list would keep it.
 
 The account is signed out everywhere, and a login lockout of that address is cleared. A browser that still has a page open stops syncing within five minutes and then asks to sign in. The command needs the app to have started once on this version: it refuses a database with a migration waiting.
+
+## Mail
+
+With a mail server set, someone who forgot their password gets a link for a new one, and everyone hears by mail when their password was changed. Inkpact sends through the mail account you give it; it does not receive mail and is no mail server itself.
+
+| Setting | What |
+| --- | --- |
+| `App__PublicUrl` | The address people open Inkpact at, such as `https://notes.example.org`, with nothing after it. The links in a mail lead there |
+| `Mail__Host` | Your provider's mail server for sending (SMTP), such as `smtp.example.org` |
+| `Mail__Port` | `587`, unless your provider says otherwise |
+| `Mail__Security` | `starttls`, the default, usually with port 587; `tls`, usually with port 465; or `none` |
+| `Mail__Username`, `Mail__Password` | The login of the mail account. Many providers want an *app password* here instead of your own |
+| `Mail__From` | Who the mails are from: `inkpact@example.org`, or `Inkpact <inkpact@example.org>`. Your provider has to allow that address |
+
+`App__PublicUrl`, `Mail__Host` and `Mail__From` belong together, and so do the user name and the password: with only some of them the app stops and says which one is missing. In `docker-compose.yml` they are there as comments, with the password in `.env`; in the Unraid template they are under the advanced settings; with a PostgreSQL you already run they are `APP_PUBLIC_URL` and the `MAIL_` lines of `deploy/.env`.
+
+- **The connection is always encrypted,** with a certificate the container trusts, or the mail does not go. A mail server on your own network with a certificate you signed yourself does not work with `starttls` or `tls`. `none` sends everything in the clear, so it is only for such a server that asks for no password.
+- **When the mail server is away,** a mail is tried again after 1, 5 and 15 minutes. A restart loses the mails that were waiting; whoever waits for a link asks again.
+- **A mail that does not arrive** may be in the spam folder. The domain of `Mail__From` needs the records (SPF, DKIM) your provider tells you about.
+
+**When mail does not go out,** the administrator's page says so, and the log has a line such as `Mail password_reset not sent: credentials (the mail server's code: 535)`. It never holds the address.
+
+| In the log | What to look at |
+| --- | --- |
+| `unreachable`, `timeout` | The host and the port, and whether the container may reach them. Many home connections cannot send on port 25 |
+| `no_encryption` | The port and `Mail__Security` do not go together, or the server offers no encryption |
+| `certificate` | `Mail__Host` is not the name in the server's certificate, or the container does not trust who signed it |
+| `credentials` | The user name or the password; many providers want an app password |
+| `sender_refused` | The provider does not send for the address in `Mail__From` |
+| `recipient_refused` | The receiver's address does not exist. When it does: the server sends only to its own addresses, or not for the address in `Mail__From`, which some servers say only here |
+| `refused` | The mail server refused the login for now, or the mail itself. Its code says more: one in the 400s is for now, and Inkpact tries again |
 
 ## Signing in with Authentik, Authelia or Keycloak
 
@@ -270,13 +305,13 @@ In `docker-compose.yml` they are there as comments, with the secret in `.env`; i
 As long as passwords work, someone who has yours gets past the two-factor of your provider. With `Auth__PasswordLogin` on `'false'` the provider is the only way in.
 
 - **Link the administrator's account first.** While it is not linked, the app writes a warning to its log at every start.
-- **The way back is the setting:** put it on `'true'` and restart, and passwords work again. Someone who joined with the button never had one: give them one with `reset-password` (see "A forgotten password").
+- **The way back is the setting:** put it on `'true'` and restart, and passwords work again. Someone who joined with the button never had one: they get one with a link by mail or with `reset-password` (see "A forgotten password").
 - People who are signed in stay signed in.
 
 ### Good to know
 
 - **Someone you remove at the provider stays signed in to Inkpact,** for up to 30 days after they last used it, and a password they have here keeps working. **Block** them on the administrator's page as well: that ends their sessions at once and keeps them out, whichever way they try.
-- **Another issuer means that everyone links again.** Inkpact knows a person by the provider's address and their id there. Another provider, another domain, or in Authentik another slug for the application, makes them someone new. If you can, turn passwords on before such a change. Whoever has no password needs one from `reset-password`; then they sign in and link.
+- **Another issuer means that everyone links again.** Inkpact knows a person by the provider's address and their id there. Another provider, another domain, or in Authentik another slug for the application, makes them someone new. If you can, turn passwords on before such a change. Whoever has no password first needs one (see "A forgotten password"); then they sign in and link.
 - **Signing out of Inkpact** does not sign you out at the provider.
 
 **When the button does not work,** the log has a line with the reason:

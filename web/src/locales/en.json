@@ -1294,9 +1294,23 @@
       "sidecar_unavailable": "The part of Inkpact that reads pages is not running. Search, history and imports wait for it. If this stays, restart Inkpact and look in its log.",
       "changes_refused": "{n} change was refused in the last 30 days, because it could not be read. | {n} changes were refused in the last 30 days, because they could not be read.",
       "compaction_failing": "{n} page cannot be tidied up. Nothing is lost, but it takes more and more room. The server’s log says why. | {n} pages cannot be tidied up. Nothing is lost, but they take more and more room. The server’s log says why.",
+      "mail_failed": "The last mail did not go out.",
       "stuck": "{page}: failed {n} time, first {since} | {page}: failed {n} times, first {since}",
       "morePages": "And {n} more. | And {n} more.",
       "other": "Something needs a look: {code}"
+    },
+    "mail": {
+      "reasons": {
+        "unreachable": "The mail server cannot be reached. Check Mail__Host and Mail__Port.",
+        "timeout": "The mail server did not answer in time. Check Mail__Host and Mail__Port.",
+        "no_encryption": "The mail server does not encrypt the connection in the way that is set. Check Mail__Port and Mail__Security.",
+        "certificate": "The certificate of the mail server is not right. Check that Mail__Host is the name in it.",
+        "credentials": "The mail server refused the login. Check Mail__Username and Mail__Password.",
+        "sender_refused": "The mail server does not send for the address in Mail__From.",
+        "recipient_refused": "The mail server does not take mail for the address it goes to. If that address is right, check whether the server sends for Mail__From, and to other domains.",
+        "refused": "The mail server refused the mail. The server’s log has its code.",
+        "failed": "The server’s log says more."
+      }
     },
     "people": {
       "title": "People",
@@ -1440,6 +1454,9 @@
         "setup_completed": "{name} set up this server",
         "account_created": "{name} made an account",
         "password_reset": "The password of {name} was reset on the server",
+        "password_reset_asked": "{name} was mailed a link for a new password, asked for on the login page",
+        "password_reset_sent": "The administrator had a link for a new password mailed to {name}",
+        "password_reset_completed": "{name} chose a new password with the link from a mail",
         "password_changed": "{name} changed their password",
         "password_change_failed": "{name} gave a wrong password when changing it",
         "oidc_linked": "{name} linked their login at the sign-in provider",
@@ -1471,6 +1488,28 @@
         "update_refused": "A change by {name} to {page} was refused, because it could not be read",
         "pages_deleted": "{name} deleted pages from the trash of {workspace} for good"
       }
+    }
+  },
+  "mail": {
+    "hello": "Hello {name},",
+    "reset": {
+      "subject": "A new password for Inkpact",
+      "asked": "Someone asked for a new password for the account {email} on {address}.",
+      "sent": "The administrator of {address} had this mail sent to you, so that you can choose a new password for the account {email}.",
+      "link": "Choose a new password here. The link works once, and for an hour at most:",
+      "after": "You are then signed out on every device, and sign in again with the new password.",
+      "ignore": "If this was not your idea, you can leave this mail: nothing changes as long as nobody uses the link. Do not pass the link on."
+    },
+    "changed": {
+      "subject": "Your password for Inkpact was changed",
+      "what": "The password of the account {email} on {address} was changed. All other devices were signed out.",
+      "you": "If you did this, there is nothing left to do.",
+      "reset": "If it was not you, ask for a new password on the login page right away, and tell whoever runs this server.",
+      "tell": "If it was not you, tell whoever runs this server right away."
+    },
+    "test": {
+      "subject": "A test mail from Inkpact",
+      "works": "This mail comes from Inkpact on {address}. Sending mail works."
     }
   }
 }

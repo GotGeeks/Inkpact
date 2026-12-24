@@ -63,6 +63,12 @@ const each: Record<string, { item: Attention; en: string; nl: string; link: stri
     nl: 'Zoeken, geschiedenis en importeren wachten erop',
     link: null,
   },
+  mail_failed: {
+    item: { code: 'mail_failed', reason: 'credentials' },
+    en: 'The last mail did not go out. The mail server refused the login.',
+    nl: 'De laatste mail is niet verstuurd. De mailserver weigerde de aanmelding.',
+    link: null,
+  },
   changes_refused: {
     item: { code: 'changes_refused', count: 1200 },
     en: '1,200 changes were refused in the last 30 days',

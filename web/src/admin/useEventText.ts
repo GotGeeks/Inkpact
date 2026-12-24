@@ -54,6 +54,12 @@ export function useEventText() {
         return t('admin.log.events.account_created', { name })
       case 'password_reset':
         return t('admin.log.events.password_reset', { name: inside })
+      case 'password_reset_asked':
+        return t('admin.log.events.password_reset_asked', { name })
+      case 'password_reset_sent':
+        return t('admin.log.events.password_reset_sent', { name: inside })
+      case 'password_reset_completed':
+        return t('admin.log.events.password_reset_completed', { name })
       case 'password_changed':
         return t('admin.log.events.password_changed', { name })
       case 'password_change_failed':

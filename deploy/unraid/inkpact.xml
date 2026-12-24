@@ -181,6 +181,83 @@
     Mask="false">true</Config>
 
   <Config
+    Name="Address of Inkpact"
+    Target="App__PublicUrl"
+    Default=""
+    Mode=""
+    Description="The address people open Inkpact at, such as https://notes.example.org: the links in a mail lead there. Only for mail, together with the mail server and the sender below; all three empty means that no mail is sent. The guide: https://github.com/GotGeeks/Inkpact/blob/main/docs/self-hosting.md#mail"
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false"></Config>
+
+  <Config
+    Name="Mail server"
+    Target="Mail__Host"
+    Default=""
+    Mode=""
+    Description="For a link by mail when someone forgot their password: the name of your provider's mail server, such as smtp.example.org."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false"></Config>
+
+  <Config
+    Name="Mail server: port"
+    Target="Mail__Port"
+    Default="587"
+    Mode=""
+    Description="587 for starttls, 465 for tls."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">587</Config>
+
+  <Config
+    Name="Mail server: security"
+    Target="Mail__Security"
+    Default="starttls"
+    Mode=""
+    Description="How the connection is encrypted: starttls or tls. none is for a relay on your own network that takes no password."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false">starttls</Config>
+
+  <Config
+    Name="Mail server: user name"
+    Target="Mail__Username"
+    Default=""
+    Mode=""
+    Description="The user name of the mail account, often its address. Empty for a server that asks for none."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false"></Config>
+
+  <Config
+    Name="Mail server: password"
+    Target="Mail__Password"
+    Default=""
+    Mode=""
+    Description="The password of the mail account. Many providers want an app password here."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="true"></Config>
+
+  <Config
+    Name="Mail sender"
+    Target="Mail__From"
+    Default=""
+    Mode=""
+    Description="Who the mails are from: inkpact@example.org, or Inkpact &lt;inkpact@example.org&gt;. The mail server has to allow it."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="false"></Config>
+
+  <Config
     Name="Largest file"
     Target="Attachments__MaxFileSize"
     Default="52428800"

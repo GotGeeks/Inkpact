@@ -31,7 +31,10 @@ public sealed record AccountDelete(string? Password);
 /// <summary>The bytes of the files in the workspaces someone owns, whoever added them, and how many it may be (run 2.9c); null for no limit.</summary>
 public sealed record AccountStorage(long Files, long? Limit);
 
-public sealed record PasswordChange(string? CurrentPassword, string? NewPassword);
+/// <param name="CurrentPassword">The password as it is.</param>
+/// <param name="NewPassword">The one to be.</param>
+/// <param name="Language">The language of the browser, for the mail that says it was changed (run 2.10).</param>
+public sealed record PasswordChange(string? CurrentPassword, string? NewPassword, string? Language = null);
 
 /// <summary>
 /// A person's own account (run B.9): their display name, the browsers they are signed in on, their password, and deleting it. Only ever
@@ -141,8 +144,8 @@ public static class AccountEndpoints
     /// A new password, with the current one asked (run B.9, decision 4). Guarded as a login is
     /// (<see cref="AuthEndpoints.CheckPasswordAsync"/>): a wrong current password counts toward the lockout of the person's
     /// email, and while it is locked nothing is checked. In one transaction the hash is replaced, every other session of the
-    /// person removed, the lockout cleared and the event written; then the other devices' sync sockets close. This device
-    /// stays signed in: its ticket holds only the user id.
+    /// person removed, the links for a forgotten password ended, the lockout cleared and the event written; then the other devices'
+    /// sync sockets close, and a mail says that it happened. This device stays signed in: its ticket holds only the user id.
     /// </summary>
     private static async Task<IResult> ChangePassword(
         PasswordChange request,
@@ -152,6 +155,8 @@ public static class AccountEndpoints
         LoginThrottling throttle,
         SessionEvents sessionEvents,
         IAuditLog audit,
+        PasswordResets resets,
+        TimeProvider time,
         CancellationToken cancellationToken)
     {
         var current = await http.SessionKeyAsync();
@@ -227,12 +232,15 @@ public static class AccountEndpoints
             // Every other session, expired ones too: none of them may outlive the password it was signed in with. The
             // lockout's reset and the event share this transaction (the services use the request's own context).
             await db.Sessions.Where(s => s.UserId == userId && s.Id != current).ExecuteDeleteAsync(cancellationToken);
+            await PasswordResets.EndAllAsync(db, userId, time.GetUtcNow(), cancellationToken);
             await throttle.ResetAsync(throttleKey, cancellationToken);
             await audit.WriteAsync(http, AuditEventTypes.PasswordChanged, userId, cancellationToken: cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            // From here on not given up when the caller goes away: what is open has to close, and the person has to hear of it.
+            await transaction.CommitAsync(CancellationToken.None);
         }
 
         sessionEvents.AllSessionsEndedExcept(userId, current);
+        resets.TellChanged(user.DisplayName, user.Email, request.Language);
         return Results.NoContent();
     }
 

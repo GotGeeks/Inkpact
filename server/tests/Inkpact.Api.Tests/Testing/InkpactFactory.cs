@@ -121,6 +121,9 @@ public class InkpactFactory(
         // And for the reminder job (run 2.6): tests run a round themselves.
         builder.UseSetting("Reminders:DeliveryEnabled", "False");
 
+        // And for mail (run 2.10): tests that set a mail server send what is waiting themselves.
+        builder.UseSetting("Mail:DeliveryEnabled", "False");
+
         // And for the daily dump (run 2.9).
         builder.UseSetting("Backup:Daily", "False");
 

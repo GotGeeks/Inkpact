@@ -20,8 +20,9 @@ public static class AuditKinds
         ],
         [Accounts] =
         [
-            AuditEventTypes.SetupCompleted, AuditEventTypes.AccountCreated, AuditEventTypes.PasswordReset, AuditEventTypes.PasswordChanged,
-            AuditEventTypes.PasswordChangeFailed, AuditEventTypes.OidcLinked, AuditEventTypes.OidcUnlinked, AuditEventTypes.OidcLinkFailed,
+            AuditEventTypes.SetupCompleted, AuditEventTypes.AccountCreated, AuditEventTypes.PasswordReset, AuditEventTypes.PasswordResetAsked,
+            AuditEventTypes.PasswordResetSent, AuditEventTypes.PasswordResetCompleted, AuditEventTypes.PasswordChanged, AuditEventTypes.PasswordChangeFailed,
+            AuditEventTypes.OidcLinked, AuditEventTypes.OidcUnlinked, AuditEventTypes.OidcLinkFailed,
             AuditEventTypes.AccountBlocked, AuditEventTypes.AccountUnblocked, AuditEventTypes.AccountDeleted, AuditEventTypes.AccountDeleteFailed,
         ],
         [Sharing] =

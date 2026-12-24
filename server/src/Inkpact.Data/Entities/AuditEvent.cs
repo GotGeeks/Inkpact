@@ -39,6 +39,15 @@ public static class AuditEventTypes
     /// <summary>A new password was set from the command line (<c>reset-password</c>). No address: it came from the console.</summary>
     public const string PasswordReset = "password_reset";
 
+    /// <summary>Someone asked on the login page for a new password for this account, and the mail with the link was made (run 2.10).</summary>
+    public const string PasswordResetAsked = "password_reset_asked";
+
+    /// <summary>The administrator had the mail with the link sent to someone (run 2.10). The row names that person.</summary>
+    public const string PasswordResetSent = "password_reset_sent";
+
+    /// <summary>A person chose a new password with the link from the mail; every device was signed out (run 2.10).</summary>
+    public const string PasswordResetCompleted = "password_reset_completed";
+
     /// <summary>A person signed one of their other devices out, from the settings screen (run B.9).</summary>
     public const string SessionRevoked = "session_revoked";
 

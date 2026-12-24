@@ -125,6 +125,21 @@ public class ResetPasswordCommandTests(PostgresFixture postgres) : IClassFixture
     }
 
     [Fact]
+    public async Task A_link_for_a_forgotten_password_stops_working()
+    {
+        await UseDbAsync(async db =>
+        {
+            var userId = await db.Users.Select(u => u.Id).SingleAsync();
+            db.PasswordResets.Add(new PasswordReset { TokenHash = new byte[32], UserId = userId, CreatedAt = Now, ExpiresAt = Now.AddHours(1) });
+            return await db.SaveChangesAsync();
+        });
+
+        (await RunAsync(["reset-password", AuthTestExtensions.Email], typed: [NewPassword, NewPassword])).ExitCode.ShouldBe(0);
+
+        (await UseDbAsync(db => db.PasswordResets.Select(r => r.ExpiresAt).SingleAsync())).ShouldBe(Now);
+    }
+
+    [Fact]
     public async Task A_lockout_of_the_address_is_cleared()
     {
         await using var factory = new InkpactFactory(_connectionString, failuresBeforeLock: 2);

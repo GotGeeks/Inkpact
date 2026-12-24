@@ -8,6 +8,7 @@ import { useAdminStatusStore } from '../stores/adminStatus'
 import LoadFailed from './LoadFailed.vue'
 import type { Attention } from './types'
 import { useBackupReason } from './useBackupReason'
+import { useMailReason } from './useMailReason'
 import { useNames } from './useNames'
 
 /** How the server is doing (run 2.9, decision 6): its version, and a line for each thing that needs the administrator. */
@@ -15,6 +16,7 @@ const { t, locale } = useI18n()
 const status = useAdminStatusStore()
 const { pageName } = useNames()
 const reasonText = useBackupReason()
+const mailReasonText = useMailReason()
 
 const versionText = computed(() => {
   const info = status.info
@@ -63,6 +65,8 @@ function lineFor(item: Attention): Line {
       }
     case 'sidecar_unavailable':
       return { code, text: t('admin.attention.sidecar_unavailable') }
+    case 'mail_failed':
+      return { code, text: `${t('admin.attention.mail_failed')} ${mailReasonText(item.reason)}` }
     case 'changes_refused':
       return {
         code,

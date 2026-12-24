@@ -49,6 +49,17 @@ services:
       # Oidc__Name: Authentik
       # Only through the provider, no more passwords. Link the administrator's account under Settings first.
       # Auth__PasswordLogin: 'false'
+      # Mail, so that someone who forgot their password gets a link for a new one: your provider's mail server, who the mails are
+      # from, and the address people open Inkpact at (the links lead there). Those three belong together; the user name and the
+      # password too. Security is starttls (port 587), tls (port 465), or none for a relay on your own network without a password.
+      # See "Mail" in docs/self-hosting.md.
+      # App__PublicUrl: https://notes.example.org
+      # Mail__Host: smtp.example.org
+      # Mail__Port: 587
+      # Mail__Security: starttls
+      # Mail__Username: inkpact@example.org
+      # Mail__Password: ${MAIL_PASSWORD:?Set MAIL_PASSWORD in .env}
+      # Mail__From: Inkpact <inkpact@example.org>
     ports:
       - '${INKPACT_PORT:-8080}:8080'
     volumes:

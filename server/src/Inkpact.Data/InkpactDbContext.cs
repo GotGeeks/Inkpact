@@ -27,6 +27,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<LoginThrottle> LoginThrottles => Set<LoginThrottle>();
 
+    public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
+
     public DbSet<PageUpdate> PageUpdates => Set<PageUpdate>();
 
     public DbSet<PageSnapshot> PageSnapshots => Set<PageSnapshot>();
@@ -238,6 +240,15 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             throttle.ToTable("login_throttles");
             throttle.HasKey(t => t.Key);
             throttle.Property(t => t.Key).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<PasswordReset>(reset =>
+        {
+            reset.ToTable("password_resets");
+            reset.HasKey(r => r.TokenHash);
+            reset.Property(r => r.TokenHash).HasMaxLength(32);
+            reset.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            reset.HasIndex(r => r.UserId);
         });
 
         modelBuilder.Entity<PageUpdate>(update =>
