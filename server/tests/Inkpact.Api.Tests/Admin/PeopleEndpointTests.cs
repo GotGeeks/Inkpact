@@ -69,7 +69,12 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
 
         foreach (var (method, path) in routes)
         {
-            Task<HttpResponseMessage> CallAsync(HttpClient client) => method == "GET" ? client.GetAsync(path) : client.PostJsonAsync(path);
+            Task<HttpResponseMessage> CallAsync(HttpClient client) => method switch
+            {
+                "GET" => client.GetAsync(path),
+                "DELETE" => client.DeleteJsonAsync(path),
+                _ => client.PostJsonAsync(path),
+            };
 
             (await CallAsync(Factory.CreateClient())).StatusCode.ShouldBe(HttpStatusCode.Unauthorized, path);
             (await CallAsync(member.User.Http)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, path);

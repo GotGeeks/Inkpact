@@ -1,3 +1,4 @@
+using Inkpact.Api.Account;
 using System.Data;
 using System.Globalization;
 using System.Net.Mail;
@@ -172,7 +173,7 @@ public static class AuthEndpoints
 
         if (check.Outcome == PasswordCheckOutcome.Wrong)
         {
-            await audit.WriteAsync(http, AuditEventTypes.LoginFailed, user?.Id, Typed(request.Email), cancellationToken: cancellationToken);
+            await WriteRefusedAsync(http, db, audit, AuditEventTypes.LoginFailed, user?.Id, Typed(request.Email), cancellationToken);
             return ApiResults.Error(StatusCodes.Status401Unauthorized, "invalid_credentials");
         }
 
@@ -193,11 +194,11 @@ public static class AuthEndpoints
                 if (await db.Users.AnyAsync(u => u.Id == user.Id && u.PasswordHash == verifiedHash && u.BlockedAt != null, cancellationToken))
                 {
                     // Only to someone who has the password: for anyone else a blocked account looks like every other.
-                    await audit.WriteAsync(http, AuditEventTypes.LoginBlocked, user.Id, cancellationToken: cancellationToken);
+                    await WriteRefusedAsync(http, db, audit, AuditEventTypes.LoginBlocked, user.Id, email: null, cancellationToken);
                     return ApiResults.Error(StatusCodes.Status403Forbidden, "account_blocked");
                 }
 
-                await audit.WriteAsync(http, AuditEventTypes.LoginFailed, user.Id, Typed(request.Email), cancellationToken: cancellationToken);
+                await WriteRefusedAsync(http, db, audit, AuditEventTypes.LoginFailed, user.Id, Typed(request.Email), cancellationToken);
                 return ApiResults.Error(StatusCodes.Status401Unauthorized, "invalid_credentials");
             }
 
@@ -207,6 +208,19 @@ public static class AuthEndpoints
         }
 
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// A login that was refused. The account was read before its password was checked, which is slow, and may be gone by now (run
+    /// 2.9c): the row then names nobody. The same is done for an address without an account, so that it takes as long.
+    /// </summary>
+    private static async Task WriteRefusedAsync(
+        HttpContext http, InkpactDbContext db, IAuditLog audit, string type, Guid? userId, string? email, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var existing = await AccountDeletion.HoldAsync(db, [userId ?? Guid.Empty], cancellationToken);
+        await audit.WriteAsync(http, type, existing.Count == 1 ? userId : null, email, cancellationToken: cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     /// <summary>

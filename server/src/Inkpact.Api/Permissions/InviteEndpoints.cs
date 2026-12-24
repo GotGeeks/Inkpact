@@ -15,8 +15,12 @@ public sealed record InviteRequest(string? Email, string? Role);
 /// <summary>The link, answered once: the server keeps only its hash.</summary>
 public sealed record InviteCreated(Guid Id, string Url, DateTimeOffset ExpiresAt);
 
-/// <summary>An invite that can still be taken, as its workspace's owner sees it. Never its token.</summary>
-public sealed record OpenInvite(Guid Id, string Email, string Role, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string InvitedBy);
+/// <summary>
+/// An invite that was not taken yet, as its workspace's owner sees it. Never its token. <c>Counts</c>: its maker is not blocked and
+/// may still give its role (run 2.9c), as for a share. Otherwise its link opens nothing now, but can again when its maker is back.
+/// </summary>
+public sealed record OpenInvite(
+    Guid Id, string Email, string Role, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string InvitedBy, bool Counts);
 
 /// <summary>
 /// What a link says to whoever holds it. Only an open invite says where it leads; an expired or used one says only that.
@@ -160,9 +164,9 @@ public static class InviteEndpoints
         var invites = await db.WorkspaceInvites.AsNoTracking()
             .Where(i => i.WorkspaceId == workspaceId && i.AcceptedAt == null && i.RevokedAt == null && i.ExpiresAt > now)
             .OrderBy(i => i.CreatedAt)
-            .Select(i => new { i.Id, i.Email, i.Role, i.CreatedAt, i.ExpiresAt, InvitedBy = i.CreatedBy!.DisplayName })
+            .Select(i => new { i.Id, i.Email, i.Role, i.CreatedAt, i.ExpiresAt, InvitedBy = i.CreatedBy!.DisplayName, Counts = Backed(db).Any(b => b.Id == i.Id) })
             .ToListAsync(cancellationToken);
-        return Results.Ok(invites.Select(i => new OpenInvite(i.Id, i.Email, RoleName(i.Role), i.CreatedAt, i.ExpiresAt, i.InvitedBy)));
+        return Results.Ok(invites.Select(i => new OpenInvite(i.Id, i.Email, RoleName(i.Role), i.CreatedAt, i.ExpiresAt, i.InvitedBy, i.Counts)));
     }
 
     private static async Task<IResult> Revoke(

@@ -210,6 +210,21 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         text.ShouldNotContain("/invite/");
         var list = (await response.Content.ReadFromJsonAsync<List<OpenInvite>>())!;
         list.Select(i => (i.Email, i.Role, i.InvitedBy)).ShouldBe([("first@example.com", "viewer", "Jos"), ("second@example.com", "editor", "Jos")]);
+        list.ShouldAllBe(i => i.Counts);
+    }
+
+    /// <summary>It stays in the list, as it opens again when its maker is back; but the owner sees that it does nothing now.</summary>
+    [Fact]
+    public async Task The_owner_sees_which_invites_do_not_count_any_more()
+    {
+        var (friendId, _, _) = await PersonAsync("friend@example.com");
+        await TokenAsync("first@example.com");
+        await TokenAsync("second@example.com");
+        await UseDbAsync(db => db.WorkspaceInvites.Where(i => i.Email == "second@example.com").ExecuteUpdateAsync(set => set.SetProperty(i => i.CreatedById, friendId)));
+
+        var list = await _admin.GetFromJsonAsync<List<OpenInvite>>($"/api/workspaces/{_workspaceId}/invites");
+
+        list!.Select(i => (i.Email, i.Counts)).ShouldBe([("first@example.com", true), ("second@example.com", false)]);
     }
 
     [Fact]

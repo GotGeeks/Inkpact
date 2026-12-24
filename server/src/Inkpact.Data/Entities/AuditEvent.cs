@@ -96,6 +96,15 @@ public static class AuditEventTypes
     /// <summary>An account was made through an invite (run 2.1). The row holds the address, as setup's does.</summary>
     public const string AccountCreated = "account_created";
 
+    /// <summary>
+    /// An account was deleted for good (run 2.9c), with its address: nothing else says afterwards which one it was. The row names the
+    /// administrator when they did it, and nobody when it was the person.
+    /// </summary>
+    public const string AccountDeleted = "account_deleted";
+
+    /// <summary>A wrong password when deleting one's own account (run 2.9c). It counts toward the login lockout too.</summary>
+    public const string AccountDeleteFailed = "account_delete_failed";
+
     /// <summary>A member's role changed by the workspace's owner (run 2.1). The row names the member.</summary>
     public const string MemberRoleChanged = "member_role_changed";
 

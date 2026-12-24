@@ -68,6 +68,13 @@ export function useEventText() {
         return t('admin.log.events.account_blocked', { name })
       case 'account_unblocked':
         return t('admin.log.events.account_unblocked', { name })
+      case 'account_deleted':
+        // By the administrator, or else by the person: their line names nobody any more.
+        return known
+          ? t('admin.log.events.account_deleted', { name, email })
+          : t('admin.log.events.account_deleted_self', { email })
+      case 'account_delete_failed':
+        return t('admin.log.events.account_delete_failed', { name })
       case 'share_created':
         return t('admin.log.events.share_created', { name, page, email })
       case 'share_changed':

@@ -1,8 +1,11 @@
 using Inkpact.Api.Auth;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Sync;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.Account;
@@ -20,10 +23,13 @@ public sealed record SessionList(IReadOnlyList<SessionSummary> Sessions, int Mor
 
 public sealed record SessionsEnded(int Ended);
 
+/// <summary>The person's password, to delete their account (run 2.9c).</summary>
+public sealed record AccountDelete(string? Password);
+
 public sealed record PasswordChange(string? CurrentPassword, string? NewPassword);
 
 /// <summary>
-/// A person's own account (run B.9): their display name, the browsers they are signed in on, and their password. Only ever
+/// A person's own account (run B.9): their display name, the browsers they are signed in on, their password, and deleting it. Only ever
 /// the signed-in person's: no endpoint here takes a user id.
 /// </summary>
 public static class AccountEndpoints
@@ -40,6 +46,8 @@ public static class AccountEndpoints
         group.MapPost("/sessions/sign-out-others", EndOtherSessions);
         // The same per-address limit as login and setup: a stolen session must not be a faster way to guess the password.
         group.MapPost("/password", ChangePassword).RequireRateLimiting(ThrottleOptions.RateLimitPolicy);
+        group.MapGet("/deletion", PreviewDeletion);
+        group.MapPost("/delete", Delete).RequireRateLimiting(ThrottleOptions.RateLimitPolicy);
         return app;
     }
 
@@ -219,6 +227,60 @@ public static class AccountEndpoints
         }
 
         sessionEvents.AllSessionsEndedExcept(userId, current);
+        return Results.NoContent();
+    }
+
+    /// <summary>What goes with the account and what stays, for the question before it is deleted (run 2.9c).</summary>
+    private static async Task<IResult> PreviewDeletion(HttpContext http, InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken) =>
+        Results.Ok(await DeletionPreview.OfAsync(db, http.UserId(), time.GetUtcNow(), cancellationToken));
+
+    /// <summary>
+    /// Deletes the person's own account for good (run 2.9c), with their password, which is guarded as when changing it: a session that
+    /// was taken from them is not enough. Someone without a password asks the administrator, whose own account cannot go. Not
+    /// cancelled when the browser goes away: it is one transaction.
+    /// </summary>
+    private static async Task<IResult> Delete(
+        AccountDelete request, HttpContext http, InkpactDbContext db, AccountDeletion deletion, IPasswordHasher hasher, LoginThrottling throttle,
+        IAuditLog audit, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var userId = http.UserId();
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+        if (user is null)
+        {
+            return NotSignedIn();
+        }
+
+        if (user.IsAdmin)
+        {
+            return ApiResults.Error(StatusCodes.Status409Conflict, "account_is_admin");
+        }
+
+        var password = request.Password ?? "";
+        if (await RefusePasswordAsync(http, user, password, throttle, hasher, audit, AuditEventTypes.AccountDeleteFailed, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
+        var error = await deletion.DeleteAsync(
+            userId,
+            // Changed at this very moment, on another device: then the password that was typed is no longer theirs. A login may only
+            // have hashed the same one again.
+            now => now.PasswordHash == user.PasswordHash || (now.PasswordHash is { } hash && hasher.Verify(hash, password))
+                ? null
+                : new TreeError(StatusCodes.Status400BadRequest, "current_password_invalid", "password"),
+            (type, person, email, workspaceId) => AuditLog.Create(http, time, type, person, email, workspaceId),
+            CancellationToken.None);
+        if (error is { Status: StatusCodes.Status404NotFound })
+        {
+            return NotSignedIn();
+        }
+
+        if (error is not null)
+        {
+            return ApiResults.Error(error.Status, error.Code, error.Field);
+        }
+
+        await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return Results.NoContent();
     }
 

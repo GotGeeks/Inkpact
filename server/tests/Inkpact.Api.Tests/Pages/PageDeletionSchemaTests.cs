@@ -158,6 +158,92 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
         (await db.Users.CountAsync()).ShouldBe(2);
     }
 
+    /// <summary>
+    /// An account that goes (run 2.9c): every table that knows accounts, with a row of theirs in a workspace that goes with them and in
+    /// one that stays. Nothing names them afterwards, and no page of the other workspace is lost.
+    /// </summary>
+    [Fact]
+    public async Task Nothing_refers_to_a_deleted_account_and_what_others_have_stays()
+    {
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
+        var owner = await SyncUser.SetUpAdministratorAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
+        var stays = await db.Workspaces.Select(w => w.Id).SingleAsync();
+        var robin = new User { Email = "robin@example.com", DisplayName = "Robin", CreatedAt = Now };
+        var goes = new Workspace { Name = "Robin's", OwnerId = robin.Id, CreatedAt = Now };
+        var session = new Session { Id = "session", UserId = robin.Id, Ticket = [1], CreatedAt = Now, LastSeenAt = Now, ExpiresAt = Now.AddYears(1) };
+        db.AddRange(
+            robin,
+            goes,
+            session,
+            new WorkspaceMember { WorkspaceId = goes.Id, UserId = robin.Id, Role = WorkspaceRole.Owner, CreatedAt = Now },
+            new WorkspaceMember { WorkspaceId = stays, UserId = robin.Id, Role = WorkspaceRole.Editor, CreatedAt = Now },
+            new PushSubscription { UserId = robin.Id, SessionId = session.Id, Endpoint = "https://push.example.com/1", P256dh = new byte[65], Auth = new byte[16], CreatedAt = Now });
+        await db.SaveChangesAsync();
+        await FillAsync(db, goes.Id, robin.Id, 3);
+        var (doomed, below, kept, other) = await FillAsync(db, stays, robin.Id);
+        WorkspaceInvite Invite(int hash, Guid by, Guid? accepted) => new()
+        {
+            WorkspaceId = stays,
+            Email = $"{hash}@example.com",
+            Role = WorkspaceRole.Viewer,
+            TokenHash = [.. Enumerable.Repeat((byte)hash, 32)],
+            CreatedById = by,
+            AcceptedById = accepted,
+            AcceptedAt = accepted is null ? null : Now,
+            CreatedAt = Now,
+            ExpiresAt = Now.AddDays(7),
+        };
+        db.AddRange(Invite(1, robin.Id, null), Invite(2, owner.UserId, robin.Id));
+        await db.Attachments.ExecuteUpdateAsync(set => set.SetProperty(a => a.CreatedBy, robin.Id));
+        await db.SaveChangesAsync();
+
+        var references = await ReferencesAsync(db, "users");
+        references.Count.ShouldBeGreaterThan(18);
+#pragma warning disable EF1002 // The names come from the database's own catalogue.
+        Task<int> CountAsync(Reference of, bool all = false) => db.Database
+            .SqlQueryRaw<int>($"SELECT count(*)::int AS \"Value\" FROM {of.Table} WHERE {{1}} OR {of.Column} = {{0}}", robin.Id, all).SingleAsync();
+#pragma warning restore EF1002
+        var before = new Dictionary<Reference, int>();
+        foreach (var reference in references)
+        {
+            (await CountAsync(reference)).ShouldBeGreaterThan(0, $"give {reference.Table}.{reference.Column} a row here or in FillAsync");
+            before[reference] = await CountAsync(reference, all: true);
+        }
+
+        var error = await factory.Services.GetRequiredService<Inkpact.Api.Account.AccountDeletion>().DeleteAsync(
+            robin.Id, null, (type, person, email, workspaceId) => new AuditEvent { OccurredAt = Now, Type = type, UserId = person, Email = email, WorkspaceId = workspaceId }, default);
+
+        error.ShouldBeNull();
+        foreach (var reference in references)
+        {
+            (await CountAsync(reference)).ShouldBe(0, $"{reference.Table}.{reference.Column}");
+            if (reference.OnDelete == "n" && reference.Table != "audit_events")
+            {
+                // What only loses the name is there still, for the workspace that stays.
+                var left = await CountAsync(reference, all: true);
+                left.ShouldBe(reference.Table == "workspace_invites" ? 1 : before[reference] / 2, $"{reference.Table}.{reference.Column}");
+            }
+        }
+
+        (await db.Pages.Select(p => p.Id).ToListAsync()).ShouldBe([doomed, below, kept, other], ignoreOrder: true);
+        (await db.Workspaces.Select(w => w.Id).ToListAsync()).ShouldBe([stays]);
+        (await db.Users.Select(u => u.Id).ToListAsync()).ShouldBe([owner.UserId]);
+    }
+
+    [Fact]
+    public async Task Every_reference_to_an_account_is_deleted_or_cleared_with_it_and_can_be_found_without_reading_the_table()
+    {
+        await using var db = CreateContext(await postgres.CreateMigratedDatabaseAsync());
+
+        var references = await ReferencesAsync(db, "users");
+
+        // Whose workspaces are given away or deleted first.
+        references.Where(r => r.OnDelete is not ("c" or "n")).Select(r => $"{r.Table}.{r.Column}").ShouldBe(["workspaces.owner_id"]);
+        references.Where(r => !r.Indexed).Select(r => $"{r.Table}.{r.Column}").ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Every_reference_to_a_workspace_goes_with_it_except_its_pages_which_are_deleted_first()
     {

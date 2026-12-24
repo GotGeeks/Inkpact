@@ -49,12 +49,7 @@ public sealed class WorkspaceDeletion(
 
         var pages = result.Value!;
         logger.LogInformation("Deleted workspace {WorkspaceId} for good, with {Count} pages", workspaceId, pages.Count);
-        foreach (var pageId in pages)
-        {
-            failures.Cleared(pageId);
-        }
-
-        await hub.RecheckDeletedAsync(pages);
+        await AnnounceAsync(pages);
         return null;
     }
 
@@ -101,23 +96,15 @@ public sealed class WorkspaceDeletion(
     }
 
     /// <summary>
-    /// Removes the workspace and everything in it, in the caller's transaction, which holds the tree's lock. Answers the pages that
-    /// went, or null when an import is at work in it: the caller then gives up the transaction. An import holds an uploaded file and
-    /// the workspace's id in memory, and would break off halfway.
+    /// Removes the workspace and everything in it. The caller holds the tree's lock. Answers the pages that went, or null when an
+    /// import is at work in it: the caller then gives up the transaction. An import holds an uploaded file and the workspace's id in
+    /// memory, and would break off halfway.
     /// </summary>
     private async Task<List<Guid>?> RemoveAsync(InkpactDbContext db, Guid workspaceId, CancellationToken cancellationToken)
     {
         await WorkspaceHistoryLock.TakeAsync(db, workspaceId, cancellationToken);
-        // No new page can come: that takes the tree's lock. The files of these pages need no other page to go to (as in
-        // PageDeletion): none in this workspace stays, and a page of another one has rows of its own.
-        var pages = await db.Pages.AsNoTracking().Where(p => p.WorkspaceId == workspaceId).Select(p => p.Id).ToListAsync(cancellationToken);
-        // In the order that others take several of them in.
-        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pages WHERE id = ANY({pages}) ORDER BY id FOR UPDATE", cancellationToken);
-        await db.Pages.Where(p => p.WorkspaceId == workspaceId).ExecuteDeleteAsync(cancellationToken);
-
-        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM workspace_invites WHERE workspace_id = {workspaceId} ORDER BY id FOR UPDATE", cancellationToken);
-        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM workspace_members WHERE workspace_id = {workspaceId} ORDER BY user_id FOR UPDATE", cancellationToken);
-        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM workspaces WHERE id = {workspaceId} FOR UPDATE", cancellationToken);
+        var pages = await DeletePagesAsync(db, [workspaceId], cancellationToken);
+        await LockForGoodAsync(db, [workspaceId], cancellationToken);
 
         // From here no import can start: its row refers to the workspace.
         if (await IsImportingAsync(db, workspaceId, cancellationToken))
@@ -129,10 +116,48 @@ public sealed class WorkspaceDeletion(
         return pages;
     }
 
-    /// <summary>A row that says it runs and that no job here works on was left by one that ended without a word, and holds nothing back.</summary>
-    private async Task<bool> IsImportingAsync(InkpactDbContext db, Guid workspaceId, CancellationToken cancellationToken) =>
-        (await db.Imports.AsNoTracking()
-            .Where(i => i.WorkspaceId == workspaceId && (i.State == ImportStates.Queued || i.State == ImportStates.Running))
+    /// <summary>
+    /// Deletes all pages of these workspaces and locks their invites and members, in the caller's transaction, which holds the
+    /// trees' and the histories' locks. No new page can come: that takes the tree's lock. The files of these pages need no other page
+    /// to go to (as in <see cref="PageDeletion"/>): none in these workspaces stays, and a page of another one has rows of its own.
+    /// </summary>
+    internal static async Task<List<Guid>> DeletePagesAsync(InkpactDbContext db, List<Guid> workspaceIds, CancellationToken cancellationToken)
+    {
+        var pages = await db.Pages.AsNoTracking().Where(p => workspaceIds.Contains(p.WorkspaceId)).Select(p => p.Id).ToListAsync(cancellationToken);
+        // In the order that others take several of them in.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pages WHERE id = ANY({pages}) ORDER BY id FOR UPDATE", cancellationToken);
+        await db.Pages.Where(p => workspaceIds.Contains(p.WorkspaceId)).ExecuteDeleteAsync(cancellationToken);
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM workspace_invites WHERE workspace_id = ANY({workspaceIds}) ORDER BY id FOR UPDATE", cancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM workspace_members WHERE workspace_id = ANY({workspaceIds}) ORDER BY workspace_id, user_id FOR UPDATE", cancellationToken);
+        return pages;
+    }
+
+    /// <summary>Locks the workspaces so that nothing new can refer to them, after everything else.</summary>
+    internal static Task LockForGoodAsync(InkpactDbContext db, List<Guid> workspaceIds, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync($"SELECT 1 FROM workspaces WHERE id = ANY({workspaceIds}) ORDER BY id FOR UPDATE", cancellationToken);
+
+    /// <summary>After the commit: these pages are gone, for the compactor's list and for whoever has one open.</summary>
+    internal async Task AnnounceAsync(List<Guid> pages)
+    {
+        foreach (var pageId in pages)
+        {
+            failures.Cleared(pageId);
+        }
+
+        await hub.RecheckDeletedAsync(pages);
+    }
+
+    private Task<bool> IsImportingAsync(InkpactDbContext db, Guid workspaceId, CancellationToken cancellationToken) =>
+        IsImportingAsync(db.Imports.Where(i => i.WorkspaceId == workspaceId), cancellationToken);
+
+    /// <summary>
+    /// Whether one of these imports is at work. A row that says it runs and that no job here works on was left by one that ended
+    /// without a word, and holds nothing back.
+    /// </summary>
+    internal async Task<bool> IsImportingAsync(IQueryable<ImportRun> of, CancellationToken cancellationToken) =>
+        (await of.AsNoTracking()
+            .Where(i => i.State == ImportStates.Queued || i.State == ImportStates.Running)
             .Select(i => i.Id)
             .ToListAsync(cancellationToken))
         .Any(imports.IsActive);

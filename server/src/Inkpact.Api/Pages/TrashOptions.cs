@@ -46,6 +46,7 @@ public static class TrashExtensions
         services.AddSingleton(options);
         services.AddSingleton<PageDeletion>();
         services.AddSingleton<WorkspaceDeletion>();
+        services.AddSingleton<Account.AccountDeletion>();
         services.AddSingleton<TrashWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<TrashWorker>());
         return services;

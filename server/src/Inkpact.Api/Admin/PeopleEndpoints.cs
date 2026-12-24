@@ -1,3 +1,4 @@
+using Inkpact.Api.Account;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Sync;
@@ -19,8 +20,8 @@ public sealed record AccountSummary(
 public sealed record AccountList(IReadOnlyList<AccountSummary> People);
 
 /// <summary>
-/// The accounts on this server, for the administrator (run 2.9): who there is, signing someone out everywhere, and blocking.
-/// Nothing here reads or changes what a person wrote.
+/// The accounts on this server, for the administrator (run 2.9): who there is, signing someone out everywhere, blocking, and
+/// deleting an account (run 2.9c). Nothing here reads what a person wrote.
 /// </summary>
 public static class PeopleEndpoints
 {
@@ -35,6 +36,8 @@ public static class PeopleEndpoints
         people.MapPost("/{userId}/sign-out", SignOut);
         people.MapPost("/{userId}/block", Block);
         people.MapPost("/{userId}/unblock", Unblock);
+        people.MapGet("/{userId}/deletion", PreviewDeletion);
+        people.MapDelete("/{userId}", Delete);
         return app;
     }
 
@@ -80,7 +83,18 @@ public static class PeopleEndpoints
             return ApiResults.Error(StatusCodes.Status409Conflict, "account_is_yours");
         }
 
-        await audit.WriteAsync(http, AuditEventTypes.AccountSignedOut, id, cancellationToken: cancellationToken);
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            // Held, as it may be being deleted at this moment.
+            if ((await AccountDeletion.HoldAsync(db, [id], cancellationToken)).Count == 0)
+            {
+                return NotFound();
+            }
+
+            await audit.WriteAsync(http, AuditEventTypes.AccountSignedOut, id, cancellationToken: cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         await store.RemoveAllForUserAsync(id);
         return Results.NoContent();
     }
@@ -166,6 +180,36 @@ public static class PeopleEndpoints
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
+    }
+
+    /// <summary>What goes with the account, in numbers only: which workspaces someone has is theirs to know.</summary>
+    private static async Task<IResult> PreviewDeletion(string userId, InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(userId, out var id) || !await db.Users.AnyAsync(u => u.Id == id, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        var preview = await DeletionPreview.OfAsync(db, id, time.GetUtcNow(), cancellationToken);
+        return Results.Ok(new PersonDeletionPreview(preview.Workspaces, preview.Pages, preview.SharedPages, preview.HandedOver.Count));
+    }
+
+    /// <summary>Deletes someone's account for good. The administrator's own cannot go. Not cancelled when the browser goes away.</summary>
+    private static async Task<IResult> Delete(string userId, HttpContext http, AccountDeletion deletion, TimeProvider time)
+    {
+        if (!Guid.TryParse(userId, out var id))
+        {
+            return NotFound();
+        }
+
+        var administrator = http.UserId();
+        var error = await deletion.DeleteAsync(
+            id,
+            confirmed: null,
+            // Who did it, on the row about the account; a workspace's row names its new owner, as when it is handed over.
+            (type, person, email, workspaceId) => AuditLog.Create(http, time, type, person ?? administrator, email, workspaceId),
+            CancellationToken.None);
+        return error is null ? Results.NoContent() : ApiResults.Error(error.Status, error.Code, error.Field);
     }
 
     private static IResult NotFound() => ApiResults.Error(StatusCodes.Status404NotFound, "account_not_found");

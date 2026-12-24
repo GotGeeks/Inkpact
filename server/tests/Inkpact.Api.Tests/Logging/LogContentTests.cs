@@ -216,6 +216,17 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             (await invitee.GetAsync($"/api/invites/{Marker}-not-a-token")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
 
+        // Someone who deletes their account again (run 2.9c), after a wrong password.
+        var leaving = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email = $"{Marker}-leaving@example.com", role = "editor" });
+        var leavingToken = (await leaving.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!.Split('/')[^1];
+        using (var leaver = factory.CreateClient())
+        {
+            (await leaver.PostJsonAsync($"/api/invites/{leavingToken}/sign-up", new { displayName = $"{Marker} leaver", password = $"{Marker}-leaver passphrase", workspaceName = $"{Marker} left" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await leaver.GetAsync("/api/account/deletion")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await leaver.PostJsonAsync("/api/account/delete", new { password = $"{Marker}-wrong" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await leaver.PostJsonAsync("/api/account/delete", new { password = $"{Marker}-leaver passphrase" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
         // A page: made, renamed, tagged, searched for.
         var created = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title = $"{Marker} title" });
         created.StatusCode.ShouldBe(HttpStatusCode.Created);

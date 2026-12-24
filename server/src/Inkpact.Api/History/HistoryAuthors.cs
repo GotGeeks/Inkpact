@@ -1,3 +1,4 @@
+using Inkpact.Api.Account;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Sync;
 using Inkpact.Data;
@@ -132,7 +133,12 @@ internal static class HistoryAuthors
     /// The page's cursor as it is under the lock, before it moves. It can be past the one the snapshot was read with, when
     /// another capture committed meanwhile: what that one took is not counted again.
     /// </param>
-    internal static void Assign(InkpactDbContext db, IReadOnlyList<PageVersion> versions, HistorySnapshot snapshot, PageHistoryState cursor)
+    /// <param name="db">With the transaction that writes the versions.</param>
+    /// <param name="versions">The new versions.</param>
+    /// <param name="snapshot">What was observed.</param>
+    /// <param name="cancellationToken">Stops it.</param>
+    internal static async Task AssignAsync(
+        InkpactDbContext db, IReadOnlyList<PageVersion> versions, HistorySnapshot snapshot, PageHistoryState cursor, CancellationToken cancellationToken)
     {
         var uncaptured = snapshot.Uncaptured;
         var found = uncaptured.Updates.Where(u => u.Seq > cursor.CapturedSeq).ToList();
@@ -154,14 +160,23 @@ internal static class HistoryAuthors
         // When something is not accounted for, a deletion says nothing about who sent it: it can be someone else's that a
         // client sent along when it opened the page. So can content that waited for another update.
         var accounted = allFound && !cursor.AuthorsMissing;
+        // An account was deleted (run 2.9c): up to here nobody can say whether an update without a person was theirs or a guest's.
+        bool IsNameless(UncapturedUpdate u) => u.UserId is null && u.Seq <= cursor.DeletedAuthorSeq;
         // What waited before is shown by this version without its sender, and what waits now by a later one.
-        versions[0].AuthorsComplete = accounted && !uncaptured.Waited;
+        versions[0].AuthorsComplete = accounted && !uncaptured.Waited && !found.Any(u => IsNameless(u) && u.Effect != YjsEffect.Nothing);
         cursor.AuthorsMissing = false;
-        db.PageVersionAuthors.AddRange(found
+        var authors = found
             .Where(u => u.Effect == YjsEffect.Added || (accounted && u.Effect is YjsEffect.AddedLater or YjsEffect.OnlyDeleted))
+            .Where(u => !IsNameless(u))
             .Select(u => u.UserId)
             .Distinct()
-            .Select(userId => new PageVersionAuthor { VersionId = versions[0].Id, UserId = userId, IsGuest = userId is null }));
+            .ToList();
+        // One that was deleted since the page was read: a deleted account, and certainly not a guest.
+        var existing = await AccountDeletion.HoldAsync(db, authors, cancellationToken);
+        db.PageVersionAuthors.AddRange(authors
+            .Select(userId => (UserId: userId is { } id && existing.Contains(id) ? userId : null, IsGuest: userId is null))
+            .Distinct()
+            .Select(author => new PageVersionAuthor { VersionId = versions[0].Id, UserId = author.UserId, IsGuest = author.IsGuest }));
     }
 
     /// <summary>
