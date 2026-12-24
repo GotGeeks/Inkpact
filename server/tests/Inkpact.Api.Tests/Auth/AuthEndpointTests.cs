@@ -1,10 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Inkpact.Api.Tests.Auth;
 
@@ -398,6 +402,53 @@ public class AuthEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
         client.DefaultRequestHeaders.Add("Cookie", "inkpact=CfDJ8-this-is-not-a-real-protected-value");
 
         (await client.GetStateAsync()).User.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A copy of <c>/data</c> has the dumps of the database and the keys that protect the cookies. Together they must not be enough to
+    /// sign in as someone who still is signed in.
+    /// </summary>
+    [Fact]
+    public async Task What_a_backup_holds_makes_no_session()
+    {
+        await _factory.SignedInClientAsync();
+        const string scheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        var options = _factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(scheme);
+
+        async Task<CurrentUser?> WithCookieForAsync(string key)
+        {
+            // As the cookie handler makes it: a ticket with the key of the session, protected with the server's keys.
+            var identity = new ClaimsIdentity([new Claim("Microsoft.AspNetCore.Authentication.Cookies-SessionId", key)], scheme);
+            var client = _factory.CreateClient();
+            client.DefaultRequestHeaders.Add("Cookie", $"{AuthenticationSetup.CookieName}={options.TicketDataFormat.Protect(new AuthenticationTicket(new ClaimsPrincipal(identity), scheme))}");
+            return (await client.GetStateAsync()).User;
+        }
+
+        var (userId, inTheTable) = await QueryAsync(async db =>
+        {
+            var session = await db.Sessions.AsNoTracking().SingleAsync();
+            return (session.UserId, session.Id);
+        });
+        (await WithCookieForAsync(inTheTable)).ShouldBeNull();
+
+        // A cookie made like this does work with the key itself, so the one above was refused for what was in it.
+        var owner = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], scheme));
+        var key = await _factory.Services.GetRequiredService<PostgresTicketStore>().StoreAsync(new AuthenticationTicket(owner, scheme));
+        (await WithCookieForAsync(key)).ShouldNotBeNull().Id.ShouldBe(userId);
+    }
+
+    [Fact]
+    public async Task Only_the_app_s_own_user_can_read_the_keys_that_protect_the_cookies()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Unix file modes only
+        }
+
+        await _factory.SignedInClientAsync();
+
+        Directory.GetFiles(_factory.KeysDirectory).ShouldNotBeEmpty();
+        File.GetUnixFileMode(_factory.KeysDirectory).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
     // ---- the API as a whole --------------------------------------------------------------------------------

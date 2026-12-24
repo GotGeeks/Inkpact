@@ -1,7 +1,7 @@
 // Tests of the CI scripts: `node --test .github/scripts`. No dependency.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -361,4 +361,59 @@ test('server test shards: a count other than the matrix has, a shard outside it 
     assert.equal(result.status, 2, `${arg}: ${result.stdout}`);
     assert.equal(result.stdout, '', arg);
   }
+});
+
+/** What changed-areas.sh says about a branch that changes these files, in a repository of its own. */
+function changedAreas(change) {
+  const dir = mkdtempSync(join(tmpdir(), 'areas-'));
+  const output = (result) => {
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const git = (...args) =>
+    output(
+      spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], {
+        cwd: dir,
+        encoding: 'utf8',
+      }),
+    );
+  const write = (file, text) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  try {
+    git('init', '-q');
+    write('docs/threat-model.md', '| S1 | [named.ts](../web/src/named.ts) | [named.test.ts](../web/src/named.test.ts): "works" |\n');
+    write('web/src/named.ts', 'one\ntwo\nthree\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    const base = git('rev-parse', 'HEAD');
+    change({ write, git });
+    git('add', '-A');
+    git('commit', '-q', '-m', 'change');
+    const areas = sh([join(scripts, 'changed-areas.sh'), base, git('rev-parse', 'HEAD')], { cwd: dir, env: { ...process.env, GITHUB_OUTPUT: '' } });
+    return output(areas).replace('Changed areas: ', '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('changed areas: each kind of file runs the jobs that test it, and no more', () => {
+  const only = (file) => changedAreas(({ write }) => write(file, 'x\n'));
+  assert.equal(only('docs/other.md'), 'server=false web=false e2e=false');
+  assert.equal(only('web/src/other.ts'), 'server=false web=true e2e=true');
+  assert.equal(only('server/src/A.cs'), 'server=true web=false e2e=true');
+  assert.equal(only('pnpm-lock.yaml'), 'server=true web=true e2e=true');
+});
+
+test('changed areas: the files that server tests read run the server tests', () => {
+  const only = (file) => changedAreas(({ write }) => write(file, 'x\n'));
+  for (const file of ['Dockerfile', 'deploy/docker-compose.yml', '.github/workflows/image.yml', 'docs/threat-model.md']) {
+    assert.equal(only(file), 'server=true web=false e2e=false', file);
+  }
+});
+
+test('changed areas: a file the threat model names runs the server tests, also when it is renamed away', () => {
+  assert.equal(changedAreas(({ write }) => write('web/src/named.ts', 'x\n')), 'server=true web=true e2e=true');
+  assert.equal(changedAreas(({ git }) => git('mv', 'web/src/named.ts', 'web/src/moved.ts')), 'server=true web=true e2e=true');
 });

@@ -18,7 +18,7 @@ public static class SyncClose
 }
 
 /// <summary>
-/// Who a socket belongs to: a signed-in person (and the session key of their cookie), or a guest of a share link (run 2.4;
+/// Who a socket belongs to: a signed-in person (and the id of their session in the table), or a guest of a share link (run 2.4;
 /// the handle of the guest's link session). A guest is not a user: they have no id of their own and no account.
 /// </summary>
 public readonly record struct SyncPrincipal(Guid? UserId, Guid? LinkId, string SessionKey)
@@ -52,7 +52,7 @@ public sealed class SyncConnection(WebSocket socket, SyncPrincipal principal, Sy
     /// <summary>The share link whose guest this is (run 2.4); null for a signed-in person.</summary>
     public Guid? LinkId => principal.LinkId;
 
-    /// <summary>A person's session key, or a guest's session's handle (the SHA-256 of its cookie's key, base64url).</summary>
+    /// <summary>The id of a person's session in the table (the SHA-256 of their cookie's key), or a guest's session's handle (the SHA-256 of its cookie's key, base64url).</summary>
     public string SessionKey => principal.SessionKey;
 
     /// <summary>Cancelled when the socket must go now: the client is too slow, or did not answer a close in time.</summary>

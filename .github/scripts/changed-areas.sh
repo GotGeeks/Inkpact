@@ -16,15 +16,22 @@ if [[ -z "$base" || -z "$head" ]]; then
 else
   while IFS= read -r file; do
     case "$file" in
-      docs/* | *.md) ;;                       # Documentation changes nothing that is tested.
-      # The image is built, checked and scanned by its own workflow (image.yml), not by these jobs.
-      Dockerfile | .dockerignore | .trivyignore | deploy/* | .github/workflows/image.yml) ;;
+      docs/threat-model.md) server=true ;;    # The server tests check that what it names exists.
+      docs/* | *.md) ;;                       # Other documentation changes nothing that is tested.
+      # The image is built, checked and scanned by its own workflow (image.yml). The server tests read these too: every
+      # image and action is named by its content, and the compose file and the Unraid template match.
+      Dockerfile | deploy/* | .github/workflows/image.yml) server=true ;;
+      .dockerignore | .trivyignore) ;;
       web/*) web=true e2e=true ;;
       server/sidecar/*) server=true web=true e2e=true ;; # The web job also checks the sidecar.
       server/*) server=true e2e=true ;;
       *) server=true web=true e2e=true ;;
     esac
-  done < <(git diff --name-only "$base...$head")
+    # A file that the threat model names, as the place or the test of one of its points: it must not go or be renamed unseen.
+    if grep -qsF "](../$file)" docs/threat-model.md; then
+      server=true
+    fi
+  done < <(git diff --name-only --no-renames "$base...$head") # A renamed file counts under its old name too.
 fi
 
 echo "Changed areas: server=$server web=$web e2e=$e2e"

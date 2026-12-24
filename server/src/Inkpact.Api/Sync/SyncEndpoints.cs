@@ -65,7 +65,7 @@ public static class SyncEndpoints
             return Results.Json(new ApiError("session_changed"), statusCode: StatusCodes.Status409Conflict);
         }
 
-        var sessionKey = await http.SessionKeyAsync();
+        var sessionKey = await http.SessionIdAsync();
         if (sessionKey is null)
         {
             return Results.Json(new ApiError("unauthorized"), statusCode: StatusCodes.Status401Unauthorized);

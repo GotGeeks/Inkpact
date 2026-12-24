@@ -71,6 +71,17 @@ public partial class UnraidTemplateTests
     }
 
     [Fact]
+    public void Only_the_app_is_reachable_from_outside_and_not_the_database()
+    {
+        var services = Compose.ReplaceLineEndings("\n").Split("\n  postgres:\n");
+
+        services.Length.ShouldBe(2);
+        services[0].ShouldContain("\n    ports:\n");
+        services[1].ShouldNotContain("ports:");
+        services[1].ShouldNotContain("network_mode");
+    }
+
+    [Fact]
     public void Offers_the_settings_the_compose_file_names_and_no_others()
     {
         // Every setting in the compose file's app service, set or commented out: NAME__PART: value.

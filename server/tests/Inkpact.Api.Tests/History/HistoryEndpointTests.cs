@@ -519,6 +519,37 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
         (await _owner.GetAsync(VersionPath(pageId, versionId))).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    /// <summary>
+    /// An accepted risk (docs/threat-model.md): a share gives the page with its versions, also those from before it was shared. What
+    /// was taken out of a page before sharing it is still in them.
+    /// </summary>
+    [Fact]
+    public async Task Someone_a_page_is_shared_with_reads_its_versions_from_before_too_and_restores_none_as_a_viewer()
+    {
+        var (pageId, versionId) = await OtherWorkspaceAsync(null);
+        await UseDbAsync(async db =>
+        {
+            var ownerId = await db.Pages.Where(p => p.Id == pageId).Select(p => p.Workspace!.OwnerId).SingleAsync();
+            db.PageShares.Add(new PageShare
+            {
+                PageId = pageId,
+                UserId = _ownerId,
+                Role = WorkspaceRole.Viewer,
+                CreatedById = ownerId,
+                CreatedAt = Now.AddDays(1),
+                UpdatedAt = Now.AddDays(1),
+            });
+            return await db.SaveChangesAsync();
+        });
+
+        var list = await ListAsync(pageId);
+        list.Versions.ShouldHaveSingleItem().Id.ShouldBe(versionId);
+        (await _owner.GetAsync(VersionPath(pageId, versionId))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var restore = new { operationId = Guid.NewGuid(), expectedContent = list.PageContent, expectedVersion = 1 };
+        (await _owner.PostJsonAsync($"{VersionPath(pageId, versionId)}/restore", restore)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
     [Fact]
     public async Task A_stranger_learns_nothing_of_a_page_s_history_nor_that_the_page_exists()
     {
