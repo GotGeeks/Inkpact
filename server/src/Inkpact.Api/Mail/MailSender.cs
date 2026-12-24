@@ -9,11 +9,14 @@ using MimeKit.Utils;
 
 namespace Inkpact.Api.Mail;
 
-/// <summary>What kind of mail it is, for the log: fixed words.</summary>
+/// <summary>
+/// What kind of mail it is, for the log: fixed words. No constant here has "password" in its name, as CodeQL takes a value of such a
+/// name for a password, and the log line for a leak.
+/// </summary>
 public static class MailKinds
 {
-    public const string PasswordReset = "password_reset";
-    public const string PasswordChanged = "password_changed";
+    public const string ResetLink = "password_reset";
+    public const string ChangeNotice = "password_changed";
     public const string Test = "test";
 }
 

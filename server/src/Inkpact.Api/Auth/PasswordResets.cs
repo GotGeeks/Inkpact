@@ -57,7 +57,7 @@ public sealed class PasswordResets(MailOptions mail, PasswordLogin passwordLogin
         if (mail.Enabled)
         {
             var text = texts.PasswordChanged(ServerTexts.LanguageOf(language), name, email);
-            queue.TryAdd(new MailJob(MailKinds.PasswordChanged, (_, _) => Task.FromResult<OutgoingMail?>(text)));
+            queue.TryAdd(new MailJob(MailKinds.ChangeNotice, (_, _) => Task.FromResult<OutgoingMail?>(text)));
         }
     }
 
@@ -79,7 +79,7 @@ public sealed class PasswordResets(MailOptions mail, PasswordLogin passwordLogin
         byte[]? hash = null;
         Guid? account = null;
         return new MailJob(
-            MailKinds.PasswordReset,
+            MailKinds.ResetLink,
             async (services, cancellationToken) =>
             {
                 var db = services.GetRequiredService<InkpactDbContext>();

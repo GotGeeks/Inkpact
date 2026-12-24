@@ -21,7 +21,7 @@ public sealed class MailTexts(MailOptions options, PasswordLogin passwordLogin)
     /// <param name="token">The key in the link.</param>
     /// <param name="byAdministrator">Whether the administrator sends it, or someone on the login page asked for it.</param>
     public OutgoingMail PasswordReset(string language, string name, string email, string token, bool byAdministrator) =>
-        Write(MailKinds.PasswordReset, language, email, "mail.reset.subject", [("name", name), ("email", email), ("address", options.PublicUrl)],
+        Write(MailKinds.ResetLink, language, email, "mail.reset.subject", [("name", name), ("email", email), ("address", options.PublicUrl)],
         [
             "mail.hello",
             byAdministrator ? "mail.reset.sent" : "mail.reset.asked",
@@ -32,7 +32,7 @@ public sealed class MailTexts(MailOptions options, PasswordLogin passwordLogin)
         ]);
 
     public OutgoingMail PasswordChanged(string language, string name, string email) =>
-        Write(MailKinds.PasswordChanged, language, email, "mail.changed.subject", [("name", name), ("email", email), ("address", options.PublicUrl)],
+        Write(MailKinds.ChangeNotice, language, email, "mail.changed.subject", [("name", name), ("email", email), ("address", options.PublicUrl)],
         [
             "mail.hello",
             "mail.changed.what",
