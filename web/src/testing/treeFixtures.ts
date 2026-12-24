@@ -443,6 +443,20 @@ export function fakeTree(
       return new Response(null, { status: 204 })
     }
 
+    // Deleting for good (run 2.9b): the trash is read again after it, so what went is not in it any more.
+    if (method === 'DELETE') {
+      const all = path === `/api/workspaces/${workspace.id}/trash`
+      const one = /^\/api\/pages\/([^/]+)$/.exec(path)
+      if (all || one) {
+        const going = all ? trash : trash.filter((p) => p.id === decodeURIComponent(one![1]!))
+        if (one && going.length === 0) return jsonResponse(409, { code: 'page_not_in_trash' })
+        trash = trash.filter((p) => !going.includes(p))
+        return jsonResponse(200, {
+          deleted: going.reduce((sum, p) => sum + 1 + (p.pagesBelow ?? 0), 0),
+        })
+      }
+    }
+
     const pageTags = /^\/api\/pages\/([^/]+)\/tags$/.exec(path)
     if (pageTags) {
       const pageId = decodeURIComponent(pageTags[1]!)

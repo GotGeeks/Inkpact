@@ -309,7 +309,8 @@ first: about two hours per 5,000 pages, without slowing editing down.
 
 A page you delete goes to the trash with everything below it, and can be restored from there. **After 30 days it is deleted for good,** with its history and what was shared of it; its files go [a while later](#attachments). The app looks once a day, and first 10 minutes after it starts.
 
-- **Sooner:** the owner of the workspace can delete a page in the trash for good, or empty the trash. Nobody else can, and nothing undoes it, except a [dump](#what-you-delete-for-good-is-in-the-dumps-a-little-longer) from before.
+- **Sooner:** the owner of the workspace can delete a page in the trash for good (**Delete now**), or empty the trash. Both ask first, and say how many pages go. Nobody else can, and nothing undoes it, except a [dump](#what-you-delete-for-good-is-in-the-dumps-a-little-longer) from before.
+- **Someone who has the page open** is told that it was deleted. What they typed without a connection is not lost: it stays on their device, where they can copy it, until they remove it there.
 - **Setting:** `Trash__RetentionDays` (`30`) is the number of days, for the whole server. `0` keeps everything until someone deletes it.
 - **After the update to the version that brings this,** what is in the trash gets its full 30 days from that moment, however long it was there. To keep it all, set `0` before you update.
 - **Importing from Joplin again** does not bring back what you deleted for good, unless you ask for it on the import page.
@@ -318,7 +319,7 @@ A page you delete goes to the trash with everything below it, and can be restore
 
 A file added to a page is stored once per content (by its SHA-256), however often it is added, under `/data/attachments`. One file may be 50 MB; set `Attachments__MaxFileSize` (in bytes) in the compose file's `environment` to change that. To keep attachments on another disk, mount a second volume at `/data/attachments`, writable by UID 1654. If you change the limit and run behind a proxy, check that the proxy allows request bodies of that size too.
 
-**A file that no page has any more is removed after 30 days,** so emptying the trash makes room about a month later. A page in the trash still has its files. The app looks once a day, and first 20 minutes after it starts.
+**A file that no page has any more is removed after 30 days,** so emptying the trash makes room about a month later. **Administration → Storage** says how much, and when. A page in the trash still has its files. The app looks once a day, and first 20 minutes after it starts.
 
 - **A picture that you took out of a page** goes as well: 30 days after no page shows it any more, and not while a version of the page still has it. Then the file has 30 days of its own, so the room comes back about two months later, or once the last version that has it is gone. The same holds for a file that was uploaded and never got into a page's text.
 - **Setting:** `Attachments__KeepUnusedDays` (`30`) is the number of days, for both; `0` keeps every file for good.
@@ -352,7 +353,7 @@ While you use Joplin and Inkpact side by side, export again and import the new f
 - **Changed only in Inkpact:** left alone, and not reported.
 - **Changed in both:** what you changed in Inkpact stays. For the text of a note, Joplin's version becomes a new page right after it, titled with " (Joplin)" added. For a title, notebook, tag name or to-do field, the value in Inkpact stays and the report says so once.
 - **Deleted in Joplin:** a note or notebook that is in Joplin's trash goes to the trash in Inkpact too, where you can restore it, unless you changed it here. A note that is missing from the export is never deleted: an export can be of one notebook. A page that the import put in the trash is not restored when you restore the note in Joplin; restore it in Inkpact.
-- **Deleted in Inkpact for good:** stays away, also when it is still in Joplin; the report counts it. The same goes for new notes in a notebook that you deleted here. To have them back, choose so on the import page: they come as new pages, so links to them in pages that are already here stay broken.
+- **Deleted in Inkpact for good:** stays away, also when it is still in Joplin; the report counts it. The same goes for new notes in a notebook that you deleted here. To have them back, tick **Also bring back notes that were deleted here** on the import page before you choose the file: they come as new pages, so links to them in pages that are already here stay broken.
 - **Links between notes** become links to the pages, also to a note that you import later.
 - **The first import after an update of the converter** converts the pages you did not change again, so a better conversion reaches notes that are already imported. A page you changed keeps its content.
 

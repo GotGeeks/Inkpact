@@ -113,13 +113,17 @@ export async function startJoplinImport(
   copyTitle: string,
   onProgress: (sent: number, total: number) => void,
   signal?: AbortSignal,
+  options: {
+    /** Also import again what was deleted here for good since an earlier import (run 2.9b, decision 5). */
+    bringBackDeleted?: boolean
+  } = {},
 ): Promise<{ id: string }> {
   if (file.size === 0) throw new ApiError(400, 'import_empty')
   const max = await importMaxFileSize()
   if (max !== null && file.size > max) throw new ApiError(413, 'import_too_large')
   await ensureNoOpenImport(workspaceId)
 
-  const path = `/api/workspaces/${encodeURIComponent(workspaceId)}/imports/joplin?name=${encodeURIComponent(file.name)}&copyTitle=${encodeURIComponent(copyTitle)}`
+  const path = `/api/workspaces/${encodeURIComponent(workspaceId)}/imports/joplin?name=${encodeURIComponent(file.name)}&copyTitle=${encodeURIComponent(copyTitle)}${options.bringBackDeleted ? '&bringBackDeleted=true' : ''}`
   try {
     return await uploadFileWithProgress<{ id: string }>(path, file, onProgress, signal)
   } catch (error) {

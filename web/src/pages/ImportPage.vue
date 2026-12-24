@@ -36,6 +36,8 @@ const { run, error, connectionLost } = useImportRun(importId, {
 })
 
 const input = ref<HTMLInputElement | null>(null)
+/** Off every time: what someone deleted here for good stays away unless they ask for it (run 2.9b, decision 5). */
+const bringBackDeleted = ref(false)
 const upload = ref<{ name: string; sent: number; total: number } | null>(null)
 // Why the upload did not start, and when the server said so, how long to wait or which import is in the way.
 const uploadError = ref<{ code: string; retryAfterSeconds?: number; runningId?: string } | null>(
@@ -216,7 +218,9 @@ async function onChosen(event: Event) {
         if (upload.value) upload.value = { ...upload.value, sent, total }
       },
       controller.signal,
+      { bringBackDeleted: bringBackDeleted.value },
     )
+    bringBackDeleted.value = false
     shown.value = pageSize
     upload.value = null
     await router.replace({ name: 'import', params: { importId: id } })
@@ -290,6 +294,19 @@ const primaryButton =
         </div>
 
         <div class="flex flex-col items-start gap-space-sm">
+          <label class="flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9">
+            <input
+              v-model="bringBackDeleted"
+              type="checkbox"
+              class="size-11 shrink-0 accent-primary md:size-5"
+              aria-describedby="import-bring-back-hint"
+              data-testid="import-bring-back"
+            />
+            {{ t('import.bringBack.label') }}
+          </label>
+          <p id="import-bring-back-hint" class="text-body-sm text-on-surface-variant">
+            {{ t('import.bringBack.hint') }}
+          </p>
           <input
             ref="input"
             type="file"

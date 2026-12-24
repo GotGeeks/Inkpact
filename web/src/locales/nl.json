@@ -340,7 +340,20 @@
     "empty": "De prullenbak is leeg.",
     "deleted": "Naar de prullenbak verplaatst op {when}",
     "restore": "Terugzetten",
-    "restoreNamed": "{title} terugzetten"
+    "restoreNamed": "{title} terugzetten",
+    "goes": "Een pagina die hier blijft staan, wordt op haar dag definitief verwijderd, met alles eronder en haar bestanden.",
+    "kept": "Pagina’s blijven hier staan tot de eigenaar van de werkruimte ze definitief verwijdert.",
+    "below": "{n} pagina eronder | {n} pagina’s eronder",
+    "deletesIn": "Wordt binnen een dag definitief verwijderd | Wordt over {n} dag definitief verwijderd | Wordt over {n} dagen definitief verwijderd",
+    "deleteNow": "Nu verwijderen",
+    "deleteNowNamed": "Nu verwijderen: {title}",
+    "emptyAll": "Prullenbak legen",
+    "deleteTitle": "“{title}” definitief verwijderen?",
+    "emptyTitle": "Prullenbak legen?",
+    "deleteQuestion": "Deze pagina en haar bestanden verdwijnen voor iedereen. Je kunt dit niet ongedaan maken. | Deze pagina en haar bestanden verdwijnen voor iedereen. Je kunt dit niet ongedaan maken. | {n} pagina’s verdwijnen voor iedereen: deze en wat eronder staat, met hun bestanden. Je kunt dit niet ongedaan maken.",
+    "emptyQuestion": "De prullenbak is al leeg. | {n} pagina verdwijnt voor iedereen, met haar bestanden. Je kunt dit niet ongedaan maken. | {n} pagina’s verdwijnen voor iedereen: die in de lijst en wat eronder staat, met hun bestanden. Je kunt dit niet ongedaan maken.",
+    "deleteConfirm": "Definitief verwijderen | {n} pagina verwijderen | {n} pagina’s verwijderen",
+    "cancel": "Annuleren"
   },
   "sync": {
     "status": {
@@ -519,7 +532,19 @@
     "children": "Pagina's hierin",
     "childCount": "{count} pagina | {count} pagina's",
     "backlinks": "Gelinkt vanaf {count} pagina | Gelinkt vanaf {count} pagina's",
-    "backlinksMany": "Gelinkt vanaf meer dan {count} pagina's"
+    "backlinksMany": "Gelinkt vanaf meer dan {count} pagina's",
+    "deleted": {
+      "title": "Deze pagina is verwijderd",
+      "text": "“{title}” is definitief verwijderd en kan niet meer worden geopend of teruggezet.",
+      "unsaved": "Je laatste wijzigingen waren nog niet bij de server. Ze staan nog op dit apparaat: kopieer wat je wilt bewaren.",
+      "unsavedTab": "Je laatste wijzigingen waren nog niet bij de server. Ze staan alleen in dit tabblad: kopieer wat je wilt bewaren voordat je het sluit.",
+      "copy": "Hele pagina kopiëren",
+      "copied": "Gekopieerd. Je kunt het in een andere pagina plakken.",
+      "selected": "De browser liet Inkpact niet kopiëren. De tekst is geselecteerd, dus je kunt haar zelf kopiëren.",
+      "remove": "Van dit apparaat verwijderen",
+      "removeQuestion": "Verwijderen wat er van deze pagina over is? Het staat alleen op dit apparaat, dus het is dan weg.",
+      "removeConfirm": "Verwijderen"
+    }
   },
   "presence": {
     "alsoHere": "Ook hier: {names}",
@@ -698,7 +723,11 @@
       "deleted_in_joplin_not_empty": "Het staat in de prullenbak van Joplin, maar een pagina erin blijft hier, dus het is ook niet naar de prullenbak gegaan."
     },
     "another": "Nog een bestand importeren",
-    "toPages": "Naar je pagina’s"
+    "toPages": "Naar je pagina’s",
+    "bringBack": {
+      "label": "Haal ook notities terug die hier zijn verwijderd",
+      "hint": "Wat hier sinds een eerdere import definitief is verwijderd, blijft weg, tenzij je dit aanvinkt."
+    }
   },
   "user": {
     "menu": "{name}, accountmenu",
@@ -739,7 +768,8 @@
     "openCopyAlt": "Open de kopie van je offline wijzigingen aan “{title}”",
     "dismiss": "Sluiten",
     "versionRestored": "“{title}” is terug zoals het toen was. Wat het daarvoor was, blijft bewaard in de geschiedenis.",
-    "editsKeptOwn": "Wat je offline in “{title}” typte, is intussen elders weggehaald. Je mag daar geen pagina’s naast zetten, dus het staat in een kopie in je eigen werkruimte."
+    "editsKeptOwn": "Wat je offline in “{title}” typte, is intussen elders weggehaald. Je mag daar geen pagina’s naast zetten, dus het staat in een kopie in je eigen werkruimte.",
+    "deletedForGood": "Er is niets verwijderd: de prullenbak was al leeg. | {n} pagina is definitief verwijderd. | {n} pagina’s zijn definitief verwijderd."
   },
   "todos": {
     "doneLabel": "Klaar: {title}",
@@ -1247,7 +1277,13 @@
       "countNote": "Wat in een werkruimte staat telt voor de eigenaar, wie het ook toevoegde. Een bestand dat twee mensen hebben staat er één keer maar telt voor allebei, dus samen kunnen ze meer zijn dan het totaal.",
       "pages": "geen pagina’s | {n} pagina | {n} pagina’s",
       "filesOf": "bestanden {size}",
-      "versionsOf": "geschiedenis {size}"
+      "versionsOf": "geschiedenis {size}",
+      "unused": "{n} bestand staat op geen enkele pagina meer ({size}). | {n} bestand staat op geen enkele pagina meer ({size}). | {n} bestanden staan op geen enkele pagina meer ({size}).",
+      "unusedKept": "Deze server is ingesteld om ze te bewaren.",
+      "unusedOn": "De ruimte komt rond {until} terug.",
+      "unusedBetween": "De ruimte komt tussen {from} en {until} terug.",
+      "unusedDue": "De ruimte komt binnen een dag terug.",
+      "unusedDump": "Sommige blijven langer, omdat de back-up van {day} ze nog nodig kan hebben. Ze gaan weg zodra die back-up weg is."
     },
     "refused": {
       "title": "Geweigerde wijzigingen",

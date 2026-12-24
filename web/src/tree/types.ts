@@ -10,6 +10,10 @@ export interface PageNode {
   updatedAt: string
   /** Only for pages in the trash. */
   deletedAt?: string
+  /** Only in the trash (run 2.9b): when the page is deleted for good; absent when the server keeps it until someone does that. */
+  deletesAt?: string
+  /** Only in the trash (run 2.9b): how many pages are below it, which go with it. */
+  pagesBelow?: number
   /** A to-do (run 2.5); the server leaves the three out for a page that is not one. */
   isTodo?: boolean
   /** When a to-do was done (ISO 8601); absent while it is not. */

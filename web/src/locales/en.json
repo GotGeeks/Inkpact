@@ -340,7 +340,20 @@
     "empty": "The trash is empty.",
     "deleted": "Moved to the trash {when}",
     "restore": "Restore",
-    "restoreNamed": "Restore {title}"
+    "restoreNamed": "Restore {title}",
+    "goes": "A page that stays here is deleted for good on its day, with everything below it and its files.",
+    "kept": "Pages stay here until the owner of the workspace deletes them for good.",
+    "below": "{n} page below it | {n} pages below it",
+    "deletesIn": "Deleted for good within a day | Deleted for good in {n} day | Deleted for good in {n} days",
+    "deleteNow": "Delete now",
+    "deleteNowNamed": "Delete now: {title}",
+    "emptyAll": "Empty the trash",
+    "deleteTitle": "Delete “{title}” for good?",
+    "emptyTitle": "Empty the trash?",
+    "deleteQuestion": "This page and its files go for everyone. You cannot undo this. | This page and its files go for everyone. You cannot undo this. | {n} pages go for everyone: this one and what is below it, with their files. You cannot undo this.",
+    "emptyQuestion": "The trash is empty already. | {n} page goes for everyone, with its files. You cannot undo this. | {n} pages go for everyone: those in the list and what is below them, with their files. You cannot undo this.",
+    "deleteConfirm": "Delete for good | Delete {n} page | Delete {n} pages",
+    "cancel": "Cancel"
   },
   "sync": {
     "status": {
@@ -519,7 +532,19 @@
     "children": "Pages in here",
     "childCount": "{count} page | {count} pages",
     "backlinks": "Linked from {count} page | Linked from {count} pages",
-    "backlinksMany": "Linked from more than {count} pages"
+    "backlinksMany": "Linked from more than {count} pages",
+    "deleted": {
+      "title": "This page was deleted",
+      "text": "“{title}” was deleted for good, so it cannot be opened or restored any more.",
+      "unsaved": "Your last changes had not reached the server. They are still on this device: copy what you want to keep.",
+      "unsavedTab": "Your last changes had not reached the server. They are only in this tab: copy what you want to keep before you close it.",
+      "copy": "Copy the whole page",
+      "copied": "Copied. You can paste it into another page.",
+      "selected": "The browser did not let Inkpact copy. The text is selected, so you can copy it yourself.",
+      "remove": "Remove it from this device",
+      "removeQuestion": "Remove what is left of this page? It is only on this device, so it will be gone.",
+      "removeConfirm": "Remove"
+    }
   },
   "presence": {
     "alsoHere": "Also here: {names}",
@@ -698,7 +723,11 @@
       "deleted_in_joplin_not_empty": "It is in Joplin’s trash, but a page inside it stays here, so it was not put in the trash either."
     },
     "another": "Import another file",
-    "toPages": "Go to your pages"
+    "toPages": "Go to your pages",
+    "bringBack": {
+      "label": "Also bring back notes that were deleted here",
+      "hint": "What was deleted here for good since an earlier import stays away, unless you tick this."
+    }
   },
   "user": {
     "menu": "{name}, account menu",
@@ -739,7 +768,8 @@
     "openCopyAlt": "Open the copy of your offline changes to “{title}”",
     "dismiss": "Dismiss",
     "versionRestored": "“{title}” is back as it was then. What it was before is kept in its history.",
-    "editsKeptOwn": "What you typed offline in “{title}” was removed by a change made elsewhere meanwhile. You may not add pages beside it, so it is kept in a copy in your own workspace."
+    "editsKeptOwn": "What you typed offline in “{title}” was removed by a change made elsewhere meanwhile. You may not add pages beside it, so it is kept in a copy in your own workspace.",
+    "deletedForGood": "Nothing was deleted: the trash was empty already. | {n} page was deleted for good. | {n} pages were deleted for good."
   },
   "todos": {
     "doneLabel": "Done: {title}",
@@ -1247,7 +1277,13 @@
       "countNote": "What is in a workspace counts for its owner, whoever added it. A file that two people have is stored once but counts for both, so together they can be more than the total.",
       "pages": "no pages | {n} page | {n} pages",
       "filesOf": "files {size}",
-      "versionsOf": "history {size}"
+      "versionsOf": "history {size}",
+      "unused": "{n} file is on no page any more ({size}). | {n} file is on no page any more ({size}). | {n} files are on no page any more ({size}).",
+      "unusedKept": "This server is set to keep them.",
+      "unusedOn": "The room comes back around {until}.",
+      "unusedBetween": "The room comes back between {from} and {until}.",
+      "unusedDue": "The room comes back within a day.",
+      "unusedDump": "Some stay longer, because the backup of {day} may still need them. They go once that backup is gone."
     },
     "refused": {
       "title": "Refused changes",
