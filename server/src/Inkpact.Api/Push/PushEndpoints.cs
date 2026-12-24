@@ -53,7 +53,7 @@ public static partial class PushEndpoints
     private static async Task<IResult> Subscribe(
         PushSubscriptionRequest request, HttpContext http, InkpactDbContext db, PushOptions options, TimeProvider time, CancellationToken cancellationToken)
     {
-        var session = await http.SessionKeyAsync();
+        var session = await http.SessionIdAsync();
         if (session is null)
         {
             return NotSignedIn();
@@ -134,7 +134,7 @@ public static partial class PushEndpoints
 
     private static async Task<IResult> Current(HttpContext http, InkpactDbContext db, CancellationToken cancellationToken)
     {
-        var session = await http.SessionKeyAsync();
+        var session = await http.SessionIdAsync();
         if (session is null)
         {
             return NotSignedIn();
@@ -146,7 +146,7 @@ public static partial class PushEndpoints
 
     private static async Task<IResult> Unsubscribe(HttpContext http, InkpactDbContext db, CancellationToken cancellationToken)
     {
-        var session = await http.SessionKeyAsync();
+        var session = await http.SessionIdAsync();
         if (session is null)
         {
             return NotSignedIn();
@@ -163,7 +163,7 @@ public static partial class PushEndpoints
     private static async Task<IResult> Test(
         HttpContext http, InkpactDbContext db, PushSender sender, TimeProvider time, CancellationToken cancellationToken)
     {
-        var session = await http.SessionKeyAsync();
+        var session = await http.SessionIdAsync();
         if (session is null)
         {
             return NotSignedIn();

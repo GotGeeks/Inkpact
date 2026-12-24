@@ -16,6 +16,10 @@ Every published image is signed and carries its SBOM and build provenance; "Veri
 
 In scope: the server, the web client and the Docker image in this repository. Out of scope: problems in your own deployment (reverse proxy, TLS, host hardening) and vulnerabilities in third-party dependencies that are not reachable through Inkpact.
 
+## What Inkpact protects against
+
+[The threat model](../docs/threat-model.md) says who is kept out of what, which test notices when that breaks, and which risks are accepted. Something that stands there as an accepted risk is no secret: a normal issue is fine for it.
+
 ## What is scanned
 
 Every pull request, every push to main and every day: dependencies for known vulnerabilities (`pnpm audit` and the NuGet vulnerability list), new dependencies (GitHub dependency review) and the licences of all dependencies. CodeQL analyses the C# and TypeScript code and the workflows, and Trivy scans the container image and the Dockerfile; the published `edge` image is rescanned weekly. Dependabot proposes dependency updates and security updates. Findings of CodeQL and Trivy are on the repository's **Security** tab.

@@ -290,3 +290,8 @@ Runs 2.1 to 2.10 add their checks here.
 ### 2.10: metrics (PR 4)
 
 - **Prometheus on the Unraid box,** set up from the guide alone, reads the numbers for a day of normal use. Put them next to the performance targets in `docs/architecture.md`: searching, opening a page, a change that goes on, memory when nobody works.
+
+### 2.10: the threat model (PR 5)
+
+- **After the update everyone is still signed in,** on the phone and the laptop, and a reminder still arrives on the phone.
+- **Read `docs/threat-model.md` once as someone who does not know Inkpact:** is each accepted risk one that you would accept for your own notes?

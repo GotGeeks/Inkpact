@@ -6,16 +6,16 @@ namespace Inkpact.Api.Auth;
 public static class UserIdExtensions
 {
     /// <summary>
-    /// The key of the session this request came with, as the session store put it on the ticket it read
-    /// (<see cref="PostgresTicketStore.SessionKeyItem"/>); null without one. The request is already authenticated, so this
+    /// The id in the table of the session this request came with, as the session store put it on the ticket it read
+    /// (<see cref="PostgresTicketStore.SessionIdItem"/>), never its key; null without one. The request is already authenticated, so this
     /// reads the cached result. The sync hub and the account settings (run B.9) both ask it here.
     /// </summary>
-    public static async Task<string?> SessionKeyAsync(this HttpContext http)
+    public static async Task<string?> SessionIdAsync(this HttpContext http)
     {
         var authentication = await http.AuthenticateAsync();
-        return authentication.Properties?.Items.TryGetValue(PostgresTicketStore.SessionKeyItem, out var key) == true
-            && !string.IsNullOrEmpty(key)
-            ? key
+        return authentication.Properties?.Items.TryGetValue(PostgresTicketStore.SessionIdItem, out var id) == true
+            && !string.IsNullOrEmpty(id)
+            ? id
             : null;
     }
 

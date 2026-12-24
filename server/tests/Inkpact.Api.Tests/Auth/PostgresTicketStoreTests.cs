@@ -44,7 +44,7 @@ public class PostgresTicketStoreTests(PostgresFixture postgres) : DatabaseTestBa
     private async Task<Session> ReadSessionAsync(string key)
     {
         await using var db = CreateContext();
-        return await db.Sessions.AsNoTracking().SingleAsync(s => s.Id == key);
+        return await db.Sessions.AsNoTracking().SingleAsync(s => s.Id == PostgresTicketStore.IdOf(key));
     }
 
     [Fact]
@@ -79,6 +79,27 @@ public class PostgresTicketStoreTests(PostgresFixture postgres) : DatabaseTestBa
             key.Length.ShouldBe(43);
             key.ShouldAllBe(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_');
         }
+    }
+
+    /// <summary>The key is what the cookie holds: with it, a copy of the database would sign in as everyone who is signed in.</summary>
+    [Fact]
+    public async Task The_database_never_has_the_key_only_its_hash()
+    {
+        var store = CreateStore();
+        var key = await store.StoreAsync(CreateTicket(await AddUserAsync()));
+
+        async Task HasNoKeyAsync()
+        {
+            var session = await ReadSessionAsync(key);
+            session.Id.ShouldNotBe(key);
+            System.Text.Encoding.UTF8.GetString(session.Ticket).ShouldNotContain(key);
+            (await store.RetrieveAsync(session.Id)).ShouldBeNull("what is in the table is no key");
+        }
+
+        await HasNoKeyAsync();
+        // As the cookie handler renews a session: with the ticket it was given, which names the session it came from.
+        await store.RenewAsync(key, (await store.RetrieveAsync(key)).ShouldNotBeNull());
+        await HasNoKeyAsync();
     }
 
     [Fact]
@@ -194,7 +215,7 @@ public class PostgresTicketStoreTests(PostgresFixture postgres) : DatabaseTestBa
         (await store.DeleteExpiredAsync()).ShouldBe(1);
 
         await using var db = CreateContext();
-        (await db.Sessions.Select(s => s.Id).ToListAsync()).ShouldBe([longLived]);
+        (await db.Sessions.Select(s => s.Id).ToListAsync()).ShouldBe([PostgresTicketStore.IdOf(longLived)]);
         shortLived.ShouldNotBe(longLived);
     }
 
@@ -221,8 +242,8 @@ public class PostgresTicketStoreTests(PostgresFixture postgres) : DatabaseTestBa
         var key = await store.StoreAsync(CreateTicket(userId));
         var other = await store.StoreAsync(CreateTicket(userId));
         var ended = new List<string>();
-        using var first = _events.Listen(key, userId, () => ended.Add(key));
-        using var second = _events.Listen(other, userId, () => ended.Add(other));
+        using var first = _events.Listen(PostgresTicketStore.IdOf(key), userId, () => ended.Add(key));
+        using var second = _events.Listen(PostgresTicketStore.IdOf(other), userId, () => ended.Add(other));
 
         await store.RemoveAsync(key);
 
@@ -252,7 +273,7 @@ public class PostgresTicketStoreTests(PostgresFixture postgres) : DatabaseTestBa
         var store = CreateStore();
         var key = await store.StoreAsync(CreateTicket(userId));
         var told = false;
-        _events.Listen(key, userId, () => told = true).Dispose();
+        _events.Listen(PostgresTicketStore.IdOf(key), userId, () => told = true).Dispose();
 
         await store.RemoveAsync(key);
 
@@ -267,13 +288,13 @@ public class PostgresTicketStoreTests(PostgresFixture postgres) : DatabaseTestBa
         var key = await store.StoreAsync(CreateTicket(userId, TimeSpan.FromHours(1)));
         var removed = await store.StoreAsync(CreateTicket(userId));
 
-        (await store.IsActiveAsync(key)).ShouldBeTrue();
+        (await store.IsActiveAsync(PostgresTicketStore.IdOf(key))).ShouldBeTrue();
         await store.RemoveAsync(removed);
-        (await store.IsActiveAsync(removed)).ShouldBeFalse();
+        (await store.IsActiveAsync(PostgresTicketStore.IdOf(removed))).ShouldBeFalse();
         (await store.IsActiveAsync("never-existed")).ShouldBeFalse();
 
         _time.Advance(TimeSpan.FromHours(1));
-        (await store.IsActiveAsync(key)).ShouldBeFalse();
+        (await store.IsActiveAsync(PostgresTicketStore.IdOf(key))).ShouldBeFalse();
     }
 
     private sealed class ContextFactory(string connectionString) : IDbContextFactory<InkpactDbContext>

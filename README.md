@@ -15,7 +15,7 @@ cp deploy/.env.example deploy/.env   # set POSTGRES_PASSWORD and AUTH_SETUP_CODE
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 ```
 
-Then open `http://localhost:8080`. The full guide (backups, updating, Traefik, Unraid) is in `docs/self-hosting.md`.
+Then open `http://localhost:8080`. The full guide (backups, updating, Traefik, Unraid) is in `docs/self-hosting.md`. What Inkpact protects against, and what it does not, is in `docs/threat-model.md`: read its accepted risks before you put it on the internet.
 
 ## First start
 

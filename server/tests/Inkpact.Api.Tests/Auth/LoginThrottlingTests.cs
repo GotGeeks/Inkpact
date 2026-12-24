@@ -262,13 +262,13 @@ public class LoginThrottlingTests(PostgresFixture postgres) : IClassFixture<Post
 
 public class AddressRateLimitTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
-    private async Task<(InkpactFactory Factory, HttpClient Client)> StartAsync(int perMinute, int? forwardLimit = null)
+    private async Task<(InkpactFactory Factory, HttpClient Client)> StartAsync(int perMinute, int? forwardLimit = null, string remoteIp = "10.1.2.3")
     {
-        // The proxy address is trusted, so X-Forwarded-For says which address each request really came from.
+        // The proxy's address (the default here) is trusted, so X-Forwarded-For says which address each request really came from.
         var settings = forwardLimit is { } limit
             ? new Dictionary<string, string> { ["Network:ForwardLimit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture) }
             : null;
-        var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), remoteIp: "10.1.2.3", perAddressPerMinute: perMinute, settings: settings);
+        var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync(), remoteIp: remoteIp, perAddressPerMinute: perMinute, settings: settings);
         return (factory, factory.CreateClient());
     }
 
@@ -331,6 +331,18 @@ public class AddressRateLimitTests(PostgresFixture postgres) : IClassFixture<Pos
         refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         (await refused.ReadErrorAsync()).Code.ShouldBe("too_many_requests");
         int.Parse(refused.Headers.GetValues("Retry-After").Single()).ShouldBeInRange(1, 60);
+    }
+
+    [Fact]
+    public async Task Someone_who_is_no_proxy_cannot_pretend_to_be_many_addresses()
+    {
+        var (factory, client) = await StartAsync(perMinute: 2, remoteIp: "198.51.100.7");
+        await using var disposeFactory = factory;
+
+        (await LoginFromAsync(client, "203.0.113.5", "a@example.com")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await LoginFromAsync(client, "203.0.113.6", "b@example.com")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        (await LoginFromAsync(client, "203.0.113.7", "c@example.com")).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]

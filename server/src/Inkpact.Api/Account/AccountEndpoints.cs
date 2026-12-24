@@ -82,7 +82,7 @@ public static class AccountEndpoints
 
     private static async Task<IResult> ListSessions(HttpContext http, PostgresTicketStore store, CancellationToken cancellationToken)
     {
-        var current = await http.SessionKeyAsync();
+        var current = await http.SessionIdAsync();
         if (current is null)
         {
             return NotSignedIn();
@@ -102,33 +102,33 @@ public static class AccountEndpoints
     private static async Task<IResult> EndSession(
         string id, HttpContext http, PostgresTicketStore store, IAuditLog audit, CancellationToken cancellationToken)
     {
-        var current = await http.SessionKeyAsync();
+        var current = await http.SessionIdAsync();
         if (current is null)
         {
             return NotSignedIn();
         }
 
         var userId = http.UserId();
-        var key = await store.FindForUserAsync(userId, id, current, MaxListed, cancellationToken);
-        if (key is null)
+        var session = await store.FindForUserAsync(userId, id, current, MaxListed, cancellationToken);
+        if (session is null)
         {
             return ApiResults.Error(StatusCodes.Status404NotFound, "session_not_found");
         }
 
-        if (key == current)
+        if (session == current)
         {
             return ApiResults.Error(StatusCodes.Status409Conflict, "session_is_current");
         }
 
         await audit.WriteAsync(http, AuditEventTypes.SessionRevoked, userId, cancellationToken: cancellationToken);
-        await store.RemoveAsync(key);
+        await store.RemoveByIdAsync(session);
         return Results.NoContent();
     }
 
     private static async Task<IResult> EndOtherSessions(
         HttpContext http, PostgresTicketStore store, IAuditLog audit, CancellationToken cancellationToken)
     {
-        var current = await http.SessionKeyAsync();
+        var current = await http.SessionIdAsync();
         if (current is null)
         {
             return NotSignedIn();
@@ -159,7 +159,7 @@ public static class AccountEndpoints
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        var current = await http.SessionKeyAsync();
+        var current = await http.SessionIdAsync();
         if (current is null)
         {
             return NotSignedIn();
