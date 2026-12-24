@@ -1,4 +1,5 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { useAccountMailStore } from '../stores/accountMail'
 import { RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, mountAt } from '../testing/helpers'
@@ -460,5 +461,18 @@ describe('AppShell for keyboards and screen readers', () => {
     await router.push('/p/Notes')
     await flushPromises()
     expect(wrapper!.get('[data-testid="announcer"]').text()).toBe('Geopend: Notes')
+  })
+})
+
+describe('another language', () => {
+  it('goes to the mails of the account as well', async () => {
+    screen(true)
+    const { i18n } = await shell()
+    const follow = vi.spyOn(useAccountMailStore(), 'followLanguage').mockResolvedValue()
+
+    i18n.global.locale.value = 'nl'
+    await flushPromises()
+
+    expect(follow).toHaveBeenCalledExactlyOnceWith('nl')
   })
 })

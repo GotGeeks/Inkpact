@@ -22,6 +22,7 @@ import { isCommandPaletteShortcut, isNewPageShortcut } from '../search/commandSh
 import { useMediaQuery } from '../composables/useMediaQuery'
 import { useOnline } from '../composables/useOnline'
 import { loginRoute } from '../router'
+import { useAccountMailStore } from '../stores/accountMail'
 import { useAuthStore } from '../stores/auth'
 import { useCurrentPageStore } from '../stores/currentPage'
 import { useFavoritesStore } from '../stores/favorites'
@@ -38,7 +39,7 @@ import SidebarContent from './SidebarContent.vue'
 import NoticeToaster from './NoticeToaster.vue'
 import { useKeepLostEdits } from '../sync/useKeepLostEdits'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const tree = useTreeStore()
@@ -52,6 +53,9 @@ const favorites = useFavoritesStore()
 const recent = useRecentStore()
 const shared = useSharedStore()
 useKeepLostEdits()
+
+const accountMail = useAccountMailStore()
+watch(locale, (language) => void accountMail.followLanguage(language))
 
 // From the md breakpoint (48 rem) the sidebar stays beside the page; below it, a drawer opens from a button.
 const wide = useMediaQuery('(min-width: 48rem)', true)

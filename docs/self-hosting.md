@@ -27,7 +27,7 @@ Application updates do not force open tabs to reload. When an update is ready, I
 
 ## Reminders on your devices
 
-To-dos remind you through **web push**: the browser's own notifications, which arrive with Inkpact closed. They need HTTPS (as installing does) and a server that can reach the browsers' push services over HTTPS: `fcm.googleapis.com` (Chrome, Edge and other Chromium browsers), `updates.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari) and `*.notify.windows.com`. On an iPhone or iPad, push works only in the app added to the home screen. A device takes reminders once someone turns them on in its settings, and stops when it signs out.
+To-dos can also remind you by mail, see [Mail](#mail). On a device they remind you through **web push**: the browser's own notifications, which arrive with Inkpact closed. They need HTTPS (as installing does) and a server that can reach the browsers' push services over HTTPS: `fcm.googleapis.com` (Chrome, Edge and other Chromium browsers), `updates.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari) and `*.notify.windows.com`. On an iPhone or iPad, push works only in the app added to the home screen. A device takes reminders once someone turns them on in its settings, and stops when it signs out.
 
 Two settings, both optional:
 
@@ -166,7 +166,7 @@ The container's own health check uses the second one, so `docker ps` and Unraid'
 
 ## Adding people
 
-Inkpact sends no email. You invite someone with a link: open the workspace, go to **Settings → This workspace → Invite someone**, enter their address and a role (an editor reads and changes pages, a viewer only reads them), and choose **Create invite link**.
+Inkpact does not mail invites. You invite someone with a link: open the workspace, go to **Settings → This workspace → Invite someone**, enter their address and a role (an editor reads and changes pages, a viewer only reads them), and choose **Create invite link**.
 
 - **The link is a key.** Send it as you would send a password, in a message only they read. It works once, only for that address, for seven days, and it is shown only once. **Open invites**, below the form, lists the invites that can still be used; **Revoke** makes a link useless at once.
 - **Someone without an account** makes one on the link's page: their name and a password (the address is the invite's). With an identity provider set, they can continue with that instead of a password (see "Signing in with Authentik, Authelia or Keycloak"). They get their own private workspace too, and the shared one opens.
@@ -198,6 +198,7 @@ Whoever made the first account finds **Administration** in the account menu. It 
 
 - **People:** every account, when it was last used, and how it signs in. **Sign out everywhere** ends someone's sessions; they can sign in again.
 - **Block** does more: the person is out on every device within seconds, and does not get in again with a password, the identity provider or a link they made themselves. Their share links and open invites stop working. Their notes stay, and so does what they shared with people who have an account. **Unblock** gives everything back. A device that is offline keeps its copy until it reaches the server.
+- **Mail a link for a new password** sends it to that person's own address, once you [set up mail](#mail). You never see the link.
 - **Limit on files** gives one person another limit than everyone has, or none; see [Attachments](#attachments).
 - **Delete** removes the account for good; see [Deleting a workspace or an account](#deleting-a-workspace-or-an-account).
 - **Storage:** how large the database, the files and the backups are, how much room the disk has, and whose it is. What is in a workspace counts for its owner. Below it are the changes Inkpact refused because it could not read them; they do no harm.
@@ -210,7 +211,7 @@ Whoever made the first account finds **Administration** in the account menu. It 
 
 Someone who knows their password changes it under **Settings → Your account**; that signs out their other devices.
 
-For a forgotten one, the server can mail a link once you [set up mail](#mail). It works once, for an hour at most, and signs the person out everywhere when they use it. Someone who asks more than once gets one mail in five minutes, and five a day.
+For a forgotten one, the server can mail a link once you [set up mail](#mail): **Forgot your password?** on the login page, or **Mail a link for a new password** under **Administration → People**. The link works once, for an hour at most, and signs the person out everywhere when they use it. Someone who asks more than once gets one mail in five minutes, and five a day.
 
 Without mail, or when the administrator's own mail does not work, whoever can run a command in the container can set a new password for any account:
 
@@ -227,7 +228,13 @@ The account is signed out everywhere, and a login lockout of that address is cle
 
 ## Mail
 
-With a mail server set, someone who forgot their password gets a link for a new one, and everyone hears by mail when their password was changed. Inkpact sends through the mail account you give it; it does not receive mail and is no mail server itself.
+With a mail server set:
+
+- someone who forgot their password gets a link for a new one, and everyone hears by mail when their password was changed;
+- people can have their reminders by mail, under **Settings → Reminders by mail**. It is off until they turn it on. The mail has the title of the page in it, which every mail server on the way can read;
+- people can change the address of their account, under **Settings → Your account**. A link goes to the new address, and has to be opened by someone who is signed in to that account. The old address hears of it.
+
+Inkpact sends through the mail account you give it; it does not receive mail and is no mail server itself.
 
 | Setting | What |
 | --- | --- |
@@ -243,6 +250,8 @@ With a mail server set, someone who forgot their password gets a link for a new 
 - **The connection is always encrypted,** with a certificate the container trusts, or the mail does not go. A mail server on your own network with a certificate you signed yourself does not work with `starttls` or `tls`. `none` sends everything in the clear, so it is only for such a server that asks for no password.
 - **When the mail server is away,** a mail is tried again after 1, 5 and 15 minutes. A restart loses the mails that were waiting; whoever waits for a link asks again.
 - **A mail that does not arrive** may be in the spam folder. The domain of `Mail__From` needs the records (SPF, DKIM) your provider tells you about.
+
+**Try it out** with **Send a test mail** on the administrator's page. It goes to your own address, and the page says at once what is wrong if the mail server does not take it.
 
 **When mail does not go out,** the administrator's page says so, and the log has a line such as `Mail password_reset not sent: credentials (the mail server's code: 535)`. It never holds the address.
 

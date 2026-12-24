@@ -5,6 +5,7 @@ import { api } from '../api'
 import AppButton from '../components/AppButton.vue'
 import { useErrorMessage } from '../errors'
 import { formatAgo } from '../relativeTime'
+import { useAdminStatusStore } from '../stores/adminStatus'
 import { useAuthStore } from '../stores/auth'
 import { formatFileSize } from '../fileSize'
 import DeletePerson from './DeletePerson.vue'
@@ -21,6 +22,9 @@ import { codeOf, useAdminRead } from './useAdminRead'
 const { t, locale } = useI18n()
 const message = useErrorMessage()
 const auth = useAuthStore()
+const status = useAdminStatusStore()
+/** Whether the server can mail someone a link for a new password (run 2.10). */
+const canMailLink = computed(() => auth.passwordLogin && status.info?.mail === true)
 const { data, error, load } = useAdminRead<People>('/api/admin/people')
 
 type Action = 'sign-out' | 'block'
@@ -101,6 +105,25 @@ async function act(person: Account, action: Action | 'unblock') {
     busy.value = false
   }
   await afterChange()
+}
+
+/** The link goes to the person's own mailbox; nobody sees it here (run 2.10). Nothing in the list changes. */
+async function mailLink(person: Account) {
+  busy.value = true
+  done.value = null
+  actionError.value = null
+  try {
+    await api('POST', `/api/admin/people/${encodeURIComponent(person.id)}/password-reset`, {
+      language: locale.value,
+    })
+    done.value = t('admin.people.linkMailed', { name: person.displayName, email: person.email })
+  } catch (caught) {
+    actionError.value = message(codeOf(caught))
+  } finally {
+    busy.value = false
+  }
+  await nextTick()
+  heading.value?.focus()
 }
 
 async function finished(text: string) {
@@ -219,6 +242,14 @@ const badge =
               @click="ask(person, 'sign-out')"
             >
               {{ t('admin.people.signOut') }}
+            </AppButton>
+            <AppButton
+              v-if="canMailLink && !person.blockedAt"
+              :disabled="busy"
+              :aria-label="t('admin.people.mailLinkFor', { name: person.displayName })"
+              @click="mailLink(person)"
+            >
+              {{ t('admin.people.mailLink') }}
             </AppButton>
             <AppButton
               :id="`quota-${person.id}`"

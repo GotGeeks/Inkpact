@@ -58,7 +58,39 @@
     "title": "Inloggen",
     "submit": "Inloggen",
     "notLinkedNoPasswords": "Bij deze login hoort geen Inkpact-account. Vraag de beheerder om een uitnodiging, of om hulp bij het koppelen van je account.",
-    "accountDeleted": "Je account is verwijderd."
+    "accountDeleted": "Je account is verwijderd.",
+    "forgot": "Wachtwoord vergeten?",
+    "forgotNoMail": "Wachtwoord vergeten? Vraag een nieuw aan wie deze server beheert."
+  },
+  "forgot": {
+    "title": "Wachtwoord vergeten",
+    "intro": "Vul het adres van je account in, dan krijg je een link om een nieuw te kiezen.",
+    "submit": "Stuur de link",
+    "asked": "Heeft {email} hier een account, dan is er een mail met een link onderweg. Die werkt één keer, en hooguit een uur.",
+    "nothing": "Na een paar minuten nog niets? Kijk bij de ongewenste mail en controleer het adres. Je krijgt hooguit één mail per vijf minuten, en vijf op een dag.",
+    "again": "Opnieuw vragen",
+    "back": "Terug naar inloggen",
+    "noMail": "Deze server verstuurt geen mail. Vraag een nieuw wachtwoord aan wie de server beheert."
+  },
+  "reset": {
+    "title": "Kies een nieuw wachtwoord",
+    "signsOut": "Je wordt op elk apparaat uitgelogd, en logt opnieuw in met het nieuwe wachtwoord.",
+    "submit": "Nieuw wachtwoord opslaan",
+    "done": "Je wachtwoord is gewijzigd. Je bent op elk apparaat uitgelogd.",
+    "noToken": "Hier is geen link om een wachtwoord mee te kiezen. Open de link in de mail opnieuw, of vraag een nieuwe.",
+    "askAgain": "Vraag een nieuwe link"
+  },
+  "confirmEmail": {
+    "title": "Bevestig je nieuwe adres",
+    "who": "Je bent ingelogd als {name}, met {email}. Het adres waar deze link naartoe ging komt daarvoor in de plaats.",
+    "submit": "Nieuwe adres gebruiken",
+    "signIn": "Log eerst in, op het account waarvan het adres verandert. Daarna kom je hier terug.",
+    "done": "Je adres is nu {email}. Daarmee log je voortaan in.",
+    "notFound": "Deze link werkt niet voor {name} ({email}). Hij werkt één keer, hooguit een uur, en alleen als het de laatste is die je vroeg. Misschien hoort hij bij een ander account van je.",
+    "noToken": "Hier is geen link. Open de link in de mail opnieuw, in deze browser.",
+    "otherAccount": "Inloggen met een ander account",
+    "home": "Naar je notities",
+    "settings": "Naar de instellingen"
   },
   "oidc": {
     "continue": "Verder met single sign-on",
@@ -220,7 +252,15 @@
     "account_not_found": "Dat account is er niet meer.",
     "account_is_admin": "De beheerder kan niet worden geblokkeerd of verwijderd.",
     "account_is_yours": "Dat is je eigen account. Je andere apparaten log je uit bij Instellingen.",
-    "backup_running": "Er wordt al een back-up gemaakt."
+    "backup_running": "Er wordt al een back-up gemaakt.",
+    "mail_off": "Deze server verstuurt geen mail.",
+    "mail_busy": "Er wachten te veel mails. Probeer het over een paar minuten opnieuw.",
+    "password_reset_not_found": "Deze link werkt niet meer. Hij werkt één keer, hooguit een uur, en niet meer nadat je wachtwoord is gewijzigd.",
+    "account_is_blocked": "Deze persoon is geblokkeerd. Maak dat eerst ongedaan.",
+    "email_unchanged": "Dit is je adres al.",
+    "email_taken": "Er is al een account met dit adres.",
+    "email_change_limit": "Je hebt op één dag vijf wijzigingen gevraagd. Probeer het morgen opnieuw.",
+    "time_zone_unknown": "De server kent de tijdzone van deze browser niet."
   },
   "shell": {
     "sidebar": "Navigatie",
@@ -996,6 +1036,14 @@
         "password": "Je wachtwoord",
         "confirm": "Mijn account definitief verwijderen",
         "deleting": "Bezig met verwijderen…"
+      },
+      "email": {
+        "title": "Adres",
+        "now": "Je logt in met {email}, en mails gaan daarheen.",
+        "new": "Nieuw adres",
+        "password": "Je wachtwoord",
+        "submit": "Adres wijzigen",
+        "sent": "Er is een link onderweg naar {email}. Open die binnen een uur, in een browser waarin je bent ingelogd. Tot dan blijft je adres zoals het is."
       }
     },
     "history": {
@@ -1120,6 +1168,15 @@
       "unsupported": "Deze browser kan geen herinneringen tonen.",
       "homeScreen": "Op een iPhone of iPad werken herinneringen alleen in Inkpact op het beginscherm: tik op Deel, dan Zet op beginscherm, en open het van daar.",
       "blocked": "Meldingen zijn geblokkeerd voor Inkpact. Sta ze toe in de instellingen van de browser en open dit scherm opnieuw."
+    },
+    "mailReminders": {
+      "title": "Herinneringen per mail",
+      "description": "Een mail naar {email} als een taak van je de deadline bereikt. Dit geldt voor je account, welk apparaat je ook gebruikt.",
+      "switch": "Stuur mijn herinneringen per mail",
+      "readable": "In de mail staat de titel van de pagina. Anders dan bij een melding kan elke mailserver onderweg die lezen.",
+      "how": "De mails zijn in deze taal en tijdzone: {language}, {zone}.",
+      "useHere": "Neem die van deze browser: {language}, {zone}",
+      "loadFailed": "Kon niet lezen of je herinneringen per mail krijgt."
     },
     "signIn": {
       "titleUnnamed": "Single sign-on",
@@ -1300,6 +1357,12 @@
       "other": "Er is iets om naar te kijken: {code}"
     },
     "mail": {
+      "test": "Stuur een testmail",
+      "sending": "Bezig met versturen…",
+      "sent": "De mailserver nam hem aan. Kijk of hij aankomt op {email}.",
+      "notSent": "De testmail is niet verstuurd.",
+      "code": "De code van de mailserver: {code}.",
+      "off": "Er is geen mailserver ingesteld, dus niemand kan een nieuw wachtwoord of een herinnering per mail krijgen. In de handleiding voor zelf hosten staat hoe je er een instelt.",
       "reasons": {
         "unreachable": "De mailserver is niet te bereiken. Controleer Mail__Host en Mail__Port.",
         "timeout": "De mailserver antwoordde niet op tijd. Controleer Mail__Host en Mail__Port.",
@@ -1365,7 +1428,10 @@
         "confirm": "Definitief verwijderen",
         "deleting": "Bezig met verwijderen…",
         "done": "Het account van {name} is verwijderd."
-      }
+      },
+      "mailLink": "Mail een link voor een nieuw wachtwoord",
+      "mailLinkFor": "Mail een link voor een nieuw wachtwoord: {name}",
+      "linkMailed": "Er is een link voor een nieuw wachtwoord onderweg naar {name}, op {email}."
     },
     "storage": {
       "title": "Opslag",

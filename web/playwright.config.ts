@@ -16,6 +16,9 @@ import { OIDC_CLIENT } from './e2e/oidcProvider'
 const port = 5090
 /** The identity provider people sign in through in oidc.spec.ts, next to the server. */
 const providerPort = 5091
+/** The mail server of mail.spec.ts, and where the specs read what it got. */
+const mailPort = 5092
+const mailboxPort = 5093
 // E2E_BASE_URL points the suite at a server that is already running, such as the container image (CI starts it
 // with the setup code from e2e/credentials.ts). Nothing is built or started then.
 const externalURL = process.env.E2E_BASE_URL
@@ -130,6 +133,11 @@ export default defineConfig({
           reuseExistingServer: !process.env.CI,
         },
         {
+          command: `node e2e/mailServer.ts ${mailPort} ${mailboxPort}`,
+          url: `http://127.0.0.1:${mailboxPort}/mails`,
+          reuseExistingServer: !process.env.CI,
+        },
+        {
           // Build the bundle and the server (to its own folder, so a running dev server is not locked), then run it.
           command: [
             'pnpm build',
@@ -158,6 +166,11 @@ export default defineConfig({
             Oidc__ClientId: OIDC_CLIENT.id,
             Oidc__ClientSecret: OIDC_CLIENT.secret,
             Oidc__Name: OIDC_CLIENT.name,
+            App__PublicUrl: baseURL,
+            Mail__Host: '127.0.0.1',
+            Mail__Port: String(mailPort),
+            Mail__Security: 'none',
+            Mail__From: 'Inkpact <inkpact@example.com>',
             DataProtection__KeysDirectory: keysDirectory,
             Attachments__Directory: attachmentsDirectory,
             Import__Directory: importsDirectory,

@@ -42,6 +42,7 @@ type Answer = (init?: RequestInit) => Response | Promise<Response>
 /** What the parts with tests of their own ask for. */
 const defaults: Record<string, Answer> = {
   'GET /api/account/storage': () => jsonResponse(200, { files: 0, limit: null }),
+  'GET /api/account/mail': () => jsonResponse(200, { available: false, reminders: false }),
 }
 
 /** The server: the sessions it lists, and what each write answers. Calls are kept, in order. */
@@ -85,6 +86,18 @@ const writes = (fetchMock: ReturnType<typeof server>) =>
     .map(([input, init]) => `${init!.method} ${String(input)}`)
 
 describe('AccountSection', () => {
+  it('has a form for another address only where the server sends mail', async () => {
+    await open({ 'GET /api/account/sessions': listed(thisOne) })
+    expect(byTestId('email-form')).toBeNull()
+    wrapper!.unmount()
+
+    await open({
+      'GET /api/account/sessions': listed(thisOne),
+      'GET /api/account/mail': () => jsonResponse(200, { available: true, reminders: false }),
+    })
+    expect(byTestId('email-form')).not.toBeNull()
+  })
+
   describe('the display name', () => {
     it('is shown, saved, and is the menu’s name at once', async () => {
       const fetchMock = await open({
