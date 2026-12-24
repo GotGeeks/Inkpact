@@ -67,7 +67,8 @@ public sealed partial class MetricsText
             (family.Type == "histogram" ? new[] { "_bucket", "_sum", "_count" }.Select(s => family.Name + s) : [family.Name]).ShouldContain(name);
             var labels = Label().Matches(line.Groups[2].Value).ToDictionary(
                 m => m.Groups[1].Value, m => m.Groups[2].Value.Replace("\\\"", "\"").Replace("\\n", "\n").Replace(@"\\", "\\"));
-            family.Samples.ShouldNotContain(s => s.Name == name && s.Labels.SequenceEqual(labels), $"twice: {lines[i]}");
+            // Not ShouldNotContain: it compiles its expression for every line, which made one reading take seconds in CI.
+            family.Samples.Any(s => s.Name == name && s.Labels.SequenceEqual(labels)).ShouldBeFalse($"twice: {lines[i]}");
             family.Samples.Add(new Sample(name, labels, line.Groups[3].Value == "+Inf" ? double.PositiveInfinity : double.Parse(line.Groups[3].Value, CultureInfo.InvariantCulture)));
         }
 

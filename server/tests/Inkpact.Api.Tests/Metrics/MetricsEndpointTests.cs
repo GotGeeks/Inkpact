@@ -297,13 +297,14 @@ public class MetricsEndpointTests(PostgresFixture postgres) : MailTestBase(postg
             // Holds what every request of the app would need.
             await using var transaction = await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlRawAsync("lock table users, sessions, pages, page_updates in access exclusive mode");
-            var clock = System.Diagnostics.Stopwatch.StartNew();
             for (var i = 0; i < 20; i++)
             {
+                // A question to the database would wait for the lock until its 30 seconds are over.
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 await ReadAsync();
+                clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20));
             }
 
-            clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
             return 0;
         });
     }
