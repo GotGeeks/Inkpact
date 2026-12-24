@@ -1,4 +1,5 @@
 using Inkpact.Api.Compaction;
+using Inkpact.Api.Export;
 using Inkpact.Api.History;
 using Inkpact.Api.Import;
 using Inkpact.Api.Sync;
@@ -19,7 +20,8 @@ namespace Inkpact.Api.Pages;
 /// </para>
 /// </summary>
 public sealed class WorkspaceDeletion(
-    IDbContextFactory<InkpactDbContext> dbFactory, SyncHub hub, CompactionFailures failures, ImportQueue imports, ILogger<WorkspaceDeletion> logger)
+    IDbContextFactory<InkpactDbContext> dbFactory, SyncHub hub, CompactionFailures failures, ImportQueue imports, ExportSlots exports,
+    ILogger<WorkspaceDeletion> logger)
 {
     /// <summary>
     /// Deletes the workspace when this person owns it and typed its name. The reason why not is the answer, and then nothing has
@@ -80,6 +82,12 @@ public sealed class WorkspaceDeletion(
         if (await IsLastOwnedAsync(db, ownerId, cancellationToken))
         {
             return new TreeError(StatusCodes.Status409Conflict, "last_workspace");
+        }
+
+        // The question offers the export first. Only their own holds it back: another member could go on with one after the other.
+        if (exports.IsExporting(ownerId, workspaceId))
+        {
+            return new TreeError(StatusCodes.Status409Conflict, ExportEndpoints.InProgress);
         }
 
         // Asked here as well, so that the usual case is an answer before anything large is done.

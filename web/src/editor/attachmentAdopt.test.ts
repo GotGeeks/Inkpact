@@ -21,11 +21,14 @@ const fileHtml = (id: string) =>
 
 type Adopt = (ids: string[]) => Promise<Record<string, string>>
 
-function setUp(adopt: Adopt = async () => ({})) {
+function setUp(adopt: Adopt = async () => ({}), noRoom: string[] = []) {
   const spy = vi.fn(adopt)
-  const editor = makeEditor({ adopt: { adopt: spy } })
+  const onNoRoom = vi.fn()
+  const editor = makeEditor({
+    adopt: { adopt: async (ids) => ({ ids: await spy(ids), noRoom }), onNoRoom },
+  })
   editor.commands.focus('end')
-  return { editor, adopt: spy }
+  return { editor, adopt: spy, onNoRoom }
 }
 
 /** Every file in the page, in order, as [type, id]. */
@@ -84,6 +87,22 @@ describe('a paste of a file from another page', () => {
       ['image', THEIRS],
       ['image', OTHER_MINE],
     ])
+  })
+
+  it('tells the person once that a pasted file does not fit, and keeps its id', async () => {
+    const { editor, onNoRoom } = setUp(async () => ({ [OTHER]: OTHER_MINE }), [THEIRS])
+
+    editor.view.pasteHTML(`${imageHtml(THEIRS)}${imageHtml(OTHER)}`)
+    await settle()
+
+    expect(onNoRoom).toHaveBeenCalledOnce()
+    expect(files(editor)).toEqual([
+      ['image', THEIRS],
+      ['image', OTHER_MINE],
+    ])
+    // The same when the page is opened later is no news.
+    await editor.storage.attachmentAdopt.adoptAll()
+    expect(onNoRoom).toHaveBeenCalledOnce()
   })
 
   it('leaves the ids as they are when the server cannot be asked', async () => {

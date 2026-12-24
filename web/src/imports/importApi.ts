@@ -29,6 +29,8 @@ export interface ImportCounts {
   trashed: number
   skipped: number
   failed: number
+  /** How many bytes too few there were for an import that did not fit within the limit on files (run 2.9c). */
+  missingBytes?: number
   /** Lines left out of the report because it is full. */
   unlisted: number
 }

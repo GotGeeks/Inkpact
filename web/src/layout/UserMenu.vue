@@ -14,7 +14,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
-import { api, ApiError } from '../api'
+import { useExport } from '../composables/useExport'
 import { applyLocale, locales, type Locale } from '../i18n'
 import { applyTheme, detectTheme, isTheme, themes, type Theme } from '../theme'
 import { useAdminStatusStore } from '../stores/adminStatus'
@@ -34,6 +34,7 @@ const settings = useSettingsStore()
 const tree = useTreeStore()
 const notifications = useNotificationsStore()
 const signOut = useSignOut()
+const exportWorkspace = useExport()
 const versions = useVersionStore()
 const adminStatus = useAdminStatusStore()
 const router = useRouter()
@@ -99,28 +100,8 @@ async function leave(everywhere: boolean) {
   await router.replace({ name: 'login' })
 }
 
-/**
- * The zip is a download the browser makes itself (with the session cookie; a GET needs no CSRF token), so the app never
- * sees its answer. The server is asked first whether it can be made, so that an ended session or a server that cannot read
- * pages right now is a message in the person's language and not a failed download. The README inside is in the language
- * shown here.
- */
 async function exportEverything() {
-  const workspaceId = tree.workspace?.id
-  if (!workspaceId) return
-  try {
-    await api('GET', `/api/workspaces/${workspaceId}/export/check`)
-  } catch (error) {
-    notifications.post({ type: 'error', code: error instanceof ApiError ? error.code : 'unknown' })
-    return
-  }
-
-  const link = document.createElement('a')
-  link.href = `/api/workspaces/${workspaceId}/export?lang=${locale.value}`
-  link.download = ''
-  document.body.append(link)
-  link.click()
-  link.remove()
+  if (tree.workspace) await exportWorkspace(tree.workspace.id)
 }
 
 const item =

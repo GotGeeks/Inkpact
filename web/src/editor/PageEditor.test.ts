@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAppI18n, type Locale } from '../i18n'
 import { OfflineDocument } from '../offline/offlineDocument'
 import type { CachedPage, OfflineRepository } from '../offline/types'
+import { useNotificationsStore } from '../stores/notifications'
 import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
 import { jsonResponse } from '../testing/helpers'
@@ -458,6 +459,42 @@ describe('the files of a page, when an editor opens it (run 2.3)', () => {
     const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(path).toBe(`/api/pages/${pageId}/attachments/adopt`)
     expect(JSON.parse(String(init.body))).toEqual({ ids: [THEIRS] })
+  })
+
+  it.each([
+    ['owner', 'quota_reached_own'],
+    ['editor', 'quota_reached'],
+  ] as const)('tells the %s what to do about a file that does not fit', async (role, code) => {
+    server(() => jsonResponse(409, { code: 'quota_reached' }))
+    const w = await mountEditor()
+    useTreeStore().noteOpenRole(pageId, role)
+
+    editorOf(w).commands.pickFiles('image')
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'cat.png')] })
+    input.dispatchEvent(new Event('change'))
+
+    await vi.waitFor(() =>
+      expect(useNotificationsStore().notices).toEqual([
+        expect.objectContaining({ type: 'error', code }),
+      ]),
+    )
+  })
+
+  it('says that a pasted file does not fit, but not when the page is only opened', async () => {
+    hub.store(pageId, pageWithPicture())
+    const fetchMock = server(() => jsonResponse(200, { ids: {}, noRoom: [THEIRS] }))
+    const w = await mountEditor()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+    await flushPromises()
+    expect(useNotificationsStore().notices).toEqual([])
+
+    editorOf(w).view.pasteHTML(`<img data-attachment-id="${THEIRS}" alt="">`)
+    await vi.waitFor(() =>
+      expect(useNotificationsStore().notices).toEqual([
+        expect.objectContaining({ type: 'error', code: 'paste_no_room' }),
+      ]),
+    )
   })
 
   it('asks nothing of a viewer, whose page cannot be changed', async () => {

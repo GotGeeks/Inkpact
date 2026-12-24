@@ -165,7 +165,7 @@ describe('WorkspaceMembers', () => {
 
     const question = rowOf('Anna').get('[role="group"]')
     expect(question.text()).toContain('Remove Anna from this workspace?')
-    expect(document.activeElement?.id).toBe('confirm-u2')
+    expect(document.activeElement?.id).toBe('confirm-remove-u2')
 
     await question.findAll('button')[1]!.trigger('click')
     await flushPromises()
@@ -267,6 +267,61 @@ describe('WorkspaceMembers', () => {
     expect(wrapper!.get('[role="alert"]').text()).toBe('The owner cannot leave the workspace.')
     expect(useTreeStore().workspace?.id).toBe(workspace.id)
     expect(router.currentRoute.value.name).toBe('settings')
+  })
+
+  const handOverButton = (name: string) =>
+    rowOf(name).get(`button[aria-label="Hand over to ${name}"]`)
+
+  it('hands the workspace over after a confirmation: the owner is an editor from then on', async () => {
+    const { server } = await section()
+
+    await handOverButton('Bram').trigger('click')
+    await flushPromises()
+    expect(document.activeElement?.id).toBe('confirm-hand-over-u3')
+    expect(document.activeElement?.textContent).toContain('Hand “Private” over to Bram?')
+    // Only one question at a time, and removing is still the other button.
+    expect(removeButton('Bram').text()).toBe('Remove')
+    await rowOf('Bram').get('[role="group"] button').trigger('click')
+    await flushPromises()
+
+    expect(server.writes()).toEqual([
+      { method: 'POST', path: `/api/workspaces/${workspace.id}/owner`, body: { userId: 'u3' } },
+    ])
+    expect(status()).toBe('Bram is the owner now, and you are an editor.')
+    expect(document.activeElement?.textContent?.trim()).toBe('Members')
+    expect(rowOf('Bram').text()).toContain('Owner · joined')
+    expect(useTreeStore().workspace?.role).toBe('editor')
+    expect(wrapper!.find('[data-testid="member-role"]').exists()).toBe(false)
+    expect(wrapper!.get('#leave-workspace').text()).toBe('Leave this workspace')
+    expect(wrapper!.find('[data-testid="delete-workspace"]').exists()).toBe(false)
+  })
+
+  it('gives the focus back when it is not handed over', async () => {
+    const { server } = await section()
+
+    await handOverButton('Anna').trigger('click')
+    await flushPromises()
+    await rowOf('Anna').findAll('[role="group"] button')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(document.activeElement?.id).toBe('hand-over-u2')
+    expect(server.writes()).toEqual([])
+  })
+
+  it.each([
+    ['last_workspace', 'This is the only workspace you own. Make another one first.'],
+    ['member_blocked', "This person's account is blocked, so they cannot own a workspace."],
+  ])('says why a handover is refused: %s', async (code, text) => {
+    const { server } = await section()
+    server.failNext(409, code)
+
+    await handOverButton('Anna').trigger('click')
+    await flushPromises()
+    await rowOf('Anna').get('[role="group"] button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper!.get('[role="alert"]').text()).toBe(text)
+    expect(useTreeStore().workspace?.role).toBe('owner')
   })
 
   it('offers to read the list again when it could not be read', async () => {

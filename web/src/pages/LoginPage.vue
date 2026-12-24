@@ -83,6 +83,14 @@ async function submit() {
     >
       {{ error }}
     </p>
+    <p
+      v-else-if="auth.accountDeleted"
+      role="status"
+      class="rounded border border-border-strong bg-surface-elevated p-space-md text-body-sm"
+      data-testid="account-deleted"
+    >
+      {{ t('login.accountDeleted') }}
+    </p>
     <form v-if="auth.passwordLogin" class="flex flex-col gap-space-lg" @submit.prevent="submit">
       <TextField
         id="email"

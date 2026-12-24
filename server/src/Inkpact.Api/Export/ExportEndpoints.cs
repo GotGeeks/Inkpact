@@ -17,6 +17,9 @@ public static class ExportEndpoints
     /// <summary>The person has an export running, or as many run as the server makes at once (run 2.9c).</summary>
     public const string Busy = "export_busy";
 
+    /// <summary>The person deletes for good what an export of theirs still reads (run 2.9c): that has to end first.</summary>
+    public const string InProgress = "export_in_progress";
+
     public static IServiceCollection AddExport(this IServiceCollection services, IConfiguration config)
     {
         var options = new ExportOptions();
@@ -69,7 +72,7 @@ public static class ExportEndpoints
         var userId = http.UserId();
         // Until the last byte has left, or the download ended in any other way. One that hangs is ended by Kestrel, which cuts a
         // connection that takes the answer too slowly.
-        using var slot = slots.TryTake(userId);
+        using var slot = slots.TryTake(userId, workspaceId);
         if (slot is null)
         {
             return NoPlace();

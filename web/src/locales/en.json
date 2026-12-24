@@ -57,7 +57,8 @@
   "login": {
     "title": "Sign in",
     "submit": "Sign in",
-    "notLinkedNoPasswords": "No Inkpact account belongs to this login. Ask the administrator for an invite, or to help you link your account."
+    "notLinkedNoPasswords": "No Inkpact account belongs to this login. Ask the administrator for an invite, or to help you link your account.",
+    "accountDeleted": "Your account is deleted."
   },
   "oidc": {
     "continue": "Continue with single sign-on",
@@ -128,6 +129,8 @@
     "history_open_failed": "The history could not be opened. Reload the page and try again.",
     "discard_failed": "The unsaved change could not be discarded. Reload the page and try again.",
     "export_busy": "Another export is still being made. Try again when it is done.",
+    "export_in_progress": "Your last export is still being made. Wait until the download has finished, and check it before you delete.",
+    "unsent_edits": "Some of your edits are not on the server yet. Wait a moment, or look at the pages that you have open, and try again.",
     "export_unavailable": "The export cannot be made right now, because the part of the server that reads the pages is not available. Try again in a moment.",
     "csrf_invalid": "The page was out of date. Reload it and try again.",
     "title_invalid": "The title can be at most 500 characters.",
@@ -148,7 +151,9 @@
     "tag_name_taken": "Another tag already has that name.",
     "tag_name_taken_in_trash": "A tag on pages in the trash already has that name. Restore those pages or pick another name.",
     "attachment_too_large": "That file is too large to add.",
-    "quota_reached": "That file does not fit: the limit on files of whoever owns this workspace is reached.",
+    "quota_reached": "That file does not fit: the owner of this workspace has reached their limit on files. Ask them to make room.",
+    "quota_reached_own": "That file does not fit: you have reached your limit on files. Delete pages with files for good to make room, or ask whoever runs this server for a higher limit.",
+    "paste_no_room": "Not every file you pasted fits: the limit on files of this workspace’s owner is reached. Those files stay with the page they came from, and are only seen here by people who can open that page.",
     "quota_invalid": "The limit must be 0 or more.",
     "attachment_empty": "That file is empty.",
     "attachment_not_added": "Some files could not be added: the page closed, became read-only, or the place for them was deleted.",
@@ -634,7 +639,10 @@
     },
     "failed": {
       "title": "The import stopped",
-      "keep": "What was imported before it stopped is kept. Importing the same file again carries on where it stopped, and adds nothing twice."
+      "keep": "What was imported before it stopped is kept. Importing the same file again carries on where it stopped, and adds nothing twice.",
+      "missingRoom": "There is {size} too little room.",
+      "makeRoom": "Delete pages with files for good to make room, or ask whoever runs this server for a higher limit.",
+      "askOwner": "Ask the owner of this workspace to make room."
     },
     "counts": {
       "title": "What was imported",
@@ -778,7 +786,9 @@
     "dismiss": "Dismiss",
     "versionRestored": "“{title}” is back as it was then. What it was before is kept in its history.",
     "editsKeptOwn": "What you typed offline in “{title}” was removed by a change made elsewhere meanwhile. You may not add pages beside it, so it is kept in a copy in your own workspace.",
-    "deletedForGood": "Nothing was deleted: the trash was empty already. | {n} page was deleted for good. | {n} pages were deleted for good."
+    "deletedForGood": "Nothing was deleted: the trash was empty already. | {n} page was deleted for good. | {n} pages were deleted for good.",
+    "workspaceDeleted": "“{name}” was deleted for good.",
+    "workspaceGone": "You are no longer in “{name}”: it was deleted, or you were taken out of it. Your own workspace is open now."
   },
   "todos": {
     "doneLabel": "Done: {title}",
@@ -963,7 +973,30 @@
       "signedOutOthers": "No other device was signed in. | {count} other device is signed out. | {count} other devices are signed out.",
       "alreadyGone": "That device was already signed out.",
       "more": "And {count} more, not shown. | And {count} more, not shown.",
-      "offlineNote": "Signing a device out ends its session at once. Pages it saved for offline use stay on it until someone signs in there with another account, so keep a lost device locked."
+      "offlineNote": "Signing a device out ends its session at once. Pages it saved for offline use stay on it until someone signs in there with another account, so keep a lost device locked.",
+      "storage": {
+        "title": "Your files",
+        "failed": "How much room your files take could not be read.",
+        "used": "{used} in use",
+        "usedOf": "{used} in use, of at most {limit}",
+        "full": "Your limit is reached: no new files can be added until there is room. Everything else goes on.",
+        "note": "This counts the files in the workspaces you own, whoever added them, with those in the trash. Deleting pages for good makes room at once."
+      },
+      "delete": {
+        "title": "Delete your account",
+        "start": "Delete my account…",
+        "noPassword": "Your account has no password to confirm this with. Whoever runs this server can delete it for you.",
+        "question": "Delete your account for good? You cannot undo this.",
+        "previewFailed": "What goes with your account could not be read.",
+        "goes": "No workspace goes with it. | {n} workspace that only you use goes, with everything in it: {pages}. | {n} workspaces that only you use go, with everything in them: {pages}.",
+        "pages": "no pages | {n} page | {n} pages",
+        "shared": "{n} of those pages is shared with others, who lose it too. | {n} of those pages is shared with others, who lose it too. | {n} of those pages are shared with others, who lose them too.",
+        "handedOver": "“{workspace}” stays, as others use it: {name} becomes the owner.",
+        "stays": "What you wrote in workspaces that stay is kept, without your name. What you shared there is no longer shared.",
+        "password": "Your password",
+        "confirm": "Delete my account for good",
+        "deleting": "Deleting…"
+      }
     },
     "history": {
       "title": "History of this workspace",
@@ -1012,7 +1045,19 @@
       "name": "Name",
       "nameHint": "Everyone in the workspace sees this name.",
       "editor": "You can read and change the pages here. Only the owner can rename the workspace.",
-      "viewer": "You can read the pages here. Only the owner can rename the workspace."
+      "viewer": "You can read the pages here. Only the owner can rename the workspace.",
+      "delete": {
+        "title": "Delete this workspace",
+        "start": "Delete this workspace…",
+        "question": "Delete “{workspace}” for good? It goes at once, for everyone. You cannot undo this.",
+        "allPages": "All pages in it go, with their files and history. How many cannot be read now.",
+        "pages": "There are no pages in it. | {n} page goes, with its files and history. | {n} pages go, with their files and history. Those in the trash are counted too.",
+        "members": "Nobody else is in it. | {n} other member loses it too. | {n} other members lose it too.",
+        "export": "Export everything first",
+        "name": "Type the name of the workspace",
+        "confirm": "Delete for good",
+        "deleting": "Deleting…"
+      }
     },
     "members": {
       "title": "Members",
@@ -1032,7 +1077,11 @@
       "alreadyGone": "That person had left the workspace already.",
       "leave": "Leave this workspace",
       "confirmLeave": "Leave {workspace}? You can no longer open its pages until you are invited again.",
-      "leaving": "Leaving…"
+      "leaving": "Leaving…",
+      "handOver": "Hand over",
+      "handOverFor": "Hand over to {name}",
+      "confirmHandOver": "Hand “{workspace}” over to {name}? They become the owner: they decide who is in it, can delete it, and its files count for them. You stay in it as an editor, and only they can hand it back.",
+      "handedOver": "{name} is the owner now, and you are an editor."
     },
     "invites": {
       "title": "Invite someone",
@@ -1055,7 +1104,8 @@
       "revoke": "Revoke",
       "revokeFor": "Revoke the invite for {email}",
       "revoked": "The invite for {email} is revoked: its link no longer works.",
-      "alreadyGone": "That invite was already used or revoked."
+      "alreadyGone": "That invite was already used or revoked.",
+      "inactiveHint": "The link opens nothing now: whoever made it has left this workspace, can only read here, or is blocked. You can revoke it and make a new one."
     },
     "reminders": {
       "title": "Reminders on this device",
@@ -1272,7 +1322,36 @@
       "signedOutNow": "{name} is signed out on every device.",
       "blockedNow": "{name} is blocked.",
       "unblockedNow": "{name} can sign in again.",
-      "alone": "Nobody else has an account. You invite people under Settings, in the workspace you want them in."
+      "alone": "Nobody else has an account. You invite people under Settings, in the workspace you want them in.",
+      "limit": "Files: at most {size}",
+      "limitOwn": "Files: at most {size}, set for this person",
+      "limitNone": "Files: no limit, set for this person",
+      "quota": {
+        "start": "Limit on files",
+        "startFor": "Limit on files: {name}",
+        "question": "How much room may the files of {name} take?",
+        "everyone": "As for everyone: {size}",
+        "everyoneNone": "As for everyone: no limit now",
+        "own": "A limit of their own",
+        "none": "No limit",
+        "amount": "Limit in GB",
+        "note": "It counts the files in the workspaces they own. What is there already stays, also when it is more.",
+        "invalid": "Enter a number above 0, such as 5 or 0.5.",
+        "saved": "The limit for {name} is saved."
+      },
+      "delete": {
+        "start": "Delete",
+        "startFor": "Delete the account of {name}",
+        "question": "Delete the account of {name} for good? This cannot be undone.",
+        "goes": "No workspace goes with it. | {n} workspace that nobody else uses goes with it: {pages}. | {n} workspaces that nobody else uses go with it: {pages}.",
+        "shared": "{n} of those pages is shared with others, who lose it too. | {n} of those pages is shared with others, who lose it too. | {n} of those pages are shared with others, who lose them too.",
+        "handedOver": "No workspace gets another owner. | {n} workspace that others use stays, and one of them becomes its owner. | {n} workspaces that others use stay, and one of the members of each becomes its owner.",
+        "stays": "What they wrote in workspaces that stay is kept, without their name.",
+        "blockInstead": "To only keep them out, block them: that deletes nothing, and you can undo it.",
+        "confirm": "Delete for good",
+        "deleting": "Deleting…",
+        "done": "The account of {name} is deleted."
+      }
     },
     "storage": {
       "title": "Storage",
@@ -1286,6 +1365,8 @@
       "countNote": "What is in a workspace counts for its owner, whoever added it. A file that two people have is stored once but counts for both, so together they can be more than the total.",
       "pages": "no pages | {n} page | {n} pages",
       "filesOf": "files {size}",
+      "filesOfLimit": "files {size} of at most {limit}",
+      "full": "The limit is reached: no new files.",
       "versionsOf": "history {size}",
       "unused": "{n} file is on no page any more ({size}). | {n} file is on no page any more ({size}). | {n} files are on no page any more ({size}).",
       "unusedKept": "This server is set to keep them.",

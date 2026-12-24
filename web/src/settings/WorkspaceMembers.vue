@@ -20,8 +20,8 @@ import type { Member, MemberRole } from './members'
 
 /**
  * The members of the workspace that is open (run 2.1), for everyone in it: name, email, role and "you". Its owner changes
- * a member's role and removes members, the removal behind a confirmation in the row; anyone else can leave it, behind a
- * confirmation too.
+ * a member's role, removes members and can make one of them the owner instead (run 2.9c), the last two behind a confirmation
+ * in the row; anyone else can leave it, behind a confirmation too.
  */
 const props = defineProps<{ workspaceId: string; workspaceName: string; isOwner: boolean }>()
 
@@ -50,7 +50,9 @@ function roleName(role: MemberRole): string {
 const members = ref<Member[] | null>(null)
 const loadError = ref(false)
 const busy = ref(false)
-const confirming = ref<string | null>(null)
+/** What is being asked about: a member to remove, a member to hand the workspace over to, or leaving it. */
+type Question = `remove-${string}` | `hand-over-${string}` | 'leave'
+const confirming = ref<Question | null>(null)
 const done = ref<string | null>(null)
 const actionError = ref<string | null>(null)
 const listHeading = useTemplateRef<HTMLElement>('listHeading')
@@ -96,7 +98,7 @@ async function changeRole(member: Member, role: unknown) {
   await load()
 }
 
-async function ask(which: string) {
+async function ask(which: Question) {
   done.value = null
   actionError.value = null
   confirming.value = which
@@ -108,7 +110,7 @@ async function cancel() {
   const which = confirming.value
   confirming.value = null
   await nextTick()
-  document.getElementById(which === 'leave' ? 'leave-workspace' : `remove-${which}`)?.focus()
+  document.getElementById(which === 'leave' ? 'leave-workspace' : `${which}`)?.focus()
 }
 
 async function remove(member: Member) {
@@ -127,25 +129,43 @@ async function remove(member: Member) {
   await afterChange()
 }
 
+/** Makes a member the owner, and the person an editor: the list of workspaces is read again, as it has their role. */
+async function handOver(member: Member) {
+  busy.value = true
+  actionError.value = null
+  try {
+    await api('POST', `/api/workspaces/${encodeURIComponent(props.workspaceId)}/owner`, {
+      userId: member.userId,
+    })
+    done.value = t('settings.members.handedOver', { name: member.displayName })
+    await tree.refreshWorkspaces().catch(() => undefined)
+  } catch (error) {
+    const code = codeOf(error)
+    if (code === 'member_not_found') done.value = t('settings.members.alreadyGone')
+    else actionError.value = message(code)
+  } finally {
+    busy.value = false
+  }
+  await afterChange()
+}
+
 async function leave() {
   const userId = auth.user?.id
   if (!userId) return
   busy.value = true
   actionError.value = null
   try {
-    await api('DELETE', `${base()}/${encodeURIComponent(userId)}`)
+    // Already gone (left in another tab, or removed meanwhile) is what the person wanted. The tree opens their own one, and
+    // the start page shows it.
+    await tree.giveUpWorkspace(props.workspaceId, () =>
+      api('DELETE', `${base()}/${encodeURIComponent(userId)}`),
+    )
   } catch (error) {
-    // Already gone (left in another tab, or removed meanwhile) is what the person wanted: the server answers 404, as for a
-    // workspace the person is not in.
-    if (!(error instanceof ApiError && error.status === 404)) {
-      actionError.value = message(codeOf(error))
-      busy.value = false
-      return
-    }
+    actionError.value = message(codeOf(error))
+    return
+  } finally {
+    busy.value = false
   }
-  // The list no longer has this workspace: the tree opens the person's own one, and the start page shows it.
-  await tree.refreshWorkspaces().catch(() => undefined)
-  busy.value = false
   await router.push({ name: 'home' })
 }
 
@@ -198,7 +218,11 @@ const menuItem =
           >
             <DropdownMenuRoot>
               <DropdownMenuTrigger as-child>
-                <AppButton :disabled="busy" data-testid="member-role">
+                <AppButton
+                  :disabled="busy"
+                  data-testid="member-role"
+                  class="inline-flex items-center gap-space-xs"
+                >
                   <!-- Named by what it shows too: "Role of Anna Editor". -->
                   <span class="sr-only">{{
                     t('settings.members.roleFor', { name: member.displayName })
@@ -236,31 +260,58 @@ const menuItem =
               </DropdownMenuPortal>
             </DropdownMenuRoot>
             <AppButton
-              v-if="confirming !== member.userId"
+              v-if="confirming !== `hand-over-${member.userId}`"
+              :id="`hand-over-${member.userId}`"
+              :disabled="busy"
+              :aria-label="t('settings.members.handOverFor', { name: member.displayName })"
+              @click="ask(`hand-over-${member.userId}`)"
+            >
+              {{ t('settings.members.handOver') }}
+            </AppButton>
+            <AppButton
+              v-if="confirming !== `remove-${member.userId}`"
               :id="`remove-${member.userId}`"
               :disabled="busy"
               :aria-label="t('settings.members.removeFor', { name: member.displayName })"
-              @click="ask(member.userId)"
+              @click="ask(`remove-${member.userId}`)"
             >
               {{ t('settings.members.remove') }}
             </AppButton>
           </div>
           <div
-            v-if="confirming === member.userId"
+            v-if="
+              confirming === `remove-${member.userId}` ||
+              confirming === `hand-over-${member.userId}`
+            "
             role="group"
-            :aria-labelledby="`confirm-${member.userId}`"
+            :aria-labelledby="`confirm-${confirming}`"
             class="flex flex-col gap-space-sm"
           >
             <p
-              :id="`confirm-${member.userId}`"
+              :id="`confirm-${confirming}`"
               tabindex="-1"
               class="text-body-sm focus-visible:outline-2 focus-visible:outline-primary"
             >
-              {{ t('settings.members.confirmRemove', { name: member.displayName }) }}
+              {{
+                confirming === `remove-${member.userId}`
+                  ? t('settings.members.confirmRemove', { name: member.displayName })
+                  : t('settings.members.confirmHandOver', {
+                      name: member.displayName,
+                      workspace: workspaceName,
+                    })
+              }}
             </p>
             <div class="flex flex-wrap gap-space-sm">
-              <AppButton variant="primary" :disabled="busy" @click="remove(member)">
+              <AppButton
+                v-if="confirming === `remove-${member.userId}`"
+                variant="primary"
+                :disabled="busy"
+                @click="remove(member)"
+              >
                 {{ t('settings.members.remove') }}
+              </AppButton>
+              <AppButton v-else variant="primary" :disabled="busy" @click="handOver(member)">
+                {{ t('settings.members.handOver') }}
               </AppButton>
               <AppButton :disabled="busy" @click="cancel">{{ t('settings.cancel') }}</AppButton>
             </div>

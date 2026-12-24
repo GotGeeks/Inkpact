@@ -27,6 +27,7 @@ export function account(over: Partial<Account> = {}): Account {
     devices: 2,
     workspaces: 1,
     blockedAt: null,
+    quotaBytes: null,
     ...over,
   }
 }

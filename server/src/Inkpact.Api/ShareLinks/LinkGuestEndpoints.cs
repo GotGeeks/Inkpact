@@ -39,6 +39,7 @@ public static class LinkGuestEndpoints
             .ServesUserFile();
         // The guest's socket (run 2.4): the same hub and frames as /api/sync. Which pages it may receive is decided per page.
         app.MapGet("/api/links/{linkId}/sync", Connect).RequireLinkRole(WorkspaceRole.Viewer, routeParameter: null);
+        app.MapGet("/api/links/{linkId}/pages/{pageId}/attachments/room", AttachmentEndpoints.HasRoom).RequireLinkRole(WorkspaceRole.Editor);
         app.MapPost("/api/links/{linkId}/pages/{pageId}/attachments", Upload)
             .RequireLinkRole(WorkspaceRole.Editor)
             .AcceptsFileUpload();

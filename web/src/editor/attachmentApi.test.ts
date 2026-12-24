@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCsrfToken } from '../api'
 import { jsonResponse } from '../testing/helpers'
 import {
+  ASK_ROOM_FROM,
   adoptAttachmentIds,
   forgetAttachmentLimit,
   uploadAttachment,
@@ -91,11 +92,21 @@ describe('adoptAttachmentIds', () => {
 
     const answer = await adoptAttachmentIds('page 1', ['a', 'c'])
 
-    expect(answer).toEqual({ a: 'b' })
+    // From an older server, which says nothing of files that do not fit.
+    expect(answer).toEqual({ ids: { a: 'b' }, noRoom: [] })
     const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(path).toBe('/api/pages/page%201/attachments/adopt')
     expect(init.method).toBe('POST')
     expect(JSON.parse(String(init.body))).toEqual({ ids: ['a', 'c'] })
+  })
+
+  it('answers which files did not fit', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(200, { ids: {}, noRoom: ['a'] })),
+    )
+
+    expect(await adoptAttachmentIds('p', ['a'])).toEqual({ ids: {}, noRoom: ['a'] })
   })
 
   it('throws what the server refuses with', async () => {
@@ -105,6 +116,45 @@ describe('adoptAttachmentIds', () => {
     )
 
     await expect(adoptAttachmentIds('p', ['a'])).rejects.toMatchObject({ code: 'forbidden' })
+  })
+})
+
+describe('a large file (run 2.9c)', () => {
+  const base = '/api/links/5b7e2c1a-0000-4000-8000-0000000000aa'
+  const member = (file: File) => uploadAttachment('p', file)
+  const guest = (file: File) => uploadGuestAttachment(base, 'p', file)
+
+  function roomServer(status: number, code = '') {
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path.endsWith('/limits')) return jsonResponse(200, { maxFileSize: 1e9 })
+      if (path.includes('/room?')) return jsonResponse(status, code ? { code } : undefined)
+      return jsonResponse(201, { id: 'a', fileName: 'x', contentType: 'x', size: 1, inline: false })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return () => fetchMock.mock.calls.map(([path]) => path).filter((p) => !p.endsWith('/limits'))
+  }
+
+  it.each([
+    ['a member', member, '/api/pages/p/attachments'],
+    ['a guest', guest, `${base}/pages/p/attachments`],
+  ])('of %s that does not fit is refused before it is sent', async (_, upload, address) => {
+    const paths = roomServer(409, 'quota_reached')
+
+    await expect(upload(sized(ASK_ROOM_FROM))).rejects.toMatchObject({ code: 'quota_reached' })
+
+    expect(paths()).toEqual([`${address}/room?size=${ASK_ROOM_FROM}`])
+  })
+
+  it('is sent when it fits, or when that cannot be asked, and a smaller one is sent at once', async () => {
+    for (const [status, code] of [[204], [500, 'server_error']] as [number, string?][]) {
+      const paths = roomServer(status, code)
+      await expect(member(sized(ASK_ROOM_FROM))).resolves.toMatchObject({ id: 'a' })
+      expect(paths()).toHaveLength(2)
+    }
+
+    const paths = roomServer(409, 'quota_reached')
+    await member(sized(ASK_ROOM_FROM - 1))
+    expect(paths()).toEqual(['/api/pages/p/attachments?name=f.bin'])
   })
 })
 

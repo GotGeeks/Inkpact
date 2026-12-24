@@ -33,6 +33,22 @@ export interface Account {
   devices: number
   workspaces: number
   blockedAt: string | null
+  /** Their own limit on files, in bytes: 0 is none, null is the one for everyone (run 2.9c). */
+  quotaBytes: number | null
+}
+
+export interface People {
+  people: Account[]
+  /** The limit on files for everyone, in bytes; 0 is none. */
+  quotaPerPerson: number
+}
+
+/** What goes with an account, as `GET /api/admin/people/{id}/deletion` says it: numbers only. */
+export interface DeletionPreview {
+  workspaces: number
+  pages: number
+  sharedPages: number
+  handedOver: number
 }
 
 export interface DiskRoom {
@@ -49,6 +65,8 @@ export interface Use {
 
 export interface PersonUse extends Use {
   person: PersonRef
+  /** How much their files may take, in bytes; null without a limit. */
+  limit: number | null
   workspaces: (Use & { workspace: WorkspaceRef })[]
 }
 

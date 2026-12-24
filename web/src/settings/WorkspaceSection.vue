@@ -6,12 +6,13 @@ import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
 import { useTreeStore } from '../stores/tree'
+import DeleteWorkspace from './DeleteWorkspace.vue'
 import WorkspaceInvites from './WorkspaceInvites.vue'
 import WorkspaceMembers from './WorkspaceMembers.vue'
 
 /**
  * The workspace that is open (run 2.1): its name, which its owner can change; its members, whom the owner manages and
- * anyone else can leave; and for the owner the invites.
+ * anyone else can leave; and for the owner the invites, and deleting it (run 2.9c).
  */
 const { t } = useI18n()
 const message = useErrorMessage()
@@ -116,6 +117,13 @@ async function save() {
       v-if="isOwner"
       :key="`invites-${tree.workspace.id}`"
       :workspace-id="tree.workspace.id"
+    />
+
+    <DeleteWorkspace
+      v-if="isOwner"
+      :key="`delete-${tree.workspace.id}`"
+      :workspace-id="tree.workspace.id"
+      :workspace-name="tree.workspace.name"
     />
   </section>
 </template>

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Inkpact.Api.Compaction;
+using Inkpact.Api.Export;
 using Inkpact.Api.Import;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Sync;
@@ -136,6 +137,25 @@ public class WorkspaceDeletionTests(PostgresFixture postgres) : LinkTestBase(pos
         queue.Release(import.Id);
         (await DeleteAsync(Jos)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await UseDbAsync(db => db.Imports.CountAsync())).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task The_owners_own_export_of_it_ends_first_and_another_one_holds_nothing_back()
+    {
+        await NameItAsync();
+        var second = await SecondAsync(Jos);
+        var editor = await PersonAsync("Robin", WorkspaceRole.Editor);
+        var slots = Factory.Services.GetRequiredService<ExportSlots>();
+
+        using (slots.TryTake(Jos.UserId, WorkspaceId))
+        {
+            await ExpectAsync(DeleteAsync(Jos), HttpStatusCode.Conflict, "export_in_progress");
+        }
+
+        (await UseDbAsync(db => db.Pages.CountAsync())).ShouldBe(4);
+        using var elsewhere = slots.TryTake(Jos.UserId, second);
+        using var ofAnother = slots.TryTake(editor.Id, WorkspaceId);
+        (await DeleteAsync(Jos)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [Fact]

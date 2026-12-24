@@ -267,3 +267,11 @@ Runs 2.1 to 2.10 add their checks here.
 - **The storage page** says after a deletion how much room comes back, and on about which day.
 - **The room comes back:** set `Attachments__KeepUnusedDays` to `1`, delete a page with a large file for good, and look three days later: `/data/attachments` is smaller by about its size, and every other picture still opens. With a dump made by **Back up now** just before, the file stays until that dump is removed.
 - **Every picture is still there:** after the update, a day after the first look, open some imported notes with many pictures, and an old version of one that had others: all of them show. Two months later once more.
+
+### 2.9c: deleting a workspace or an account, and limits
+
+- **The second person deletes their account** on the phone: the shared workspace is still there for you with what they wrote, and their own notes are gone. Invite them again: a new, empty account.
+- **Delete a workspace** with a large imported notebook in it while the second person has a page of it open: they are told, and land in their own workspace.
+- **A limit:** set one just above what someone uses, and add photos from the phone until it is reached: the message says what to do, and typing goes on.
+- **An import that does not fit:** give yourself a limit below the size of your Joplin export: nothing is imported, and the page says how much is missing. Take the limit away: it goes in.
+- **The installed app after deleting the account:** it shows the login page with "Your account is deleted", and with the connection off nothing of the notes is there.

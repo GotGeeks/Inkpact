@@ -1,5 +1,6 @@
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Export;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Sync;
@@ -253,7 +254,7 @@ public static class AccountEndpoints
     /// </summary>
     private static async Task<IResult> Delete(
         AccountDelete request, HttpContext http, InkpactDbContext db, AccountDeletion deletion, IPasswordHasher hasher, LoginThrottling throttle,
-        IAuditLog audit, TimeProvider time, CancellationToken cancellationToken)
+        ExportSlots exports, IAuditLog audit, TimeProvider time, CancellationToken cancellationToken)
     {
         var userId = http.UserId();
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
@@ -271,6 +272,11 @@ public static class AccountEndpoints
         if (await RefusePasswordAsync(http, user, password, throttle, hasher, audit, AuditEventTypes.AccountDeleteFailed, cancellationToken) is { } refused)
         {
             return refused;
+        }
+
+        if (exports.IsExporting(userId))
+        {
+            return ApiResults.Error(StatusCodes.Status409Conflict, ExportEndpoints.InProgress);
         }
 
         var error = await deletion.DeleteAsync(

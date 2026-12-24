@@ -104,6 +104,30 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     }
 
     [Fact]
+    public async Task Whether_a_file_fits_can_be_asked_before_it_is_sent_by_whoever_may_add_it()
+    {
+        await AddRobinAsync();
+        var viewer = await PersonAsync("Vera", WorkspaceRole.Viewer);
+        var link = await MakeLinkAsync(Notebook, "editor");
+        var guest = await GuestAsync(link);
+        var view = await MakeLinkAsync(Notebook, "viewer");
+        var reader = await GuestAsync(view);
+        await AddedAsync(Jos.Http, PathOf(Notebook), Bytes(600, 1));
+
+        foreach (var (by, path) in new[] { (Jos.Http, PathOf(Child)), (guest, $"/api/links/{link.Id}/pages/{Child}/attachments") })
+        {
+            (await by.GetAsync($"{path}/room?size=400")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            await ExpectAsync(by.GetAsync($"{path}/room?size=401"), HttpStatusCode.Conflict, "quota_reached");
+            // It can be the one that counts already.
+            (await by.GetAsync($"{path}/room?size=600")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        (await viewer.User.Http.GetAsync($"{PathOf(Child)}/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await reader.GetAsync($"/api/links/{view.Id}/pages/{Child}/attachments/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await Robin.User.Http.GetAsync($"{PathOf(Child)}/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Of_ten_at_once_only_those_that_fit_go_in()
     {
         var answers = await Task.WhenAll(Enumerable.Range(1, 10).Select(i => UploadAsync(Jos.Http, PathOf(Notebook), Bytes(300, i))));

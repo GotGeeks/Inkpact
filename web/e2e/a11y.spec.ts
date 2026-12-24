@@ -1049,6 +1049,7 @@ test('the administrator’s page: its link with a dot, and its four parts', asyn
     devices: 2,
     workspaces: 2,
     blockedAt: null,
+    quotaBytes: 5e9,
   }
   const event = {
     id: 9,
@@ -1083,6 +1084,7 @@ test('the administrator’s page: its link with a dot, and its four parts', asyn
         account,
         { ...account, id: 'blocked', displayName: 'Kim', blockedAt: at, devices: 0 },
       ],
+      quotaPerPerson: 1e10,
     },
     storage: {
       database: 25_000_000,
@@ -1093,6 +1095,7 @@ test('the administrator’s page: its link with a dot, and its four parts', asyn
         {
           person: robin,
           ...use,
+          limit: 3_000_000_000,
           workspaces: [
             { workspace, ...use },
             { workspace: shared, ...use },
@@ -1127,6 +1130,9 @@ test('the administrator’s page: its link with a dot, and its four parts', asyn
     const name = new URL(route.request().url()).pathname.split('/').at(-1)!
     return route.fulfill({ json: answers[name] })
   })
+  await page.route('**/api/admin/people/*/deletion', (route) =>
+    route.fulfill({ json: { workspaces: 2, pages: 1300, sharedPages: 12, handedOver: 1 } }),
+  )
   await page.goto('/')
   await openUserMenu(page)
   await expect(page.getByText('Something needs your attention')).toBeVisible()
@@ -1142,6 +1148,19 @@ test('the administrator’s page: its link with a dot, and its four parts', asyn
   await page.getByRole('button', { name: 'Block Robin' }).press('Enter')
   await expect(page.getByText('Block Robin?')).toBeFocused()
   await scan(page, testInfo, 'administration, before someone is blocked')
+  await page.getByRole('button', { name: 'Cancel' }).press('Enter')
+
+  await page.getByRole('button', { name: 'Limit on files: Robin' }).press('Enter')
+  const quota = page.getByTestId('person-quota')
+  await quota.getByLabel('Limit in GB').fill('none')
+  await quota.getByLabel('Limit in GB').press('Enter')
+  await expect(quota.getByText('Enter a number above 0')).toBeVisible()
+  await scan(page, testInfo, 'administration, the limit of someone with a mistake in it')
+  await quota.getByRole('button', { name: 'Cancel' }).press('Enter')
+
+  await page.getByRole('button', { name: 'Delete the account of Robin' }).press('Enter')
+  await expect(page.getByTestId('delete-person')).toContainText('12 of those pages')
+  await scan(page, testInfo, 'administration, before someone is deleted')
 
   await parts.getByRole('link', { name: 'Storage' }).press('Enter')
   await expect(page.getByTestId('refused-line')).toBeVisible()
@@ -1264,11 +1283,30 @@ test('the members of a workspace, the question before a removal and the one befo
   await expect(row.getByRole('group')).toContainText('Remove Mira from this workspace?')
   await scan(page, testInfo, 'members, a removal asked to be confirmed')
 
+  await row.getByRole('button', { name: 'Hand over to Mira' }).press('Enter')
+  await expect(row.getByRole('group')).toContainText('over to Mira?')
+  await scan(page, testInfo, 'members, a handover asked to be confirmed')
+  await row.getByRole('group').getByRole('button', { name: 'Cancel' }).press('Enter')
+
+  const ending = page.getByTestId('delete-workspace')
+  await ending.getByRole('button', { name: 'Delete this workspace' }).press('Enter')
+  await expect(ending.getByTestId('delete-workspace-members')).toBeVisible()
+  await ending.getByLabel('Type the name of the workspace').fill('Another name')
+  await ending.getByLabel('Type the name of the workspace').press('Enter')
+  await expect(ending.getByText('That is not the name of this workspace.')).toBeVisible()
+  await scan(page, testInfo, 'a workspace asked to be deleted, with a wrong name')
+
   await openUserMenu(member)
   await member.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await closeDrawer(member)
   await expect(member.getByTestId('member')).toHaveCount(2)
   await scan(member, testInfo, 'members, as an editor')
+
+  const account = member.getByTestId('delete-account')
+  await account.getByRole('button', { name: 'Delete my account' }).press('Enter')
+  await expect(account.getByLabel('Your password')).toBeVisible()
+  await scan(member, testInfo, 'an account asked to be deleted')
+  await account.getByRole('button', { name: 'Cancel' }).press('Enter')
 
   await member.getByRole('button', { name: 'Leave this workspace' }).press('Enter')
   await expect(member.locator('#confirm-leave')).toBeFocused()

@@ -78,6 +78,11 @@ const shown = ref(pageSize)
 const visibleEntries = computed(() => entries.value.slice(0, shown.value))
 const nextBatch = computed(() => Math.min(pageSize, entries.value.length - shown.value))
 
+/** How much room an import lacked that did not fit within the limit on files (run 2.9c). */
+const missingBytes = computed(() =>
+  run.value?.errorCode === 'import_no_room' ? (run.value.counts.missingBytes ?? 0) : 0,
+)
+
 const counts = computed(() => {
   const c = run.value?.counts
   return [
@@ -435,6 +440,18 @@ const primaryButton =
         data-testid="import-failure"
       >
         <p class="text-body-lg">{{ errorMessage(run.errorCode ?? 'import_failed') }}</p>
+        <template v-if="missingBytes">
+          <p class="text-body-sm" data-testid="import-missing-room">
+            {{ t('import.failed.missingRoom', { size: formatFileSize(missingBytes, locale) }) }}
+          </p>
+          <p class="text-body-sm">
+            {{
+              tree.workspace?.role === 'owner'
+                ? t('import.failed.makeRoom')
+                : t('import.failed.askOwner')
+            }}
+          </p>
+        </template>
         <p class="text-body-sm">{{ t('import.failed.keep') }}</p>
       </div>
 

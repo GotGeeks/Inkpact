@@ -17,7 +17,8 @@ public sealed class ExportOptions
 public sealed class ExportSlots(ExportOptions options)
 {
     private readonly Lock _lock = new();
-    private readonly HashSet<Guid> _people = [];
+    /// <summary>The workspace that each person is exporting.</summary>
+    private readonly Dictionary<Guid, Guid> _running = [];
 
     public bool IsFree(Guid userId)
     {
@@ -27,8 +28,20 @@ public sealed class ExportSlots(ExportOptions options)
         }
     }
 
+    /// <summary>
+    /// Whether an export of this person is being made, of this workspace or of any. Deleting what it reads would cut it off, and it is
+    /// often made because of that.
+    /// </summary>
+    public bool IsExporting(Guid userId, Guid? workspaceId = null)
+    {
+        lock (_lock)
+        {
+            return _running.TryGetValue(userId, out var running) && (workspaceId is null || workspaceId == running);
+        }
+    }
+
     /// <summary>A place for this person's export, free again when it is disposed; null when there is none.</summary>
-    public IDisposable? TryTake(Guid userId)
+    public IDisposable? TryTake(Guid userId, Guid workspaceId)
     {
         lock (_lock)
         {
@@ -37,12 +50,12 @@ public sealed class ExportSlots(ExportOptions options)
                 return null;
             }
 
-            _people.Add(userId);
+            _running.Add(userId, workspaceId);
             return new Slot(this, userId);
         }
     }
 
-    private bool HasRoomFor(Guid userId) => _people.Count < options.MaxAtOnce && !_people.Contains(userId);
+    private bool HasRoomFor(Guid userId) => _running.Count < options.MaxAtOnce && !_running.ContainsKey(userId);
 
     private sealed class Slot(ExportSlots slots, Guid userId) : IDisposable
     {
@@ -55,7 +68,7 @@ public sealed class ExportSlots(ExportOptions options)
                 if (!_free)
                 {
                     _free = true;
-                    slots._people.Remove(userId);
+                    slots._running.Remove(userId);
                 }
             }
         }

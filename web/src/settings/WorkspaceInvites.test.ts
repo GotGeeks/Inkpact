@@ -26,6 +26,7 @@ const anna: OpenInvite = {
   createdAt: '2026-12-10T10:00:00Z',
   expiresAt: '2026-12-17T10:00:00Z',
   invitedBy: 'Jos',
+  counts: true,
 }
 
 const base = `/api/workspaces/${workspace.id}/invites`
@@ -283,5 +284,20 @@ describe('Inviting people from the settings', () => {
     expect(rows()[0]).toContain(`Lezer · verloopt ${when(anna.expiresAt, 'nl')}`)
     expect(wrapper!.get('[data-testid="open-invite"] button').text()).toBe('Intrekken')
     expect(wrapper!.text()).toContain('uitnodiging van de beheerder nodig')
+  })
+
+  it.each([
+    ['en', 'Not active', 'The link opens nothing now'],
+    ['nl', 'Niet actief', 'De link opent nu niets'],
+  ] as const)('says of an invite that it does not count now, in %s', async (locale, badge, why) => {
+    await section({
+      locale,
+      invites: [anna, { ...anna, id: 'i-bram', email: 'bram@example.com', counts: false }],
+    })
+
+    const [first, second] = wrapper!.findAll('[data-testid="open-invite"]')
+    expect(first!.find('[data-testid="invite-inactive"]').exists()).toBe(false)
+    expect(second!.get('[data-testid="invite-inactive"]').text()).toBe(badge)
+    expect(second!.text()).toContain(why)
   })
 })

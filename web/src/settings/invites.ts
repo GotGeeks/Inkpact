@@ -11,6 +11,8 @@ export interface OpenInvite {
   createdAt: string
   expiresAt: string
   invitedBy: string
+  /** Its link works now: whoever made it still has the role in the workspace that it needs, and is not blocked (run 2.9c). */
+  counts: boolean
 }
 
 /** A new invite: its link is in this answer only. */

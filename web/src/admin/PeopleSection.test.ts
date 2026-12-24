@@ -14,7 +14,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const listed = (...people: Account[]) => get('/api/admin/people', { people })
+const listed = (...people: Account[]) => get('/api/admin/people', { people, quotaPerPerson: 0 })
 
 async function open(routes: Route[], locale: Locale = 'en') {
   const part = await openPart(PeopleSection, routes, locale)
@@ -51,6 +51,7 @@ function blocking(): Route[] {
       respond: () =>
         jsonResponse(200, {
           people: [administrator, account({ blockedAt, devices: blockedAt ? 0 : 2 })],
+          quotaPerPerson: 0,
         }),
     },
     set('block', '2026-12-20T10:00:00Z'),
@@ -100,10 +101,14 @@ describe('PeopleSection', () => {
     expect(words(person('Jos').text())).toContain('jijbeheerder')
   })
 
-  it('offers nothing to do with your own account', async () => {
+  it('offers nothing to do with your own account but its limit', async () => {
     const { person } = await open([listed(administrator, account())])
 
-    expect(person('Jos').findAll('button')).toHaveLength(0)
+    expect(
+      person('Jos')
+        .findAll('button')
+        .map((b) => b.text()),
+    ).toEqual(['Limit on files'])
     expect(person('Jos').text()).toContain('administrator')
   })
 
@@ -212,5 +217,194 @@ describe('PeopleSection', () => {
     await flushPromises()
     expect(person('Jos').exists()).toBe(true)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+})
+
+describe('the limit on someone’s files', () => {
+  /** A server that keeps Robin's limit. */
+  function limits(quotaPerPerson: number, first: number | null = null) {
+    let quotaBytes = first
+    const asked: unknown[] = []
+    const routes: Route[] = [
+      {
+        method: 'GET',
+        path: '/api/admin/people',
+        respond: () =>
+          jsonResponse(200, { people: [administrator, account({ quotaBytes })], quotaPerPerson }),
+      },
+    ]
+    return { routes, asked, keep: (bytes: number | null) => (quotaBytes = bytes) }
+  }
+  async function form(quotaPerPerson: number, first: number | null = null, locale: Locale = 'en') {
+    const server = limits(quotaPerPerson, first)
+    const page = await open(server.routes, locale)
+    const inner = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return inner(input, init)
+      const { bytes } = JSON.parse(String(init.body)) as { bytes: number | null }
+      server.asked.push([String(input), bytes])
+      server.keep(bytes)
+      return jsonResponse(204)
+    })
+    await page.press('Robin', locale === 'en' ? 'Limit on files' : 'Limiet voor bestanden')
+    const quota = () => page.wrapper.find('[data-testid="person-quota"]')
+    const choose = (value: string) => quota().get(`input[value="${value}"]`).setValue(true)
+    const submit = async () => {
+      await quota().trigger('submit')
+      await flushPromises()
+    }
+    return { ...page, asked: server.asked, quota, choose, submit }
+  }
+  const limitOf = (row: { find: (s: string) => { exists: () => boolean; text: () => string } }) => {
+    const line = row.find('[data-testid="person-limit"]')
+    return line.exists() ? line.text() : null
+  }
+
+  it.each([
+    [0, null, null],
+    [0, 0, null],
+    [5e9, null, 'Files: at most 5 GB'],
+    [5e9, 0, 'Files: no limit, set for this person'],
+    [0, 2.5e9, 'Files: at most 2.5 GB, set for this person'],
+  ])('with %s for everyone and %s for them it says: %s', async (everyone, own, text) => {
+    const { person } = await open(limits(everyone, own).routes)
+    expect(limitOf(person('Robin'))).toBe(text)
+  })
+
+  it.each([
+    ['5', 5e9],
+    ['0,5', 5e8],
+    [' 1.25 ', 1.25e9],
+  ])('takes %s as gigabytes', async (typed, bytes) => {
+    const { asked, quota, choose, submit, done, person } = await form(0)
+    expect(document.activeElement?.textContent).toContain('may the files of Robin take?')
+    await choose('own')
+    await quota().get('#quota-amount-r').setValue(typed)
+    await submit()
+
+    expect(asked).toEqual([['/api/admin/people/r/quota', bytes]])
+    expect(done().text()).toBe('The limit for Robin is saved.')
+    expect(limitOf(person('Robin'))).toContain('set for this person')
+  })
+
+  it.each(['', '0', '-1', 'five', '1e3', '1.000,5', '99999999999'])(
+    'does not send “%s”',
+    async (typed) => {
+      const { asked, quota, choose, submit } = await form(0)
+      await choose('own')
+      await quota().get('#quota-amount-r').setValue(typed)
+      await submit()
+
+      expect(asked).toEqual([])
+      expect(quota().get('#quota-amount-r-error').text()).toContain('Enter a number above 0')
+      expect(document.activeElement?.id).toBe('quota-amount-r')
+    },
+  )
+
+  it.each([
+    ['en', '1,000', null],
+    ['en', '1.234', 1.234e9],
+    ['nl', '1.000', null],
+    ['nl', '1,234', 1.234e9],
+    ['nl', '1.5', 1.5e9],
+  ] as [Locale, string, number | null][])(
+    'in %s takes %s for thousands or for decimals as the language does',
+    async (locale, typed, bytes) => {
+      const { asked, quota, choose, submit } = await form(0, null, locale)
+      await choose('own')
+      await quota().get('#quota-amount-r').setValue(typed)
+      await submit()
+
+      expect(asked).toEqual(bytes === null ? [] : [['/api/admin/people/r/quota', bytes]])
+      // The form closes when it is saved.
+      expect(quota().exists()).toBe(bytes === null)
+    },
+  )
+
+  it('starts from what it is, and goes back to everyone’s limit or to none', async () => {
+    const { asked, quota, choose, submit, press } = await form(5e9, 2.5e9, 'nl')
+    expect((quota().get('#quota-amount-r').element as HTMLInputElement).value).toBe('2,5')
+    expect(quota().text()).toContain('Zoals voor iedereen: 5 GB')
+    await choose('none')
+    await submit()
+    await press('Robin', 'Limiet voor bestanden')
+    await choose('everyone')
+    await submit()
+
+    expect(asked.map((one) => (one as unknown[])[1])).toEqual([0, null])
+  })
+
+  it('is there for the administrator too, who cannot be blocked or deleted', async () => {
+    const { button } = await open(limits(0).routes)
+    expect(button('Jos', 'Limit on files')).toBeDefined()
+    expect(button('Jos', 'Delete')).toBeUndefined()
+    expect(button('Jos', 'Block')).toBeUndefined()
+  })
+})
+
+describe('deleting someone’s account', () => {
+  const preview = { workspaces: 1, pages: 40, sharedPages: 2, handedOver: 1 }
+
+  it('says in numbers what goes with it, and deletes it', async () => {
+    let gone = false
+    const { press, person, wrapper, done, calls } = await open([
+      {
+        method: 'GET',
+        path: '/api/admin/people',
+        respond: () =>
+          jsonResponse(200, {
+            people: gone ? [administrator] : [administrator, account()],
+            quotaPerPerson: 0,
+          }),
+      },
+      get('/api/admin/people/r/deletion', preview),
+      {
+        method: 'DELETE',
+        path: '/api/admin/people/r',
+        respond: () => {
+          gone = true
+          return jsonResponse(204)
+        },
+      },
+    ])
+
+    await press('Robin', 'Delete')
+    expect(document.activeElement?.textContent).toContain('Delete the account of Robin for good?')
+    const text = words(person('Robin').text())
+    expect(text).toContain('1 workspace that nobody else uses goes with it: 40 pages.')
+    expect(text).toContain('2 of those pages are shared with others')
+    expect(text).toContain('1 workspace that others use stays')
+    expect(text).toContain('To only keep them out, block them')
+    expect(calls().filter((call) => call.startsWith('DELETE'))).toEqual([])
+    await press('Robin', 'Delete for good')
+
+    expect(done().text()).toBe('The account of Robin is deleted.')
+    expect(wrapper.findAll('[data-testid="person"]')).toHaveLength(1)
+    expect(document.activeElement?.textContent?.trim()).toBe('People')
+  })
+
+  it('says why it did not work, and keeps the question', async () => {
+    const { press, person } = await open([
+      listed(administrator, account({ blockedAt: '2026-12-20T10:00:00Z' })),
+      get('/api/admin/people/r/deletion', preview),
+      refused('DELETE', '/api/admin/people/r', 409, 'import_in_progress'),
+    ])
+    await press('Robin', 'Delete')
+    expect(person('Robin').text()).not.toContain('To only keep them out')
+    await press('Robin', 'Delete for good')
+
+    expect(person('Robin').get('[role="alert"]').text()).toContain('An import is already running')
+    await press('Robin', 'Cancel')
+    expect(document.activeElement?.id).toBe('delete-r')
+  })
+
+  it('cannot be confirmed when what goes could not be read', async () => {
+    const { press, button } = await open([
+      listed(administrator, account()),
+      refused('GET', '/api/admin/people/r/deletion', 500, 'server_error'),
+    ])
+    await press('Robin', 'Delete')
+    expect(button('Robin', 'Delete for good')).toBeUndefined()
+    expect(button('Robin', 'Cancel')).toBeDefined()
   })
 })
