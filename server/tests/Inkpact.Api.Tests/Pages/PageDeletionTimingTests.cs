@@ -78,11 +78,20 @@ public sealed class PageDeletionTimingTests(PostgresFixture postgres, ITestOutpu
         var emptying = clock.Elapsed;
         (await db.Pages.CountAsync()).ShouldBe(5001);
 
-        output.WriteLine($"reading the trash {reading.TotalMilliseconds:F0} ms, deleting 5,001 pages {deleting.TotalMilliseconds:F0} ms, emptying 2,000 {emptying.TotalMilliseconds:F0} ms");
+        // The rest of it with the workspace (run 2.9c), once there is another one to go to.
+        (await client.PostJsonAsync("/api/workspaces", new { name = "Second" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+        var name = await db.Workspaces.Where(w => w.Id == workspaceId).Select(w => w.Name).SingleAsync();
+        clock.Restart();
+        (await client.DeleteJsonAsync($"/api/workspaces/{workspaceId}", new { name })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var workspace = clock.Elapsed;
+        (await db.Pages.CountAsync()).ShouldBe(0);
+
+        output.WriteLine($"reading the trash {reading.TotalMilliseconds:F0} ms, deleting 5,001 pages {deleting.TotalMilliseconds:F0} ms, emptying 2,000 {emptying.TotalMilliseconds:F0} ms, the workspace with 5,001 {workspace.TotalMilliseconds:F0} ms");
         // Far above what it takes here, for a slow machine that does other things too; a missing index takes it past this.
         reading.ShouldBeLessThan(TimeSpan.FromSeconds(3));
         deleting.ShouldBeLessThan(TimeSpan.FromSeconds(30));
         emptying.ShouldBeLessThan(TimeSpan.FromSeconds(15));
+        workspace.ShouldBeLessThan(TimeSpan.FromSeconds(30));
         NpgsqlConnection.ClearAllPools();
     }
 }

@@ -14,6 +14,7 @@ namespace Inkpact.Api.Tests.Permissions;
 /// <summary>A workspace's members (run 2.1, PR 3): the list, a role changed by the owner, removing someone and leaving.</summary>
 public class MemberEndpointTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
+    private string _connectionString = "";
     private InkpactFactory _factory = null!;
     private HttpClient _admin = null!;
     private Guid _adminId;
@@ -21,7 +22,8 @@ public class MemberEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
     public async Task InitializeAsync()
     {
-        _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
+        _connectionString = await postgres.CreateMigratedDatabaseAsync();
+        _factory = new InkpactFactory(_connectionString);
         _admin = await _factory.SignedInClientAsync();
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
         _adminId = await UseDbAsync(db => db.Users.Select(u => u.Id).SingleAsync());
@@ -275,32 +277,24 @@ public class MemberEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
     // ---- at the same moment ------------------------------------------------------------------------------------------------
 
-    /// <summary>
-    /// Makes the database skip every update or delete of a member row, as if the row had been removed between the read
-    /// and the write: what a member leaving at the same moment as the owner changes or removes them looks like.
-    /// </summary>
-    private Task GoneBeforeTheWriteAsync(bool delete) =>
-        UseDbAsync(async db =>
-        {
-            await db.Database.ExecuteSqlRawAsync("""
-                create function test_member_gone() returns trigger as $$
-                begin
-                  return null;
-                end;
-                $$ language plpgsql;
-                """);
-            return await db.Database.ExecuteSqlRawAsync(delete
-                ? "create trigger test_member_gone_trigger before delete on workspace_members for each row execute function test_member_gone();"
-                : "create trigger test_member_gone_trigger before update on workspace_members for each row execute function test_member_gone();");
-        });
+    /// <summary>The answer of a request that waits for the row of a member who is leaving, and goes on once they have left.</summary>
+    private async Task<HttpResponseMessage> WhileLeavingAsync(Guid memberId, Func<Task<HttpResponseMessage>> request)
+    {
+        await using var db = new TestDbContextFactory(_connectionString).CreateDbContext();
+        await using var leaving = await db.Database.BeginTransactionAsync();
+        await db.WorkspaceMembers.Where(m => m.WorkspaceId == _workspaceId && m.UserId == memberId).ExecuteDeleteAsync();
+        var running = Task.Run(request);
+        await LockWaits.UntilSomethingWaitsAsync(_connectionString, running);
+        await leaving.CommitAsync();
+        return await running;
+    }
 
     [Fact]
     public async Task A_role_change_for_someone_who_left_meanwhile_is_not_found_and_changes_nothing()
     {
         var (annaId, _) = await PersonAsync("Anna", WorkspaceRole.Editor);
-        await GoneBeforeTheWriteAsync(delete: false);
 
-        var response = await _admin.PatchJsonAsync($"{Members}/{annaId}", new { role = "viewer" });
+        var response = await WhileLeavingAsync(annaId, () => _admin.PatchJsonAsync($"{Members}/{annaId}", new { role = "viewer" }));
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await response.ReadErrorAsync()).Code.ShouldBe("member_not_found");
@@ -313,9 +307,8 @@ public class MemberEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var (annaId, anna) = await PersonAsync("Anna", WorkspaceRole.Editor);
         var page = await PageAsync(_admin, _workspaceId, "Shared");
         (await anna.PutJsonAsync($"/api/pages/{page}/favorite")).IsSuccessStatusCode.ShouldBeTrue();
-        await GoneBeforeTheWriteAsync(delete: true);
 
-        var response = await _admin.DeleteJsonAsync($"{Members}/{annaId}");
+        var response = await WhileLeavingAsync(annaId, () => _admin.DeleteJsonAsync($"{Members}/{annaId}"));
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await response.ReadErrorAsync()).Code.ShouldBe("member_not_found");

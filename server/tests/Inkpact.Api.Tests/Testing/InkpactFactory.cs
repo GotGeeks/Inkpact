@@ -58,6 +58,8 @@ public class InkpactFactory(
 {
     public const string SetupCode = "TESTCODE";
 
+    public string ConnectionString => connectionString;
+
     private readonly string _keysDirectory = keysDirectory
         ?? Path.Combine(Path.GetTempPath(), $"inkpact-keys-{Guid.NewGuid():N}");
 

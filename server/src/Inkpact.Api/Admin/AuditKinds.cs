@@ -31,7 +31,7 @@ public static class AuditKinds
         ],
         [Workspaces] =
         [
-            AuditEventTypes.WorkspaceCreated, AuditEventTypes.WorkspaceExported, AuditEventTypes.InviteCreated, AuditEventTypes.InviteRevoked,
+            AuditEventTypes.WorkspaceCreated, AuditEventTypes.WorkspaceDeleted, AuditEventTypes.WorkspaceOwnerChanged, AuditEventTypes.WorkspaceExported, AuditEventTypes.InviteCreated, AuditEventTypes.InviteRevoked,
             AuditEventTypes.InviteAccepted, AuditEventTypes.MemberRoleChanged, AuditEventTypes.MemberRemoved, AuditEventTypes.MemberLeft,
             AuditEventTypes.UpdateRefused, AuditEventTypes.PagesDeleted,
         ],

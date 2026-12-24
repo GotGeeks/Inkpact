@@ -277,6 +277,11 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
         {
             await db.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The tag went since it was read, with its workspace or as one that no page has.
+            return new TagError(StatusCodes.Status404NotFound, "not_found");
+        }
         catch (DbUpdateException ex) when (IsRace(ex))
         {
             // Another request made a tag of this name since it was looked for.

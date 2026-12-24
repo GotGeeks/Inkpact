@@ -23,12 +23,12 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
     private static InkpactDbContext CreateContext(string connectionString) =>
         new(new DbContextOptionsBuilder<InkpactDbContext>().UseNpgsql(connectionString).Options);
 
-    /// <summary>Every column that refers to a page. Its first letter says what a deletion does: c deletes, n clears, r refuses.</summary>
-    private static Task<List<Reference>> ReferencesAsync(InkpactDbContext db) => db.Database.SqlQuery<Reference>($"""
+    /// <summary>Every column that refers to a page, or to a workspace. Its first letter says what a deletion does: c deletes, n clears, r refuses.</summary>
+    private static Task<List<Reference>> ReferencesAsync(InkpactDbContext db, string to = "pages") => db.Database.SqlQuery<Reference>($"""
         SELECT c.conrelid::regclass::text AS "Table", a.attname::text AS "Column", c.confdeltype::text AS "OnDelete",
                EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1] AND i.indpred IS NULL) AS "Indexed"
         FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-        WHERE c.contype = 'f' AND c.confrelid = 'pages'::regclass
+        WHERE c.contype = 'f' AND c.confrelid = {to}::regclass
         ORDER BY 1, 2
         """).ToListAsync();
 
@@ -85,6 +85,91 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
         (await db.ImportItems.CountAsync(i => i.InkpactId == doomed)).ShouldBe(1);
     }
 
+    /// <summary>The same for a whole workspace (run 2.9c): every table that knows workspaces or pages, and the workspace beside it with the same people.</summary>
+    [Fact]
+    public async Task Everything_that_belongs_to_a_workspace_goes_with_it_and_nothing_of_another_workspace()
+    {
+        await using var factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
+        var owner = await SyncUser.SetUpAdministratorAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
+        var kept = await db.Workspaces.Select(w => w.Id).SingleAsync();
+        var member = new User { Email = "robin@example.com", DisplayName = "Robin", CreatedAt = Now };
+        var doomed = new Workspace { Name = "Doomed", OwnerId = owner.UserId, CreatedAt = Now };
+        db.AddRange(member, doomed, new WorkspaceMember { WorkspaceId = doomed.Id, UserId = owner.UserId, Role = WorkspaceRole.Owner, CreatedAt = Now });
+        await db.SaveChangesAsync();
+        foreach (var (workspaceId, hash) in new[] { (doomed.Id, 3), (kept, 1) })
+        {
+            // The same files in both, so that the store has each of them for two workspaces.
+            await FillAsync(db, workspaceId, owner.UserId, hash);
+            db.AddRange(
+                new WorkspaceMember { WorkspaceId = workspaceId, UserId = member.Id, Role = WorkspaceRole.Viewer, CreatedAt = Now },
+                new WorkspaceInvite
+                {
+                    WorkspaceId = workspaceId,
+                    Email = "kim@example.com",
+                    Role = WorkspaceRole.Editor,
+                    TokenHash = [.. Enumerable.Repeat((byte)hash, 32)],
+                    CreatedById = owner.UserId,
+                    CreatedAt = Now,
+                    ExpiresAt = Now.AddDays(7),
+                });
+            await db.SaveChangesAsync();
+        }
+
+        var references = (await ReferencesAsync(db)).Select(r => (To: "pages", Reference: r))
+            .Concat((await ReferencesAsync(db, "workspaces")).Select(r => (To: "workspaces", Reference: r))).ToList();
+        references.Count(r => r.To == "workspaces").ShouldBeGreaterThan(6);
+#pragma warning disable EF1002 // The names come from the database's own catalogue.
+        async Task<int> CountAsync((string To, Reference Reference) of, Guid workspaceId)
+        {
+            var ids = of.To == "workspaces" ? "{0}" : "ANY(SELECT id FROM pages WHERE workspace_id = {0})";
+            return await db.Database
+                .SqlQueryRaw<int>($"SELECT count(*)::int AS \"Value\" FROM {of.Reference.Table} WHERE {of.Reference.Column} = {ids}", workspaceId).SingleAsync();
+        }
+
+        Task<int> AllRowsAsync(Reference of) => db.Database.SqlQueryRaw<int>($"SELECT count(*)::int AS \"Value\" FROM {of.Table}").SingleAsync();
+#pragma warning restore EF1002
+        var before = new Dictionary<(string, Reference), (int Kept, int Going, int All)>();
+        foreach (var reference in references)
+        {
+            var counts = (await CountAsync(reference, kept), await CountAsync(reference, doomed.Id), await AllRowsAsync(reference.Reference));
+            counts.Item2.ShouldBeGreaterThan(0, $"give {reference.Reference.Table}.{reference.Reference.Column} a row here or in FillAsync");
+            before[reference] = counts;
+        }
+
+        var error = await factory.Services.GetRequiredService<WorkspaceDeletion>().DeleteAsync(
+            doomed.Id, owner.UserId, "Doomed", () => new AuditEvent { OccurredAt = Now, Type = AuditEventTypes.WorkspaceDeleted, UserId = owner.UserId }, default);
+
+        error.ShouldBeNull();
+        foreach (var reference in references)
+        {
+            var (table, column) = (reference.Reference.Table, reference.Reference.Column);
+            (await CountAsync(reference, kept)).ShouldBe(before[reference].Kept, $"{table}.{column}");
+            // What only loses the workspace or the page keeps its row; everything else of it is gone, so nothing is left that points nowhere.
+            var gone = before[reference].All - await AllRowsAsync(reference.Reference);
+            gone.ShouldBe(table == "audit_events" ? -1 : before[reference].All / 2, $"{table}.{column}");
+        }
+
+        (await db.Workspaces.Select(w => w.Id).ToListAsync()).ShouldBe([kept]);
+        (await db.PageVersionFiles.CountAsync()).ShouldBe(2);
+        (await db.PageVersionAuthors.CountAsync()).ShouldBe(2);
+        (await db.LinkSessions.CountAsync()).ShouldBe(2);
+        (await db.Users.CountAsync()).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Every_reference_to_a_workspace_goes_with_it_except_its_pages_which_are_deleted_first()
+    {
+        await using var db = CreateContext(await postgres.CreateMigratedDatabaseAsync());
+
+        var references = await ReferencesAsync(db, "workspaces");
+
+        references.Where(r => r.OnDelete is not ("c" or "n")).Select(r => $"{r.Table}.{r.Column}").ShouldBe(["pages.workspace_id"]);
+        // A write for a workspace that is gone is known by the name of the key it fails on.
+        references.ShouldAllBe(r => r.Column == "workspace_id");
+    }
+
     [Fact]
     public async Task Every_reference_to_a_page_goes_with_it_and_can_be_found_without_reading_the_table()
     {
@@ -132,7 +217,7 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     /// <summary>A trashed page with a page below it, two pages beside them, and for each something in every table that knows pages.</summary>
-    private static async Task<(Guid Doomed, Guid Below, Guid Kept, Guid Other)> FillAsync(InkpactDbContext db, Guid workspaceId, Guid userId)
+    private static async Task<(Guid Doomed, Guid Below, Guid Kept, Guid Other)> FillAsync(InkpactDbContext db, Guid workspaceId, Guid userId, int firstHash = 1)
     {
         Page NewPage(string key, Guid? parentId = null) =>
             new() { WorkspaceId = workspaceId, ParentId = parentId, Title = key, SortKey = key, CreatedAt = Now, UpdatedAt = Now };
@@ -151,7 +236,7 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
         var import = new ImportRun { WorkspaceId = workspaceId, UserId = userId, SourceType = "joplin", FileName = "a.jex", State = ImportStates.Completed, CreatedAt = Now };
         db.Add(import);
         Attachment? first = null;
-        foreach (var (page, neighbour, hash) in new[] { (doomed, below, 1), (kept, other, 2) })
+        foreach (var (page, neighbour, hash) in new[] { (doomed, below, firstHash), (kept, other, firstHash + 1) })
         {
             var version = new PageVersion(page.Id, [0, 0], "Title", "", Now, userId, PageVersionKind.BeforeRestore);
             var after = new PageVersion(page.Id, [0, 0], "Title", "", Now, userId, PageVersionKind.Restore);
@@ -162,7 +247,7 @@ public class PageDeletionSchemaTests(PostgresFixture postgres) : IClassFixture<P
                 FileName = "a.txt",
                 ContentType = "text/plain",
                 Size = 1,
-                Sha256 = new string((char)('0' + hash), 64),
+                Sha256 = new string((char)('0' + (hash % 2)), 64),
                 CreatedAt = Now,
                 AdoptedFromId = first?.Id,
             };

@@ -58,6 +58,21 @@ public sealed class PageUpdateStore(IDbContextFactory<InkpactDbContext> dbFactor
         return content;
     }
 
+    /// <summary>
+    /// The same, or null when there is no such page. A page that was never written in has no rows either, so for whoever keeps what
+    /// is read here the two must not look alike.
+    /// </summary>
+    public async Task<PageContent?> FindAsync(Guid pageId, CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        var content = await db.Pages.AnyAsync(p => p.Id == pageId, cancellationToken)
+            ? await LoadInTransactionAsync(db, pageId, cancellationToken)
+            : null;
+        await transaction.CommitAsync(cancellationToken);
+        return content;
+    }
+
     /// <summary>Reads all live inputs using the caller's transaction, so related metadata can share the same observation.</summary>
     internal static async Task<PageContent> LoadInTransactionAsync(InkpactDbContext db, Guid pageId, CancellationToken cancellationToken)
     {

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -69,9 +70,8 @@ internal sealed class HistoryPolicyService(InkpactDbContext db, IPermissionServi
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // The policy is on the workspace's row, which a restore and a deletion for good lock before the history: in the other order,
-        // each would wait for what the other has. Written as it is, for the lock alone.
-        await db.Workspaces.Where(w => w.Id == workspaceId)
-            .ExecuteUpdateAsync(set => set.SetProperty(w => w.TreeVersion, w => w.TreeVersion), cancellationToken);
+        // each would wait for what the other has.
+        await TreeService.HoldWorkspaceAsync(db, workspaceId, cancellationToken);
         if (!await WorkspaceHistoryLock.TryTakeAsync(db, workspaceId, cancellationToken))
         {
             return new(HistoryPolicyUpdateStatus.NotFound);

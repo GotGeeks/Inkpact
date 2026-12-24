@@ -740,6 +740,11 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         await db.Workspaces.Where(w => w.Id == workspaceId)
             .ExecuteUpdateAsync(set => set.SetProperty(w => w.TreeVersion, w => w.TreeVersion + 1), cancellationToken) == 1;
 
+    /// <summary>The same lock without a new version, for what changes something else that the tree's lock keeps in order.</summary>
+    internal static async Task<bool> HoldWorkspaceAsync(InkpactDbContext db, Guid workspaceId, CancellationToken cancellationToken) =>
+        await db.Workspaces.Where(w => w.Id == workspaceId)
+            .ExecuteUpdateAsync(set => set.SetProperty(w => w.TreeVersion, w => w.TreeVersion), cancellationToken) == 1;
+
     /// <summary>Locks the page's workspace, then reads the page, so what is read is what the last operation left.</summary>
     private async Task<Page?> LockAndLoadAsync(Guid pageId, CancellationToken cancellationToken)
     {

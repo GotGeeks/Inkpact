@@ -31,13 +31,13 @@ public sealed class PageDeletion(
     /// How long one statement may take. A notebook of thousands of pages goes in one: half a notebook is worse than a slow request.
     /// It includes the wait for a compaction that is reading a large page.
     /// </summary>
-    private static readonly TimeSpan StatementTimeout = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan StatementTimeout = TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// How often it is tried when the database ends it for a deadlock: a job that works through rows of many pages (the purge of
     /// the archive, a tag that is renamed) can hold one row of these pages and want the next.
     /// </summary>
-    private const int MaxAttempts = 4;
+    internal const int MaxAttempts = 4;
 
     /// <summary>The pages that are in the trash themselves since before a moment, or since the update that began to empty it.</summary>
     internal static IQueryable<Page> TrashedBefore(InkpactDbContext db, DateTimeOffset before) =>
@@ -267,7 +267,7 @@ public sealed class PageDeletion(
         }
     }
 
-    private static bool IsDeadlock(Exception? ex)
+    internal static bool IsDeadlock(Exception? ex)
     {
         for (; ex is not null; ex = ex.InnerException)
         {

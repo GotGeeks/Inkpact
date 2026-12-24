@@ -14,7 +14,7 @@ public enum ExportOutcome
     /// <summary>The whole zip was written.</summary>
     Written,
 
-    /// <summary>There is no such workspace. Nothing was written.</summary>
+    /// <summary>There is no such workspace, or something in it was deleted for good meanwhile. Nothing was written.</summary>
     WorkspaceNotFound,
 
     /// <summary>The Yjs sidecar cannot read pages, and the first page found it out. Nothing was written.</summary>
@@ -104,6 +104,10 @@ public sealed class ExportService(
             await archive!.DisposeAsync();
             await output!.FlushAsync(cancellationToken);
         }
+        catch (ExportedPageGoneException) when (output is not { HasSent: true })
+        {
+            return ExportOutcome.WorkspaceNotFound;
+        }
         catch (YjsUnavailableException) when (output is not { HasSent: true })
         {
             // Nothing has left the server (the first pages fit in what is gathered before sending), so this can still be answered.
@@ -145,7 +149,8 @@ public sealed class ExportService(
     /// <summary>A page as the file in the zip: its front matter, and its document as Markdown.</summary>
     private async Task<(string Text, int Skipped, bool Unreadable)> RenderAsync(PlannedPage planned, ExportPlan plan, CancellationToken cancellationToken)
     {
-        var content = await updates.LoadAsync(planned.Page.Id, cancellationToken);
+        // Deleted for good since the export began, with its workspace or by itself: a file without its text would look like an empty note.
+        var content = await updates.FindAsync(planned.Page.Id, cancellationToken) ?? throw new ExportedPageGoneException(planned.Page.Id);
         var frontMatter = ExportFrontMatter.Of(planned.Page);
         try
         {
@@ -279,4 +284,6 @@ public sealed class ExportService(
             .ToListAsync(cancellationToken))
         .Select(a => new ExportFile(a.Id, a.FileName, a.Sha256, a.Size, a.CreatedAt))
         .ToList();
+
+    private sealed class ExportedPageGoneException(Guid pageId) : Exception($"Page {pageId} was deleted for good during the export.");
 }

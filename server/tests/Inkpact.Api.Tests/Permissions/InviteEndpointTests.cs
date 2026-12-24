@@ -528,6 +528,37 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         (await UseDbAsync(db => db.WorkspaceInvites.SingleAsync())).AcceptedById.ShouldBe(personId);
     }
 
+    /// <summary>
+    /// An invite rests on what its maker may do, as a share does (run 2.9c). Otherwise a former owner who was removed could come
+    /// back through a link they made for another address of theirs.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "viewer", false)]
+    [InlineData(null, "editor", false)]
+    [InlineData(WorkspaceRole.Viewer, "editor", false)]
+    [InlineData(WorkspaceRole.Viewer, "viewer", true)]
+    [InlineData(WorkspaceRole.Editor, "editor", true)]
+    public async Task An_invite_stands_while_its_maker_has_the_role_it_gives(WorkspaceRole? maker, string invited, bool stands)
+    {
+        var (friendId, _, friend) = await PersonAsync("friend@example.com");
+        var token = await TokenAsync("friend@example.com", invited);
+        var newcomer = await TokenAsync("new@example.com", invited);
+        await UseDbAsync(async db =>
+        {
+            var members = db.WorkspaceMembers.Where(m => m.WorkspaceId == _workspaceId);
+            return maker is { } role ? await members.ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, role)) : await members.ExecuteDeleteAsync();
+        });
+
+        var read = await _factory.CreateClient().GetAsync($"/api/invites/{token}");
+        var accepted = await friend.PostJsonAsync($"/api/invites/{token}/accept");
+        var signedUp = await SignUpAsync(_factory.CreateClient(), newcomer);
+
+        // As one that never was, not as one that is used up.
+        var expected = stands ? HttpStatusCode.OK : HttpStatusCode.NotFound;
+        (read.StatusCode, accepted.StatusCode, signedUp.StatusCode).ShouldBe((expected, expected, expected));
+        (await UseDbAsync(db => db.WorkspaceMembers.AnyAsync(m => m.WorkspaceId == _workspaceId && m.UserId == friendId))).ShouldBe(stands);
+    }
+
     [Fact]
     public async Task A_revoked_link_is_not_found_when_accepted()
     {

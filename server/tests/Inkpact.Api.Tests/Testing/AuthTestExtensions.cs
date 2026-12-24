@@ -25,9 +25,9 @@ public static class AuthTestExtensions
     }
 
     /// <summary>A DELETE as the web client sends it: JSON (the API takes nothing else for a write) and a fresh CSRF token.</summary>
-    public static async Task<HttpResponseMessage> DeleteJsonAsync(this HttpClient client, string path)
+    public static async Task<HttpResponseMessage> DeleteJsonAsync(this HttpClient client, string path, object? body = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Delete, path) { Content = JsonContent.Create(new { }) };
+        var request = new HttpRequestMessage(HttpMethod.Delete, path) { Content = JsonContent.Create(body ?? new { }) };
         request.Headers.Add(CsrfProtection.HeaderName, (await client.GetStateAsync()).CsrfToken);
         return await client.SendAsync(request);
     }

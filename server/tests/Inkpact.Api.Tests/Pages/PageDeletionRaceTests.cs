@@ -96,20 +96,7 @@ public class PageDeletionRaceTests(PostgresFixture postgres) : IClassFixture<Pos
         _factory.Logs.WarningsAndErrors.Where(line => (line.Contains(" Inkpact.") && !line.Contains("SetupCode")) || line.Contains(" Microsoft.EntityFrameworkCore")).ShouldBeEmpty();
 
     /// <summary>Waits until something in this test's database waits for a lock: the second of the two has got as far as it can.</summary>
-    private async Task UntilSomethingWaitsAsync(Task second)
-    {
-        await using var connection = new NpgsqlConnection(_connectionString);
-        await connection.OpenAsync();
-        await using var waiting = new NpgsqlCommand(
-            "select exists (select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock')", connection);
-        var deadline = DateTime.UtcNow + Patience;
-        while (!(bool)(await waiting.ExecuteScalarAsync())!)
-        {
-            second.IsCompleted.ShouldBeFalse("it did not wait");
-            DateTime.UtcNow.ShouldBeLessThan(deadline, "nothing waits for a lock");
-            await Task.Delay(10);
-        }
-    }
+    private Task UntilSomethingWaitsAsync(Task second) => LockWaits.UntilSomethingWaitsAsync(_connectionString, second);
 
     /// <summary>A deletion that has deleted everything and not committed. <c>Finish</c> lets it commit and gives its answer.</summary>
     private async Task<Func<Task<TreeResult<int>>>> HeldDeletionAsync(Guid pageId)

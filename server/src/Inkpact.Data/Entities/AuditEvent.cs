@@ -75,6 +75,15 @@ public static class AuditEventTypes
     /// <summary>A person made a workspace, which they own (run 2.1).</summary>
     public const string WorkspaceCreated = "workspace_created";
 
+    /// <summary>
+    /// A workspace's owner deleted it for good (run 2.9c). The row names them, and nothing about the workspace: the earlier rows
+    /// about it lose it at that moment too.
+    /// </summary>
+    public const string WorkspaceDeleted = "workspace_deleted";
+
+    /// <summary>A workspace's owner made another member its owner (run 2.9c). The row names the new owner.</summary>
+    public const string WorkspaceOwnerChanged = "workspace_owner_changed";
+
     /// <summary>A workspace's owner made an invite link for an address (run 2.1). The row holds the address.</summary>
     public const string InviteCreated = "invite_created";
 
