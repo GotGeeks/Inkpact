@@ -128,6 +128,24 @@ public class BadUpdateTests(PostgresFixture postgres, YjsSidecarFixture yjs) : C
         (await ReadStoredAsync(pageId)).Summary.ShouldBe(before);
     }
 
+    /// <summary>The update is read with who sent it, and set aside a while later (run 2.9c).</summary>
+    [Fact]
+    public async Task A_bad_update_of_an_account_that_was_just_deleted_is_nobody_s()
+    {
+        var pageId = await AddPageAsync();
+        await using var db = CreateContext();
+        var robin = new User { Email = "robin@example.com", DisplayName = "Robin", CreatedAt = Start };
+        db.Add(robin);
+        await db.SaveChangesAsync();
+        await Store.AppendAsync(pageId, robin.Id, [7, 7, 7], default);
+        Hooks.OnStage = stage => stage == CompactionStage.Read ? db.Users.Where(u => u.Id == robin.Id).ExecuteDeleteAsync() : Task.CompletedTask;
+
+        (await CreateCompactor().CompactAsync(pageId, default)).ShouldBe(CompactionResult.Refused);
+
+        (await db.ArchivedPageUpdates.SingleAsync(u => u.PageId == pageId)).UserId.ShouldBeNull();
+        (await db.AuditEvents.SingleAsync(e => e.Type == AuditEventTypes.UpdateRefused)).UserId.ShouldBeNull();
+    }
+
     [Fact]
     public async Task Compacting_again_after_a_refusal_changes_nothing()
     {

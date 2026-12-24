@@ -51,6 +51,26 @@ public class CompactorTests(PostgresFixture postgres, YjsSidecarFixture yjs) : C
         (await StoredFingerprintAsync(pageId)).ShouldBe(oracle);
     }
 
+    /// <summary>The updates are read with who sent them, and archived a while later (run 2.9c).</summary>
+    [Fact]
+    public async Task An_account_that_is_deleted_during_a_compaction_is_nobody_in_the_archive()
+    {
+        var pageId = await AddPageAsync();
+        await using var db = CreateContext();
+        var robin = new User { Email = "robin@example.com", DisplayName = "Robin", CreatedAt = Start };
+        db.Add(robin);
+        await db.SaveChangesAsync();
+        var stream = Stream(edits: 4);
+        await Store.AppendAsync(pageId, robin.Id, stream[0], default);
+        await AppendAsync(pageId, stream.Skip(1));
+        Hooks.OnStage = stage => stage == CompactionStage.Merged ? db.Users.Where(u => u.Id == robin.Id).ExecuteDeleteAsync() : Task.CompletedTask;
+
+        (await CreateCompactor().CompactAsync(pageId, default)).ShouldBe(CompactionResult.Compacted);
+
+        var archived = await db.ArchivedPageUpdates.Where(u => u.PageId == pageId).OrderBy(u => u.Seq).Select(u => u.UserId).ToListAsync();
+        archived.ShouldBe([null, .. Enumerable.Repeat<Guid?>(UserId, stream.Count - 1)]);
+    }
+
     [Fact]
     public async Task A_page_without_updates_has_nothing_to_do()
     {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Inkpact.Api.Account;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.History;
@@ -205,7 +206,7 @@ public class HistoryAuthorsTests(PostgresFixture postgres, YjsSidecarFixture yjs
         {
             var version = Version(pageId, "Page", Start);
             db.PageVersions.Add(version);
-            HistoryAuthors.Assign(db, [version], snapshot, cursor);
+            await HistoryAuthors.AssignAsync(db, [version], snapshot, cursor, default);
             await db.SaveChangesAsync();
         }
 
@@ -230,7 +231,7 @@ public class HistoryAuthorsTests(PostgresFixture postgres, YjsSidecarFixture yjs
         {
             var version = Version(pageId, "Page", Start);
             db.PageVersions.Add(version);
-            HistoryAuthors.Assign(db, [version], snapshot, new PageHistoryState { PageId = pageId });
+            await HistoryAuthors.AssignAsync(db, [version], snapshot, new PageHistoryState { PageId = pageId }, default);
             await db.SaveChangesAsync();
         }
 
@@ -557,6 +558,83 @@ public class HistoryAuthorsTests(PostgresFixture postgres, YjsSidecarFixture yjs
         (await NamedAsync(pageId)).ShouldBe([new("First", "(deleted)", true), new("Second", "(deleted)", true)]);
         (await Retention().PruneAsync(WorkspaceId, default)).Deleted.ShouldBe(1);
         (await NamedAsync(pageId)).ShouldBe([new("Second", "(deleted)", true)]);
+    }
+
+    /// <summary>What deleting the account does here (run 2.9c), under the history's lock as there.</summary>
+    private async Task DeleteAccountAsync(Guid userId)
+    {
+        await using var db = CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await WorkspaceHistoryLock.TakeAsync(db, WorkspaceId, default);
+        await AccountDeletion.MarkNamelessAsync(db, userId, default);
+        await db.Users.Where(u => u.Id == userId).ExecuteDeleteAsync();
+        await transaction.CommitAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Edits_of_a_deleted_account_that_were_in_no_version_are_not_called_a_guest_s(bool compacted)
+    {
+        var pageId = await AddPageAsync();
+        var edits = new Edits(1);
+        await WriteAsync(pageId, edits, _maria);
+        await CaptureAsync(pageId);
+        await WriteAsync(pageId, edits, _maria, _ahmed);
+        if (compacted)
+        {
+            (await CreateCompactor().CompactAsync(pageId, default)).ShouldBe(Inkpact.Api.Compaction.CompactionResult.Compacted);
+        }
+
+        await DeleteAccountAsync(_maria);
+        await CaptureAsync(pageId);
+        // A guest who writes after that is one.
+        await WriteAsync(pageId, edits, (Guid?)null);
+        await CaptureAsync(pageId);
+
+        (await NamedAsync(pageId)).ShouldBe([new("Page", "(deleted)", true), new("Page", "Ahmed", false), new("Page", "(guest)", true)]);
+    }
+
+    [Fact]
+    public async Task A_deleted_account_whose_edits_are_all_in_a_version_leaves_the_next_one_as_it_would_be()
+    {
+        var pageId = await AddPageAsync();
+        var edits = new Edits(1);
+        await WriteAsync(pageId, edits, _maria);
+        await CaptureAsync(pageId);
+        await DeleteAccountAsync(_maria);
+        await WriteAsync(pageId, edits, null, _ahmed);
+        await CaptureAsync(pageId);
+
+        (await NamedAsync(pageId)).ShouldBe([new("Page", "(deleted)", true), new("Page", "(guest), Ahmed", true)]);
+    }
+
+    [Fact]
+    public async Task An_account_that_is_deleted_during_a_capture_is_named_as_one()
+    {
+        var pageId = await AddPageAsync();
+        await WriteAsync(pageId, new Edits(1), _maria, null, _ahmed);
+        await using (var db = CreateContext())
+        {
+            db.PageTitleChanges.Add(new PageTitleChange { PageId = pageId, Title = "Page", PageVersion = 1, ChangedAt = Start, ChangedBy = _maria });
+            await db.SaveChangesAsync();
+        }
+
+        // The updates have been read, with who sent them, and the version is not written yet.
+        var snapshot = (await new HistorySnapshotBuilder(Factory, Codec, Clock, new NoHistorySnapshotHooks()).BuildAsync(pageId, default))!;
+        await DeleteAccountAsync(_maria);
+        await using (var db = CreateContext())
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await WorkspaceHistoryLock.TakeAsync(db, WorkspaceId, default);
+            var version = new PageVersion(pageId, snapshot.State, "Page", "", Start, null, PageVersionKind.Automatic);
+            db.Add(version);
+            await HistoryAuthors.AssignAsync(db, [version], snapshot, await db.PageHistoryStates.SingleAsync(s => s.PageId == pageId), default);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        (await NamedAsync(pageId)).Single().Authors.ShouldBe("(deleted), (guest), Ahmed");
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------

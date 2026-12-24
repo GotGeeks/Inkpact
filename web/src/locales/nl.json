@@ -209,7 +209,7 @@
     "password_not_set": "Je account heeft geen wachtwoord. Degene die deze server beheert, kan je er een geven.",
     "account_blocked": "Dit account is geblokkeerd. Vraag het aan wie deze server beheert.",
     "account_not_found": "Dat account is er niet meer.",
-    "account_is_admin": "De beheerder kan niet worden geblokkeerd.",
+    "account_is_admin": "De beheerder kan niet worden geblokkeerd of verwijderd.",
     "account_is_yours": "Dat is je eigen account. Je andere apparaten log je uit bij Instellingen.",
     "backup_running": "Er wordt al een back-up gemaakt."
   },
@@ -1361,6 +1361,9 @@
         "oidc_link_failed": "{name} gaf een verkeerd wachtwoord bij het koppelen of ontkoppelen van de inlogdienst",
         "account_blocked": "{name} werd door de beheerder geblokkeerd",
         "account_unblocked": "{name} werd door de beheerder gedeblokkeerd",
+        "account_deleted": "{name} heeft het account van {email} verwijderd",
+        "account_deleted_self": "{email} heeft het eigen account verwijderd",
+        "account_delete_failed": "{name} gaf een verkeerd wachtwoord bij het verwijderen van het account",
         "share_created": "{name} deelde {page} met {email}",
         "share_changed": "{name} veranderde wat {email} mag met {page}",
         "share_revoked": "{name} deelt {page} niet meer met {email}",

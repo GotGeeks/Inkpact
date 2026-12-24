@@ -204,6 +204,17 @@ public static class ShareEndpoints
             {
                 db.ChangeTracker.Clear();
             }
+            catch (DbUpdateException exception) when (AccountGoneMiddleware.MissesARow(exception))
+            {
+                // The account of the one it is for may have been deleted meanwhile (run 2.9c).
+                db.ChangeTracker.Clear();
+                if (await db.Users.AnyAsync(u => u.Id == recipientId, cancellationToken))
+                {
+                    throw;
+                }
+
+                return ApiResults.Error(StatusCodes.Status404NotFound, "share_no_account", "email");
+            }
         }
 
         // After the commit: a member who was a viewer and is given editor on a notebook may edit its open pages at once.

@@ -581,7 +581,7 @@ internal sealed class HistoryRestore(
         var restoreAt = HistoryCap.After(now, ref lastAt);
         db.PageVersions.AddRange(written);
         // What was in no version yet is in the first of these.
-        HistoryAuthors.Assign(db, written, current, historyState);
+        await HistoryAuthors.AssignAsync(db, written, current, historyState, cancellationToken);
         db.PageTitleChanges.RemoveRange(renames);
         await db.SaveChangesAsync(cancellationToken);
         await HistoryCap.EvictAsync(db, workspaceId, excess, [.. written, before], now, cancellationToken);

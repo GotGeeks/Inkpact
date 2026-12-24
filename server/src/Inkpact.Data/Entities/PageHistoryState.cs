@@ -46,6 +46,12 @@ public class PageHistoryState
     /// capture passed updates that changed nothing yet and wrote no version.
     /// </summary>
     public bool AuthorsMissing { get; set; }
+
+    /// <summary>
+    /// An account was deleted (run 2.9c) that had edits in no version, the last of them with this number. Up to here an update
+    /// without a person can be theirs, and is not called a guest's.
+    /// </summary>
+    public long? DeletedAuthorSeq { get; set; }
 }
 
 public static class PageHistoryFailures

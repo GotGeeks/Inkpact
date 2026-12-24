@@ -209,7 +209,7 @@
     "password_not_set": "Your account has no password. Whoever runs this server can give you one.",
     "account_blocked": "This account is blocked. Ask whoever runs this server.",
     "account_not_found": "That account is not there any more.",
-    "account_is_admin": "The administrator cannot be blocked.",
+    "account_is_admin": "The administrator cannot be blocked or deleted.",
     "account_is_yours": "That is your own account. Sign out your other devices under Settings.",
     "backup_running": "A backup is being made already."
   },
@@ -1361,6 +1361,9 @@
         "oidc_link_failed": "{name} gave a wrong password when linking or unlinking the sign-in provider",
         "account_blocked": "{name} was blocked by the administrator",
         "account_unblocked": "{name} was unblocked by the administrator",
+        "account_deleted": "{name} deleted the account of {email}",
+        "account_deleted_self": "{email} deleted their account",
+        "account_delete_failed": "{name} gave a wrong password when deleting their account",
         "share_created": "{name} shared {page} with {email}",
         "share_changed": "{name} changed what {email} may do with {page}",
         "share_revoked": "{name} stopped sharing {page} with {email}",

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Inkpact.Api.Account;
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Links;
@@ -241,12 +242,14 @@ public sealed class Compactor(
         await db.SaveChangesAsync(cancellationToken);
         await hooks.AfterStageAsync(pageId, CompactionStage.SnapshotWritten, cancellationToken);
 
+        // Read a while ago: an account that was deleted since (run 2.9c) is nobody.
+        var existing = await AccountDeletion.HoldAsync(db, batch.Select(u => u.UserId), cancellationToken);
         db.ArchivedPageUpdates.AddRange(batch.Select(u => new ArchivedPageUpdate
         {
             Seq = u.Seq,
             PageId = u.PageId,
             Data = u.Data,
-            UserId = u.UserId,
+            UserId = u.UserId is { } id && existing.Contains(id) ? id : null,
             CreatedAt = u.CreatedAt,
             ArchivedAt = now,
         }));
@@ -286,12 +289,13 @@ public sealed class Compactor(
     {
         var now = time.GetUtcNow();
         var workspaceId = await db.Pages.Where(p => p.Id == pageId).Select(p => (Guid?)p.WorkspaceId).SingleOrDefaultAsync(cancellationToken);
+        Guid? userId = (await AccountDeletion.HoldAsync(db, [update.UserId], cancellationToken)).Count == 1 ? update.UserId : null;
         db.ArchivedPageUpdates.Add(new ArchivedPageUpdate
         {
             Seq = update.Seq,
             PageId = update.PageId,
             Data = update.Data,
-            UserId = update.UserId,
+            UserId = userId,
             CreatedAt = update.CreatedAt,
             ArchivedAt = now,
             RefusedAt = now,
@@ -300,7 +304,7 @@ public sealed class Compactor(
         {
             OccurredAt = now,
             Type = AuditEventTypes.UpdateRefused,
-            UserId = update.UserId,
+            UserId = userId,
             WorkspaceId = workspaceId,
             PageId = pageId,
         });

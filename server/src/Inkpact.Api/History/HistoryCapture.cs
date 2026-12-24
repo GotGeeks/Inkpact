@@ -326,7 +326,7 @@ internal sealed class HistoryCapture(
         }
 
         db.PageVersions.AddRange(versions);
-        HistoryAuthors.Assign(db, versions, snapshot, state);
+        await HistoryAuthors.AssignAsync(db, versions, snapshot, state, cancellationToken);
         db.PageTitleChanges.RemoveRange(renames);
         if (db.Entry(state).State == EntityState.Detached)
         {

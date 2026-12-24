@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.Sync;
 
-/// <summary>The page an update is for was deleted for good (run 2.9b), and the update is not stored.</summary>
+/// <summary>The page an update is for was deleted for good (run 2.9b), or the account it is from, and the update is not stored.</summary>
 public sealed class PageGoneException() : Exception("The page no longer exists.");
 
 /// <summary>The append-only log of a page's Yjs updates. The bytes are stored and returned as they came.</summary>
@@ -13,15 +13,18 @@ public sealed class PageUpdateStore(IDbContextFactory<InkpactDbContext> dbFactor
 {
     /// <summary>
     /// Appends one update and returns its sequence number. No user: it came from a guest of a share link (run 2.4). It waits for
-    /// a deletion of the page that is under way, and then throws <see cref="PageGoneException"/>. In one statement that looks for the
+    /// a deletion of the page, or of the person's account (run 2.9c), that is under way, and then throws <see cref="PageGoneException"/>. In one statement that looks for the
     /// page, and not an insert that fails on the foreign key: that is an error in the log, and here nothing went wrong.
     /// </summary>
     public async Task<long> AppendAsync(Guid pageId, Guid? userId, byte[] data, CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        // The page before the person, as a deletion of the account takes them.
         var seqs = await db.Database.SqlQuery<long>($"""
+            WITH page AS (SELECT id FROM pages WHERE id = {pageId} FOR KEY SHARE),
+            person AS (SELECT id FROM users WHERE id = {userId}::uuid AND EXISTS (SELECT 1 FROM page) FOR KEY SHARE)
             INSERT INTO page_updates (page_id, user_id, data, created_at)
-            SELECT id, {userId}::uuid, {data}, {time.GetUtcNow()} FROM pages WHERE id = {pageId} FOR KEY SHARE
+            SELECT id, {userId}::uuid, {data}, {time.GetUtcNow()} FROM page WHERE {userId}::uuid IS NULL OR EXISTS (SELECT 1 FROM person)
             RETURNING seq AS "Value"
             """).ToListAsync(cancellationToken);
         return seqs.Count == 1 ? seqs[0] : throw new PageGoneException();
