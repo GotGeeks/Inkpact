@@ -478,8 +478,9 @@ function retryOfflineStorage() {
         <button
           type="button"
           :aria-label="t('search.open')"
-          class="flex size-11 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary"
+          class="flex size-11 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
           data-testid="search-open"
+          :disabled="!search.available"
           @click="search.show()"
         >
           <AppIcon name="search" class="size-6" />

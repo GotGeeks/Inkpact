@@ -147,6 +147,24 @@ test('it asks for more letters, and says when nothing is found', async ({ page }
   await expect(page.getByTestId('search-empty')).toContainText('Nothing found for')
 })
 
+test('a click on Search while the workspace is still loading is not lost', async ({ page }) => {
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/workspaces', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/')
+  const button = page.getByTestId('search-open').or(page.getByTestId('search-row'))
+  await expect(button).toBeVisible()
+  await expect(button).toBeDisabled()
+
+  // The click waits for the button, as a person does who sees it is not ready yet.
+  const opened = openSearch(page)
+  answer()
+  await opened
+})
+
 test('a page in the trash is not found, and comes back when it is restored', async ({ page }) => {
   const token = word()
   const id = await makePage(page, `Doomed ${token}`)

@@ -249,6 +249,75 @@ describe('AppShell when the pages cannot be loaded', () => {
   })
 })
 
+describe('AppShell while the workspace is still loading', () => {
+  /** The shell with the list of workspaces held back until `answer` is called. */
+  async function loadingShell(list?: unknown[]) {
+    const server = fakeTree({ pages })
+    const answers = server.fetch.getMockImplementation()!
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    server.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== '/api/workspaces') return answers(input, init)
+      await held
+      return list ? jsonResponse(200, list) : answers(input, init)
+    })
+    wrapper = (await mountAt(RouterView, '/')).wrapper
+    await flushPromises()
+    return answer
+  }
+  const searchDialog = () => document.body.querySelector('[data-testid="search-dialog"]')
+  const pressSearch = () =>
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }),
+    )
+
+  it.each([
+    ['the sidebar', true, 'search-row'],
+    ['the header of a phone', false, 'search-open'],
+  ])('offers the search in %s only once there is a workspace', async (_, wide, testId) => {
+    screen(wide)
+    const answer = await loadingShell()
+    const button = () => wrapper!.get<HTMLButtonElement>(`[data-testid="${testId}"]`)
+    expect(button().element.disabled).toBe(true)
+
+    answer()
+    await vi.waitFor(() => expect(button().element.disabled).toBe(false))
+    await button().trigger('click')
+    await flushPromises()
+
+    expect(searchDialog()).not.toBeNull()
+  })
+
+  it('keeps the shortcut from the browser meanwhile, and opens the search with it afterwards', async () => {
+    screen(true)
+    const answer = await loadingShell()
+
+    // False: the app took the key, so the browser does not open a search of its own.
+    expect(pressSearch()).toBe(false)
+    await flushPromises()
+    expect(searchDialog()).toBeNull()
+
+    answer()
+    await vi.waitFor(() => expect(useTreeStore().workspace).not.toBeNull())
+    pressSearch()
+    await flushPromises()
+    expect(searchDialog()).not.toBeNull()
+  })
+
+  it('does not offer the search to someone without any workspace', async () => {
+    screen(true)
+    const answer = await loadingShell([])
+
+    answer()
+    await vi.waitFor(() => expect(useTreeStore().listedIds).toEqual([]))
+    await flushPromises()
+
+    expect(wrapper!.get<HTMLButtonElement>('[data-testid="search-row"]').element.disabled).toBe(
+      true,
+    )
+  })
+})
+
 describe('AppShell on a narrow screen', () => {
   it('has a menu button instead of the sidebar, and opens the page list in a drawer', async () => {
     screen(false)

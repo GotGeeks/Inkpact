@@ -44,8 +44,9 @@ async function openSearch() {
     <div class="px-space-xs">
       <button
         type="button"
-        class="flex min-h-11 w-full items-center gap-space-sm rounded border border-border-subtle px-space-md text-body-sm text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-9"
+        class="flex min-h-11 w-full items-center gap-space-sm rounded border border-border-subtle px-space-md text-body-sm text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-50 md:min-h-9"
         data-testid="search-row"
+        :disabled="!search.available"
         @click="openSearch"
       >
         <AppIcon name="search" />
