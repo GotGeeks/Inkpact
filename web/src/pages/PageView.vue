@@ -33,6 +33,7 @@ import type { RestoreAnswer } from '../history/types'
 import { useNotificationsStore } from '../stores/notifications'
 import BacklinksPanel from './BacklinksPanel.vue'
 import ChildPages from './ChildPages.vue'
+import DeletedPage from './DeletedPage.vue'
 import FavoriteButton from './FavoriteButton.vue'
 import PageTags from './PageTags.vue'
 import RefusedChangeNotice from './RefusedChangeNotice.vue'
@@ -97,6 +98,16 @@ function todoChanged(change: PageChange) {
 }
 const canReachApi = computed(() => browserOnline.value && !auth.offline)
 const retryCount = ref(0)
+/**
+ * The page was deleted for good (run 2.9b). The server says the same of a page that is not the person's to see, so it is
+ * worked out here: a page this device had, in a workspace the person is still a member of, can only be gone. Someone who
+ * had it through a share is told that it is not there, as before.
+ */
+const gone = shallowRef<{ pageId: string; title: string; unsaved: boolean } | null>(null)
+/** The document of a page that is gone, when it holds something that did not reach the server. */
+const goneDocument = shallowRef<OfflineDocument | null>(null)
+/** While that is worked out, the page that is open stays as it is (nobody can type in it), rather than two messages in a row. */
+const checkingGone = ref(false)
 /** A refused change is being discarded (run B.10): no load starts meanwhile. */
 const discarding = ref(false)
 let loadGeneration = 0
@@ -206,6 +217,8 @@ watch(
     }
     // Opened again once the discard is done (it bumps retryCount).
     if (discarding.value) return
+    // Gone for good: its id is never used again, so there is nothing to read.
+    if (gone.value?.pageId === id) return
     const mine = ++loadGeneration
     if (loadedId !== id) {
       startSlowTimer(mine)
@@ -284,11 +297,126 @@ watch(syncState, (state) => {
 })
 const notFound = computed(() => missing.value || missingOnSocket.value)
 
+/** How long after a failed try it is worked out again, while the page says that it is not found. */
+const GONE_RETRY_MS = 3000
+let goneRetry: ReturnType<typeof setTimeout> | undefined
+watch(pageId, () => {
+  clearTimeout(goneRetry)
+  gone.value = null
+  goneDocument.value = null
+  checkingGone.value = false
+  storageFailed.value = false
+})
+watch(notFound, (isNotFound) => isNotFound && void checkGone(pageId.value), { immediate: true })
+onBeforeUnmount(() => clearTimeout(goneRetry))
+
+async function checkGone(id: string) {
+  clearTimeout(goneRetry)
+  if (gone.value || checkingGone.value) return
+  checkingGone.value = true
+  try {
+    await findOutWhetherDeleted(id)
+  } catch (error) {
+    if (id !== pageId.value) return
+    // The connection that is just back can fail once more, and what was typed must not stay out of sight for that.
+    if (error instanceof ApiError && error.code === 'network_error')
+      goneRetry = setTimeout(() => {
+        if (notFound.value) void checkGone(id)
+      }, GONE_RETRY_MS)
+    else console.error('Whether the page was deleted could not be worked out', error)
+  } finally {
+    if (id === pageId.value) checkingGone.value = false
+  }
+}
+
+async function findOutWhetherDeleted(id: string) {
+  const userId = auth.user?.id ?? auth.offlineUserId
+  if (!userId) return
+  const open = detail.value?.page.id === id ? detail.value : null
+  let known =
+    open !== null
+      ? { workspaceId: open.workspaceId, title: open.page.title }
+      : cached.value?.pageId === id
+        ? cached.value
+        : null
+  let saved: CachedPage | null = null
+  if (!known) {
+    // Not open here, but opened before: with changes of then that never reached the server, perhaps.
+    saved = await (await offline.repository()).findPage(userId, id)
+    known = saved
+  }
+  if (!known || id !== pageId.value) return
+  const { workspaceId, title } = known
+  // The page itself is asked for again: the socket says the same when only the access to it changed for a moment.
+  const [there] = await Promise.all([tree.fetchPage(id), tree.refreshWorkspaces()])
+  if (there || id !== pageId.value) return
+  if (!tree.workspaces.some((item) => item.id === workspaceId && !item.shared)) return
+
+  let session = document.value?.metadata.pageId === id ? document.value : null
+  // The document knows of changes from an earlier visit also before the editor has given it to the sync store.
+  let unsaved = sync.pages[id]?.unsent === true || session?.unconfirmed === true
+  if (saved?.ready) {
+    try {
+      session = await offline.prepare(saved, false)
+    } catch (error) {
+      if (id !== pageId.value) return
+      // Not "not found": the changes can be there, and the person can make room and try again.
+      console.error('What this device has of a deleted page could not be opened', error)
+      storageFailed.value = true
+      return
+    }
+    if (id !== pageId.value) {
+      discardIfUnused(session, id)
+      return
+    }
+    unsaved ||= session.unconfirmed
+    if (!unsaved && !sync.ownsDocument(session)) {
+      offline.release(session)
+      session.doc.destroy()
+    }
+  }
+  goneDocument.value = unsaved ? session : null
+  gone.value = { pageId: id, title, unsaved }
+  // The tree of this tab can still have it, when it went to the trash and out of it since it was read.
+  void tree.refresh()
+}
+
+/** What this device had of a deleted page is being removed. */
+const removingGone = ref(false)
+/** The person has what they need of it, or needs nothing: what this device had of the page goes too. */
+async function forgetGone() {
+  const page = gone.value
+  if (!page) return
+  // The sync store has the document once the editor is there, and lets go of it below. Before that it is only here.
+  const session = goneDocument.value
+  const onlyHere = session !== null && !sync.ownsDocument(session)
+  // The editor first: it holds the document.
+  gone.value = { ...page, unsaved: false }
+  goneDocument.value = null
+  document.value = null
+  removingGone.value = true
+  await nextTick()
+  try {
+    await sync.discardUnsaved(page.pageId)
+    if (onlyHere) {
+      await offline.discard(session)
+      session.doc.destroy()
+    }
+  } catch (error) {
+    console.error('What was left of a deleted page could not be removed', error)
+    notifications.post({ type: 'error', code: 'discard_failed' })
+  } finally {
+    removingGone.value = false
+  }
+}
+
 // What is on the screen, for the tab's title and the announcement: the page as fetched, in the trash or not.
 watch(
-  [pageId, detail, cached, notFound],
-  ([id, found, saved, isNotFound]) => {
-    if (isNotFound) current.show(id, '', true)
+  [pageId, detail, cached, notFound, checkingGone, gone],
+  ([id, found, saved, isNotFound, isChecking, isGone]) => {
+    if (isGone) current.show(id, '', true, false, true)
+    else if (isNotFound && isChecking) return
+    else if (isNotFound) current.show(id, '', true)
     else if (found && found.page.id === id) current.show(id, found.page.title, false, found.inTrash)
     else if (saved && saved.pageId === id) current.show(id, saved.title, false, saved.inTrash)
   },
@@ -332,6 +460,15 @@ async function leftShare() {
   await tree.refreshWorkspaces().catch(() => undefined)
 }
 const localStatus = computed(() => (shownId.value ? sync.localStatus(shownId.value) : null))
+/** Whether what a deleted page still holds is saved on this device: then a reload does not lose it. */
+const goneIsKept = computed(() => {
+  const status =
+    gone.value &&
+    (sync.localStatus(gone.value.pageId) ??
+      // Before the editor is there, the sync store does not know the document.
+      (goneDocument.value && offline.statusFor(goneDocument.value.metadata)))
+  return !!status && !status.pending && !status.error
+})
 const saveError = computed(() => storageFailed.value || !!localStatus.value?.error)
 function retryStorage() {
   if (document.value) offline.retry(document.value.metadata)
@@ -428,17 +565,35 @@ watch(editor, async (current) => {
 
 // Another tab discarded the same refused change: this view discards it too, editor first, as when the person does.
 watch(
-  shownId,
+  () => gone.value?.pageId ?? shownId.value,
   (id, _old, onCleanup) => {
-    if (id) onCleanup(sync.onDiscardRequest(id, () => void discardUnsaved()))
+    if (id)
+      onCleanup(
+        sync.onDiscardRequest(id, () => {
+          // A deleted page asks for itself in every tab: this one keeps what it shows, and saves it again.
+          if (gone.value) goneDocument.value?.saveAgain()
+          else void discardUnsaved()
+        }),
+      )
   },
   { immediate: true },
 )
 </script>
 
 <template>
+  <DeletedPage
+    v-if="gone"
+    :page-id="gone.pageId"
+    :title="gone.title"
+    :unsaved="gone.unsaved"
+    :kept="goneIsKept"
+    :removing="removingGone"
+    :document="goneDocument"
+    @discard="forgetGone"
+  />
+
   <section
-    v-if="offlineMissing"
+    v-else-if="offlineMissing"
     class="mx-auto flex max-w-2xl flex-col gap-space-md p-margin md:p-margin-desktop"
   >
     <h1 class="text-headline-xl-mobile md:text-headline-xl">{{ t('offline.unavailableTitle') }}</h1>
@@ -475,7 +630,7 @@ watch(
   </section>
 
   <section
-    v-else-if="notFound"
+    v-else-if="notFound && !checkingGone"
     class="mx-auto flex max-w-2xl flex-col gap-space-md p-margin md:p-margin-desktop"
   >
     <h1 class="text-headline-xl-mobile md:text-headline-xl">{{ t('page.notFound') }}</h1>

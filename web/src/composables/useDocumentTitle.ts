@@ -17,6 +17,7 @@ export function useDocumentTitle() {
       case 'page': {
         // The page as the view fetched it (also one in the trash); until then it is not known.
         if (current.id !== String(route.params.pageId)) return null
+        if (current.deleted) return t('page.deleted.title')
         return current.missing ? t('page.notFound') : current.title || t('tree.untitled')
       }
       case 'link':

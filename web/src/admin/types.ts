@@ -52,6 +52,19 @@ export interface PersonUse extends Use {
   workspaces: (Use & { workspace: WorkspaceRef })[]
 }
 
+/**
+ * The stored files that no page has any more (run 2.9b), not counted in the rest. `from` and `until`: when the first and
+ * the last of them go, or up to a day later; null when there are none, or when the server keeps them. `keptForDump`: the
+ * time of the oldest dump that holds files whose time is over, null when none does.
+ */
+export interface UnusedFiles {
+  count: number
+  bytes: number
+  from: string | null
+  until: string | null
+  keptForDump: string | null
+}
+
 export interface StorageUse {
   database: number
   files: number
@@ -59,6 +72,7 @@ export interface StorageUse {
   dumps: number | null
   /** Null when the system does not say. */
   disk: DiskRoom | null
+  unused: UnusedFiles
   people: PersonUse[]
 }
 

@@ -9,6 +9,8 @@ export type Notice =
   | { type: 'error'; code: string; retryAfterSeconds?: number }
   | { type: 'trashed'; pageId: string; title: string }
   | { type: 'restored'; pageId: string; title: string; toTopLevel: boolean }
+  /** So many pages were deleted from the trash for good (run 2.9b). */
+  | { type: 'deletedForGood'; count: number }
   | { type: 'pageCreated'; pageId: string; title: string }
   /** Offline edits to the page titled `title` were deleted by a change from elsewhere, and kept in the page `pageId`; `inOwnWorkspace` when it is in the person's own workspace, since they may not add pages beside it (run 2.3). */
   | { type: 'editsKept'; pageId: string; title: string; inOwnWorkspace?: boolean }

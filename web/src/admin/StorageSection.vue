@@ -50,6 +50,35 @@ const totals = computed(() => {
   ]
 })
 
+/** The files that no page has any more (run 2.9b, decision 8): how much room comes back, and when. */
+const unusedText = computed(() => {
+  const unused = storage.value?.unused
+  if (!unused || unused.count === 0) return null
+  const parts = [
+    t(
+      'admin.storage.unused',
+      { n: number.value.format(unused.count), size: size(unused.bytes) },
+      unused.count,
+    ),
+  ]
+  if (unused.from === null || unused.until === null) parts.push(t('admin.storage.unusedKept'))
+  else {
+    const from = day(unused.from)
+    const until = day(unused.until)
+    if (Date.parse(unused.until) > Date.now())
+      parts.push(
+        from === until || Date.parse(unused.from) <= Date.now()
+          ? t('admin.storage.unusedOn', { until })
+          : t('admin.storage.unusedBetween', { from, until }),
+      )
+    // Their days are over: the next daily look takes them, except those a backup holds.
+    else if (unused.keptForDump === null) parts.push(t('admin.storage.unusedDue'))
+    if (unused.keptForDump !== null)
+      parts.push(t('admin.storage.unusedDump', { day: day(unused.keptForDump) }))
+  }
+  return parts.join(' ')
+})
+
 const useText = (use: Use) =>
   [
     t('admin.storage.pages', { n: number.value.format(use.pages) }, use.pages),
@@ -95,6 +124,7 @@ function refusedText(line: RefusedChanges): string {
             <dd class="text-body-lg">{{ total.value }}</dd>
           </div>
         </dl>
+        <p v-if="unusedText" class="text-body-sm" data-testid="unused-files">{{ unusedText }}</p>
 
         <h3 class="text-label-md">{{ t('admin.storage.byPerson') }}</h3>
         <p class="text-body-sm text-on-surface-variant">{{ t('admin.storage.countNote') }}</p>

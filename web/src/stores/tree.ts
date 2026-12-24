@@ -446,6 +446,33 @@ export const useTreeStore = defineStore('tree', () => {
     return result
   }
 
+  /** Deletes a page in the trash for good, with everything below it (run 2.9b; the workspace's owner only). */
+  function deleteForGood(id: string): Promise<number | null> {
+    return deleting(`/api/pages/${encodeURIComponent(id)}`)
+  }
+
+  /** Deletes everything in the open workspace's trash for good (run 2.9b; its owner only). */
+  async function emptyTrash(): Promise<number | null> {
+    const workspaceId = workspace.value?.id
+    if (!workspaceId) return null
+    return deleting(`/api/workspaces/${encodeURIComponent(workspaceId)}/trash`)
+  }
+
+  /** Runs one of the two, reads the trash again and tells how many pages went, or why they did not. */
+  function deleting(path: string): Promise<number | null> {
+    return changing(async () => {
+      let deleted: number | null = null
+      try {
+        deleted = (await api<{ deleted: number }>('DELETE', path)).deleted
+        notifications.post({ type: 'deletedForGood', count: deleted })
+      } catch (error) {
+        tellFailure(error)
+      }
+      await load().catch(() => undefined)
+      return deleted
+    })
+  }
+
   /** Puts another object in the tree for a page, so the lists computed from it follow. */
   function replacePage(next: PageNode) {
     pages.value = pages.value.map((page) => (page.id === next.id ? next : page))
@@ -638,6 +665,8 @@ export const useTreeStore = defineStore('tree', () => {
     move,
     trashPage,
     restore,
+    deleteForGood,
+    emptyTrash,
     setTodo,
     setReminder,
     fetchPage,

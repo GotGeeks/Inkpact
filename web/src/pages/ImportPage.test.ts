@@ -103,6 +103,48 @@ async function choose(file: File) {
 
 const jex = (size = 100) => new File(['x'.repeat(size)], 'export.jex')
 
+describe('the choice to bring back what was deleted here (run 2.9b)', () => {
+  const box = () =>
+    wrapper!.get<HTMLInputElement>('[data-testid="import-bring-back"]').element as HTMLInputElement
+
+  it('is off, and then nothing is asked of the server', async () => {
+    server()
+    await open()
+    expect(box().checked).toBe(false)
+    expect(text()).toContain('Also bring back notes that were deleted here')
+
+    await choose(jex())
+
+    expect(FakeXhr.sent.at(-1)!.url).not.toContain('bringBackDeleted')
+  })
+
+  it('goes along with the file when it is ticked, and is off again for the next import', async () => {
+    server()
+    const { router } = await open()
+    await wrapper!.get('[data-testid="import-bring-back"]').setValue(true)
+
+    await choose(jex())
+    expect(FakeXhr.sent.at(-1)!.url).toContain('&bringBackDeleted=true')
+    FakeXhr.sent.at(-1)!.respond(202, { id: 'imp1' })
+    await vi.waitFor(() => expect(router.currentRoute.value.params.importId).toBe('imp1'))
+    await router.push('/import/joplin')
+    await flushPromises()
+
+    expect(box().checked).toBe(false)
+  })
+
+  it('stays ticked when the upload did not start, so that trying again does the same', async () => {
+    server()
+    await open()
+    await wrapper!.get('[data-testid="import-bring-back"]').setValue(true)
+
+    await choose(new File([], 'export.jex'))
+
+    expect(wrapper!.find('[data-testid="import-error"]').exists()).toBe(true)
+    expect(box().checked).toBe(true)
+  })
+})
+
 describe('ImportPage before the upload', () => {
   it('says what to export from Joplin, and offers a file picker with the size limit', async () => {
     server({ maxFileSize: 2_000_000_000 })

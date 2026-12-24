@@ -18,6 +18,7 @@ const use: StorageUse = {
   files: 3_400_000_000,
   dumps: 7_000_000,
   disk: { free: 500_000_000_000, total: 2_000_000_000_000 },
+  unused: { count: 0, bytes: 0, from: null, until: null, keptForDump: null },
   people: [
     {
       person: robin,
@@ -65,6 +66,78 @@ async function open(routes: Route[], locale: Locale = 'en') {
     part.wrapper.findAll('[data-testid="refused-line"]').map((row) => words(row.text()))
   return { ...part, total, people, lines }
 }
+
+describe('the files that no page has any more', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString()
+  const date = (iso: string, locale = 'en') =>
+    new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso))
+  async function unused(over: Partial<StorageUse['unused']>, locale: Locale = 'en') {
+    const { wrapper } = await open(
+      [
+        get('/api/admin/storage', {
+          ...use,
+          unused: {
+            count: 3,
+            bytes: 1_000_000,
+            from: null,
+            until: null,
+            keptForDump: null,
+            ...over,
+          },
+        }),
+        none,
+      ],
+      locale,
+    )
+    const line = wrapper.find('[data-testid="unused-files"]')
+    return line.exists() ? words(line.text()) : null
+  }
+
+  it('says nothing when there are none', async () => {
+    expect(await unused({ count: 0, bytes: 0 })).toBeNull()
+  })
+
+  it('says how much room comes back, and between which days', async () => {
+    const [from, until] = [inDays(10), inDays(25)]
+    expect(await unused({ from, until })).toBe(
+      `3 files are on no page any more (1 MB). The room comes back between ${date(from)} and ${date(until)}.`,
+    )
+  })
+
+  it('names one day when they all go on it, or when the first are due already', async () => {
+    const until = inDays(25)
+    const one = `The room comes back around ${date(until)}.`
+    expect(await unused({ from: until, until })).toContain(one)
+    wrapper!.unmount()
+    expect(await unused({ from: inDays(-1), until })).toContain(one)
+  })
+
+  it('says that they stay when the server is set to keep them', async () => {
+    expect(await unused({ count: 1 })).toBe(
+      '1 file is on no page any more (1 MB). This server is set to keep them.',
+    )
+  })
+
+  it('says that they go with the next look once their days are over', async () => {
+    const past = inDays(-1)
+    expect(await unused({ from: past, until: past })).toContain('The room comes back within a day.')
+  })
+
+  it('names the backup that holds files whose days are over, and promises no day for those', async () => {
+    const [past, dump] = [inDays(-1), inDays(-50)]
+    expect(await unused({ from: past, until: past, keptForDump: dump })).toBe(
+      `3 files are on no page any more (1 MB). Some stay longer, because the backup of ${date(dump)} may still need them. They go once that backup is gone.`,
+    )
+  })
+
+  it('is in Dutch for someone who chose Dutch', async () => {
+    const until = inDays(25)
+    expect(await unused({ from: until, until }, 'nl')).toContain(
+      `3 bestanden staan op geen enkele pagina meer (1 MB). De ruimte komt rond ${date(until, 'nl')} terug.`,
+    )
+  })
+})
 
 describe('StorageSection', () => {
   it('shows what takes the room, and whose it is', async () => {

@@ -495,7 +495,23 @@ onBeforeUnmount(() => {
   sync.close(props.pageId)
 })
 
-defineExpose({ focus: focusAtStart })
+/**
+ * Copies the whole page as if the person had selected it, with its formatting; it stays selected. False when the browser
+ * does not let the app copy: then the person can. Not through `navigator.clipboard`, which is not there over plain http.
+ */
+function copyAll(): boolean {
+  const current = editor.value
+  if (!current) return false
+  current.commands.selectAll()
+  window.getSelection()?.selectAllChildren(current.view.dom)
+  try {
+    return document.execCommand('copy')
+  } catch {
+    return false
+  }
+}
+
+defineExpose({ focus: focusAtStart, copyAll })
 </script>
 
 <template>

@@ -412,6 +412,43 @@ test('a page in the trash and the trash', async ({ page }, testInfo) => {
   await page.goto('/trash')
   await expect(page.getByTestId('trash-list')).toContainText(title)
   await scan(page, testInfo, 'trash')
+
+  // Both questions before something is deleted for good (run 2.9b), and neither is answered: this workspace is shared.
+  const question = page.getByTestId('delete-for-good-dialog')
+  await page.getByRole('button', { name: `Delete now: ${title}` }).click()
+  await expect(question).toContainText('You cannot undo this.')
+  await scan(page, testInfo, 'the question before a page is deleted for good')
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Empty the trash' }).click()
+  await expect(question).toContainText('Empty the trash?')
+  await scan(page, testInfo, 'the question before the trash is emptied')
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await expect(question).toHaveCount(0)
+})
+
+test('a page that was deleted for good, with something that was not saved', async ({
+  page,
+}, testInfo) => {
+  const id = await openNewPage(page, unique(testInfo, 'Deleted'))
+  await page.context().setOffline(true)
+  await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'offline')
+  await page.getByTestId('editor').locator('.ProseMirror').click()
+  await page.keyboard.type('typed without a connection')
+  await expect(page.getByTestId('sync-status')).toHaveAttribute('data-local', 'saved')
+  const headers = await csrf(page)
+  expect((await page.request.post(`/api/pages/${id}/trash`, { headers, data: {} })).ok()).toBe(true)
+  expect((await page.request.delete(`/api/pages/${id}`, { headers, data: {} })).ok()).toBe(true)
+  await page.context().setOffline(false)
+
+  const gone = page.getByTestId('page-deleted')
+  await expect(gone).toContainText('They are still on this device', { timeout: 15_000 })
+  await expect(gone.getByTestId('editor')).toContainText('typed without a connection')
+  await scan(page, testInfo, 'a deleted page')
+  await gone.getByRole('button', { name: 'Remove it from this device' }).click()
+  await scan(page, testInfo, 'the question before a deleted page is removed')
+  await gone.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(gone.getByTestId('editor')).toHaveCount(0)
+  await scan(page, testInfo, 'a deleted page with nothing left of it')
 })
 
 test('a page that does not exist', async ({ page }, testInfo) => {

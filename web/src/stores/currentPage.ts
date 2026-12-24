@@ -10,14 +10,23 @@ export const useCurrentPageStore = defineStore('currentPage', () => {
   const id = ref<string | null>(null)
   const title = ref('')
   const missing = ref(false)
+  /** The page is not there because it was deleted for good (run 2.9b); `missing` says so too. */
+  const deleted = ref(false)
   const inTrash = ref(false)
   const focusTitleFor = ref<string | null>(null)
 
-  function show(pageId: string, pageTitle: string, isMissing: boolean, isInTrash = false) {
+  function show(
+    pageId: string,
+    pageTitle: string,
+    isMissing: boolean,
+    isInTrash = false,
+    isDeleted = false,
+  ) {
     id.value = pageId
     title.value = pageTitle
     missing.value = isMissing
     inTrash.value = isInTrash
+    deleted.value = isDeleted
   }
 
   function requestTitleFocus(pageId: string) {
@@ -39,6 +48,7 @@ export const useCurrentPageStore = defineStore('currentPage', () => {
     title.value = ''
     missing.value = false
     inTrash.value = false
+    deleted.value = false
     focusTitleFor.value = null
   }
 
@@ -47,6 +57,7 @@ export const useCurrentPageStore = defineStore('currentPage', () => {
     title,
     missing,
     inTrash,
+    deleted,
     show,
     requestTitleFocus,
     consumeTitleFocus,

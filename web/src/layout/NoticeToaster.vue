@@ -14,7 +14,7 @@ import { useNotificationsStore, type PostedNotice } from '../stores/notification
 import { useTreeStore } from '../stores/tree'
 import AppIcon from '../components/AppIcon.vue'
 
-const { t } = useI18n()
+const { t, n } = useI18n()
 const message = useErrorMessage()
 const notifications = useNotificationsStore()
 const tree = useTreeStore()
@@ -22,7 +22,7 @@ const router = useRouter()
 
 /** The words for a notice, in the language of the page. */
 function text(notice: PostedNotice): string {
-  const title = notice.type === 'error' ? '' : notice.title || t('tree.untitled')
+  const title = 'title' in notice ? notice.title || t('tree.untitled') : ''
   switch (notice.type) {
     case 'error':
       return message(notice.code, notice.retryAfterSeconds)
@@ -32,6 +32,8 @@ function text(notice: PostedNotice): string {
       return notice.toTopLevel
         ? t('notices.restoredToTopLevel', { title })
         : t('notices.restored', { title })
+    case 'deletedForGood':
+      return t('notices.deletedForGood', { n: n(notice.count) }, notice.count)
     case 'pageCreated':
       return t('notices.pageCreated', { title })
     case 'editsKept':
