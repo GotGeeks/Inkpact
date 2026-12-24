@@ -86,6 +86,10 @@ export function useEventText() {
         return t('admin.log.events.link_password_failed', { page })
       case 'workspace_created':
         return t('admin.log.events.workspace_created', { name })
+      case 'workspace_deleted':
+        return t('admin.log.events.workspace_deleted', { name })
+      case 'workspace_owner_changed':
+        return t('admin.log.events.workspace_owner_changed', { name, workspace })
       case 'workspace_exported':
         return t('admin.log.events.workspace_exported', { name, workspace })
       case 'invite_created':

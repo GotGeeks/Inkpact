@@ -546,9 +546,40 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
     }
 
     [Fact]
+    public async Task A_workspace_deleted_before_anything_was_sent_is_not_found_and_no_line_in_the_log()
+    {
+        await StartAsync(new JsonCodec { During = (1, DeleteWorkspaceAsync) });
+        await PageAsync("First", document: Pm.Doc(Pm.P(Pm.T("one"))));
+        await PageAsync("Second", document: Pm.Doc(Pm.P(Pm.T("two"))));
+
+        var response = await _owner.GetAsync($"/api/workspaces/{_workspaceId}/export");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        response.Content.Headers.ContentDisposition.ShouldBeNull();
+        (await UseDbAsync(db => db.AuditEvents.CountAsync(e => e.Type == AuditEventTypes.WorkspaceExported))).ShouldBe(0);
+    }
+
+    /// <summary>The pages that were not read yet would otherwise be in the zip without their text, as if they were empty.</summary>
+    [Fact]
+    public Task When_the_workspace_is_deleted_after_bytes_were_sent_the_download_is_cut() =>
+        ShouldBeCutAsync(new JsonCodec { During = (2, DeleteWorkspaceAsync) });
+
+    private Task DeleteWorkspaceAsync() => UseDbAsync(async db =>
+    {
+        await db.Pages.Where(p => p.WorkspaceId == _workspaceId).ExecuteDeleteAsync();
+        return await db.Workspaces.Where(w => w.Id == _workspaceId).ExecuteDeleteAsync();
+    });
+
+    [Fact]
     public async Task When_something_fails_after_bytes_were_sent_the_download_is_cut_and_what_arrived_is_not_a_zip()
     {
-        var codec = new JsonCodec { DownAfter = 1 };
+        await ShouldBeCutAsync(new JsonCodec { DownAfter = 1 });
+        // Bytes left, so the export is in the log, with its workspace.
+        (await UseDbAsync(db => db.AuditEvents.SingleAsync(e => e.Type == AuditEventTypes.WorkspaceExported))).WorkspaceId.ShouldBe(_workspaceId);
+    }
+
+    private async Task ShouldBeCutAsync(JsonCodec codec)
+    {
         await StartAsync(codec);
         // A file larger than what is gathered before sending, so the first page's entries have left when the second fails.
         var first = await PageAsync("First");
@@ -576,8 +607,6 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
         // The first entry was written, but the index at the end of a zip never was: no tool takes this for a whole zip.
         received.Position = 0;
         Should.Throw<InvalidDataException>(() => new ZipArchive(received, ZipArchiveMode.Read));
-        // Bytes left, so the export is in the log, with its workspace.
-        (await UseDbAsync(db => db.AuditEvents.SingleAsync(e => e.Type == AuditEventTypes.WorkspaceExported))).WorkspaceId.ShouldBe(_workspaceId);
     }
 
     // ---- the real sidecar ------------------------------------------------------------------------------------------
@@ -642,7 +671,10 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
         /// <summary>Reads after this many fail the same way.</summary>
         public int? DownAfter { get; init; }
 
-        public Task<YjsRead> ReadAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken)
+        /// <summary>What happens during the read with this number, from 1.</summary>
+        public (int Call, Func<Task> Action)? During { get; init; }
+
+        public async Task<YjsRead> ReadAsync(IReadOnlyList<byte[]> inputs, CancellationToken cancellationToken)
         {
             var call = Interlocked.Increment(ref _calls);
             if (Down || (DownAfter is { } limit && call > limit))
@@ -650,9 +682,14 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
                 throw new YjsUnavailableException("The sidecar is down.");
             }
 
+            if (During is { } during && call == during.Call)
+            {
+                await during.Action();
+            }
+
             if (inputs.Count == 0)
             {
-                return Task.FromResult(new YjsRead("""{"type":"doc","content":[]}"""u8.ToArray(), 0));
+                return new YjsRead("""{"type":"doc","content":[]}"""u8.ToArray(), 0);
             }
 
             if (inputs[0].Length == 0 || inputs[0][0] != (byte)'{')
@@ -660,7 +697,7 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
                 throw new YjsRejectedException("Not an update.", invalidContent: true);
             }
 
-            return Task.FromResult(new YjsRead(inputs[0], 0));
+            return new YjsRead(inputs[0], 0);
         }
 
         public Task<YjsDiff> DiffAsync(ReadOnlyMemory<byte> stateVector, IReadOnlyList<byte[]> updates, CancellationToken cancellationToken) => throw new NotSupportedException();

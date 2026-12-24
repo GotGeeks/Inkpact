@@ -99,8 +99,8 @@ public static class PermissionEndpointExtensions
             });
 
     /// <summary>
-    /// The endpoint, with not found when its page was deleted for good (run 2.9b) between the look at the role and the write, as
-    /// if it had been gone before. An upload can take minutes.
+    /// The endpoint, with not found when its page or workspace was deleted for good (runs 2.9b and 2.9c) between the look at the role
+    /// and the write, as if it had been gone before. An upload can take minutes.
     /// </summary>
     internal static async ValueTask<object?> NextUnlessPageGoneAsync(EndpointFilterDelegate next, EndpointFilterInvocationContext context)
     {
@@ -115,7 +115,7 @@ public static class PermissionEndpointExtensions
     }
 
     /// <summary>
-    /// Whether a write failed because its page is not there. The foreign keys are named after their table and column
+    /// Whether a write failed because its page or workspace is not there. The foreign keys are named after their table and column
     /// (<c>fk_page_updates_page_id</c>); the one to a share link counts too, as a link only goes with its page.
     /// </summary>
     internal static bool IsPageGone(Exception? ex)
@@ -123,7 +123,9 @@ public static class PermissionEndpointExtensions
         for (; ex is not null; ex = ex.InnerException)
         {
             if (ex is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: { } name }
-                && (name.EndsWith("_page_id", StringComparison.Ordinal) || name == "fk_link_sessions_link_id"))
+                && (name.EndsWith("_page_id", StringComparison.Ordinal)
+                    || name.EndsWith("_workspace_id", StringComparison.Ordinal)
+                    || name == "fk_link_sessions_link_id"))
             {
                 return true;
             }

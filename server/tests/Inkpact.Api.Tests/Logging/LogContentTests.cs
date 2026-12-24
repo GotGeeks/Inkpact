@@ -198,6 +198,11 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         var madeId = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         (await owner.PatchJsonAsync($"/api/workspaces/{madeId}", new { name = $"{Marker} renamed workspace" })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await owner.PostJsonAsync("/api/workspaces", new { name = $"{Marker}{new string('x', 300)}" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        // And one deleted for good, with a page in it (run 2.9c).
+        var goingId = (await (await owner.PostJsonAsync("/api/workspaces", new { name = $"{Marker} going" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        (await owner.PostJsonAsync($"/api/workspaces/{goingId}/pages", new { title = $"{Marker} going too" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await owner.DeleteJsonAsync($"/api/workspaces/{goingId}", new { name = $"{Marker} wrong" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await owner.DeleteJsonAsync($"/api/workspaces/{goingId}", new { name = $"{Marker} going" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         // Invites (run 2.1): an invited address, a link read and a sign-up through it, and a link that is no token.
         var invited = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email = $"{Marker}-invited@example.com", role = "editor" });

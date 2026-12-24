@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Sync;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.Permissions;
@@ -28,6 +30,12 @@ public sealed record WorkspaceNameRequest(string? Name);
 /// </summary>
 public sealed record MemberSummary(Guid UserId, string DisplayName, string Email, string Role, DateTimeOffset JoinedAt, bool You);
 
+/// <summary>The workspace's name, as its owner typed it to delete it (run 2.9c).</summary>
+public sealed record WorkspaceDeletionRequest(string? Name);
+
+/// <summary>The member who becomes the workspace's owner (run 2.9c).</summary>
+public sealed record WorkspaceOwnerRequest(Guid? UserId);
+
 /// <summary>A member's new role: <c>editor</c> or <c>viewer</c>.</summary>
 public sealed record MemberRoleRequest(string? Role);
 
@@ -44,6 +52,8 @@ public static class WorkspaceEndpoints
         group.MapPost("/", CreateWorkspace).RequireAuthorization(Policies.SignedIn);
         group.MapGet("/{workspaceId}", GetWorkspace).RequireWorkspaceRole(WorkspaceRole.Viewer);
         group.MapPatch("/{workspaceId}", RenameWorkspace).RequireWorkspaceRole(WorkspaceRole.Owner);
+        group.MapDelete("/{workspaceId}", DeleteWorkspace).RequireWorkspaceRole(WorkspaceRole.Owner);
+        group.MapPost("/{workspaceId}/owner", HandOver).RequireWorkspaceRole(WorkspaceRole.Owner);
         group.MapGet("/{workspaceId}/members", ListMembers).RequireWorkspaceRole(WorkspaceRole.Viewer);
         group.MapPatch("/{workspaceId}/members/{memberId}", ChangeRole).RequireWorkspaceRole(WorkspaceRole.Owner);
         // Any member: the owner removes someone, or a member removes themselves (leaves). The handler tells the two apart.
@@ -80,7 +90,12 @@ public static class WorkspaceEndpoints
     private static async Task<IResult> GetWorkspace(Guid workspaceId, HttpContext http, InkpactDbContext db, IPermissionService permissions, CancellationToken cancellationToken)
     {
         var userId = http.UserId();
-        var workspace = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId).Select(w => new { w.Name, w.CreatedAt }).SingleAsync(cancellationToken);
+        var workspace = await db.Workspaces.AsNoTracking().Where(w => w.Id == workspaceId).Select(w => new { w.Name, w.CreatedAt }).SingleOrDefaultAsync(cancellationToken);
+        if (workspace is null)
+        {
+            return ApiResults.NotFound();
+        }
+
         var role = await permissions.GetWorkspaceRoleAsync(userId, workspaceId, cancellationToken);
         return Results.Ok(new WorkspaceSummary(workspaceId, workspace.Name, RoleName(role), workspace.CreatedAt));
     }
@@ -128,7 +143,7 @@ public static class WorkspaceEndpoints
             return ApiResults.Error(StatusCodes.Status400BadRequest, "workspace_name_invalid", "name");
         }
 
-        // Deleted while the request was on its way (deleting arrives in run 2.9c): not found, as for any other.
+        // Deleted while the request was on its way: not found, as for any other.
         var workspace = await db.Workspaces.SingleOrDefaultAsync(w => w.Id == workspaceId, cancellationToken);
         if (workspace is null)
         {
@@ -136,8 +151,90 @@ public static class WorkspaceEndpoints
         }
 
         workspace.Name = name;
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ApiResults.NotFound();
+        }
+
         return Results.Ok(new WorkspaceSummary(workspace.Id, workspace.Name, RoleName(WorkspaceRole.Owner), workspace.CreatedAt));
+    }
+
+    /// <summary>
+    /// Deletes the workspace for good with everything in it, by its owner, who typed its name (run 2.9c). Not the last one they own,
+    /// and not while an import is at work in it. Not cancelled when the browser goes away: it is one transaction.
+    /// </summary>
+    private static async Task<IResult> DeleteWorkspace(
+        Guid workspaceId, [FromBody] WorkspaceDeletionRequest request, HttpContext http, WorkspaceDeletion deletion, TimeProvider time)
+    {
+        var userId = http.UserId();
+        // The row names who did it, and no workspace: there is none any more.
+        var error = await deletion.DeleteAsync(
+            workspaceId, userId, request.Name, () => AuditLog.Create(http, time, AuditEventTypes.WorkspaceDeleted, userId, email: null), CancellationToken.None);
+        return error is null ? Results.NoContent() : ApiResults.Error(error.Status, error.Code, error.Field);
+    }
+
+    /// <summary>
+    /// Makes another member the owner, and the owner an editor, in one step (run 2.9c). Not when it is the last workspace they own,
+    /// and not to someone who is blocked. What they shared and whom they invited stays as it is: they are still a member.
+    /// </summary>
+    private static async Task<IResult> HandOver(
+        Guid workspaceId, WorkspaceOwnerRequest request, HttpContext http, InkpactDbContext db, SyncHub hub, TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        var userId = http.UserId();
+        if (request.UserId == userId)
+        {
+            return ApiResults.Error(StatusCodes.Status409Conflict, "already_owner");
+        }
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            await WorkspaceDeletion.LockOwnerAsync(db, userId, cancellationToken);
+            // Before the members: a restore of a version holds the workspace and then asks what the person's role is.
+            if (!await TreeService.HoldWorkspaceAsync(db, workspaceId, cancellationToken))
+            {
+                return ApiResults.NotFound();
+            }
+
+            var members = db.WorkspaceMembers.Where(m => m.WorkspaceId == workspaceId);
+            // Under the lock, and each in a statement that looks again: one of the two may have left, or handed it over already.
+            if (await members.Where(m => m.UserId == userId && m.Role == WorkspaceRole.Owner)
+                    .ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, WorkspaceRole.Editor), cancellationToken) == 0)
+            {
+                return ApiResults.Error(StatusCodes.Status403Forbidden, "forbidden");
+            }
+
+            if (await WorkspaceDeletion.IsLastOwnedAsync(db, userId, cancellationToken))
+            {
+                return ApiResults.Error(StatusCodes.Status409Conflict, "last_workspace");
+            }
+
+            if (request.UserId is not { } newOwner
+                || await members.Where(m => m.UserId == newOwner)
+                    .ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, WorkspaceRole.Owner), cancellationToken) == 0)
+            {
+                return ApiResults.Error(StatusCodes.Status404NotFound, "member_not_found");
+            }
+
+            if (await db.Users.AnyAsync(u => u.Id == newOwner && u.BlockedAt != null, cancellationToken))
+            {
+                return ApiResults.Error(StatusCodes.Status409Conflict, "member_blocked");
+            }
+
+            await db.Workspaces.Where(w => w.Id == workspaceId).ExecuteUpdateAsync(set => set.SetProperty(w => w.OwnerId, newOwner), cancellationToken);
+            // The row names the new owner; the old one did it.
+            db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.WorkspaceOwnerChanged, newOwner, email: null, workspaceId));
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        // A viewer who became the owner can write from now on, on the pages they have open.
+        await hub.RecheckWorkspaceAsync(workspaceId);
+        return Results.NoContent();
     }
 
     /// <summary>The workspace's members, the owner first and then by name, for any member.</summary>
@@ -175,31 +272,22 @@ public static class WorkspaceEndpoints
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            var member = await db.WorkspaceMembers
-                .SingleOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.UserId == memberId, cancellationToken);
-            if (member is null)
+            // In one statement, which looks at the role again when it had to wait: the member may just have been made the owner.
+            var members = db.WorkspaceMembers.Where(m => m.WorkspaceId == workspaceId && m.UserId == memberId);
+            if (await members.Where(m => m.Role != WorkspaceRole.Owner && m.Role != role)
+                    .ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, role), cancellationToken) == 0)
             {
-                return ApiResults.Error(StatusCodes.Status404NotFound, "member_not_found");
+                return await members.Select(m => (WorkspaceRole?)m.Role).SingleOrDefaultAsync(cancellationToken) switch
+                {
+                    null => ApiResults.Error(StatusCodes.Status404NotFound, "member_not_found"),
+                    WorkspaceRole.Owner => ApiResults.Error(StatusCodes.Status409Conflict, "owner_role_fixed"),
+                    _ => Results.NoContent(),
+                };
             }
 
-            if (member.Role == WorkspaceRole.Owner)
-            {
-                return ApiResults.Error(StatusCodes.Status409Conflict, "owner_role_fixed");
-            }
-
-            if (member.Role == role)
-            {
-                return Results.NoContent();
-            }
-
-            member.Role = role;
             // The row names the member whose role it is; the owner made the change (one owner per workspace).
             db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.MemberRoleChanged, memberId, email: null, workspaceId));
-            if (!await SaveUnlessGoneAsync(db, cancellationToken))
-            {
-                return ApiResults.Error(StatusCodes.Status404NotFound, "member_not_found");
-            }
-
+            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
@@ -213,7 +301,8 @@ public static class WorkspaceEndpoints
     /// Someone leaves the workspace: removed by the owner, or by themselves. In one transaction, the member row, the shares
     /// of the workspace's pages to them (run 2.2: leaving is leaving all of it), and their favorites and recent visits of the
     /// workspace's pages, private lists that would only point at what they can no longer open. Pages, versions, imports and
-    /// the shares they made stay; those shares stop counting while they are not a member. The owner cannot leave. Their open
+    /// the shares they made stay; those shares stop counting while they are not a member. The owner cannot leave: they hand the
+    /// workspace over first, or delete it. Their open
     /// pages, and those of the people they shared with, stop syncing at once.
     /// </summary>
     private static async Task<IResult> RemoveMember(
@@ -229,19 +318,12 @@ public static class WorkspaceEndpoints
 
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            var member = await db.WorkspaceMembers
-                .SingleOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.UserId == memberId, cancellationToken);
-            if (member is null)
+            // The workspace first and the member last, as everything else that takes several of these.
+            if (!await TreeService.HoldWorkspaceAsync(db, workspaceId, cancellationToken))
             {
-                return ApiResults.Error(StatusCodes.Status404NotFound, "member_not_found");
+                return ApiResults.NotFound();
             }
 
-            if (member.Role == WorkspaceRole.Owner)
-            {
-                return ApiResults.Error(StatusCodes.Status409Conflict, "owner_cannot_leave");
-            }
-
-            db.WorkspaceMembers.Remove(member);
             await db.PageShares
                 .Where(s => s.UserId == memberId && db.Pages.Any(p => p.Id == s.PageId && p.WorkspaceId == workspaceId))
                 .ExecuteDeleteAsync(cancellationToken);
@@ -251,36 +333,24 @@ public static class WorkspaceEndpoints
             await db.PageVisits
                 .Where(v => v.UserId == memberId && db.Pages.Any(p => p.Id == v.PageId && p.WorkspaceId == workspaceId))
                 .ExecuteDeleteAsync(cancellationToken);
+            // In one statement, as a change of the role. When nobody leaves, what was deleted above comes back with the transaction.
+            var members = db.WorkspaceMembers.Where(m => m.WorkspaceId == workspaceId && m.UserId == memberId);
+            if (await members.Where(m => m.Role != WorkspaceRole.Owner).ExecuteDeleteAsync(cancellationToken) == 0)
+            {
+                return await members.AnyAsync(cancellationToken)
+                    ? ApiResults.Error(StatusCodes.Status409Conflict, "owner_cannot_leave")
+                    : ApiResults.Error(StatusCodes.Status404NotFound, "member_not_found");
+            }
+
             // The row names the member who left; the owner removed them unless they left themselves.
             var type = leaving ? AuditEventTypes.MemberLeft : AuditEventTypes.MemberRemoved;
             db.AuditEvents.Add(AuditLog.Create(http, time, type, memberId, email: null, workspaceId));
-            if (!await SaveUnlessGoneAsync(db, cancellationToken))
-            {
-                return ApiResults.Error(StatusCodes.Status404NotFound, "member_not_found");
-            }
-
+            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
         await hub.RecheckWorkspaceAsync(workspaceId);
         return Results.NoContent();
-    }
-
-    /// <summary>
-    /// Saves a change to a member row read in this transaction. False when the row was removed meanwhile (the member left
-    /// while the owner changed or removed them): the transaction is then rolled back by its disposal.
-    /// </summary>
-    private static async Task<bool> SaveUnlessGoneAsync(InkpactDbContext db, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return false;
-        }
     }
 
     private static string RoleName(WorkspaceRole role) => role.ToString().ToLowerInvariant();

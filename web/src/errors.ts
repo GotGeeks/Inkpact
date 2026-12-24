@@ -64,6 +64,14 @@ export function useErrorMessage() {
         return t('errors.owner_role_fixed')
       case 'owner_cannot_leave':
         return t('errors.owner_cannot_leave')
+      case 'workspace_name_wrong':
+        return t('errors.workspace_name_wrong')
+      case 'last_workspace':
+        return t('errors.last_workspace')
+      case 'already_owner':
+        return t('errors.already_owner')
+      case 'member_blocked':
+        return t('errors.member_blocked')
       case 'too_many_invites':
         return t('errors.too_many_invites', {
           max: new Intl.NumberFormat(locale.value).format(MAX_OPEN_INVITES),

@@ -433,7 +433,10 @@ public static class InviteEndpoints
             }
             else if (member.Role < found.Role)
             {
-                member.Role = found.Role;
+                // Unless it changed since: a member who was just made the owner stays the owner (run 2.9c).
+                var before = member.Role;
+                await db.WorkspaceMembers.Where(m => m.WorkspaceId == found.WorkspaceId && m.UserId == userId && m.Role == before)
+                    .ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, found.Role), cancellationToken);
             }
 
             await db.WorkspaceInvites.Where(i => i.Id == found.Id)
@@ -453,11 +456,21 @@ public static class InviteEndpoints
     }
 
     /// <summary>
-    /// The invite with this token, unless it was revoked, or its maker is blocked (run 2.9): both look like one that never was. An
-    /// invite of someone who is unblocked again stands again.
+    /// The invite with this token, unless it was revoked, or its maker is blocked (run 2.9) or could not share as much any more
+    /// (<see cref="Backed"/>): all of them look like one that never was. When the maker is unblocked or back, it stands again.
     /// </summary>
     private static IQueryable<WorkspaceInvite> Standing(InkpactDbContext db, byte[] hash) =>
-        db.WorkspaceInvites.AsNoTracking().Where(i => i.TokenHash == hash && i.RevokedAt == null && i.CreatedBy!.BlockedAt == null);
+        Backed(db).AsNoTracking().Where(i => i.TokenHash == hash && i.RevokedAt == null);
+
+    /// <summary>
+    /// The invites whose maker is not blocked and still has at least the role the invite gives, the rule of a share (run 2.9c). An
+    /// owner who handed the workspace over is an editor, and their invites go on. Someone who was removed since, or made a viewer,
+    /// does not let themselves back in through a link of their own.
+    /// </summary>
+    private static IQueryable<WorkspaceInvite> Backed(InkpactDbContext db) =>
+        db.WorkspaceInvites.Where(i => i.CreatedBy!.BlockedAt == null
+            && db.WorkspaceMembers.Any(m => m.WorkspaceId == i.WorkspaceId && m.UserId == i.CreatedById
+                && (m.Role != WorkspaceRole.Viewer || i.Role == WorkspaceRole.Viewer)));
 
     /// <summary>
     /// Marks the invite used, in one statement, if it is open and meets <paramref name="also"/>; answers how many rows it
@@ -465,8 +478,8 @@ public static class InviteEndpoints
     /// </summary>
     private static Task<int> Claim(
         InkpactDbContext db, byte[] hash, DateTimeOffset now, System.Linq.Expressions.Expression<Func<WorkspaceInvite, bool>> also, CancellationToken cancellationToken) =>
-        db.WorkspaceInvites
-            .Where(i => i.TokenHash == hash && i.AcceptedAt == null && i.RevokedAt == null && i.ExpiresAt > now && i.CreatedBy!.BlockedAt == null)
+        Backed(db)
+            .Where(i => i.TokenHash == hash && i.AcceptedAt == null && i.RevokedAt == null && i.ExpiresAt > now)
             .Where(also)
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.AcceptedAt, now), cancellationToken);
 
