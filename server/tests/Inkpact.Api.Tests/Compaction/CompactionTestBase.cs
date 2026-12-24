@@ -1,11 +1,13 @@
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tests.Crdt;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -42,6 +44,10 @@ public abstract class CompactionTestBase(PostgresFixture postgres, YjsSidecarFix
 
     protected PageUpdateStore Store => new(Factory, Clock);
 
+    /// <summary>With a token, so that the job counts what waits.</summary>
+    protected ServerMetrics Metrics { get; } = new(MetricsOptions.From(
+        new ConfigurationBuilder().AddInMemoryCollection([new("Metrics:Token", "a-token-of-the-tests")]).Build()));
+
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
@@ -54,10 +60,10 @@ public abstract class CompactionTestBase(PostgresFixture postgres, YjsSidecarFix
     }
 
     protected Compactor CreateCompactor(IYjsCodec? codec = null, ICompactionHooks? hooks = null) =>
-        new(Factory, codec ?? Codec, hooks ?? Hooks, Failures, Options, Clock, CompactorLog);
+        new(Factory, codec ?? Codec, hooks ?? Hooks, Failures, Options, Clock, Metrics, CompactorLog);
 
-    protected CompactionWorker CreateWorker(IYjsCodec? codec = null, ILogger<CompactionWorker>? logger = null) =>
-        new(Factory, CreateCompactor(codec), Requests, CreatePurge(), Options, Clock, logger ?? NullLogger<CompactionWorker>.Instance);
+    protected CompactionWorker CreateWorker(IYjsCodec? codec = null, ILogger<CompactionWorker>? logger = null, IDbContextFactory<InkpactDbContext>? factory = null, ServerMetrics? metrics = null) =>
+        new(factory ?? Factory, CreateCompactor(codec), Requests, CreatePurge(), Options, Clock, metrics ?? Metrics, logger ?? NullLogger<CompactionWorker>.Instance);
 
     protected ArchivePurge CreatePurge() => new(Factory, Options, Clock, NullLogger<ArchivePurge>.Instance);
 

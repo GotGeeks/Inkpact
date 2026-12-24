@@ -1,3 +1,4 @@
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Data;
@@ -13,6 +14,15 @@ public readonly record struct ReminderRound(int Sent, int NotSent, int ToTryAgai
 
     public static ReminderRound operator +(ReminderRound a, ReminderRound b) =>
         new(a.Sent + b.Sent, a.NotSent + b.NotSent, a.ToTryAgain + b.ToTryAgain, a.GivenUp + b.GivenUp);
+}
+
+/// <summary>The ways a reminder goes out, for the log and the metrics: fixed words.</summary>
+public static class ReminderWays
+{
+    public const string Push = "push";
+    public const string Mail = "mail";
+
+    public static readonly IReadOnlyList<string> All = [Push, Mail];
 }
 
 /// <summary>What became of sending one reminder one way.</summary>
@@ -44,7 +54,7 @@ public enum ReminderOutcome
 /// being sent is left as they left it.
 /// </para>
 /// </summary>
-public abstract class ReminderRounds(IServiceScopeFactory scopes, TimeProvider time, ILogger logger)
+public abstract class ReminderRounds(IServiceScopeFactory scopes, TimeProvider time, ServerMetrics metrics, ILogger logger)
 {
     /// <summary>The longest a reminder may be late: one later than that, after the server was down, is not sent at all.</summary>
     public static readonly TimeSpan MaxLate = TimeSpan.FromHours(24);
@@ -82,7 +92,7 @@ public abstract class ReminderRounds(IServiceScopeFactory scopes, TimeProvider t
     /// <summary>Whether this way is there at all.</summary>
     public virtual bool Enabled => true;
 
-    /// <summary>For the log: a fixed word.</summary>
+    /// <summary>One of <see cref="ReminderWays"/>.</summary>
     protected abstract string Way { get; }
 
     protected abstract StateColumns Columns { get; }
@@ -99,7 +109,9 @@ public abstract class ReminderRounds(IServiceScopeFactory scopes, TimeProvider t
         var held = new List<Guid>();
         while (await ClaimAsync(held, cancellationToken) is { } claim)
         {
-            total += await HandleAsync(claim, cancellationToken);
+            var round = await HandleAsync(claim, cancellationToken);
+            metrics.Reminder(Way, round);
+            total += round;
         }
 
         if (total.Handled > 0)

@@ -258,6 +258,17 @@
     Mask="false"></Config>
 
   <Config
+    Name="Metrics: token"
+    Target="Metrics__Token"
+    Default=""
+    Mode=""
+    Description="Numbers for your own Prometheus at /metrics, for whoever sends this token: 16 characters or more, such as from openssl rand -hex 32. Empty: there are none."
+    Type="Variable"
+    Display="advanced"
+    Required="false"
+    Mask="true"></Config>
+
+  <Config
     Name="Largest file"
     Target="Attachments__MaxFileSize"
     Default="52428800"

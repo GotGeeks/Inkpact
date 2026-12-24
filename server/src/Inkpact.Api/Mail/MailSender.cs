@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Security;
 using System.Net.Sockets;
+using Inkpact.Api.Metrics;
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -51,6 +52,9 @@ public static class MailFailureReasons
     public const string Refused = "refused";
 
     public const string Failed = "failed";
+
+    public static readonly IReadOnlyList<string> All =
+        [Unreachable, Timeout, NoEncryption, Certificate, Credentials, SenderRefused, RecipientRefused, Refused, Failed];
 }
 
 /// <summary>A mail as it goes out: plain text, to one address.</summary>
@@ -70,7 +74,7 @@ public sealed record MailResult(string? Reason, int? Code = null, bool Later = f
 /// Hands one mail to the mail server (run 2.10), with MailKit. What the server says in words goes nowhere, as it can repeat the
 /// address: only its number does. Nothing goes out unencrypted unless that is what is set.
 /// </summary>
-public sealed class MailSender(MailOptions options, TimeProvider time, ILogger<MailSender> logger)
+public sealed class MailSender(MailOptions options, TimeProvider time, ServerMetrics metrics, ILogger<MailSender> logger)
 {
     /// <summary>For the whole of it: a server that hangs holds up the mails behind this one.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
@@ -91,6 +95,7 @@ public sealed class MailSender(MailOptions options, TimeProvider time, ILogger<M
     {
         var started = Stopwatch.GetTimestamp();
         var result = await TrySendAsync(mail, cancellationToken);
+        metrics.Mail(result);
         var elapsed = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         if (result.Sent)
         {

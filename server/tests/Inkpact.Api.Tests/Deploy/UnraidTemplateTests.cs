@@ -86,7 +86,7 @@ public partial class UnraidTemplateTests
         Template.Elements("Config")
             .Where(c => (string?)c.Attribute("Mask") == "true")
             .Select(c => (string)c.Attribute("Target")!)
-            .ShouldBe(["ConnectionStrings__Inkpact", "Auth__SetupCode", "Oidc__ClientSecret", "Mail__Password"], ignoreOrder: true);
+            .ShouldBe(["ConnectionStrings__Inkpact", "Auth__SetupCode", "Oidc__ClientSecret", "Mail__Password", "Metrics__Token"], ignoreOrder: true);
     }
 
     [Fact]

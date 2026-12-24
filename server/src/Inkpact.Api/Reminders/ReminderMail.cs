@@ -1,4 +1,5 @@
 using Inkpact.Api.Mail;
+using Inkpact.Api.Metrics;
 using Inkpact.Api.Texts;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -11,12 +12,13 @@ namespace Inkpact.Api.Reminders;
 /// in memory, and a reminder has its state in the database, so a restart loses none.
 /// </summary>
 public sealed class ReminderMail(
-    IServiceScopeFactory scopes, MailOptions options, MailSender sender, MailTexts texts, MailHealth health, TimeProvider time, ILogger<ReminderMail> logger)
-    : ReminderRounds(scopes, time, logger)
+    IServiceScopeFactory scopes, MailOptions options, MailSender sender, MailTexts texts, MailHealth health, TimeProvider time, ServerMetrics metrics,
+    ILogger<ReminderMail> logger)
+    : ReminderRounds(scopes, time, metrics, logger)
 {
     public override bool Enabled => options is { Enabled: true, DeliveryEnabled: true };
 
-    protected override string Way => "mail";
+    protected override string Way => ReminderWays.Mail;
 
     protected override StateColumns Columns { get; } = new(nameof(Reminder.MailDeliveredAt), nameof(Reminder.MailAttempts), nameof(Reminder.MailNextAttemptAt));
 

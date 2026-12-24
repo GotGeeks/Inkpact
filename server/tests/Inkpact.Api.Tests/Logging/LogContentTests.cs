@@ -51,6 +51,7 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
                 ["Mail:Username"] = $"{Marker}-mail user",
                 ["Mail:Password"] = $"{Marker}-mail password",
                 ["App:PublicUrl"] = $"https://{Marker}.example.org",
+                ["Metrics:Token"] = $"{Marker}-metrics-token",
                 ["Logging:LogLevel:Default"] = "Debug",
                 ["Logging:LogLevel:Inkpact"] = "Trace",
                 ["Logging:LogLevel:Microsoft.AspNetCore.Authentication"] = "Trace",
@@ -455,6 +456,32 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             $"/api/workspaces/{workspaceId}/pages",
             new { id = Guid.NewGuid(), title = $"{Marker} copy", content = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Marker} is not an update")) });
         refusedContent.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // The metrics (run 2.10): refused, and read after all of the above. Their labels have fixed words and nothing else.
+        using (var prometheus = factory.CreateClient())
+        {
+            (await MetricsText.AskAsync(prometheus, $"Bearer {Marker}-wrong-token")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+            var metrics = await MetricsText.ReadAsync(prometheus, $"{Marker}-metrics-token");
+            metrics.Families.Count.ShouldBeGreaterThan(20);
+            metrics["inkpact_mails_total", "credentials"].ShouldBe(1);
+            metrics.Families.SelectMany(f => f.Samples).SelectMany(s => s.Labels)
+                .Where(l => l.Key != "le").Select(l => $"{l.Key}={l.Value}").Distinct().Order(StringComparer.Ordinal).ShouldBe(
+                [
+                    "area=api", "area=files", "area=search", "area=web",
+                    "generation=0", "generation=1", "generation=2",
+                    "operation=build", "operation=compact", "operation=diff", "operation=effects", "operation=fingerprint",
+                    "operation=links", "operation=read", "operation=replace",
+                    "outcome=certificate", "outcome=compacted", "outcome=credentials", "outcome=failed", "outcome=given_up",
+                    "outcome=no_encryption", "outcome=not_sent", "outcome=nothing_to_do", "outcome=recipient_refused", "outcome=refused",
+                    "outcome=sender_refused", "outcome=sent", "outcome=skipped", "outcome=timeout", "outcome=try_again",
+                    "outcome=unavailable", "outcome=unreachable",
+                    "reason=refused", "reason=unavailable",
+                    "state=idle", "state=used",
+                    "status=2xx", "status=3xx", "status=4xx", "status=5xx",
+                    $"version={Inkpact.Api.Versions.AppVersion.Development}",
+                    "way=mail", "way=push",
+                ]);
+        }
 
         factory.Logs.Entries.ShouldNotBeEmpty();
         factory.Logs.Entries

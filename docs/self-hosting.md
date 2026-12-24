@@ -164,6 +164,42 @@ The container's own health check uses the second one, so `docker ps` and Unraid'
 
 **The administrator's page** says it too when the content part is not running, a backup failed or the disk gets full (see "The administrator's page").
 
+## Metrics
+
+If you run [Prometheus](https://prometheus.io), Inkpact can give it numbers about itself: how long requests, searches and the database take, who is connected, how compaction is doing, reminders and mail, and memory. It is off until you set a token:
+
+```yaml
+      Metrics__Token: <what openssl rand -hex 32 gives you>
+```
+
+The token is at least 16 characters long; a shorter one stops the app, with a line in the log. After a restart, `/metrics` answers whoever sends it. Without the setting that address does not exist, and being signed in does not open it, not even as the administrator.
+
+In Prometheus' configuration:
+
+```yaml
+scrape_configs:
+  - job_name: inkpact
+    authorization:
+      credentials: <the token>
+    static_configs:
+      - targets: ['app:8080']
+```
+
+`app:8080` is the container on a Docker network that Prometheus is in too. From elsewhere, use your own address with `scheme: https`, so that the token is not sent in the clear.
+
+**What is in it:** counts, durations and sizes. Never a title, a name, an address, an id or a search. Prometheus shows an explanation with each name; they all begin with `inkpact_`. Reading them asks the database nothing, so they are there when the database is slow or away. They start at zero when the app starts.
+
+**The numbers to watch,** next to what Inkpact aims for:
+
+| Question | In Prometheus | Aim |
+| --- | --- | --- |
+| How long does a search take? | `histogram_quantile(0.95, sum by (le) (rate(inkpact_http_request_duration_seconds_bucket{area="search"}[1h])))` | under 0.2 s |
+| How long does opening a page take the server? | `histogram_quantile(0.95, sum by (le) (rate(inkpact_page_open_duration_seconds_bucket[1h])))` | well under 0.5 s: the browser and the network come on top |
+| How long does a change take to go on to the others? | `histogram_quantile(0.95, sum by (le) (rate(inkpact_sync_update_duration_seconds_bucket[1h])))` | well under 1 s, for the same reason |
+| How much memory is in use? | `inkpact_memory_bytes + inkpact_sidecar_memory_bytes` | under 500 MB when nobody works |
+| Does the part that reads pages keep running? | `inkpact_sidecar_up` and `increase(inkpact_sidecar_starts_total[1d])` | 1, and 0 |
+| Does compaction keep up? | `inkpact_updates_waiting` and `increase(inkpact_compactions_total{outcome="failed"}[1d])` | goes back down when nobody writes, and 0 |
+
 ## Adding people
 
 Inkpact does not mail invites. You invite someone with a link: open the workspace, go to **Settings → This workspace → Invite someone**, enter their address and a role (an editor reads and changes pages, a viewer only reads them), and choose **Create invite link**.
@@ -194,7 +230,7 @@ Neither works while an import is running in a workspace that would go.
 
 ## The administrator's page
 
-Whoever made the first account finds **Administration** in the account menu. It has a dot when something needs you: a backup that failed or did not come, a disk that gets full, the part that reads pages being away, mail that does not go out, or changes and pages that Inkpact could not handle. The app looks once per session, and again whenever you open the page. It does not send a message; for that, let a monitor watch `/api/health/ready`.
+Whoever made the first account finds **Administration** in the account menu. It has a dot when something needs you: a backup that failed or did not come, a disk that gets full, the part that reads pages being away, mail that does not go out, or changes and pages that Inkpact could not handle. The app looks once per session, and again whenever you open the page. It does not send a message; for that, let a monitor watch `/api/health/ready`, or use the [metrics](#metrics).
 
 - **People:** every account, when it was last used, and how it signs in. **Sign out everywhere** ends someone's sessions; they can sign in again.
 - **Block** does more: the person is out on every device within seconds, and does not get in again with a password, the identity provider or a link they made themselves. Their share links and open invites stop working. Their notes stay, and so does what they shared with people who have an account. **Unblock** gives everything back. A device that is offline keeps its copy until it reaches the server.
