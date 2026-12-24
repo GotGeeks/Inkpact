@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.16.0](https://github.com/GotGeeks/Inkpact/compare/v0.15.0...v0.16.0) (2026-12-24)
+
+
+### Features
+
+* **server:** delete pages for good, by hand and after 30 days (2.9b) ([#330](https://github.com/GotGeeks/Inkpact/issues/330)) ([74055c8](https://github.com/GotGeeks/Inkpact/commit/74055c87e7b6dbb74b99a1f3e03b1fb38f0c6499))
+* **server:** join with a provider login and turn passwords off (2.8) ([#322](https://github.com/GotGeeks/Inkpact/issues/322)) ([508afb8](https://github.com/GotGeeks/Inkpact/commit/508afb86bc4fcace95944003df2132b3fe9cc07b))
+* **server:** list, sign out and block accounts as the administrator (2.9) ([#325](https://github.com/GotGeeks/Inkpact/issues/325)) ([df14efc](https://github.com/GotGeeks/Inkpact/commit/df14efc793274235c3d2037f5d449fa405821896))
+* **server:** make a dump of the database every day (2.9) ([#327](https://github.com/GotGeeks/Inkpact/issues/327)) ([b8cde1f](https://github.com/GotGeeks/Inkpact/commit/b8cde1f0ace5cc0448013bcc4ecf143cdbb18f8c))
+* **server:** remove files that a page no longer uses (2.9b) ([#333](https://github.com/GotGeeks/Inkpact/issues/333)) ([fc34b88](https://github.com/GotGeeks/Inkpact/commit/fc34b88efc18adf3ce5321ad6dee547b2089a8c0))
+* **server:** remove stored files that no page has any more (2.9b) ([#331](https://github.com/GotGeeks/Inkpact/issues/331)) ([5fb2e63](https://github.com/GotGeeks/Inkpact/commit/5fb2e63157dce9e706d561b902b16a29a3e13e1f))
+* **server:** sign in through your own identity provider (2.8) ([#320](https://github.com/GotGeeks/Inkpact/issues/320)) ([b0a228e](https://github.com/GotGeeks/Inkpact/commit/b0a228e8883683de8c888b887ccaa2f69fd5bce9))
+* **server:** storage, status and the security log for the administrator (2.9) ([#326](https://github.com/GotGeeks/Inkpact/issues/326)) ([2d43d0b](https://github.com/GotGeeks/Inkpact/commit/2d43d0b32328b60339383dd66450f55481fdef1b))
+* **web:** a page for whoever runs the server (2.9) ([#328](https://github.com/GotGeeks/Inkpact/issues/328)) ([035ea01](https://github.com/GotGeeks/Inkpact/commit/035ea015b0b55d605299568a1b898529d9201ce2))
+* **web:** delete pages for good and see when they go (2.9b) ([#335](https://github.com/GotGeeks/Inkpact/issues/335)) ([186fba7](https://github.com/GotGeeks/Inkpact/commit/186fba7d9cfbcfb5fe81613426278d4444ff74a0))
+* **web:** sign in with your identity provider (2.8) ([#323](https://github.com/GotGeeks/Inkpact/issues/323)) ([6c3937d](https://github.com/GotGeeks/Inkpact/commit/6c3937d54c55ef389be24c0adc65141f2a17073f))
+
+
+### Fixes
+
+* **server:** keep the history of deeply nested pages ([#334](https://github.com/GotGeeks/Inkpact/issues/334)) ([1fc9f1f](https://github.com/GotGeeks/Inkpact/commit/1fc9f1ff1f8d88258e6826faba66113b03e1b4f4))
+* **web:** keep Search disabled until the workspace is loaded ([#332](https://github.com/GotGeeks/Inkpact/issues/332)) ([c12e2a3](https://github.com/GotGeeks/Inkpact/commit/c12e2a30cd3eed54d7ceeb976d4c94a056f7ec88))
+
 ## [0.15.0](https://github.com/GotGeeks/Inkpact/compare/v0.14.0...v0.15.0) (2026-12-23)
 
 
