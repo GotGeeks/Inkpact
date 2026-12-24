@@ -17,6 +17,9 @@ public static class MailKinds
 {
     public const string ResetLink = "password_reset";
     public const string ChangeNotice = "password_changed";
+    public const string ConfirmLink = "email_confirm";
+    public const string MovedNotice = "email_changed";
+    public const string Reminder = "reminder";
     public const string Test = "test";
 }
 

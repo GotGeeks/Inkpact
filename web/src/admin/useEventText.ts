@@ -64,6 +64,12 @@ export function useEventText() {
         return t('admin.log.events.password_changed', { name })
       case 'password_change_failed':
         return t('admin.log.events.password_change_failed', { name })
+      case 'email_change_asked':
+        return t('admin.log.events.email_change_asked', { name, email })
+      case 'email_change_failed':
+        return t('admin.log.events.email_change_failed', { name })
+      case 'email_changed':
+        return t('admin.log.events.email_changed', { name, email })
       case 'oidc_linked':
         return t('admin.log.events.oidc_linked', { name })
       case 'oidc_unlinked':

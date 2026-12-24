@@ -103,11 +103,14 @@ public static class PasswordPolicy
             return "password_too_long";
         }
 
-        if (string.Equals(password.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (IsEmail(password, email))
         {
             return "password_same_as_email";
         }
 
         return null;
     }
+
+    /// <summary>Whether the password is the address itself, the first guess of whoever knows that.</summary>
+    public static bool IsEmail(string password, string email) => string.Equals(password.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase);
 }

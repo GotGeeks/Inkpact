@@ -110,14 +110,15 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
             list.Add(reader.GetString(1));
         }
 
-        columns.Keys.Where(t => t != "__EFMigrationsHistory").Order().ShouldBe(["attachments", "audit_events", "favorites", "import_items", "imports", "link_sessions", "link_shares", "login_throttles", "page_activity", "page_files", "page_history_state", "page_links", "page_restores", "page_shares", "page_snapshots", "page_tags", "page_title_changes", "page_updates", "page_updates_archive", "page_version_authors", "page_version_files", "page_versions", "page_visits", "pages", "password_resets", "push_keys", "push_subscriptions", "reminders", "sessions", "stored_files", "tags", "users", "workspace_invites", "workspace_members", "workspaces"]);
-        columns["users"].ShouldBe(["id", "email", "normalized_email", "display_name", "password_hash", "oidc_subject", "created_at", "is_admin", "oidc_issuer", "blocked_at", "quota_bytes"]);
+        columns.Keys.Where(t => t != "__EFMigrationsHistory").Order().ShouldBe(["attachments", "audit_events", "email_changes", "favorites", "import_items", "imports", "link_sessions", "link_shares", "login_throttles", "page_activity", "page_files", "page_history_state", "page_links", "page_restores", "page_shares", "page_snapshots", "page_tags", "page_title_changes", "page_updates", "page_updates_archive", "page_version_authors", "page_version_files", "page_versions", "page_visits", "pages", "password_resets", "push_keys", "push_subscriptions", "reminders", "sessions", "stored_files", "tags", "users", "workspace_invites", "workspace_members", "workspaces"]);
+        columns["users"].ShouldBe(["id", "email", "normalized_email", "display_name", "password_hash", "oidc_subject", "created_at", "is_admin", "oidc_issuer", "blocked_at", "quota_bytes", "locale", "reminder_mail_since", "time_zone"]);
         columns["workspaces"].ShouldBe(["id", "name", "owner_id", "created_at", "tree_version", "history_cap_bytes", "history_daily_days", "history_enabled", "history_expiry_days", "history_granular_hours"]);
         columns["workspace_members"].ShouldBe(["workspace_id", "user_id", "role", "created_at"]);
         columns["workspace_invites"].ShouldBe(["id", "workspace_id", "email", "role", "token_hash", "created_by_id", "created_at", "expires_at", "accepted_by_id", "accepted_at", "revoked_at"]);
         columns["audit_events"].ShouldBe(["id", "occurred_at", "type", "user_id", "email", "ip", "user_agent", "workspace_id", "page_id"]);
         columns["login_throttles"].ShouldBe(["key", "failures", "locked_until", "last_failure_at"]);
         columns["sessions"].ShouldBe(["id", "user_id", "ticket", "created_at", "last_seen_at", "expires_at", "user_agent"]);
+        columns["email_changes"].ShouldBe(["token_hash", "user_id", "new_email", "created_at", "expires_at"]);
         columns["password_resets"].ShouldBe(["token_hash", "user_id", "created_at", "expires_at", "counted_at"]);
         columns["page_updates"].ShouldBe(["seq", "page_id", "data", "user_id", "created_at"]);
         columns["page_updates_archive"].ShouldBe(["seq", "page_id", "data", "user_id", "created_at", "archived_at", "refused_at"]);
@@ -132,7 +133,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         columns["stored_files"].ShouldBe(["sha256", "size", "added_at", "unused_since"]);
         columns["tags"].ShouldBe(["id", "workspace_id", "name", "normalized_name", "external_source_type", "external_id", "created_at"]);
         columns["page_tags"].ShouldBe(["page_id", "tag_id"]);
-        columns["reminders"].ShouldBe(["id", "page_id", "user_id", "remind_at", "delivered_at", "created_at", "attempts", "next_attempt_at"]);
+        columns["reminders"].ShouldBe(["id", "page_id", "user_id", "remind_at", "delivered_at", "created_at", "attempts", "next_attempt_at", "mail_attempts", "mail_delivered_at", "mail_next_attempt_at"]);
         columns["push_subscriptions"].ShouldBe(["id", "user_id", "session_id", "endpoint", "p256dh", "auth", "locale", "origin", "created_at", "last_delivered_at"]);
         columns["push_keys"].ShouldBe(["id", "public_key", "private_key", "created_at"]);
         columns["imports"].ShouldBe(["id", "workspace_id", "user_id", "source_type", "file_name", "file_size", "state", "error_code", "total_items", "processed_items", "created_at", "started_at", "finished_at", "counts", "report", "copy_title", "bring_back_deleted"]);

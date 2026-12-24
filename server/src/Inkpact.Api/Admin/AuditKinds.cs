@@ -22,6 +22,7 @@ public static class AuditKinds
         [
             AuditEventTypes.SetupCompleted, AuditEventTypes.AccountCreated, AuditEventTypes.PasswordReset, AuditEventTypes.PasswordResetAsked,
             AuditEventTypes.PasswordResetSent, AuditEventTypes.PasswordResetCompleted, AuditEventTypes.PasswordChanged, AuditEventTypes.PasswordChangeFailed,
+            AuditEventTypes.EmailChangeAsked, AuditEventTypes.EmailChangeFailed, AuditEventTypes.EmailChanged,
             AuditEventTypes.OidcLinked, AuditEventTypes.OidcUnlinked, AuditEventTypes.OidcLinkFailed,
             AuditEventTypes.AccountBlocked, AuditEventTypes.AccountUnblocked, AuditEventTypes.AccountDeleted, AuditEventTypes.AccountDeleteFailed,
         ],

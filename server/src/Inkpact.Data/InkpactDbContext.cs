@@ -29,6 +29,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
     public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
 
+    public DbSet<EmailChange> EmailChanges => Set<EmailChange>();
+
     public DbSet<PageUpdate> PageUpdates => Set<PageUpdate>();
 
     public DbSet<PageSnapshot> PageSnapshots => Set<PageSnapshot>();
@@ -91,6 +93,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             user.Property(u => u.DisplayName).HasMaxLength(200).IsRequired();
             user.Property(u => u.OidcIssuer).HasMaxLength(512);
             user.Property(u => u.OidcSubject).HasMaxLength(512);
+            user.Property(u => u.Locale).HasMaxLength(35);
+            user.Property(u => u.TimeZone).HasMaxLength(64);
             user.HasIndex(u => u.NormalizedEmail).IsUnique();
             user.HasIndex(u => new { u.OidcIssuer, u.OidcSubject }).IsUnique().HasFilter("oidc_subject IS NOT NULL");
         });
@@ -249,6 +253,16 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             reset.Property(r => r.TokenHash).HasMaxLength(32);
             reset.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
             reset.HasIndex(r => r.UserId);
+        });
+
+        modelBuilder.Entity<EmailChange>(change =>
+        {
+            change.ToTable("email_changes");
+            change.HasKey(c => c.TokenHash);
+            change.Property(c => c.TokenHash).HasMaxLength(32);
+            change.Property(c => c.NewEmail).HasMaxLength(320).IsRequired();
+            change.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+            change.HasIndex(c => c.UserId);
         });
 
         modelBuilder.Entity<PageUpdate>(update =>
@@ -468,6 +482,8 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             reminder.HasIndex(r => r.UserId);
             // What the reminder job looks for: undelivered reminders by time.
             reminder.HasIndex(r => r.RemindAt).HasFilter("delivered_at IS NULL");
+            // The same for the mails (run 2.10).
+            reminder.HasIndex(r => r.RemindAt, "ix_reminders_remind_at_mail").HasFilter("mail_delivered_at IS NULL");
         });
 
         modelBuilder.Entity<PushSubscription>(subscription =>

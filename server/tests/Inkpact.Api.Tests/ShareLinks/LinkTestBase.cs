@@ -47,6 +47,8 @@ public abstract class LinkTestBase(PostgresFixture postgres) : IClassFixture<Pos
 
     protected virtual Inkpact.Data.Upgrade.IPgDumpRunner? PgDump => null;
 
+    protected virtual HttpMessageHandler? PushService => null;
+
     protected virtual int PerAddressPerMinute => 1000;
 
     /// <summary>For a test that starts an app of its own.</summary>
@@ -56,7 +58,7 @@ public abstract class LinkTestBase(PostgresFixture postgres) : IClassFixture<Pos
     {
         Factory = new InkpactFactory(
             await postgres.CreateMigratedDatabaseAsync(), time: Time, settings: Settings, perAddressPerMinute: PerAddressPerMinute,
-            disks: Disks, pgDump: PgDump);
+            disks: Disks, pgDump: PgDump, pushService: PushService);
         Jos = await SyncUser.SetUpAdministratorAsync(Factory);
         WorkspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
         Notebook = await PageAsync(null, "Household");

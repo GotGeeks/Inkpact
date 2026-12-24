@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Inkpact.Api.Account;
 using Inkpact.Api.Mail;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Texts;
@@ -62,13 +63,17 @@ public sealed class PasswordResets(MailOptions mail, PasswordLogin passwordLogin
     }
 
     /// <summary>
-    /// Ends every link that still works for this account. Belongs in the transaction that changes the password, after the change
-    /// itself: that locks the account's row, so of two changes the second sees what the first ended.
+    /// Ends every link that was mailed for this account and still works, also one to a new address: whoever asked for that may be the
+    /// one the password is changed against. Belongs in the transaction that changes the password or the address, after the change itself:
+    /// that locks the account's row, so of two changes the second sees what the first ended.
     /// </summary>
-    internal static Task<int> EndAllAsync(InkpactDbContext db, Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.PasswordResets
+    internal static async Task EndAllAsync(InkpactDbContext db, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await db.PasswordResets
             .Where(r => r.UserId == userId && r.ExpiresAt > now)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.ExpiresAt, now), cancellationToken);
+        await EmailChangeEndpoints.EndAllAsync(db, userId, now, cancellationToken);
+    }
 
     private MailJob JobFor(HttpContext http, string auditType, Func<IQueryable<User>, IQueryable<User>> which, string? language, bool byAdministrator)
     {
@@ -84,7 +89,7 @@ public sealed class PasswordResets(MailOptions mail, PasswordLogin passwordLogin
             {
                 var db = services.GetRequiredService<InkpactDbContext>();
                 var user = await which(db.Users.AsNoTracking().Where(u => u.BlockedAt == null))
-                    .Select(u => new { u.Id, u.DisplayName, u.Email })
+                    .Select(u => new { u.Id, u.DisplayName, u.Email, u.Locale })
                     .SingleOrDefaultAsync(cancellationToken);
                 if (user is null)
                 {
@@ -112,6 +117,16 @@ public sealed class PasswordResets(MailOptions mail, PasswordLogin passwordLogin
                     }
                 }
 
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                // Locks the account. An address that was changed since it was read gets no link: that mailbox is not the account's any
+                // more. One that changes after this ends the link.
+                if (await db.Users
+                    .Where(u => u.Id == user.Id && u.Email == user.Email && u.BlockedAt == null)
+                    .ExecuteUpdateAsync(set => set.SetProperty(u => u.PasswordHash, u => u.PasswordHash), cancellationToken) == 0)
+                {
+                    return null;
+                }
+
                 var token = InviteEndpoints.NewToken(out hash);
                 db.PasswordResets.Add(new PasswordReset { TokenHash = hash, UserId = user.Id, CreatedAt = now, ExpiresAt = now + Lifetime });
                 db.AuditEvents.Add(new AuditEvent
@@ -123,13 +138,15 @@ public sealed class PasswordResets(MailOptions mail, PasswordLogin passwordLogin
                     UserAgent = asked.UserAgent,
                 });
                 await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
                 account = user.Id;
                 if (!byAdministrator)
                 {
                     _waiting[user.Id] = hash;
                 }
 
-                return texts.PasswordReset(mailLanguage, user.DisplayName, user.Email, token, byAdministrator);
+                // Their own language where it is known: whoever asks may be somebody else.
+                return texts.PasswordReset(user.Locale is { } own ? ServerTexts.LanguageOf(own) : mailLanguage, user.DisplayName, user.Email, token, byAdministrator);
             },
             // Not a second time when the link does not work any more: another one was used meanwhile, or the account is blocked or gone.
             (services, cancellationToken) =>

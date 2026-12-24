@@ -27,15 +27,17 @@ public sealed class ReminderOptions
     }
 }
 
-internal sealed class ReminderWorker(
-    ReminderDelivery delivery,
+/// <summary>One for each way: they run beside each other, so that a slow mail server holds up no notification.</summary>
+internal sealed class ReminderWorker<TRounds>(
+    TRounds rounds,
     ReminderOptions options,
     TimeProvider time,
-    ILogger<ReminderWorker> logger) : BackgroundService
+    ILogger<ReminderWorker<TRounds>> logger) : BackgroundService
+    where TRounds : ReminderRounds
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!options.DeliveryEnabled)
+        if (!options.DeliveryEnabled || !rounds.Enabled)
         {
             return;
         }
@@ -45,7 +47,7 @@ internal sealed class ReminderWorker(
         {
             try
             {
-                await delivery.DeliverDueAsync(stoppingToken);
+                await rounds.DeliverDueAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -78,7 +80,9 @@ public static class ReminderSetup
     {
         services.AddSingleton(ReminderOptions.From(config));
         services.AddSingleton<ReminderDelivery>();
-        services.AddHostedService<ReminderWorker>();
+        services.AddSingleton<ReminderMail>();
+        services.AddHostedService<ReminderWorker<ReminderDelivery>>();
+        services.AddHostedService<ReminderWorker<ReminderMail>>();
         return services;
     }
 }
