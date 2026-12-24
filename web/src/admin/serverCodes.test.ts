@@ -6,6 +6,7 @@ import { constantsOf, jos, robin, robins, work } from './testing'
 import type { AuditLine } from './types'
 import { useBackupReason } from './useBackupReason'
 import { auditKinds, useEventText } from './useEventText'
+import { useMailReason } from './useMailReason'
 
 function using<T>(composable: () => T, locale: Locale): T {
   let result: T | undefined
@@ -121,5 +122,15 @@ describe('why a backup was not made', () => {
     const reasonText = using(useBackupReason, locale)
     expect(reasons).toHaveLength(4)
     expect(new Set(reasons.map((reason) => reasonText(reason))).size).toBe(4)
+  })
+})
+
+describe('why a mail did not go out', () => {
+  const reasons = constantsOf('Inkpact.Api/Mail/MailSender.cs', 'MailFailureReasons')
+
+  it.each([...locales])('has a sentence of its own for each reason, in %s', (locale) => {
+    const reasonText = using(useMailReason, locale)
+    expect(reasons).toHaveLength(9)
+    expect(new Set(reasons.map((reason) => reasonText(reason))).size).toBe(9)
   })
 })

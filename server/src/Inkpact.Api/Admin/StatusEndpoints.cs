@@ -3,6 +3,7 @@ using Inkpact.Api.Auth;
 using Inkpact.Api.Backup;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Mail;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Versions;
 using Inkpact.Data;
@@ -41,9 +42,17 @@ public static class AttentionCodes
 
     /// <summary>Pages whose compaction fails (<c>count</c>, and the first of them in <c>pages</c>).</summary>
     public const string CompactionFailing = "compaction_failing";
+
+    /// <summary>The last mail did not go out (<c>reason</c>, one of <see cref="MailFailureReasons"/>).</summary>
+    public const string MailFailed = "mail_failed";
 }
 
-public sealed record ServerStatus(string Version, bool Development, AvailableUpdate? Update, IReadOnlyList<Attention> Attention);
+/// <param name="Version">The version that runs.</param>
+/// <param name="Development">Whether that is no release.</param>
+/// <param name="Update">A newer release, when there is one.</param>
+/// <param name="Attention">What should be looked at.</param>
+/// <param name="Mail">Whether a mail server is set (run 2.10).</param>
+public sealed record ServerStatus(string Version, bool Development, AvailableUpdate? Update, IReadOnlyList<Attention> Attention, bool Mail);
 
 /// <summary>How the server is doing, for the administrator (run 2.9). The menu asks it too, so it reads little.</summary>
 public static class StatusEndpoints
@@ -59,7 +68,8 @@ public static class StatusEndpoints
 
     private static async Task<IResult> Status(
         HttpContext http, InkpactDbContext db, IPermissionService permissions, AppVersion version, UpdateCheck updates, YjsSidecar sidecar,
-        CompactionFailures failures, ServerFolders folders, DatabaseBackups backups, DumpFolder dumps, BackupOptions backupOptions, TimeProvider time, CancellationToken cancellationToken)
+        CompactionFailures failures, ServerFolders folders, DatabaseBackups backups, DumpFolder dumps, BackupOptions backupOptions, MailOptions mail, MailHealth mailHealth,
+        TimeProvider time, CancellationToken cancellationToken)
     {
         var attention = new List<Attention>();
         if (backupOptions.Daily && backups.Failure is { } failure)
@@ -79,6 +89,11 @@ public static class StatusEndpoints
         if (!sidecar.IsReady)
         {
             attention.Add(new Attention(AttentionCodes.SidecarUnavailable));
+        }
+
+        if (mailHealth.Failure is { } mailFailure)
+        {
+            attention.Add(new Attention(AttentionCodes.MailFailed, Reason: mailFailure));
         }
 
         var since = time.GetUtcNow() - RefusedWithin;
@@ -101,6 +116,6 @@ public static class StatusEndpoints
             }
         }
 
-        return Results.Ok(new ServerStatus(version.Text, version.Release.IsDevelopment, updates.Update, attention));
+        return Results.Ok(new ServerStatus(version.Text, version.Release.IsDevelopment, updates.Update, attention, mail.Enabled));
     }
 }

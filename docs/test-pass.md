@@ -275,3 +275,8 @@ Runs 2.1 to 2.10 add their checks here.
 - **A limit:** set one just above what someone uses, and add photos from the phone until it is reached: the message says what to do, and typing goes on.
 - **An import that does not fit:** give yourself a limit below the size of your Joplin export: nothing is imported, and the page says how much is missing. Take the limit away: it goes in.
 - **The installed app after deleting the account:** it shows the login page with "Your account is deleted", and with the connection off nothing of the notes is there.
+
+### 2.10: mail and a forgotten password (PR 1)
+
+- **Your own mail provider,** set up from the guide alone. Change your password: the mail that says so arrives, not in the spam folder, and reads well on the phone.
+- **A wrong password for the mail account:** the administrator's page and the log say what is wrong, and the log has no address in it.

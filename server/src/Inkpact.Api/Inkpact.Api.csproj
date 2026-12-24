@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="Geralt" />
+    <PackageReference Include="MailKit" />
     <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
   </ItemGroup>
@@ -18,9 +19,9 @@
   <ItemGroup>
     <!-- The tags imported HTML may keep: the same file the client's paste sanitiser reads. -->
     <EmbeddedResource Include="..\..\..\web\src\editor\allowList.json" LogicalName="Inkpact.Api.Import.allowList.json" Link="Import\allowList.json" />
-    <!-- The words of the export's README are the client's (export.readme.* in each language), so the server writes no language of its own. -->
-    <EmbeddedResource Include="..\..\..\web\src\locales\en.json" LogicalName="Inkpact.Api.Export.en.json" Link="Export\locales\en.json" />
-    <EmbeddedResource Include="..\..\..\web\src\locales\nl.json" LogicalName="Inkpact.Api.Export.nl.json" Link="Export\locales\nl.json" />
+    <!-- The words of the export's README and of the mails are the client's (export.readme.* and mail.* in each language), so the server writes no language of its own. -->
+    <EmbeddedResource Include="..\..\..\web\src\locales\en.json" LogicalName="Inkpact.Api.Texts.en.json" Link="Texts\locales\en.json" />
+    <EmbeddedResource Include="..\..\..\web\src\locales\nl.json" LogicalName="Inkpact.Api.Texts.nl.json" Link="Texts\locales\nl.json" />
   </ItemGroup>
 
 </Project>

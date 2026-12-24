@@ -1,28 +1,15 @@
 using System.Text;
-using System.Text.Json;
-using System.Text.RegularExpressions;
+using Inkpact.Api.Texts;
 
 namespace Inkpact.Api.Export;
 
 /// <summary>
 /// The <c>README.md</c> at the top of an export: what it is, when it was made and how it is laid out, in the language of the
-/// person who asked. The words are the client's own (<c>export.readme.*</c> in <c>en.json</c> and <c>nl.json</c>, built into the
-/// server), so the server writes no language of its own. English is the fallback.
+/// person who asked (<c>export.readme.*</c>, see <see cref="ServerTexts"/>).
 /// </summary>
-internal static partial class ExportReadme
+internal static class ExportReadme
 {
-    public const string Fallback = "en";
-
-    private static readonly string[] Languages = ["en", "nl"];
-
-    private static readonly Lazy<IReadOnlyDictionary<string, JsonElement>> Texts = new(() =>
-        Languages.ToDictionary(language => language, Load));
-
-    /// <summary>The language to write in: the one asked for when there is a text in it, otherwise English.</summary>
-    public static string LanguageOf(string? requested) =>
-        Languages.FirstOrDefault(l => string.Equals(l, requested, StringComparison.OrdinalIgnoreCase)) ?? Fallback;
-
-    /// <param name="language">As <see cref="LanguageOf"/> gives it.</param>
+    /// <param name="language">As <see cref="ServerTexts.LanguageOf"/> gives it.</param>
     /// <param name="workspace">The workspace's name.</param>
     /// <param name="date">The day of the export, as <c>yyyy-MM-dd</c>.</param>
     /// <param name="pages">How many pages are in it.</param>
@@ -38,12 +25,7 @@ internal static partial class ExportReadme
         IReadOnlyList<string> missingFiles,
         IReadOnlyList<string> unreadablePages)
     {
-        string T(string key, params (string Name, string Value)[] values)
-        {
-            var text = Text(language, key) ?? Text(Fallback, key) ?? key;
-            // One pass, so that a value with a placeholder in it (a workspace called "{date}") is not filled in again.
-            return Placeholder().Replace(text, m => values.FirstOrDefault(v => v.Name == m.Groups[1].Value) is { Name: not null } found ? found.Value : m.Value);
-        }
+        string T(string key, params ReadOnlySpan<(string Name, string Value)> values) => ServerTexts.Get(language, $"export.readme.{key}", values);
 
         var markdown = new StringBuilder();
         markdown.Append("# ").Append(T("title")).Append("\n\n");
@@ -59,9 +41,6 @@ internal static partial class ExportReadme
         Section(markdown, T("unreadablePages"), unreadablePages);
         return markdown.ToString();
     }
-
-    [GeneratedRegex(@"\{(\w+)\}")]
-    private static partial Regex Placeholder();
 
     private static void Section(StringBuilder markdown, string heading, IReadOnlyList<string> paths)
     {
@@ -79,27 +58,5 @@ internal static partial class ExportReadme
             var pad = path.StartsWith('`') || path.EndsWith('`') ? " " : "";
             markdown.Append("- ").Append(fence).Append(pad).Append(path).Append(pad).Append(fence).Append('\n');
         }
-    }
-
-    private static string? Text(string language, string key)
-    {
-        var element = Texts.Value[language];
-        foreach (var part in new[] { "export", "readme", key })
-        {
-            if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(part, out element))
-            {
-                return null;
-            }
-        }
-
-        return element.ValueKind == JsonValueKind.String ? element.GetString() : null;
-    }
-
-    private static JsonElement Load(string language)
-    {
-        using var stream = typeof(ExportReadme).Assembly.GetManifestResourceStream($"Inkpact.Api.Export.{language}.json")
-            ?? throw new InvalidOperationException($"The text file for '{language}' is not built into the server.");
-        using var document = JsonDocument.Parse(stream);
-        return document.RootElement.Clone();
     }
 }

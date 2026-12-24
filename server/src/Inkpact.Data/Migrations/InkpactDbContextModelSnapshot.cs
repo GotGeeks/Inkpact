@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224105423_AddQuota";
+    public override string LastMigrationId => "20261224142252_AddPasswordResets";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1245,6 +1245,38 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("page_visits");
             });
 
+        modelBuilder.Entity("Inkpact.Data.Entities.PasswordReset", b =>
+            {
+                b.Property<byte[]>("TokenHash")
+                    .HasMaxLength(32)
+                    .HasColumnType("bytea")
+                    .HasColumnName("token_hash");
+
+                b.Property<DateTimeOffset?>("CountedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("counted_at");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("TokenHash")
+                    .HasName("pk_password_resets");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_password_resets_user_id");
+
+                b.ToTable("password_resets");
+            });
+
         modelBuilder.Entity("Inkpact.Data.Entities.PushKey", b =>
             {
                 b.Property<int>("Id")
@@ -2132,6 +2164,18 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_page_visits_user_id");
+            });
+
+        modelBuilder.Entity("Inkpact.Data.Entities.PasswordReset", b =>
+            {
+                b.HasOne("Inkpact.Data.Entities.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_password_resets_user_id");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PushSubscription", b =>

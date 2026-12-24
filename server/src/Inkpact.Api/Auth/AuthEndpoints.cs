@@ -30,9 +30,9 @@ public sealed record OidcProvider(string? Name);
 
 /// <summary>
 /// Who is signed in, whether the installation still needs its first account, the token for the next state-changing call, the
-/// identity provider when there is one, and whether a password signs anyone in.
+/// identity provider when there is one, whether a password signs anyone in, and whether a forgotten one can be replaced by mail.
 /// </summary>
-public sealed record AuthState(bool SetupRequired, CurrentUser? User, string? CsrfToken, OidcProvider? Oidc = null, bool PasswordLogin = true);
+public sealed record AuthState(bool SetupRequired, CurrentUser? User, string? CsrfToken, OidcProvider? Oidc = null, bool PasswordLogin = true, bool PasswordReset = false);
 
 public static class AuthEndpoints
 {
@@ -54,13 +54,14 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> GetState(
-        HttpContext http, InkpactDbContext db, IAntiforgery antiforgery, OidcOptions oidc, PasswordLogin passwordLogin, CancellationToken cancellationToken)
+        HttpContext http, InkpactDbContext db, IAntiforgery antiforgery, OidcOptions oidc, PasswordLogin passwordLogin, PasswordResets resets,
+        CancellationToken cancellationToken)
     {
         var user = await LoadUser(http, db, cancellationToken);
         var setupRequired = user is null && !await db.Users.AnyAsync(cancellationToken);
         // The token is made for whoever is signed in right now, so it is asked for again after every login and logout.
         var tokens = antiforgery.GetAndStoreTokens(http);
-        return Results.Ok(new AuthState(setupRequired, user, tokens.RequestToken, oidc.Enabled ? new OidcProvider(oidc.Name) : null, passwordLogin.Enabled));
+        return Results.Ok(new AuthState(setupRequired, user, tokens.RequestToken, oidc.Enabled ? new OidcProvider(oidc.Name) : null, passwordLogin.Enabled, resets.Available));
     }
 
     private static async Task<IResult> Setup(

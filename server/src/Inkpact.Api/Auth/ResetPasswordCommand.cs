@@ -122,6 +122,7 @@ public static class ResetPasswordCommand
         db.AuditEvents.Add(new AuditEvent { OccurredAt = time.GetUtcNow(), Type = AuditEventTypes.PasswordReset, UserId = user.Id });
         await db.SaveChangesAsync(cancellationToken);
         var sessions = await db.Sessions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
+        await PasswordResets.EndAllAsync(db, user.Id, time.GetUtcNow(), cancellationToken);
         var key = LoginThrottling.KeyFor(user.Email);
         await db.LoginThrottles.Where(t => t.Key == key).ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

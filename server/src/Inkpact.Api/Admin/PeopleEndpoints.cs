@@ -25,6 +25,9 @@ public sealed record AccountList(IReadOnlyList<AccountSummary> People, long Quot
 /// <summary>Someone's own limit on files, in bytes: 0 is none, and null (or nothing) is everyone's.</summary>
 public sealed record QuotaChange(long? Bytes);
 
+/// <summary>The language the administrator uses, for the mail: nothing says yet which one the person does.</summary>
+public sealed record PasswordResetMail(string? Language);
+
 /// <summary>
 /// The accounts on this server, for the administrator (run 2.9): who there is, signing someone out everywhere, blocking, and
 /// deleting an account (run 2.9c). Nothing here reads what a person wrote.
@@ -42,6 +45,7 @@ public static class PeopleEndpoints
         people.MapPost("/{userId}/sign-out", SignOut);
         people.MapPost("/{userId}/block", Block);
         people.MapPost("/{userId}/unblock", Unblock);
+        people.MapPost("/{userId}/password-reset", SendPasswordReset);
         people.MapPut("/{userId}/quota", SetQuota);
         people.MapGet("/{userId}/deletion", PreviewDeletion);
         people.MapDelete("/{userId}", Delete);
@@ -188,6 +192,36 @@ public static class PeopleEndpoints
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Has a link for a new password mailed to someone (run 2.10), to the address of their account and nowhere else. The
+    /// administrator never sees the link: with it they could read what the person wrote.
+    /// </summary>
+    private static async Task<IResult> SendPasswordReset(
+        string userId, PasswordResetMail request, HttpContext http, InkpactDbContext db, PasswordResets resets, CancellationToken cancellationToken)
+    {
+        if (resets.Refuse() is { } refused)
+        {
+            return refused;
+        }
+
+        var person = Guid.TryParse(userId, out var id)
+            ? await db.Users.Where(u => u.Id == id).Select(u => new { u.BlockedAt }).SingleOrDefaultAsync(cancellationToken)
+            : null;
+        if (person is null)
+        {
+            return NotFound();
+        }
+
+        if (person.BlockedAt is not null)
+        {
+            return ApiResults.Error(StatusCodes.Status409Conflict, "account_is_blocked");
+        }
+
+        return resets.SendTo(http, id, request.Language)
+            ? Results.NoContent()
+            : ApiResults.Error(StatusCodes.Status503ServiceUnavailable, "mail_busy");
     }
 
     /// <summary>

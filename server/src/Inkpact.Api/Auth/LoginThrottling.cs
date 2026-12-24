@@ -24,6 +24,9 @@ public sealed class ThrottleOptions
     /// <summary>Opening a share link (run 2.4): the same limit per address, counted apart from login and invites.</summary>
     public const string LinkPolicy = "link-attempts";
 
+    /// <summary>A forgotten password (run 2.10), asking for the mail and using its link: the same limit per address, counted apart.</summary>
+    public const string ResetPolicy = "reset-attempts";
+
     /// <summary>Login and setup attempts from one address in a minute.</summary>
     public int PerAddressPerMinute { get; set; } = 10;
 
@@ -164,7 +167,7 @@ public static class ThrottlingSetup
         services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            foreach (var policy in new[] { ThrottleOptions.RateLimitPolicy, ThrottleOptions.InvitePolicy, ThrottleOptions.LinkPolicy })
+            foreach (var policy in new[] { ThrottleOptions.RateLimitPolicy, ThrottleOptions.InvitePolicy, ThrottleOptions.LinkPolicy, ThrottleOptions.ResetPolicy })
             {
                 limiter.AddPolicy(policy, context =>
                     RateLimitPartition.GetFixedWindowLimiter(

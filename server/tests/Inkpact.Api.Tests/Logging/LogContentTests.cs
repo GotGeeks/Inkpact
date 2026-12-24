@@ -8,6 +8,7 @@ using Inkpact.Api.Auth;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.History;
+using Inkpact.Api.Mail;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tests.Import;
 using Inkpact.Api.Tests.Testing;
@@ -35,6 +36,7 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
     {
         var pushService = new FakePushService();
         await using var provider = await FakeOidcProvider.StartAsync();
+        await using var mailServer = new FakeMailServer { Login = ($"{Marker}-mail user", $"{Marker}-mail password") };
         await using var factory = new InkpactFactory(
             await postgres.CreateMigratedDatabaseAsync(pooled: true),
             sidecar: true,
@@ -43,6 +45,12 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             // Everything the app can log, not only what the shipped levels let through.
             settings: new Dictionary<string, string>(provider.Settings($"{Marker} provider"))
             {
+                ["Mail:Host"] = "127.0.0.1",
+                ["Mail:Port"] = $"{mailServer.Port}",
+                ["Mail:From"] = $"{Marker}-sender@example.org",
+                ["Mail:Username"] = $"{Marker}-mail user",
+                ["Mail:Password"] = $"{Marker}-mail password",
+                ["App:PublicUrl"] = $"https://{Marker}.example.org",
                 ["Logging:LogLevel:Default"] = "Debug",
                 ["Logging:LogLevel:Inkpact"] = "Trace",
                 ["Logging:LogLevel:Microsoft.AspNetCore.Authentication"] = "Trace",
@@ -132,6 +140,57 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             }
 
             (await owner.GetAsync($"/api/admin/audit?kind={Marker}")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
+        // A forgotten password (run 2.10): asked for with and without an account, a mail server that is not trusted, that refuses
+        // the login and that repeats the address in its refusals, the mail that is taken, its link refused and used.
+        string resetToken;
+        {
+            var sender = factory.Services.GetRequiredService<MailSender>();
+            var mails = factory.Services.GetRequiredService<MailQueue>();
+            using var stranger = factory.CreateClient();
+            async Task<string?> TestMailAsync() =>
+                (await (await owner.PostJsonAsync("/api/admin/mail/test", new { language = Marker })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reason").GetString();
+
+            (await TestMailAsync()).ShouldBe("certificate");
+            sender.CertificateCheck = (_, _, _, _) => true;
+            var login = mailServer.Login;
+            mailServer.Login = ("someone else", "x");
+            (await TestMailAsync()).ShouldBe("credentials");
+            mailServer.Login = login;
+            mailServer.SenderAnswer = $"550 {Marker} may not send";
+            (await TestMailAsync()).ShouldBe("sender_refused");
+            mailServer.SenderAnswer = null;
+            mailServer.DropsAt = "RCPT";
+            (await TestMailAsync()).ShouldBe("unreachable");
+            mailServer.DropsAt = null;
+
+            foreach (var typed in new[] { $"{Marker}-oidc@example.com", $"{Marker}-nobody@example.com", $"{Marker} not an address" })
+            {
+                (await stranger.PostJsonAsync("/api/auth/password-reset", new { email = typed, language = Marker })).StatusCode
+                    .ShouldBe(typed.Contains(' ') ? HttpStatusCode.BadRequest : HttpStatusCode.NoContent);
+            }
+
+            mailServer.RecipientAnswer = $"550 {Marker}-oidc@example.com is not here";
+            await mails.SendDueAsync();
+            mailServer.Mails.ShouldBeEmpty();
+            mailServer.RecipientAnswer = null;
+            var people = (await owner.GetFromJsonAsync<JsonElement>("/api/admin/people")).GetProperty("people").EnumerateArray();
+            var newcomerId = people.Single(p => p.GetProperty("displayName").GetString() == $"{Marker} newcomer").GetProperty("id").GetGuid();
+            (await owner.PostJsonAsync($"/api/admin/people/{newcomerId}/password-reset", new { language = "nl" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            await mails.SendDueAsync();
+            var text = mailServer.Mails.ShouldHaveSingleItem().Text;
+            text.ShouldContain($"{Marker} newcomer");
+            resetToken = text[(text.IndexOf('#') + 1)..].Split('\n')[0];
+            resetToken.Length.ShouldBe(43);
+
+            Task<HttpResponseMessage> CompleteAsync(string token, string password) =>
+                stranger.PostJsonAsync("/api/auth/password-reset/complete", new { token, password, language = Marker });
+            (await CompleteAsync($"{Marker}-not-a-token", $"{Marker}-chosen password")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await CompleteAsync(resetToken, $"{Marker}-oidc@example.com")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await CompleteAsync(resetToken, $"{Marker}-chosen password")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            await mails.SendDueAsync();
+            mailServer.Mails.Count.ShouldBe(2);
         }
 
         // A dump that fails (run 2.9): pg_dump can quote what is in the database.
@@ -374,8 +433,11 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
             factory.Logs.Entries.Where(e => e.Message.Contains(secret, StringComparison.Ordinal)).Select(e => e.Category).ShouldBeEmpty();
         }
 
-        // A share link's token is a secret like a password, and has no marker in it.
-        factory.Logs.Entries.Where(e => e.Message.Contains(linkToken, StringComparison.Ordinal)).Select(e => e.Category).ShouldBeEmpty();
+        // A share link's token is a secret like a password, and has no marker in it; and so is the one in a mail.
+        foreach (var token in new[] { linkToken, resetToken })
+        {
+            factory.Logs.Entries.Where(e => e.Message.Contains(token, StringComparison.Ordinal)).Select(e => e.Category).ShouldBeEmpty();
+        }
 
         NpgsqlConnection.ClearAllPools();
     }

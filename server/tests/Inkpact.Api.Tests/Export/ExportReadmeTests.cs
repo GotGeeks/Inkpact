@@ -1,4 +1,5 @@
 using Inkpact.Api.Export;
+using Inkpact.Api.Texts;
 
 namespace Inkpact.Api.Tests.Export;
 
@@ -12,7 +13,7 @@ public sealed class ExportReadmeTests
     [InlineData("", "en")]
     [InlineData(null, "en")]
     public void The_language_is_the_one_asked_for_or_English(string? requested, string expected) =>
-        ExportReadme.LanguageOf(requested).ShouldBe(expected);
+        ServerTexts.LanguageOf(requested).ShouldBe(expected);
 
     [Fact]
     public void The_README_says_what_this_is_in_English()

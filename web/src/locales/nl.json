@@ -1294,9 +1294,23 @@
       "sidecar_unavailable": "Het deel van Inkpact dat pagina’s leest draait niet. Zoeken, geschiedenis en importeren wachten erop. Blijft dit zo, start Inkpact dan opnieuw en kijk in het logboek.",
       "changes_refused": "In de laatste 30 dagen is {n} wijziging geweigerd, omdat die niet te lezen was. | In de laatste 30 dagen zijn {n} wijzigingen geweigerd, omdat ze niet te lezen waren.",
       "compaction_failing": "{n} pagina kan niet worden opgeruimd. Er gaat niets verloren, maar ze neemt steeds meer ruimte in. In het logboek van de server staat waarom. | {n} pagina’s kunnen niet worden opgeruimd. Er gaat niets verloren, maar ze nemen steeds meer ruimte in. In het logboek van de server staat waarom.",
+      "mail_failed": "De laatste mail is niet verstuurd.",
       "stuck": "{page}: {n} keer mislukt, voor het eerst {since} | {page}: {n} keer mislukt, voor het eerst {since}",
       "morePages": "En nog {n}. | En nog {n}.",
       "other": "Er is iets om naar te kijken: {code}"
+    },
+    "mail": {
+      "reasons": {
+        "unreachable": "De mailserver is niet te bereiken. Controleer Mail__Host en Mail__Port.",
+        "timeout": "De mailserver antwoordde niet op tijd. Controleer Mail__Host en Mail__Port.",
+        "no_encryption": "De mailserver versleutelt de verbinding niet op de ingestelde manier. Controleer Mail__Port en Mail__Security.",
+        "certificate": "Het certificaat van de mailserver klopt niet. Controleer of Mail__Host de naam is die erin staat.",
+        "credentials": "De mailserver weigerde de aanmelding. Controleer Mail__Username en Mail__Password.",
+        "sender_refused": "De mailserver verstuurt niet namens het adres in Mail__From.",
+        "recipient_refused": "De mailserver neemt geen mail aan voor het adres waar die heen gaat. Klopt dat adres, controleer dan of de server verstuurt namens Mail__From, en naar andere domeinen.",
+        "refused": "De mailserver weigerde de mail. De code staat in het logboek van de server.",
+        "failed": "In het logboek van de server staat meer."
+      }
     },
     "people": {
       "title": "Mensen",
@@ -1440,6 +1454,9 @@
         "setup_completed": "{name} stelde deze server in",
         "account_created": "{name} maakte een account",
         "password_reset": "Het wachtwoord van {name} werd op de server opnieuw ingesteld",
+        "password_reset_asked": "{name} kreeg een mail met een link voor een nieuw wachtwoord, gevraagd op de inlogpagina",
+        "password_reset_sent": "De beheerder liet {name} een link voor een nieuw wachtwoord mailen",
+        "password_reset_completed": "{name} koos een nieuw wachtwoord met de link uit een mail",
         "password_changed": "{name} veranderde het eigen wachtwoord",
         "password_change_failed": "{name} gaf een verkeerd wachtwoord bij het veranderen ervan",
         "oidc_linked": "{name} koppelde een login bij de inlogdienst",
@@ -1471,6 +1488,28 @@
         "update_refused": "Een wijziging van {name} in {page} werd geweigerd, omdat die niet te lezen was",
         "pages_deleted": "{name} heeft pagina's in de prullenbak van {workspace} definitief verwijderd"
       }
+    }
+  },
+  "mail": {
+    "hello": "Hallo {name},",
+    "reset": {
+      "subject": "Een nieuw wachtwoord voor Inkpact",
+      "asked": "Iemand vroeg om een nieuw wachtwoord voor het account {email} op {address}.",
+      "sent": "De beheerder van {address} liet je deze mail sturen, zodat je een nieuw wachtwoord kunt kiezen voor het account {email}.",
+      "link": "Kies hier een nieuw wachtwoord. De link werkt één keer, en hooguit een uur:",
+      "after": "Daarna ben je op elk apparaat uitgelogd, en log je opnieuw in met het nieuwe wachtwoord.",
+      "ignore": "Was dit niet jouw idee, dan kun je deze mail laten liggen: er verandert niets zolang niemand de link gebruikt. Geef de link niet door."
+    },
+    "changed": {
+      "subject": "Je wachtwoord voor Inkpact is gewijzigd",
+      "what": "Het wachtwoord van het account {email} op {address} is gewijzigd. Alle andere apparaten zijn uitgelogd.",
+      "you": "Heb je dit zelf gedaan, dan hoef je niets te doen.",
+      "reset": "Was jij het niet, vraag dan meteen een nieuw wachtwoord aan op de inlogpagina, en laat het weten aan wie deze server beheert.",
+      "tell": "Was jij het niet, laat het dan meteen weten aan wie deze server beheert."
+    },
+    "test": {
+      "subject": "Een testmail van Inkpact",
+      "works": "Deze mail komt van Inkpact op {address}. Mail versturen werkt."
     }
   }
 }

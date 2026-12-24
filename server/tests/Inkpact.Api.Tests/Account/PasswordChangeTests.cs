@@ -1,5 +1,6 @@
 using System.Net;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Mail;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -91,6 +92,28 @@ public class PasswordChangeTests(PostgresFixture postgres) : IClassFixture<Postg
         using var laptop = _factory.CreateClient();
         (await laptop.LoginAsync(password: AuthTestExtensions.Password)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await laptop.LoginAsync(password: NewPassword)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Where_mail_is_set_a_mail_says_so_after_a_change_and_only_then()
+    {
+        await using var server = new FakeMailServer();
+        await using var factory = new InkpactFactory(_factory.ConnectionString, time: _clock, settings: server.Settings());
+        var queue = factory.Services.GetRequiredService<MailQueue>();
+        var client = factory.CreateClient();
+        (await client.LoginAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Task<HttpResponseMessage> InDutchAsync(string currentPassword) =>
+            client.PostJsonAsync("/api/account/password", new { currentPassword, newPassword = NewPassword, language = "nl" });
+
+        (await InDutchAsync("not the password")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        queue.Count.ShouldBe(0);
+        (await InDutchAsync(AuthTestExtensions.Password)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await queue.SendDueAsync();
+
+        var mail = server.Mails.ShouldHaveSingleItem();
+        mail.To.ShouldBe([AuthTestExtensions.Email]);
+        mail.Message.Subject.ShouldBe("Je wachtwoord voor Inkpact is gewijzigd");
+        mail.Text.ShouldNotContain(NewPassword);
     }
 
     [Fact]
@@ -499,47 +522,5 @@ public class PasswordChangeTests(PostgresFixture postgres) : IClassFixture<Postg
         (await stranger.GetStateAsync()).User.ShouldBeNull();
         (await UseDbAsync(db => db.Sessions.CountAsync())).ShouldBe(1);
         (await UseDbAsync(db => db.AuditEvents.CountAsync(e => e.Type == AuditEventTypes.LoginSucceeded))).ShouldBe(0);
-    }
-
-    /// <summary>The real hasher, counting its verifications; and pauses after a check and before a hash, for a change to slip in.</summary>
-    private sealed class CountingHasher : IPasswordHasher
-    {
-        private readonly Argon2PasswordHasher _inner = new();
-        private int _verifications;
-        private int _dummyVerifications;
-
-        public int Verifications => _verifications;
-
-        public int DummyVerifications => _dummyVerifications;
-
-        public Func<Task>? BeforeHash { get; set; }
-
-        public Func<Task>? AfterVerify { get; set; }
-
-        /// <summary>Every hash is old, as after the parameters changed: a login upgrades it.</summary>
-        public bool RehashAll { get; set; }
-
-        public string Hash(string password)
-        {
-            BeforeHash?.Invoke().GetAwaiter().GetResult();
-            return _inner.Hash(password);
-        }
-
-        public bool Verify(string hash, string password)
-        {
-            Interlocked.Increment(ref _verifications);
-            var right = _inner.Verify(hash, password);
-            AfterVerify?.Invoke().GetAwaiter().GetResult();
-            return right;
-        }
-
-        public bool NeedsRehash(string hash) => RehashAll || _inner.NeedsRehash(hash);
-
-        public void VerifyDummy(string password)
-        {
-            Interlocked.Increment(ref _verifications);
-            Interlocked.Increment(ref _dummyVerifications);
-            _inner.VerifyDummy(password);
-        }
     }
 }
