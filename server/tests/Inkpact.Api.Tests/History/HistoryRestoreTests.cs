@@ -88,6 +88,30 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         (await VersionsAsync(page.Id)).Count.ShouldBe(versions.Count);
     }
 
+    [Theory]
+    [MemberData(nameof(DeepPages.Names), MemberType = typeof(DeepPages))]
+    public async Task A_page_nested_as_deep_as_the_import_makes_them_is_captured_and_restored_to_and_from(string name)
+    {
+        var pageId = await CreatePageAsync("Deep");
+        await AppendAsync(pageId, [await Codec.BuildAsync(DeepPages.Document(name), default)]);
+        (await Services<HistoryCapture>().CaptureAsync(pageId, default)).ShouldBe(HistoryCaptureOutcome.Captured);
+        var deep = await ContentAsync(pageId);
+        deep.ShouldContain("\"deepest\"");
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        var plain = """{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Plain"}]}]}"""u8.ToArray();
+        await AppendAsync(pageId, [(await Codec.ReplaceAsync((await StoredAsync(pageId)).Inputs, plain, default)).Update]);
+        (await Services<HistoryCapture>().CaptureAsync(pageId, default)).ShouldBe(HistoryCaptureOutcome.Captured);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        var versions = await VersionsAsync(pageId);
+
+        // The deep page as the version that is put back, and then as the page that another version replaces.
+        (await RestoreAsync(pageId, versions[0].Id, await MarkAsync(pageId))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ContentAsync(pageId)).ShouldBe(deep);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        (await RestoreAsync(pageId, versions[1].Id, await MarkAsync(pageId))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ContentAsync(pageId)).ShouldBe(await VersionContentAsync(versions[1].Id));
+    }
+
     [Fact]
     public async Task A_page_changed_since_its_newest_version_is_kept_in_a_safety_version_of_its_own()
     {

@@ -9,6 +9,7 @@ using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Export;
+using Inkpact.Api.Import;
 using Inkpact.Api.Pages;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
@@ -580,6 +581,22 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
     }
 
     // ---- the real sidecar ------------------------------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(DeepPages.Names), MemberType = typeof(DeepPages))]
+    public async Task A_page_nested_as_deep_as_the_import_makes_them_is_exported_whole(string name)
+    {
+        await StartAsync(sidecar: true);
+        var document = DeepPages.Document(name);
+        await PageAsync("Deep", update: await _factory.Services.GetRequiredService<IYjsCodec>().BuildAsync(document, default));
+
+        var text = Text(await ExportAsync(), "Deep.md");
+
+        var body = text[(text.IndexOf("---\n\n", StringComparison.Ordinal) + 5)..];
+        var back = DocumentNormal.Of(JoplinContent.Convert(body, isHtml: false, NoResources.Instance).Document.ToJson());
+        var before = DocumentNormal.Of(JsonNode.Parse(document, documentOptions: DeepPages.Readable)!);
+        JsonNode.DeepEquals(before, back).ShouldBeTrue($"{text}\n{DocumentNormal.FirstDifference(before, back)}");
+    }
 
     [Fact]
     public async Task A_page_the_editor_can_make_is_exported_through_the_real_sidecar()

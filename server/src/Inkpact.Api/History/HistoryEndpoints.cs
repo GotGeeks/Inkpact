@@ -6,6 +6,7 @@ using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
+using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.History;
@@ -248,6 +249,12 @@ public static class HistoryEndpoints
         ];
     }
 
+    /// <summary>
+    /// As every answer is written, but for the depth: a document can be nested deeper than the 64 levels an answer may be. Only
+    /// here, because the app's own options are also what requests are read with.
+    /// </summary>
+    private static readonly JsonSerializerOptions DetailJson = new(new JsonOptions().SerializerOptions) { MaxDepth = DocumentJson.MaxDepth };
+
     private static async Task<IResult> Get(
         Guid pageId, Guid versionId, InkpactDbContext db, IYjsCodec codec, HistoryPreviewGate gate, CancellationToken cancellationToken)
     {
@@ -292,8 +299,9 @@ public static class HistoryEndpoints
             return ApiResults.Error(StatusCodes.Status409Conflict, "version_unreadable");
         }
 
-        using var document = JsonDocument.Parse(read.Json);
-        return Results.Ok(new VersionDetail(version.Id, version.CreatedAt, KindName(version.Kind), version.Title, document.RootElement.Clone()));
+        using var document = DocumentJson.Parse(read.Json);
+        return Results.Json(
+            new VersionDetail(version.Id, version.CreatedAt, KindName(version.Kind), version.Title, document.RootElement.Clone()), DetailJson);
     }
 
     private static async Task<IResult> Restore(

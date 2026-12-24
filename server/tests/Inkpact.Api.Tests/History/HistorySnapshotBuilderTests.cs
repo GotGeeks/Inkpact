@@ -63,6 +63,20 @@ public class HistorySnapshotBuilderTests(PostgresFixture postgres, YjsSidecarFix
         (await ReadStoredAsync(pageId)).LiveSeqs.Length.ShouldBeGreaterThan(0);
     }
 
+    [Theory]
+    [MemberData(nameof(DeepPages.Names), MemberType = typeof(DeepPages))]
+    public async Task A_page_nested_as_deep_as_the_import_makes_them_is_read_whole(string name)
+    {
+        var pageId = await AddPageAsync();
+        var update = await Codec.BuildAsync(DeepPages.Document(name), default);
+        await AppendAsync(pageId, [update]);
+
+        var snapshot = (await Builder().BuildAsync(pageId, default)).ShouldNotBeNull();
+
+        snapshot.DocumentJson.ShouldBe((await Codec.ReadAsync([update], default)).Json);
+        Encoding.UTF8.GetString(snapshot.DocumentJson).ShouldContain("\"deepest\"");
+    }
+
     [Fact]
     public async Task A_rename_append_and_compaction_cannot_mix_old_metadata_with_new_content()
     {

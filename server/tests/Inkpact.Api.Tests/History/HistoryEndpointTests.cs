@@ -304,6 +304,23 @@ public class HistoryEndpointTests(PostgresFixture postgres) : IClassFixture<Post
         paragraph.GetProperty("content")[0].GetProperty("text").GetString().ShouldBe("What the version says");
     }
 
+    [Theory]
+    [MemberData(nameof(DeepPages.Names), MemberType = typeof(DeepPages))]
+    public async Task A_version_nested_as_deep_as_the_import_makes_them_is_shown_whole(string name)
+    {
+        var codec = _factory.Services.GetRequiredService<IYjsCodec>();
+        var state = await codec.BuildAsync(DeepPages.Document(name), default);
+        var version = new PageVersion(_pageId, state, "Deep", "", Now, null, PageVersionKind.Automatic);
+        await AddVersionsAsync(version);
+
+        var response = await _owner.GetAsync(VersionPath(_pageId, version.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(), DeepPages.Readable);
+        using var document = JsonDocument.Parse((await codec.ReadAsync([state], default)).Json, DeepPages.Readable);
+        JsonElement.DeepEquals(answer.RootElement.GetProperty("content"), document.RootElement).ShouldBeTrue();
+    }
+
     [Fact]
     public async Task One_version_is_read_at_a_time_and_a_request_that_waits_too_long_is_told_to_come_back()
     {

@@ -83,8 +83,8 @@ internal sealed class HistorySnapshotBuilder(
 
         try
         {
-            using var replayJson = JsonDocument.Parse(replay.Json);
-            using var savedJson = JsonDocument.Parse(saved.Json);
+            using var replayJson = DocumentJson.Parse(replay.Json);
+            using var savedJson = DocumentJson.Parse(saved.Json);
             if (!IsDocument(replayJson.RootElement) || !IsDocument(savedJson.RootElement))
             {
                 throw new HistorySnapshotVerificationException($"The history state of page {pageId} is not a document.");

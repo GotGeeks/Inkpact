@@ -352,14 +352,11 @@ internal sealed class HistoryRestore(
         && await db.Attachments.AsNoTracking().CountAsync(
             a => files.Contains(a.Id) && db.Pages.Any(p => p.Id == a.PageId && p.WorkspaceId == workspaceId), cancellationToken) != files.Count;
 
-    /// <summary>Lists in lists and tables in tables: a few levels of JSON for each, which add up to more than the 64 that is the default.</summary>
-    private const int MaxDocumentDepth = 1000;
-
     /// <summary>The files a document names (pictures and files in the text), once each.</summary>
     internal static HashSet<Guid> AttachmentIds(byte[] json)
     {
         var ids = new HashSet<Guid>();
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxDocumentDepth });
+        using var document = DocumentJson.Parse(json);
         var pending = new Stack<JsonElement>([document.RootElement]);
         while (pending.TryPop(out var node))
         {
