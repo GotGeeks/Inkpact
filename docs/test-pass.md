@@ -12,52 +12,54 @@ This file collects everything that needs a person, a phone or the Unraid box. A 
 
 Claude does these on the maintainer's PC, with the released image, a PostgreSQL and a real Traefik in Docker, and browsers in place of the phone. No real notes. What it finds is fixed before sitting 1.
 
-- [ ] 1.14 · A large PDF downloads through Traefik.
-- [ ] 1.14 · After `docker compose pull && up -d`, earlier attachments are still there.
-- [ ] 1.18 · Behind Traefik, export a large library and check that it arrives whole (the zip opens). The proxy must not buffer the response or time it out.
-- [ ] 1.21 · Behind Traefik, on the laptop, open an imported note of several MB. Go offline in DevTools and type at the end. On the phone, delete that paragraph. Bring the laptop back online. A copy appears beside the note and holds your text. This also checks that Traefik lets a request of about 13 MB through.
-- [ ] 1.22 · Change a note of several MB (up to about 5 MB of text) in Joplin, export, and import again. The report says it was updated (no file), and the page opens at once on the phone and on the laptop with the new text.
-- [ ] B.5 · In a spare test workspace, change the history windows and cap, turn history off and on, reload, and check the warning and availability of older versions. A non-owner cannot change the setting; do not use the real library to test destructive limits.
-- [ ] B.6 · Open a page never loaded on the device while offline and confirm it is reported unavailable, not shown as empty. Check that tree mutations and attachment uploads are unavailable offline.
-- [ ] B.6 · With an offline edit pending, make a newer app version available. Confirm the open editor is not forced to reload and the edit is not discarded; update after the pending change is safe.
-- [ ] B.6 · With nothing pending and Inkpact open in one tab (and in the installed phone app), make a newer version available and choose **Update now**: the app reloads in the new version. With a second tab open it asks to close that tab first.
-- [ ] B.6 · Sign out on a shared laptop profile, then check the browser's site data (or reopen a cached page URL offline): synced pages of that account are gone; a page with an edit that had not reached the server is still there for that account only.
-- [ ] B.6 · In a spare account/profile, sign out and sign in as another account. Confirm the prior account's cached notes and pending edits are not visible or sent as the new account.
-- [ ] B.6 · In a disposable multi-user workspace when available, downgrade or revoke a user's access while that user has a pending offline edit. On reconnect, confirm the edit stays on the device and is not sent; restore edit access and check that the original account can recover it. Also confirm a viewer can read a previously confirmed page but cannot edit it.
-- [ ] B.6 · If using an HTTP LAN install, confirm it still works online and does not claim PWA installation or service-worker caching support.
-- [ ] B.7 · Reset the password from the container console, sign in with it, and check that the other signed-in browser (the phone) is signed out within five minutes.
-- [ ] B.7 · With a PostgreSQL you already run: `deploy/inkpact.sh backup`, then `restore` into an emptied database. CI does not run these two; they were run by hand against a stack on a PC in run 2.9.
-- [ ] B.8 · Signed in as the administrator with an older version running, the account menu says a newer one is out, and the settings screen links to its notes. As another account (from phase 2), neither says so.
-- [ ] B.8 · With `UpdateCheck__Enabled=false`, the container makes no request to `api.github.com` (the router's or Pi-hole's log).
-- [ ] B.8 · `cosign verify` of the installed tag on the laptop, with the guide's command.
-- [ ] B.10 · **The limit, on the laptop:** paste a large text (a few MB) into one page again and again. Before it passes about 12 MB, the editor says the change was not saved. Copy a line from the page, then discard the change: the page is editable again, as it was before the last paste.
-- [ ] B.10 · **Shrinking:** on a page at the limit, delete a large part. Within a minute the page takes a paste again.
-- [ ] B.10 · **A reload keeps it:** with a change refused on the laptop, reload the page. The notice is back, with the change; only "Discard unsaved change" removes it.
-- [ ] review · If the install sits behind two proxies (a tunnel in front of Traefik), set `Network__ForwardLimit` to `2`, make a wrong login from two networks and check that the audit log shows two different addresses, neither of them the tunnel's.
-- [ ] 2.1 · **A page link of the other workspace:** with one workspace open, open a link to a page of the other (copied from the address bar). The page opens and the switcher shows its workspace.
-- [ ] 2.1 · **A used link:** open the same invite link a second time, and once after revoking it. The page says why it no longer works.
-- [ ] 2.2b · **A bad update in the log:** with a page open on two devices, put a bad update into the page's log (a script against the server's database: `insert into page_updates (page_id, data, created_at) values ('<page id>', '\xffffffff', now())`). Keep typing on both: both stay in sync and nothing shows. Within a couple of minutes the row is in `page_updates_archive` with `refused_at` set, there is one `update_refused` row in `audit_events`, and the page's search text and history still work.
-- [ ] 2.3 · **Wrong addresses:** an address with no account answers in words under the field (and does not reveal more than that); your own address and a 101st person do too. The Dutch text reads well.
-- [ ] 2.3 · **A share that stopped counting:** make the one who shared a viewer (or remove them from the workspace), open the dialog as an owner: the share says "Not active", and "Make active" brings it back under your name.
-- [ ] 2.3 · **Pasted offline:** paste a picture from another page while offline, then come back online and reopen the page: the picture is the page's own now (the second person sees it).
-- [ ] 2.3 · **Old pages:** a page that had a picture pasted into it before this run, opened by an editor once, shows to the second person afterwards. (Made in a version from before run 2.3, then updated.)
-- [ ] 2.3 · **A viewer:** a viewer opening such a page changes nothing and sees no error.
-- [ ] 2.4 · **Behind Traefik:** the link opens over HTTPS, the cookie is `__Secure-inkpact-link` with the path `/api/links/<id>/`, and Traefik's access log has `/s` without the token. After opening, the phone's address bar shows `/s/<link>/<page>`, never the token; a reload there needs no password.
-- [ ] 2.4 · **Ending it:** revoke the link while it is open on the phone: the page closes and says the link no longer works. A link that ended (pick today as its end date and wait past midnight): the same, at the latest after the session check's interval. Moving the page out of the notebook, or putting it in the trash: the same.
-- [ ] 2.4 · **A view link:** the phone reads and cannot type, and the files and pictures show.
-- [ ] 2.4 · **Someone with an account:** opening a link to a page they already have (as a member, or shared to them) takes them to it with their own role.
-- [ ] 2.4 · **Nothing else:** from the guest's phone, try another page's address under the link (`/api/links/<id>/pages/<other>`) and the member's `/api/...` addresses: nothing answers.
-- [ ] 2.5 · **Offline:** tick a to-do with the network off: the box goes back and a notice says why.
-- [ ] 2.8 · **Two-factor:** with passwords off, the provider asks for its second step, and there is no other way in. The login page shows only the button.
-- [ ] 2.8 · **The provider off:** stop it. The button says that it cannot be reached; signing in with a password still works, and whoever is signed in notices nothing.
-- [ ] 2.8 · **Wrong on purpose:** a wrong client secret, and Authentik without a signing key: the log has the line that the guide's table names.
-- [ ] 2.9 · **A disk that is nearly full:** with less than 2 GB free on the disk of the appdata folder, or less than twice the last dump, the status says so; with less than twice the last dump, none is made. With plenty of room, on a large array too, it says nothing.
-- [ ] 2.9 · **The dot:** stop the sidecar, or make the disk nearly full, and open the app again: Administration in the account menu has a dot, and the page says why. Solve it and open the page: it says that everything works.
-- [ ] 2.9b · **After the update on the Unraid box:** nothing in the trash is gone, and each page has 30 days from the update. (On the PC: from a version before run 2.9b.)
-- [ ] 2.9b · **The room comes back:** set `Attachments__KeepUnusedDays` to `1`, delete a page with a large file for good, and look three days later: `/data/attachments` is smaller by about its size, and every other picture still opens. With a dump made by **Back up now** just before, the file stays until that dump is removed.
-- [ ] 2.9c · **An import that does not fit:** give yourself a limit below the size of your Joplin export: nothing is imported, and the page says how much is missing. Take the limit away: it goes in.
-- [ ] 2.10 · **A wrong password for the mail account:** the administrator's page and the log say what is wrong, and the log has no address in it.
-- [ ] 2.10a · **Behind Traefik:** invite someone, let them take it on their phone, and look in Traefik's access log: it has `/invite` and no key.
+Done on 2026-12-25, on `edge` of commit ecab94a (the code of 0.18.0). A tick means that it was seen to work there. What was found is in [the card](runs/2.10b.md#results-of-the-rehearsal).
+
+- [x] 1.14 · A large PDF downloads through Traefik.
+- [x] 1.14 · After `docker compose pull && up -d`, earlier attachments are still there.
+- [x] 1.18 · Behind Traefik, export a large library and check that it arrives whole (the zip opens). The proxy must not buffer the response or time it out.
+- [x] 1.21 · Behind Traefik, on the laptop, open an imported note of several MB. Go offline in DevTools and type at the end. On the phone, delete that paragraph. Bring the laptop back online. A copy appears beside the note and holds your text. This also checks that Traefik lets a request of about 13 MB through.
+- [x] 1.22 · Change a note of several MB (up to about 5 MB of text) in Joplin, export, and import again. The report says it was updated (no file), and the page opens at once on the phone and on the laptop with the new text.
+- [x] B.5 · In a spare test workspace, change the history windows and cap, turn history off and on, reload, and check the warning and availability of older versions. A non-owner cannot change the setting; do not use the real library to test destructive limits.
+- [x] B.6 · Open a page never loaded on the device while offline and confirm it is reported unavailable, not shown as empty. Check that tree mutations and attachment uploads are unavailable offline.
+- [x] B.6 · With an offline edit pending, make a newer app version available. Confirm the open editor is not forced to reload and the edit is not discarded; update after the pending change is safe.
+- [x] B.6 · With nothing pending and Inkpact open in one tab (and in the installed phone app), make a newer version available and choose **Update now**: the app reloads in the new version. With a second tab open it asks to close that tab first.
+- [x] B.6 · Sign out on a shared laptop profile, then check the browser's site data (or reopen a cached page URL offline): synced pages of that account are gone; a page with an edit that had not reached the server is still there for that account only.
+- [x] B.6 · In a spare account/profile, sign out and sign in as another account. Confirm the prior account's cached notes and pending edits are not visible or sent as the new account.
+- [x] B.6 · In a disposable multi-user workspace when available, downgrade or revoke a user's access while that user has a pending offline edit. On reconnect, confirm the edit stays on the device and is not sent; restore edit access and check that the original account can recover it. Also confirm a viewer can read a previously confirmed page but cannot edit it.
+- [x] B.6 · If using an HTTP LAN install, confirm it still works online and does not claim PWA installation or service-worker caching support.
+- [x] B.7 · Reset the password from the container console, sign in with it, and check that the other signed-in browser (the phone) is signed out within five minutes.
+- [x] B.7 · With a PostgreSQL you already run: `deploy/inkpact.sh backup`, then `restore` into an emptied database. CI does not run these two; they were run by hand against a stack on a PC in run 2.9.
+- [x] B.8 · Signed in as the administrator with an older version running, the account menu says a newer one is out, and the settings screen links to its notes. As another account (from phase 2), neither says so.
+- [x] B.8 · With `UpdateCheck__Enabled=false`, the container makes no request to `api.github.com` (the router's or Pi-hole's log).
+- [x] B.8 · `cosign verify` of the installed tag on the laptop, with the guide's command.
+- [x] B.10 · **The limit, on the laptop:** paste a large text (a few MB) into one page again and again. Before it passes about 12 MB, the editor says the change was not saved. Copy a line from the page, then discard the change: the page is editable again, as it was before the last paste.
+- [x] B.10 · **Shrinking:** on a page at the limit, delete a large part. Within a minute the page takes a paste again.
+- [x] B.10 · **A reload keeps it:** with a change refused on the laptop, reload the page. The notice is back, with the change; only "Discard unsaved change" removes it.
+- [x] review · If the install sits behind two proxies (a tunnel in front of Traefik), set `Network__ForwardLimit` to `2`, make a wrong login from two networks and check that the audit log shows two different addresses, neither of them the tunnel's.
+- [x] 2.1 · **A page link of the other workspace:** with one workspace open, open a link to a page of the other (copied from the address bar). The page opens and the switcher shows its workspace.
+- [x] 2.1 · **A used link:** open the same invite link a second time, and once after revoking it. The page says why it no longer works.
+- [x] 2.2b · **A bad update in the log:** with a page open on two devices, put a bad update into the page's log (a script against the server's database: `insert into page_updates (page_id, data, created_at) values ('<page id>', '\xffffffff', now())`). Keep typing on both: both stay in sync and nothing shows. Within a couple of minutes the row is in `page_updates_archive` with `refused_at` set, there is one `update_refused` row in `audit_events`, and the page's search text and history still work.
+- [x] 2.3 · **Wrong addresses:** an address with no account answers in words under the field (and does not reveal more than that); your own address and a 101st person do too. The Dutch text reads well.
+- [x] 2.3 · **A share that stopped counting:** share a page with the right to edit, then make the one who shared a viewer (or remove them from the workspace), open the dialog as an owner: the share says "Not active", and "Make active" brings it back under your name.
+- [x] 2.3 · **Pasted offline:** paste a picture from another page while offline, then come back online and reopen the page: the picture is the page's own now (the second person sees it).
+- [x] 2.3 · **Old pages:** a page that had a picture pasted into it before this run, opened by an editor once, shows to the second person afterwards. (Made in a version from before run 2.3, then updated.)
+- [x] 2.3 · **A viewer:** a viewer opening such a page changes nothing and sees no error.
+- [x] 2.4 · **Behind Traefik:** the link opens over HTTPS, the cookie is `__Secure-inkpact-link` with the path `/api/links/<id>/`, and Traefik's access log has `/s` without the token. After opening, the phone's address bar shows `/s/<link>/<page>`, never the token; a reload there needs no password.
+- [x] 2.4 · **Ending it:** revoke the link while it is open on the phone: the page closes and says the link no longer works. A link that ended (pick today as its end date and wait past midnight): the same, at the latest after the session check's interval. Moving the page out of the notebook, or putting it in the trash: the same.
+- [x] 2.4 · **A view link:** the phone reads and cannot type, and the files and pictures show.
+- [x] 2.4 · **Someone with an account:** opening a link to a page they already have (as a member, or shared to them) takes them to it with their own role.
+- [x] 2.4 · **Nothing else:** from the guest's phone, try another page's address under the link (`/api/links/<id>/pages/<other>`) and the member's `/api/...` addresses: nothing answers.
+- [x] 2.5 · **Offline:** tick a to-do with the network off: the box goes back and a notice says why.
+- [x] 2.8 · **Two-factor:** with passwords off, the provider asks for its second step, and there is no other way in. The login page shows only the button.
+- [ ] 2.8 · **The provider off:** stop it. The button says that it cannot be reached; signing in with a password still works, and whoever is signed in notices nothing. (Seen with Keycloak and Authelia. With Authentik the browser shows the proxy's error page instead, see the card.)
+- [x] 2.8 · **Wrong on purpose:** a wrong client secret, and Authentik without a signing key: the log has the line that the guide's table names.
+- [x] 2.9 · **A disk that is nearly full:** with less than 2 GB free on the disk of the appdata folder, or less than twice the last dump, the status says so; with less than twice the last dump, none is made. With plenty of room, on a large array too, it says nothing.
+- [x] 2.9 · **The dot:** stop the sidecar, or make the disk nearly full, and open the app again: Administration in the account menu has a dot, and the page says why. Solve it and open the page: it says that everything works.
+- [x] 2.9b · **After the update on the Unraid box:** nothing in the trash is gone, and each page has 30 days from the update. (On the PC: from a version before run 2.9b.)
+- [x] 2.9b · **The room comes back:** set `Attachments__KeepUnusedDays` to `1`, delete a page with a large file for good, and look nine days later, when the daily dumps from before it are gone: `/data/attachments` is smaller by about its size, and every other picture still opens. With a dump made by **Back up now** just before, the file stays until that dump is removed.
+- [x] 2.9c · **An import that does not fit:** give yourself a limit below the size of your Joplin export: nothing is imported, and the page says how much is missing. Take the limit away: it goes in.
+- [x] 2.10 · **A wrong password for the mail account:** the administrator's page and the log say what is wrong, and the log has no address in it.
+- [x] 2.10a · **Behind Traefik:** invite someone, let them take it on their phone, and look in Traefik's access log: it has `/invite` and no key.
 
 ## Sitting 1: the Unraid box
 
