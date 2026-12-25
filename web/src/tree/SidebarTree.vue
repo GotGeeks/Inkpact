@@ -265,7 +265,7 @@ defineExpose({ newPage })
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-space-sm">
+  <div class="flex min-h-48 flex-1 flex-col gap-space-sm">
     <div class="flex items-center justify-between gap-space-sm px-space-sm">
       <h2 id="pages-label" class="text-label-xs font-semibold text-on-surface-variant uppercase">
         {{ t('tree.label') }}

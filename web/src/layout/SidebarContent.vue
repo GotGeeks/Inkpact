@@ -35,7 +35,12 @@ async function openSearch() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-space-md bg-surface-panel py-space-md">
+  <!-- The tree scrolls by itself and takes the room that is left. Where there is too little of it (a phone on its side, a
+       page at 400% zoom, long lists of favourites and shared pages), the tree keeps its minimum and all of this scrolls. -->
+  <div
+    class="flex h-full min-h-0 flex-col gap-space-md overflow-y-auto bg-surface-panel py-space-md"
+    data-testid="sidebar-content"
+  >
     <div class="px-space-xs">
       <p class="px-space-md text-label-xs text-on-surface-variant">{{ t('app.name') }}</p>
       <WorkspaceSwitcher @navigate="emit('navigate')" />
