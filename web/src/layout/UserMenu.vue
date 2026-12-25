@@ -128,7 +128,7 @@ const item =
         side="top"
         align="start"
         :side-offset="4"
-        class="z-50 max-h-(--reka-dropdown-menu-content-available-height) min-w-56 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-on-surface shadow-lg"
+        class="z-50 max-h-[calc(100dvh-5rem)] min-w-56 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-on-surface shadow-lg"
       >
         <DropdownMenuLabel class="px-space-md py-space-xs text-label-xs text-on-surface-variant">
           {{ t('user.signedInAs', { email: auth.user?.email }) }}
