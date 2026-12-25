@@ -302,6 +302,82 @@ describe('the pages in a page', () => {
   })
 })
 
+describe('the icon of a page (issue 54)', () => {
+  const pages = outline(['Work', '  Plans', 'Home']).map((page) =>
+    page.id === 'Home' ? page : { ...page, icon: page.id === 'Work' ? '💼' : '📅' },
+  )
+  const iconButton = () => wrapper!.find('[data-testid="page-icon-button"]')
+  const addButton = () => wrapper!.find('[data-testid="add-icon-button"]')
+  const dialog = () => document.body.querySelector<HTMLElement>('[data-testid="icon-dialog"]')
+  const titled = () =>
+    vi.waitFor(() => expect(wrapper!.find('[data-testid="page-title"]').exists()).toBe(true))
+
+  it('is before the title, where it is changed, and before the pages in the page', async () => {
+    const { server } = await open('/p/Work', { pages })
+    await titled()
+
+    expect(iconButton().text()).toBe('💼')
+    expect(iconButton().attributes('aria-label')).toBe('Change the icon 💼')
+    expect(addButton().exists()).toBe(false)
+    expect(wrapper!.get('[data-testid="child-pages"] [data-testid="page-icon"]').text()).toBe('📅')
+
+    await iconButton().trigger('click')
+    await flushPromises()
+    dialog()!.querySelector<HTMLButtonElement>('[data-testid="icon-remove"]')!.click()
+    await flushPromises()
+
+    expect(server.writes().at(-1)).toMatchObject({
+      path: '/api/pages/Work/icon',
+      body: { icon: null },
+    })
+    expect(iconButton().exists()).toBe(false)
+    expect(addButton().exists()).toBe(true)
+  })
+
+  it('is added with a button below the title when there is none', async () => {
+    await open('/p/Home', { pages })
+    await titled()
+    expect(iconButton().exists()).toBe(false)
+    expect(addButton().text()).toBe('Add icon')
+
+    await addButton().trigger('click')
+    await flushPromises()
+    ;[...dialog()!.querySelectorAll('button')]
+      .find((el) => el.textContent?.trim() === '🏠')!
+      .click()
+    await flushPromises()
+
+    expect(iconButton().text()).toBe('🏠')
+    expect(dialog()).toBeNull()
+  })
+
+  it('is shown to someone who may only read, who cannot change it', async () => {
+    await open('/p/Work', { pages, role: 'viewer' })
+    await titled()
+
+    expect(wrapper!.get('[data-testid="page-icon"]').text()).toBe('💼')
+    expect(iconButton().exists()).toBe(false)
+    expect(addButton().exists()).toBe(false)
+  })
+
+  it('closes the dialog when another page is shown', async () => {
+    const { router } = await open('/p/Work', { pages })
+    await titled()
+    await iconButton().trigger('click')
+    await flushPromises()
+    expect(dialog()).not.toBeNull()
+
+    await router.push('/p/Home')
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+  })
+
+  it('says it in Dutch', async () => {
+    await open('/p/Home', { pages }, 'nl')
+    await titled()
+    expect(addButton().text()).toBe('Pictogram toevoegen')
+  })
+})
+
 describe('To-dos (run 2.5)', () => {
   const PAST = '2020-01-06T09:30:00.000Z'
   const FUTURE = '2099-03-01T09:30:00.000Z'
@@ -632,6 +708,18 @@ describe('TrashView', () => {
     const text = wrapper!.get('[data-testid="trash-list"]').text()
     expect(text).toContain('Old')
     expect(text).toMatch(/Moved to the trash .*2026/)
+  })
+
+  it('shows the icon of a page, and the sign of a page for one without', async () => {
+    await open('/trash', { pages: [], trash: [{ ...trashed[0]!, icon: '📅' }, trashed[1]!] })
+
+    await vi.waitFor(() =>
+      expect(wrapper!.findAll('[data-testid="trash-list"] li')).toHaveLength(2),
+    )
+    const [first, second] = wrapper!.findAll('[data-testid="trash-list"] li')
+    expect(first!.get('[data-testid="page-icon"]').text()).toBe('📅')
+    expect(second!.find('[data-testid="page-icon"]').exists()).toBe(false)
+    expect(second!.find('svg').exists()).toBe(true)
   })
 
   it('formats the date for a Dutch page', async () => {

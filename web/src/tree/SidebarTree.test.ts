@@ -541,11 +541,12 @@ describe('SidebarTree: the menu of a row', () => {
     return { ...context, items, item }
   }
 
-  it('opens with the context menu key and lists the seven actions', async () => {
+  it('opens with the context menu key and lists the eight actions', async () => {
     const { items } = await menuOf('B')
 
     expect(items().map((el) => el.textContent?.trim())).toEqual([
       'Rename',
+      'Icon…',
       'Add subpage',
       'Move to…',
       'Add to favorites',
@@ -595,7 +596,29 @@ describe('SidebarTree: the menu of a row', () => {
     await key('B', 'F10', { shiftKey: true })
     await flushPromises()
 
-    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(7)
+    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(8)
+  })
+
+  it('shows the icon of a page before its title, and sets one from the menu', async () => {
+    const { item, row, server } = await menuOf('B', {
+      pages: pages.map((page) => (page.id === 'A' ? { ...page, icon: '📅' } : page)),
+    })
+    expect(row('A').get('[data-testid="page-icon"]').text()).toBe('📅')
+    expect(row('A').get('[data-testid="page-icon"]').attributes('aria-hidden')).toBe('true')
+    expect(row('B').find('[data-testid="page-icon"]').exists()).toBe(false)
+
+    item('Icon…').click()
+    await flushPromises()
+    const dialog = document.body.querySelector('[data-testid="icon-dialog"]')!
+    expect(dialog.textContent).toContain('Icon of “B”')
+    ;[...dialog.querySelectorAll('button')].find((el) => el.textContent?.trim() === '📚')!.click()
+    await flushPromises()
+
+    expect(server.writes()).toEqual([
+      { method: 'PATCH', path: '/api/pages/B/icon', body: { icon: '📚', expectedVersion: 1 } },
+    ])
+    expect(row('B').get('[data-testid="page-icon"]').text()).toBe('📚')
+    expect(document.body.querySelector('[data-testid="icon-dialog"]')).toBeNull()
   })
 
   it('renames from the menu', async () => {
@@ -686,7 +709,7 @@ describe('SidebarTree: with a share (run 2.3)', () => {
     const own = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
       el.textContent?.trim(),
     )
-    expect(own).toEqual(['Rename', 'Add subpage', 'Add to favorites', 'Make a to-do'])
+    expect(own).toEqual(['Rename', 'Icon…', 'Add subpage', 'Add to favorites', 'Make a to-do'])
   })
 
   it('lets them move and trash what is inside the notebook', async () => {
@@ -699,6 +722,7 @@ describe('SidebarTree: with a share (run 2.3)', () => {
     )
     expect(inside).toEqual([
       'Rename',
+      'Icon…',
       'Add subpage',
       'Move to…',
       'Add to favorites',

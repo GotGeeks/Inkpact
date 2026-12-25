@@ -666,6 +666,29 @@ test('the move dialog', async ({ page }, testInfo) => {
   await scan(page, testInfo, 'move dialog')
 })
 
+test('the dialog for a page’s icon, empty and with an error, and the page with its icon', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/')
+  const row = await createPageNamed(page, unique(testInfo, 'Icon'))
+  const pageId = (await row.getAttribute('data-page-id'))!
+  await page.goto(`/p/${pageId}`)
+  await page.getByTestId('add-icon-button').click()
+  const dialog = page.getByTestId('icon-dialog')
+  await expect(dialog).toBeVisible()
+  await scan(page, testInfo, 'icon dialog')
+
+  // From the keyboard: a pointer left on the button would be scanned in its hover state.
+  await dialog.getByLabel('Emoji', { exact: true }).fill('no')
+  await dialog.getByLabel('Emoji', { exact: true }).press('Enter')
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await scan(page, testInfo, 'icon dialog, not an emoji')
+
+  await dialog.getByRole('button', { name: '📚' }).click()
+  await expect(page.getByTestId('page-icon-button')).toHaveText('📚')
+  await scan(page, testInfo, 'a page with an icon')
+})
+
 test('the share dialog: empty, with an error, with a person, the role menu and the question before a removal', async ({
   page,
   browser,

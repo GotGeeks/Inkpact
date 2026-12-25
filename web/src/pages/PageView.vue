@@ -15,6 +15,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
+import PageIcon from '../components/PageIcon.vue'
 import { useOnline } from '../composables/useOnline'
 import { loginRoute } from '../router'
 import type { OfflineDocument } from '../offline/offlineDocument'
@@ -42,6 +43,7 @@ import TitleField from './TitleField.vue'
 import LeaveShareDialog from '../layout/LeaveShareDialog.vue'
 import SharePageDialog from '../sharing/SharePageDialog.vue'
 import PageTodo from '../todos/PageTodo.vue'
+import PageIconDialog from '../tree/PageIconDialog.vue'
 import TodoButton from '../todos/TodoButton.vue'
 import { withTodoFieldsOf } from '../todos/todo'
 import { useSharedStore } from '../stores/shared'
@@ -95,6 +97,13 @@ function todoChanged(change: PageChange) {
   const shown = detail.value
   if (!shown || shown.page.id !== change.page.id || tree.byId.has(shown.page.id)) return
   detail.value = { ...shown, page: withTodoFieldsOf(shown.page, change.page) }
+}
+/** The page's icon (issue 54) was changed: as for the to-do fields, the page's own read takes it when the tree does not hold the page. */
+function iconChanged(change: PageChange) {
+  const shown = detail.value
+  if (!shown || shown.page.id !== change.page.id || tree.byId.has(shown.page.id)) return
+  const { icon, version } = change.page
+  detail.value = { ...shown, page: { ...shown.page, icon, version } }
 }
 const canReachApi = computed(() => browserOnline.value && !auth.offline)
 const retryCount = ref(0)
@@ -448,6 +457,12 @@ const leaving = ref<SharedPage | null>(null)
 // Sharing is for the members of the workspace who are editor or owner (run 2.3), whatever a share gives them on this page.
 const sharing = ref(false)
 watch(shownId, () => (sharing.value = false))
+// The icon's dialog, from the icon before the title, or from "Add icon" below it.
+const choosingIcon = ref(false)
+watch(shownId, () => (choosingIcon.value = false))
+const maySetIcon = computed(
+  () => !localOnly.value && canEdit.value && detail.value !== null && !detail.value.inTrash,
+)
 const maySharePage = computed(
   () =>
     !!detail.value &&
@@ -766,16 +781,35 @@ watch(
 
     <!-- The title is metadata of the page tree, not part of the document. The content of a page in the trash stays editable.
          Offline it stays on the screen, read-only, so a title still being typed is kept and saved when the network is back. -->
-    <TitleField
-      v-if="detail"
-      ref="titleField"
-      :key="`title-${detail.page.id}`"
-      :page-id="detail.page.id"
-      :title="detail.page.title"
-      :read-only="localOnly || !canEdit || detail.inTrash"
-      :done="todoPage?.isTodo === true && todoPage.completedAt !== undefined"
-      @enter="editor?.focus()"
-    />
+    <div v-if="detail" class="flex items-start gap-space-sm">
+      <button
+        v-if="todoPage?.icon && maySetIcon"
+        type="button"
+        aria-haspopup="dialog"
+        :aria-label="t('icon.change', { icon: todoPage.icon })"
+        data-testid="page-icon-button"
+        class="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-headline-xl-mobile hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:text-headline-xl"
+        @click="choosingIcon = true"
+      >
+        <PageIcon :icon="todoPage.icon" />
+      </button>
+      <span
+        v-else-if="todoPage?.icon"
+        class="flex min-h-11 shrink-0 items-center text-headline-xl-mobile md:text-headline-xl"
+      >
+        <PageIcon :icon="todoPage.icon" />
+      </span>
+      <TitleField
+        ref="titleField"
+        :key="`title-${detail.page.id}`"
+        class="min-w-0 flex-1"
+        :page-id="detail.page.id"
+        :title="detail.page.title"
+        :read-only="localOnly || !canEdit || detail.inTrash"
+        :done="todoPage?.isTodo === true && todoPage.completedAt !== undefined"
+        @enter="editor?.focus()"
+      />
+    </div>
     <h1 v-else class="text-headline-xl-mobile md:text-headline-xl">
       {{ shownTitle || t('tree.untitled') }}
     </h1>
@@ -787,12 +821,31 @@ watch(
       :remindable="!localOnly && !detail.inTrash && tree.byId.has(detail.page.id)"
       @changed="todoChanged"
     />
-    <PageTags
+    <div v-if="detail" class="flex flex-wrap items-center gap-space-sm empty:hidden">
+      <PageTags
+        :key="`tags-${detail.page.id}`"
+        :page-id="detail.page.id"
+        :tags="detail.tags"
+        :read-only="localOnly || !canEdit || detail.inTrash"
+      />
+      <!-- A page that has an icon changes it by pressing it, before the title. -->
+      <button
+        v-if="maySetIcon && !todoPage?.icon"
+        type="button"
+        aria-haspopup="dialog"
+        data-testid="add-icon-button"
+        class="flex min-h-8 items-center gap-space-xs rounded-full border border-border-subtle px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
+        @click="choosingIcon = true"
+      >
+        <AppIcon name="plus" class="size-3" />
+        {{ t('icon.add') }}
+      </button>
+    </div>
+    <PageIconDialog
       v-if="detail"
-      :key="`tags-${detail.page.id}`"
-      :page-id="detail.page.id"
-      :tags="detail.tags"
-      :read-only="localOnly || !canEdit || detail.inTrash"
+      :page="choosingIcon ? todoPage : null"
+      @close="choosingIcon = false"
+      @changed="iconChanged"
     />
     <ChildPages v-if="detail" :page-id="detail.page.id" />
     <PageEditor

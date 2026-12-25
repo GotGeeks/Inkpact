@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { api } from '../api'
+import PageIcon from '../components/PageIcon.vue'
 import { useOnTabVisible } from '../composables/onTabVisible'
 import { useTreeStore } from '../stores/tree'
 
@@ -72,6 +73,7 @@ useOnTabVisible(() => void load())
           :to="{ name: 'page', params: { pageId: item.id } }"
           class="flex min-h-11 items-center gap-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
         >
+          <PageIcon :icon="tree.byId.get(item.id)?.icon" />
           <span class="min-w-0 flex-1 truncate">{{ item.title || t('tree.untitled') }}</span>
           <!-- Where it is, so two pages with one title can be told apart. -->
           <span

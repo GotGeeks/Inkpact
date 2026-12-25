@@ -57,6 +57,17 @@ describe('FavoritesList', () => {
     expect(wrapper!.findAll('a')[0]!.text()).toBe('Renamed')
   })
 
+  it('shows the icon of a page that has one (issue 54)', async () => {
+    const { tree } = await list(['C', 'A'])
+
+    tree.pages = tree.pages.map((p) => (p.id === 'C' ? { ...p, icon: '📅' } : p))
+    await flushPromises()
+
+    const [first, second] = wrapper!.findAll('a')
+    expect(first!.get('[data-testid="page-icon"]').text()).toBe('📅')
+    expect(second!.find('[data-testid="page-icon"]').exists()).toBe(false)
+  })
+
   it('leaves out an id the tree does not have', async () => {
     await list(['gone', 'B'])
 

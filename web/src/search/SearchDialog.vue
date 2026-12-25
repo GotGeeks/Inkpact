@@ -21,6 +21,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import PageIcon from '../components/PageIcon.vue'
 import { useErrorMessage } from '../errors'
 import { useCurrentPageStore } from '../stores/currentPage'
 import { useFavoritesStore } from '../stores/favorites'
@@ -533,7 +534,11 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
                           class="flex min-h-11 cursor-pointer flex-col gap-space-xs rounded px-space-md py-space-sm text-start text-on-surface outline-none data-highlighted:bg-surface-container-high"
                           @select="choose(page.id)"
                         >
-                          <span class="text-body-lg">{{ page.title || t('tree.untitled') }}</span>
+                          <span class="text-body-lg"
+                            ><PageIcon :icon="page.icon" class="me-space-xs" />{{
+                              page.title || t('tree.untitled')
+                            }}</span
+                          >
                           <span
                             v-if="pagePath(page.id)"
                             class="truncate text-label-md text-on-surface-variant"
@@ -568,7 +573,11 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
                           class="flex min-h-11 cursor-pointer flex-col gap-space-xs rounded px-space-md py-space-sm text-start text-on-surface outline-none data-highlighted:bg-surface-container-high"
                           @select="choose(page.id)"
                         >
-                          <span class="text-body-lg">{{ page.title || t('tree.untitled') }}</span>
+                          <span class="text-body-lg"
+                            ><PageIcon :icon="page.icon" class="me-space-xs" />{{
+                              page.title || t('tree.untitled')
+                            }}</span
+                          >
                           <span
                             v-if="pagePath(page.id)"
                             class="truncate text-label-md text-on-surface-variant"
@@ -594,6 +603,7 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
                       @select="choose(hit.id)"
                     >
                       <span class="text-body-lg">
+                        <PageIcon :icon="tree.byId.get(hit.id)?.icon" class="me-space-xs" />
                         <template v-if="hit.title.length > 0">
                           <template v-for="(segment, i) in hit.title" :key="i">
                             <mark v-if="segment.match" :class="markClass">{{ segment.text }}</mark>

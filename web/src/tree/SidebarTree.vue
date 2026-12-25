@@ -7,6 +7,7 @@ import SharePageDialog from '../sharing/SharePageDialog.vue'
 import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
 import MovePageDialog from './MovePageDialog.vue'
+import PageIconDialog from './PageIconDialog.vue'
 import TreeRow from './TreeRow.vue'
 import {
   dropPosition,
@@ -109,6 +110,9 @@ async function trashRow(id: string) {
 }
 
 const movingId = ref<string | null>(null)
+/** The page whose icon is being chosen. */
+const iconId = ref<string | null>(null)
+const iconPage = computed(() => (iconId.value ? (tree.byId.get(iconId.value) ?? null) : null))
 const sharingId = ref<string | null>(null)
 // The dialog is for a page of the tree: when it leaves (trashed here or by another client), the dialog goes with it.
 watch(
@@ -324,6 +328,7 @@ defineExpose({ newPage })
         @rename-cancel="cancelRename(row.page.id)"
         @menu-rename="startRename(row.page.id)"
         @menu-add-subpage="newPage(row.page.id)"
+        @menu-icon="iconId = row.page.id"
         @menu-move="movingId = row.page.id"
         @menu-share="sharingId = row.page.id"
         @menu-favorite="favorites.toggle(row.page.id)"
@@ -332,6 +337,7 @@ defineExpose({ newPage })
       />
     </ul>
 
+    <PageIconDialog :page="iconPage" @close="iconId = null" />
     <MovePageDialog :page-id="movingId" @close="movingId = null" />
     <SharePageDialog :page-id="sharingId" @close="sharingId = null" />
   </div>

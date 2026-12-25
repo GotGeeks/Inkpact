@@ -293,7 +293,7 @@ Yjs merges note content, but the page tree, titles, tags and to-do fields live i
 | Situation | Rule |
 | --- | --- |
 | Rename vs rename | Last write wins; both titles stay visible in the page's history |
-| Icon vs icon | Last write wins, as for a rename: `PATCH /api/pages/{id}/icon` (`{ icon, expectedVersion }`, editor on the page; `null` takes the icon away). An icon is one emoji by the grammar of UTS #51 (`PageIcon`, `400 icon_invalid`), kept as text on the page's row and never in its document; both changes stay visible in the page's activity |
+| Icon vs icon | Last write wins, as for a rename: `PATCH /api/pages/{id}/icon` (`{ icon, expectedVersion }`, editor on the page; `null` takes the icon away). An icon is one emoji by the grammar of UTS #51 (`PageIcon`, `400 icon_invalid`), kept as text on the page's row and never in its document; both changes stay visible in the page's activity. It is set in a dialog, from the page or from its row in the sidebar, and shown before the title wherever a page is listed, to a share link's guest as well; before a link in a text it is a decoration the editor draws from the tree |
 | Move vs move | Last write wins, but a move into the page's own subtree (a cycle) is rejected |
 | Move into a deleted parent | Rejected; the client refreshes its tree |
 | Edit vs delete | Content edits to a page in the trash are kept; the page stays in the trash |

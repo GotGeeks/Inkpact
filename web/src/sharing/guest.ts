@@ -17,6 +17,8 @@ export interface GuestPage {
   id: string
   parentId: string | null
   title: string
+  /** One emoji, shown before the title; absent for a page without one. */
+  icon?: string
   sortKey: string
   updatedAt: string
 }

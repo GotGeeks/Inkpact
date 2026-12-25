@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
+import PageIcon from '../components/PageIcon.vue'
 import { useTreeStore } from '../stores/tree'
 import type { PageNode } from '../tree/types'
 import DeleteForGoodDialog from './DeleteForGoodDialog.vue'
@@ -83,7 +84,7 @@ function focusAfter() {
         >
           <!-- The text keeps a readable width: on a phone the buttons go below it. -->
           <div class="flex min-w-48 flex-1 items-center gap-space-md">
-            <AppIcon name="page" class="shrink-0 text-on-surface-variant" />
+            <PageIcon :icon="page.icon" fallback class="text-on-surface-variant" />
             <div class="min-w-0 flex-1">
               <p
                 class="truncate text-body-lg"

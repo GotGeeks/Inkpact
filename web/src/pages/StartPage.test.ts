@@ -58,6 +58,19 @@ describe('StartPage: recently opened', () => {
     expect(items()[0]!.get('a').attributes('href')).toBe('/p/Note')
   })
 
+  it('shows the icon of a page that has one (issue 54)', async () => {
+    await start({
+      pages: outline(['Note', 'Other']).map((p) => (p.id === 'Note' ? { ...p, icon: '📅' } : p)),
+      recent: [
+        { pageId: 'Note', openedAt: '2026-11-09T11:55:00Z' },
+        { pageId: 'Other', openedAt: '2026-11-08T12:00:00Z' },
+      ],
+    })
+
+    expect(items()[0]!.get('[data-testid="page-icon"]').text()).toBe('📅')
+    expect(items()[1]!.find('[data-testid="page-icon"]').exists()).toBe(false)
+  })
+
   it('moves the times on while the page stays open', async () => {
     vi.useFakeTimers({
       toFake: ['Date', 'setInterval', 'clearInterval'],

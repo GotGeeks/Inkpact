@@ -85,6 +85,16 @@ describe('TodosView', () => {
     ).toContain('text-error')
   })
 
+  it('shows the icon of a to-do that has one (issue 54)', async () => {
+    await open('/todos', { pages: library({ Someday: { isTodo: true, icon: '📅' } }) })
+    await vi.waitFor(() =>
+      expect(wrapper!.find('[data-testid="todos-noDate"]').exists()).toBe(true),
+    )
+
+    const icons = wrapper!.findAll('[data-testid="todos-noDate"] [data-testid="page-icon"]')
+    expect(icons.map((icon) => icon.text())).toEqual(['📅'])
+  })
+
   it('keeps the done ones closed until asked, then shows them crossed out, fifty at a time', async () => {
     const many: Record<string, Partial<PageNode>> = {}
     const done = Array.from({ length: 52 }, (_, i) => `D${i}`)

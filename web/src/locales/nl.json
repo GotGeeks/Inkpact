@@ -169,6 +169,7 @@
     "export_unavailable": "De export kan nu niet worden gemaakt, omdat het deel van de server dat de pagina’s leest niet beschikbaar is. Probeer het zo opnieuw.",
     "csrf_invalid": "De pagina was verouderd. Laad hem opnieuw en probeer het nog eens.",
     "title_invalid": "De titel mag hooguit 500 tekens hebben.",
+    "icon_invalid": "Een pictogram moet één emoji zijn.",
     "parent_invalid": "Die pagina kan niet als bovenliggende pagina dienen.",
     "parent_in_trash": "Die pagina staat in de prullenbak.",
     "position_invalid": "Die plek is niet meer geldig. De pagina’s zijn vernieuwd.",
@@ -387,6 +388,19 @@
       "cancel": "Annuleren"
     },
     "share": "Delen…"
+  },
+  "icon": {
+    "menu": "Pictogram…",
+    "add": "Pictogram toevoegen",
+    "change": "Pictogram {icon} wijzigen",
+    "title": "Pictogram van “{title}”",
+    "description": "Typ of plak een emoji, of kies er een.",
+    "field": "Emoji",
+    "save": "Opslaan",
+    "invalid": "Vul één emoji in, en verder niets.",
+    "suggestions": "Emoji om uit te kiezen",
+    "remove": "Pictogram verwijderen",
+    "cancel": "Annuleren"
   },
   "trash": {
     "navLabel": "Prullenbak",

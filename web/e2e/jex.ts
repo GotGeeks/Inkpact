@@ -33,6 +33,9 @@ function tar(files: { name: string; data: Buffer }[]): Buffer {
   return Buffer.concat([...files.map((f) => tarEntry(f.name, f.data)), Buffer.alloc(1024)])
 }
 
+/** The icon the notebook of `generateJex` has in Joplin. */
+export const NOTEBOOK_ICON = '📒'
+
 export interface GeneratedJex {
   file: Buffer
   /** The titles of what is in it, which are made unique so that the tests of several devices can share one workspace. */
@@ -94,6 +97,7 @@ export function generateJex(label: string, ids = randomBytes(8).toString('hex'))
       [
         ['id', id('notebook')],
         ['parent_id', ''],
+        ['icon', JSON.stringify({ emoji: NOTEBOOK_ICON, name: 'ledger', type: 1 })],
       ],
       2,
     )}`,

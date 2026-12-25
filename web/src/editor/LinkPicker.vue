@@ -14,6 +14,7 @@ import {
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import PageIcon from '../components/PageIcon.vue'
 import { useTreeStore } from '../stores/tree'
 import { isAllowedLink, normalizeLinkHref, pageHref } from './links'
 import { findPages, sharedTitles, type PageChoice } from './pageSearch'
@@ -52,6 +53,8 @@ interface Option {
   value: string
   kind: 'address' | 'page'
   title: string
+  /** The page's emoji, if it has one. */
+  icon?: string
   parentTitle: string | null
   id?: string
 }
@@ -75,6 +78,7 @@ function optionsFor(text: string): { options: Option[]; pages: PageChoice[] } {
         value: pageHref(page.id),
         kind: 'page' as const,
         title: page.title,
+        icon: page.icon,
         parentTitle: page.parentTitle,
         id: page.id,
       })),
@@ -214,10 +218,8 @@ function keepFocusForEditor(event: Event) {
                 class="flex min-h-11 cursor-pointer items-center gap-space-md rounded px-space-md py-space-sm text-start text-on-surface outline-none data-highlighted:bg-surface-container-high"
                 @select="choose(option)"
               >
-                <AppIcon
-                  :name="option.kind === 'address' ? 'link' : 'page'"
-                  class="size-5 shrink-0"
-                />
+                <AppIcon v-if="option.kind === 'address'" name="link" class="size-5" />
+                <PageIcon v-else :icon="option.icon" fallback />
                 <span class="flex min-w-0 flex-col">
                   <span class="truncate text-body-lg">
                     <template v-if="option.kind === 'address'">{{

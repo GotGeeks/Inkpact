@@ -169,6 +169,7 @@
     "export_unavailable": "The export cannot be made right now, because the part of the server that reads the pages is not available. Try again in a moment.",
     "csrf_invalid": "The page was out of date. Reload it and try again.",
     "title_invalid": "The title can be at most 500 characters.",
+    "icon_invalid": "An icon must be one emoji.",
     "parent_invalid": "That page cannot be used as a parent.",
     "parent_in_trash": "That page is in the trash.",
     "position_invalid": "That place is no longer valid. The pages have been refreshed.",
@@ -387,6 +388,19 @@
       "cancel": "Cancel"
     },
     "share": "Share…"
+  },
+  "icon": {
+    "menu": "Icon…",
+    "add": "Add icon",
+    "change": "Change the icon {icon}",
+    "title": "Icon of “{title}”",
+    "description": "Type or paste an emoji, or pick one.",
+    "field": "Emoji",
+    "save": "Save",
+    "invalid": "Fill in one emoji, and nothing else.",
+    "suggestions": "Emoji to pick",
+    "remove": "Remove icon",
+    "cancel": "Cancel"
   },
   "trash": {
     "navLabel": "Trash",

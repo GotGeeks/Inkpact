@@ -5,6 +5,8 @@ export interface PageNode {
   id: string
   parentId: string | null
   title: string
+  /** One emoji, shown before the title (issue 54); absent for a page without one. */
+  icon?: string
   sortKey: string
   version: number
   updatedAt: string
@@ -91,6 +93,8 @@ export interface PageDetail {
 
 /** A page shared with the person, in a workspace they are not a member of (`GET /api/shared`). */
 export interface SharedPage {
+  /** The page's emoji: the tree of another workspace is not here to ask. */
+  icon?: string
   /** What the person sends to leave: `DELETE /api/pages/{pageId}/shares/{shareId}`. */
   shareId: string
   pageId: string

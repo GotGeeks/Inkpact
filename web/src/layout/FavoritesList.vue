@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import PageIcon from '../components/PageIcon.vue'
 import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
 
@@ -37,6 +38,7 @@ const pages = computed(() =>
           @click="emit('navigate')"
         >
           <AppIcon name="star" />
+          <PageIcon :icon="page.icon" />
           <span class="min-w-0 flex-1 truncate">{{ page.title || t('tree.untitled') }}</span>
         </RouterLink>
       </li>

@@ -69,6 +69,7 @@ describe('useErrorMessage', () => {
     'forbidden',
     'not_found',
     'csrf_invalid',
+    'icon_invalid',
     'title_invalid',
     'parent_invalid',
     'parent_in_trash',

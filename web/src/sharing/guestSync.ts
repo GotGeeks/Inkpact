@@ -110,6 +110,8 @@ export interface GuestEditorContext {
   base: string
   /** The ids of the subtree's pages; a new array when the subtree changes, so links are looked at again. */
   pageIds: readonly string[]
+  /** The emoji of a page of the subtree, which a link to it shows. */
+  iconOf?: (pageId: string) => string | undefined
   /** Opens a page of the subtree in the guest view, in this tab or a new one. */
   openPage: (pageId: string, newTab: boolean) => void
   /** A link points to a page the subtree does not have (yet): the view reads the subtree again, once per page. */

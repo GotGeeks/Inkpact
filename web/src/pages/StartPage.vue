@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
+import PageIcon from '../components/PageIcon.vue'
 import { formatAgo } from '../relativeTime'
 import { useRecentStore } from '../stores/recent'
 import { useTreeStore } from '../stores/tree'
@@ -31,6 +32,7 @@ const items = computed(() =>
     .slice(0, shown)
     .map(({ page, openedAt }) => ({
       id: page.id,
+      icon: page.icon,
       title: page.title || t('tree.untitled'),
       parentTitle: page.parentId ? tree.byId.get(page.parentId)?.title || t('tree.untitled') : null,
       ago: formatAgo(openedAt, locale.value, now.value),
@@ -70,6 +72,7 @@ async function create() {
             :to="{ name: 'page', params: { pageId: item.id } }"
             class="flex min-h-11 items-center gap-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
           >
+            <PageIcon :icon="item.icon" />
             <span class="min-w-0 flex-1">
               <span class="block truncate">{{ item.title }}</span>
               <span

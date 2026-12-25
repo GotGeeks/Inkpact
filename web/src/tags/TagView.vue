@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '../api'
+import PageIcon from '../components/PageIcon.vue'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTagsStore } from '../stores/tags'
 import { useTreeStore } from '../stores/tree'
@@ -121,6 +122,7 @@ async function save() {
             :to="{ name: 'page', params: { pageId: page.id } }"
             class="flex min-h-11 items-center gap-space-md rounded border border-border-subtle bg-surface-panel px-space-md text-body-lg hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
           >
+            <PageIcon :icon="tree.byId.get(page.id)?.icon" />
             <span
               class="min-w-0 flex-1 truncate"
               :class="page.title ? '' : 'italic text-on-surface-variant'"
