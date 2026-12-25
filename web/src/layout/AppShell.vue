@@ -491,7 +491,13 @@ function retryOfflineStorage() {
         </button>
       </header>
 
-      <main id="main" ref="main" class="min-h-0 flex-1 overflow-y-auto outline-none" tabindex="-1">
+      <!-- `relative` keeps the texts for screen readers of a long page inside it: they would make the whole window scroll. -->
+      <main
+        id="main"
+        ref="main"
+        class="relative min-h-0 flex-1 overflow-y-auto outline-none"
+        tabindex="-1"
+      >
         <AppNotice v-if="localOnly">{{ t('offline.limited') }}</AppNotice>
         <AppNotice v-if="offline.evicted > 0">{{ t('offline.evicted') }}</AppNotice>
         <AppNotice v-if="offline.hasFailure" tone="error">

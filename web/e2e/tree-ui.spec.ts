@@ -1,7 +1,15 @@
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { createPageNamed, openOwnWorkspace, openSidebar, pageIdOf, rowFor } from './helpers'
+import {
+  createPageNamed,
+  csrf,
+  openOwnWorkspace,
+  openSidebar,
+  openUserMenu,
+  pageIdOf,
+  rowFor,
+} from './helpers'
 
 // Every project runs these at the same moment in the same workspace, so each test works with pages of its own, found
 // by a title no other test uses. What the others do around them is none of its business.
@@ -514,6 +522,96 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
     expect(await levelOf(rowFor(page, title))).toBe(1)
   })
+})
+
+test.describe('on a low screen', () => {
+  // A workspace of its own: how long its lists are decides what fits.
+  test.use({ storageState: SOLO_STATE_FILE })
+
+  /** The parts of the sidebar that lie over the one above them, from top to bottom. */
+  const overlapping = (page: Page) =>
+    page.getByTestId('sidebar-content').evaluate((sidebar) => {
+      const parts = [...sidebar.children].flatMap((part) =>
+        part.querySelector('[role="tree"]') ? [...part.children] : [part],
+      )
+      return parts
+        .filter((part, index) => {
+          const above = parts[index - 1]?.getBoundingClientRect()
+          return above !== undefined && part.getBoundingClientRect().top < above.bottom
+        })
+        .map((part) => part.textContent?.trim().slice(0, 40))
+    })
+  /** How far the content of an element is higher than the element. */
+  const scrolls = (element: Locator) =>
+    element.evaluate(({ scrollHeight, clientHeight }) => scrollHeight - clientHeight)
+
+  // The drawer, and the sidebar beside the page.
+  for (const width of [740, 1000])
+    test(`everything in a sidebar of a window ${width} wide can be reached`, async ({
+      page,
+    }, testInfo) => {
+      const { workspaceId, pageId } = await openOwnWorkspace(
+        page,
+        `Low-${width}-${suffix(testInfo)}`,
+        'Page 0',
+      )
+      const headers = await csrf(page)
+      for (let number = 1; number <= 15; number++) {
+        const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+          headers,
+          data: { title: `Page ${number}`, parentId: null },
+        })
+        expect(made.status()).toBe(201)
+        if (number > 5) continue
+        const { id } = ((await made.json()) as { page: { id: string } }).page
+        const starred = await page.request.put(`/api/pages/${id}/favorite`, { headers, data: {} })
+        expect(starred.status()).toBe(204)
+        if (number > 1) continue
+        // Overdue, for the count beside To-dos and its text for screen readers.
+        const overdue = await page.request.patch(`/api/pages/${id}/todo`, {
+          headers,
+          data: { isTodo: true, dueAt: '2020-01-06T09:30:00Z' },
+        })
+        expect(overdue.status()).toBe(200)
+      }
+      // A phone on its side, or a page at 400% zoom.
+      await page.setViewportSize({ width, height: 340 })
+      await page.goto(`/p/${pageId}`)
+      await openSidebar(page)
+      await expect(page.getByRole('navigation', { name: 'Favorites' })).toBeVisible()
+
+      await expect(page.getByTestId('todos-overdue-count')).toBeAttached()
+
+      expect(await overlapping(page)).toEqual([])
+      // Only the sidebar scrolls, not the window with it.
+      expect(await scrolls(page.locator('html'))).toBe(0)
+      // A trial click scrolls to the control, and fails when something else lies over it.
+      const press = (control: Locator) => control.click({ trial: true, timeout: 5_000 })
+      await press(page.getByRole('button', { name: 'New page' }))
+      await press(rowFor(page, 'Page 15'))
+      for (const name of ['Tags', 'To-dos', 'Trash']) await press(page.getByRole('link', { name }))
+      // The first and the last line of both menus.
+      const pressEnds = async () => {
+        const lines = page.getByRole('menu').locator('[role^="menuitem"]')
+        await press(lines.first())
+        await press(lines.last())
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('menu')).toBeHidden()
+      }
+      await openUserMenu(page)
+      await pressEnds()
+      await rowFor(page, 'Page 15')
+        .getByRole('button', { name: /^Actions for / })
+        .click()
+      await pressEnds()
+
+      // With room enough only the tree scrolls, and the rest stays where it is.
+      await page.setViewportSize({ width, height: 1000 })
+      expect(await overlapping(page)).toEqual([])
+      expect(await scrolls(page.getByTestId('sidebar-content'))).toBe(0)
+      expect(await scrolls(page.getByRole('tree'))).toBeGreaterThan(0)
+      await expect(page.getByTestId('user-name')).toBeInViewport({ ratio: 1 })
+    })
 })
 
 test('the sidebar and the page area do not scroll sideways', async ({ page }) => {

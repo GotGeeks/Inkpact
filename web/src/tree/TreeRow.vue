@@ -209,7 +209,7 @@ function cancel() {
         <DropdownMenuContent
           align="end"
           :side-offset="4"
-          class="z-50 min-w-48 rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-body-sm text-on-surface shadow-lg"
+          class="z-50 max-h-(--reka-dropdown-menu-content-available-height) min-w-48 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-body-sm text-on-surface shadow-lg"
           @close-auto-focus.prevent
         >
           <DropdownMenuItem :class="menuItem" @select="emit('menu-rename')">{{
