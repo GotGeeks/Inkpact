@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Inkpact.Data.Entities;
@@ -96,7 +97,7 @@ public static class OidcSetup
 
         options.RemoteAuthenticationTimeout = OidcFlow.Lifetime;
         options.BackchannelTimeout = BackchannelTimeout;
-        options.BackchannelHttpHandler = new HttpsOnlyHandler
+        options.BackchannelHttpHandler = new ProviderHandler
         {
             InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(15) },
         };
@@ -254,13 +255,29 @@ public static class OidcSetup
         }
     }
 
-    /// <summary>The provider names its own addresses: none of them may take the client secret over plain HTTP.</summary>
-    private sealed class HttpsOnlyHandler : DelegatingHandler
+    /// <summary>
+    /// Every request to the provider. It names its own addresses: none of them may take the client secret over plain HTTP. And when
+    /// it is off, a proxy in front of it answers in its place: that is a provider that cannot be reached, not an answer to read.
+    /// </summary>
+    private sealed class ProviderHandler : DelegatingHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            request.RequestUri is { } address && OidcOptions.IsAllowed(address)
-                ? base.SendAsync(request, cancellationToken)
-                : throw new OidcRefusedException("address_not_https");
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri is not { } address || !OidcOptions.IsAllowed(address))
+            {
+                throw new OidcRefusedException("address_not_https");
+            }
+
+            var response = await base.SendAsync(request, cancellationToken);
+            // Traefik knows no route to a container that was stopped, and answers 404.
+            if (response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
+            {
+                return response;
+            }
+
+            response.Dispose();
+            throw new HttpRequestException(message: null, inner: null, response.StatusCode);
+        }
     }
 }
 

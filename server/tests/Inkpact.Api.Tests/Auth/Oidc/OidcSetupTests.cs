@@ -157,6 +157,7 @@ public class OidcSetupTests(PostgresFixture postgres) : IClassFixture<PostgresFi
         { new Exception("Correlation failed."), true, OidcCodes.Expired, "browser_unknown" },
         { new TaskCanceledException("the ten seconds are over"), true, OidcCodes.Unavailable, "provider_timeout" },
         { new InvalidOperationException("outer", new IOException("middle", new HttpRequestException(HttpRequestError.NameResolutionError))), true, OidcCodes.Unavailable, "provider_unreachable NameResolutionError" },
+        { new InvalidOperationException("outer", new IOException("middle", new HttpRequestException("with words", null, HttpStatusCode.NotFound))), true, OidcCodes.Unavailable, "provider_unreachable 404" },
         { new SecurityTokenSignatureKeyNotFoundException("with words"), true, OidcCodes.Failed, "signature_key_not_published" },
         { new OpenIdConnectProtocolException("with words"), true, OidcCodes.Failed, "answer_invalid" },
         { new FormatException("with words"), true, OidcCodes.Failed, "unexpected FormatException" },

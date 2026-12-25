@@ -49,6 +49,7 @@ public sealed class FakeOidcProvider : IAsyncDisposable
     public const string ClientSecret = "a client secret of at least thirty-two bytes";
 
     private readonly ConcurrentDictionary<string, Grant> _codes = new();
+    private readonly ConcurrentDictionary<string, Dictionary<string, string>> _pushed = new();
     private readonly WebApplication _app;
     private RsaSecurityKey _key = NewKey();
     private bool _gone;
@@ -67,6 +68,12 @@ public sealed class FakeOidcProvider : IAsyncDisposable
 
     /// <summary>Changes the description the provider gives of itself.</summary>
     public Action<Dictionary<string, object>>? Describe { get; set; }
+
+    /// <summary>
+    /// Takes what the app asks from the app itself, with the client secret, and gives it a name for the browser to come with
+    /// (RFC 9126), as Authelia and Keycloak do. Set it before the app reads the description.
+    /// </summary>
+    public bool TakesPushedRequests { get; set; }
 
     /// <summary>Every token and code it handed out, to look for in the log.</summary>
     public ConcurrentQueue<string> Secrets { get; } = new();
@@ -100,7 +107,7 @@ public sealed class FakeOidcProvider : IAsyncDisposable
     /// </summary>
     public string Authorize(string url, string subject, FakeToken? token = null)
     {
-        var asked = Asked(url);
+        var asked = AskedOrPushed(url);
         url.ShouldStartWith($"{Authority}authorize?");
         asked["client_id"].ShouldBe(ClientId);
         asked["response_type"].ShouldBe("code");
@@ -117,10 +124,16 @@ public sealed class FakeOidcProvider : IAsyncDisposable
 
     /// <summary>The provider sends the person back with an error instead.</summary>
     public string Refuse(string url, string error, string? description = null) =>
-        Return(Asked(url), new() { ["error"] = error, ["error_description"] = description });
+        Return(AskedOrPushed(url), new() { ["error"] = error, ["error_description"] = description });
 
     public static Dictionary<string, string> Asked(string url) =>
         QueryHelpers.ParseQuery(new Uri(url).Query).ToDictionary(p => p.Key, p => p.Value.ToString());
+
+    private Dictionary<string, string> AskedOrPushed(string url)
+    {
+        var asked = Asked(url);
+        return asked.TryGetValue("request_uri", out var name) ? _pushed[name] : asked;
+    }
 
     /// <summary>The provider replaces its signing key; the old one is not published any more.</summary>
     public void ReplaceKey() => _key = NewKey();
@@ -152,6 +165,11 @@ public sealed class FakeOidcProvider : IAsyncDisposable
                     ["subject_types_supported"] = new[] { "public" },
                     ["id_token_signing_alg_values_supported"] = new[] { "RS256" },
                 };
+                if (TakesPushedRequests)
+                {
+                    description["pushed_authorization_request_endpoint"] = $"{Authority}par";
+                }
+
                 Describe?.Invoke(description);
                 await http.Response.WriteAsJsonAsync(description);
                 break;
@@ -162,10 +180,29 @@ public sealed class FakeOidcProvider : IAsyncDisposable
             case { } path when path == $"{root}token":
                 await RedeemAsync(http);
                 break;
+            case { } path when path == $"{root}par":
+                await TakePushedAsync(http);
+                break;
             default:
                 http.Response.StatusCode = StatusCodes.Status404NotFound;
                 break;
         }
+    }
+
+    private async Task TakePushedAsync(HttpContext http)
+    {
+        var form = (await http.Request.ReadFormAsync()).ToDictionary(p => p.Key, p => p.Value.ToString());
+        if (form["client_id"] != ClientId || form["client_secret"] != ClientSecret)
+        {
+            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await http.Response.WriteAsJsonAsync(new { error = "invalid_client" });
+            return;
+        }
+
+        var name = $"urn:ietf:params:oauth:request_uri:{Guid.NewGuid():N}";
+        _pushed[name] = form;
+        http.Response.StatusCode = StatusCodes.Status201Created;
+        await http.Response.WriteAsJsonAsync(new { request_uri = name, expires_in = 60 });
     }
 
     private async Task RedeemAsync(HttpContext http)
