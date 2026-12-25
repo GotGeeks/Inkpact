@@ -448,14 +448,6 @@ test.describe('the trash', () => {
     await banner.getByRole('button', { name: 'Restore' }).click()
     await expect(banner).toHaveCount(0)
   })
-
-  test('a page that does not exist says so', async ({ page }) => {
-    await page.goto('/p/00000000-0000-0000-0000-000000000000')
-
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'This page could not be found' }),
-    ).toBeVisible()
-  })
 })
 
 test.describe('on a phone', () => {

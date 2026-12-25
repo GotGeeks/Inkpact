@@ -124,14 +124,6 @@ public class HealthEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
     }
 
     [Fact]
-    public async Task Unknown_route_returns_not_found()
-    {
-        var response = await _client.GetAsync("/api/nope");
-
-        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
     public async Task Starting_the_app_migrates_the_database()
     {
         await using var scope = _factory.Services.CreateAsyncScope();

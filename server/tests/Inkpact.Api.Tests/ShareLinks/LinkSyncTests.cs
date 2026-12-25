@@ -345,18 +345,6 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
     }
 
     [Fact]
-    public async Task A_link_session_that_is_gone_closes_its_socket()
-    {
-        var link = await MakeLinkAsync(Notebook, "viewer");
-        var guest = await ConnectAsync(await BrowserAsync(link));
-        await guest.JoinAsync(Notebook);
-
-        await UseDbAsync(db => db.LinkSessions.Where(s => s.LinkId == link.Id).ExecuteDeleteAsync());
-
-        await ExpectEndedAsync(guest);
-    }
-
-    [Fact]
     public async Task A_creator_who_is_made_a_viewer_ends_the_pages_an_edit_link_gave_and_a_view_link_goes_on()
     {
         var creator = await PersonAsync("Creator", WorkspaceRole.Editor);

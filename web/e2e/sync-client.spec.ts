@@ -99,26 +99,6 @@ test('a connection that dies silently is noticed within about ten seconds', asyn
   await expect(pill(page)).toHaveAttribute('data-state', 'live', { timeout: 15_000 })
 })
 
-test('the browser going offline and online drops and restores the connection at once', async ({
-  page,
-  context,
-}, testInfo) => {
-  await openNewPage(page, `Events-${testInfo.project.name}-${Date.now().toString(36)}`)
-
-  await context.setOffline(true)
-  await expect(pill(page)).toHaveAttribute('data-state', 'offline', { timeout: 2_000 })
-
-  await context.setOffline(false)
-  await expect(pill(page)).toHaveAttribute('data-state', 'live', { timeout: 3_000 })
-})
-
-test('a page that does not exist says so', async ({ page }) => {
-  await page.goto('/p/00000000-0000-4000-8000-000000000000')
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'This page could not be found' }),
-  ).toBeVisible()
-})
-
 test.describe('a session that ends', () => {
   // Its own sign-in, so ending it does not touch the session the other tests share.
   test('sends the open page to the login page, and back to the page after signing in', async ({

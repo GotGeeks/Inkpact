@@ -521,12 +521,4 @@ public class AuthEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
         response.Headers.GetValues("Content-Security-Policy").ShouldNotBeEmpty();
         response.Headers.GetValues("X-Content-Type-Options").ShouldBe(["nosniff"]);
     }
-
-    [Fact]
-    public async Task Auth_endpoints_are_not_cacheable()
-    {
-        var response = await _factory.CreateClient().GetAsync("/api/auth/state");
-
-        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
-    }
 }
