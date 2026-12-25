@@ -440,6 +440,16 @@ export const useTreeStore = defineStore('tree', () => {
     )
   }
 
+  /** Gives a page an icon, or with null takes it away (issue 54). By the rules of a title: the last one wins. */
+  async function setIcon(id: string, icon: string | null) {
+    return change(() =>
+      api<PageChange>('PATCH', `/api/pages/${id}/icon`, {
+        icon,
+        expectedVersion: byId.value.get(id)?.version,
+      }),
+    )
+  }
+
   async function move(id: string, position: Position) {
     const result = await change(() =>
       api<PageChange>('POST', `/api/pages/${id}/move`, {
@@ -696,6 +706,7 @@ export const useTreeStore = defineStore('tree', () => {
     reveal,
     create,
     rename,
+    setIcon,
     move,
     trashPage,
     restore,

@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mountAt } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
+import { useTreeStore } from '../stores/tree'
 import TagView from './TagView.vue'
 
 let wrapper: VueWrapper | null = null
@@ -43,6 +44,18 @@ describe('a tag’s page', () => {
       'Apple',
       'banana',
     ])
+  })
+
+  it('shows the icon of a page that has one (issue 54)', async () => {
+    await open({ Apple: [{ id: 't1', name: 'Fruit' }] })
+
+    const tree = useTreeStore()
+    tree.pages = tree.pages.map((p) => ({ ...p, icon: '🍏' }))
+    await flushPromises()
+
+    expect(wrapper!.get('[data-testid="tag-pages-list"] [data-testid="page-icon"]').text()).toBe(
+      '🍏',
+    )
   })
 
   it('shows a page’s parent, so two pages with one title can be told apart', async () => {

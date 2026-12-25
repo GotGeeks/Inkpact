@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
+import PageIcon from '../components/PageIcon.vue'
 import { useCurrentPageStore } from '../stores/currentPage'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTreeStore } from '../stores/tree'
@@ -163,6 +164,7 @@ const menuItem =
                 :value="notebook.id"
                 :class="menuItem"
               >
+                <PageIcon :icon="notebook.icon" class="me-space-xs" />
                 <span class="min-w-0 flex-1 truncate">{{
                   notebook.title || t('tree.untitled')
                 }}</span>
@@ -227,6 +229,7 @@ const menuItem =
               :to="{ name: 'page', params: { pageId: page.id } }"
               class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
             >
+              <PageIcon :icon="page.icon" />
               <span class="min-w-0 flex-1 truncate">{{ page.title || t('tree.untitled') }}</span>
               <span
                 v-if="placeOf(page)"
@@ -283,6 +286,7 @@ const menuItem =
               :to="{ name: 'page', params: { pageId: page.id } }"
               class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
             >
+              <PageIcon :icon="page.icon" />
               <span
                 class="min-w-0 flex-1 truncate"
                 :class="isDone(page) ? 'text-outline line-through' : ''"

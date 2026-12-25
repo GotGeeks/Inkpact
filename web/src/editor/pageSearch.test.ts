@@ -50,6 +50,15 @@ describe('findPages', () => {
     expect(ids('   ', null, 3)).toEqual(['work', 'plan', 'planb'])
   })
 
+  it('gives the icon of a page that has one (issue 54)', () => {
+    const found = findPages(
+      [{ ...page('a', 'Plan A'), icon: '📅' }, page('b', 'Plan B')],
+      'plan',
+      null,
+    )
+    expect(found.map((choice) => choice.icon)).toEqual(['📅', undefined])
+  })
+
   it('lists at most the limit, 8 by default', () => {
     const many = Array.from({ length: 20 }, (_, i) => page(`p${i}`, `Page ${i}`))
     expect(findPages(many, 'page', null)).toHaveLength(8)

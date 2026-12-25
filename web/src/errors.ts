@@ -156,6 +156,8 @@ export function useErrorMessage() {
         return t('errors.export_unavailable')
       case 'export_busy':
         return t('errors.export_busy')
+      case 'icon_invalid':
+        return t('errors.icon_invalid')
       case 'title_invalid':
         return t('errors.title_invalid')
       case 'parent_invalid':

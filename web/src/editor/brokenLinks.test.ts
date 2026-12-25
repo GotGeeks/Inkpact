@@ -197,3 +197,79 @@ describe('what is not marked', () => {
     expect(marked(editor)).toEqual([])
   })
 })
+
+describe('a link to a page with an icon (issue 54)', () => {
+  function withIcons(
+    content: JSONContent[],
+    icons: Record<string, string>,
+    states: Record<string, LinkTarget> = {},
+  ) {
+    const editor = makeEditor({
+      brokenLinks: {
+        stateOf: (pageId) => states[pageId] ?? 'live',
+        iconOf: (pageId) => icons[pageId],
+        describe: () => 'gone',
+      },
+    })
+    editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content }] })
+    return editor
+  }
+  const icons = (editor: ReturnType<typeof makeEditor>) =>
+    [...editor.view.dom.querySelectorAll('[data-link-icon]')].map((el) => el.textContent)
+
+  it('shows it before the link, for the eye only, and keeps it out of the document', () => {
+    const editor = withIcons([{ type: 'text', text: 'see ' }, link(`/p/${FINE}`, 'plan')], {
+      [FINE]: '📅',
+    })
+
+    expect(icons(editor)).toEqual(['📅'])
+    expect(editor.view.dom.textContent).toBe('see 📅plan')
+    expect(editor.view.dom.querySelector('[data-link-icon]')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    )
+    expect(JSON.stringify(editor.getJSON())).not.toContain('📅')
+    expect(editor.getText()).toBe('see plan')
+  })
+
+  it('shows it once for a link with some bold in it, and for each of two links side by side', () => {
+    const editor = withIcons(
+      [
+        link(`/p/${FINE}`, 'the '),
+        link(`/p/${FINE}`, 'plan', [{ type: 'bold' }]),
+        link(`/p/${GONE}`, 'other'),
+      ],
+      { [FINE]: '📅', [GONE]: '🧭' },
+    )
+
+    expect(icons(editor)).toEqual(['📅', '🧭'])
+  })
+
+  it('shows none for a page without one, a page in the trash or an address elsewhere', () => {
+    const editor = withIcons(
+      [
+        link(`/p/${FINE}`, 'plain'),
+        { type: 'text', text: ' ' },
+        link(`/p/${TRASHED}`, 'old'),
+        { type: 'text', text: ' ' },
+        link('https://example.com/', 'site'),
+      ],
+      { [TRASHED]: '📅' },
+      { [TRASHED]: 'trash' },
+    )
+
+    expect(icons(editor)).toEqual([])
+  })
+
+  it('follows the page when its icon changes or goes', () => {
+    const now: Record<string, string> = { [FINE]: '📅' }
+    const editor = withIcons([link(`/p/${FINE}`, 'plan')], now)
+
+    now[FINE] = '🧭'
+    refreshBrokenLinks(editor.view)
+    expect(icons(editor)).toEqual(['🧭'])
+
+    delete now[FINE]
+    refreshBrokenLinks(editor.view)
+    expect(icons(editor)).toEqual([])
+  })
+})

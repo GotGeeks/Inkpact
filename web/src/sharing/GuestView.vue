@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
+import PageIcon from '../components/PageIcon.vue'
 import LanguageSwitch from '../components/LanguageSwitch.vue'
 import PageEditor from '../editor/PageEditor.vue'
 import NoticeToaster from '../layout/NoticeToaster.vue'
@@ -124,6 +125,7 @@ const context: GuestEditorContext | null = sync
       sync,
       base,
       pageIds: [] as string[],
+      iconOf: (id: string) => tree.value?.pages.find((p) => p.id === id)?.icon,
       openPage: (id: string, newTab: boolean) => {
         const target = { name: 'linkPage', params: { linkId, pageId: id } }
         if (newTab) window.open(router.resolve(target).href, '_blank', 'noopener,noreferrer')
@@ -229,7 +231,7 @@ onBeforeUnmount(() => {
           class="text-headline-xl-mobile focus-visible:outline-2 focus-visible:outline-primary md:text-headline-xl"
           data-testid="guest-title"
         >
-          {{ page.title || t('tree.untitled') }}
+          <PageIcon :icon="page.icon" class="me-space-xs" />{{ page.title || t('tree.untitled') }}
         </h1>
         <div class="flex min-h-11 items-center justify-between gap-space-md md:min-h-9">
           <p class="text-body-sm text-on-surface-variant" data-testid="guest-role">

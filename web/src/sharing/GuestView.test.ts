@@ -283,6 +283,25 @@ describe('The guest view', () => {
     )
   })
 
+  it('shows the icons of the pages in the link: at the title, in the list and before a link in the text', async () => {
+    hub.store(ROOT, linkTo(CHILD, 'the dairy'))
+    const pages = notebook.pages.map((item) => ({
+      ...item,
+      ...(item.id === ROOT ? { icon: '🛒' } : item.id === CHILD ? { icon: '🥛' } : {}),
+    }))
+    await show(`/s/${LINK}/${ROOT}`, [treeRoute(answer(200, { ...notebook, pages }))])
+
+    expect(wrapper!.get('[data-testid="guest-title"] [data-testid="page-icon"]').text()).toBe('🛒')
+    expect(
+      wrapper!
+        .findAll('[data-testid="guest-tree-page"]')
+        .map((item) => item.find('[data-testid="page-icon"]').exists()),
+    ).toEqual([true, true, false])
+    await vi.waitFor(() =>
+      expect(root()?.querySelector('[data-link-icon]')?.textContent).toBe('🥛'),
+    )
+  })
+
   it('looks for a page a link points to that was made after the link was read, once', async () => {
     hub.store(ROOT, linkTo(NEW, 'Bread'))
     const later: GuestTree = { ...notebook, pages: [...notebook.pages, page(NEW, ROOT, 'Bread')] }

@@ -5,6 +5,8 @@ export interface PageChoice {
   id: string
   /** The title, empty for a page without one: the menu says "Untitled". */
   title: string
+  /** The page's emoji, if it has one. */
+  icon?: string
   /** The title of the page it is in, to tell two pages with one title apart; null at the top level. */
   parentTitle: string | null
 }
@@ -37,6 +39,7 @@ function indexOf(pages: readonly PageNode[]): Indexed[] {
       choice: {
         id: page.id,
         title: page.title,
+        ...(page.icon ? { icon: page.icon } : {}),
         parentTitle: page.parentId === null ? null : (titles.get(page.parentId) ?? null),
       },
       folded: fold(page.title),

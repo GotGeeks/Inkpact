@@ -94,6 +94,16 @@ describe('SharedWithMe', () => {
     expect(links[1]!.attributes('aria-current')).toBe('page')
   })
 
+  it('shows the page’s icon in place of the sign of a page (issue 54)', async () => {
+    await section([item({ icon: '📅' }), item({ shareId: 's2', pageId: 'Plans', title: 'Plans' })])
+
+    const [first, second] = wrapper!.findAll('a')
+    expect(first!.get('[data-testid="page-icon"]').text()).toBe('📅')
+    expect(first!.find('svg').exists()).toBe(false)
+    expect(second!.find('[data-testid="page-icon"]').exists()).toBe(false)
+    expect(second!.find('svg').exists()).toBe(true)
+  })
+
   it('says “Untitled” for a page with no title, and in Dutch for a Dutch reader', async () => {
     await section([item({ title: '' })], { locale: 'nl' })
 

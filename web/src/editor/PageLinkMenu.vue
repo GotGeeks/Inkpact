@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppIcon from '../components/AppIcon.vue'
+import PageIcon from '../components/PageIcon.vue'
 import { PAGE_MENU_LISTBOX_ID, pageOptionId, type PageMenuState } from './pageLinkExtension'
 import { sharedTitles } from './pageSearch'
 import { useChosenInView, useMenuPlacement } from './useMenuPlacement'
@@ -77,7 +77,7 @@ useChosenInView(menu, () => {
         @mousemove="state.point(index)"
         @click="state.choose(item)"
       >
-        <AppIcon name="page" class="size-5 shrink-0" />
+        <PageIcon :icon="item.icon" fallback />
         <span class="flex min-w-0 flex-col">
           <span class="truncate text-body-sm">{{ item.title || t('tree.untitled') }}</span>
           <span

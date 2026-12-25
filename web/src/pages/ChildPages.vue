@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import PageIcon from '../components/PageIcon.vue'
 import { useTreeStore } from '../stores/tree'
 import ReminderMark from '../todos/ReminderMark.vue'
 import TodoCheckbox from '../todos/TodoCheckbox.vue'
@@ -50,6 +51,7 @@ const dues = computed(() => new Map(children.value.map((child) => [child.id, due
           :to="{ name: 'page', params: { pageId: child.id } }"
           class="flex min-h-11 min-w-0 flex-1 items-center gap-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
         >
+          <PageIcon :icon="child.icon" />
           <span
             class="min-w-0 flex-1 truncate"
             :class="isDone(child) ? 'text-outline line-through' : ''"

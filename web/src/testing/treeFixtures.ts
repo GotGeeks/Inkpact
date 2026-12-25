@@ -519,6 +519,13 @@ export function fakeTree(
         version: 1,
         updatedAt: '',
       }
+    // An icon (issue 54) is in the tree from now on, as the server's own tree has it.
+    if (path.endsWith('/icon')) {
+      const icon = body.icon === null ? undefined : String(body.icon)
+      const next = { ...page, icon, version: page.version + 1 }
+      pages = pages.map((p) => (p.id === page.id ? next : p))
+      return jsonResponse(200, { page: next, conflict: false })
+    }
     // A change to the to-do fields (run 2.5) answers them as the server would, and leaves the version.
     const todo = path.endsWith('/todo')
     const change: PageChange = {

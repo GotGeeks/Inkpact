@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { chooseLanguage, closeDrawer, openSidebar, openUserMenu, rowFor } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
-import { generateJex, generateLargeJex, generateLinkedJex } from './jex'
+import { generateJex, generateLargeJex, generateLinkedJex, NOTEBOOK_ICON } from './jex'
 
 const editorBody = (page: Page) => page.getByTestId('editor').locator('.ProseMirror')
 
@@ -67,6 +67,8 @@ test('a Joplin export is imported and reported, and its notes open with their pi
   // The sidebar has heard of the pages the server made.
   await openSidebar(page)
   await expect(rowFor(page, jex.titles.notebook)).toBeVisible()
+  // With the icon the notebook had in Joplin (issue 54).
+  await expect(rowFor(page, jex.titles.notebook).getByTestId('page-icon')).toHaveText(NOTEBOOK_ICON)
   await closeDrawer(page)
 
   // The clipping links to its page, and what is in it is there, without the picture that did not come across.

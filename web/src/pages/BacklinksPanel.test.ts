@@ -51,6 +51,21 @@ describe('the backlinks of a page', () => {
     )
   })
 
+  it('shows the icon of a page that has one (issue 54)', async () => {
+    await open({
+      pages: outline(['Target', 'Source']).map((p) =>
+        p.id === 'Source' ? { ...p, icon: '📅' } : p,
+      ),
+      backlinks: {
+        Target: { items: [{ id: 'Source', title: 'Source', parentTitle: null }], more: false },
+      },
+    })
+    await useTreeStore().init()
+    await flushPromises()
+
+    expect(wrapper!.get('li [data-testid="page-icon"]').text()).toBe('📅')
+  })
+
   it('says one page in the singular, and Dutch words in Dutch', async () => {
     await open(
       {

@@ -113,6 +113,18 @@ describe('the link picker', () => {
     expect(labels()).toEqual(['Work', 'Home', 'Plan In Work', 'Plan In Home', 'Café ideas'])
   })
 
+  it('shows the icon of a page that has one, and the sign of a page for the others (issue 54)', async () => {
+    const tree = useTreeStore()
+    tree.pages = tree.pages.map((p) => (p.id === ID_WORK ? { ...p, icon: '💼' } : p))
+    await mountPicker()
+
+    const [work, home] = options()
+    expect(work!.querySelector('[data-testid="page-icon"]')?.textContent).toBe('💼')
+    expect(work!.querySelector('svg')).toBeNull()
+    expect(home!.querySelector('[data-testid="page-icon"]')).toBeNull()
+    expect(home!.querySelector('svg')).not.toBeNull()
+  })
+
   it('filters by what is typed, ignoring case and accents', async () => {
     await mountPicker()
 

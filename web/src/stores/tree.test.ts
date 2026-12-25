@@ -284,6 +284,20 @@ describe('tree store: changing', () => {
     ])
   })
 
+  it('sets an icon and takes it away, with the version it last saw', async () => {
+    const { server, tree } = await started()
+
+    await tree.setIcon('A1', '📅')
+    expect(tree.byId.get('A1')?.icon).toBe('📅')
+    await tree.setIcon('A1', null)
+    expect(tree.byId.get('A1')?.icon).toBeUndefined()
+
+    expect(server.writes()).toEqual([
+      { method: 'PATCH', path: '/api/pages/A1/icon', body: { icon: '📅', expectedVersion: 1 } },
+      { method: 'PATCH', path: '/api/pages/A1/icon', body: { icon: null, expectedVersion: 2 } },
+    ])
+  })
+
   it('moves with a position and the version, and opens the new parent', async () => {
     const { server, tree } = await started()
 

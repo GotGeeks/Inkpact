@@ -341,6 +341,7 @@ const brokenLinks: BrokenLinksOptions = guest
         void guest.lookFor?.(pageId)
         return 'unavailable'
       },
+      iconOf: (pageId) => guest.iconOf?.(pageId),
     }
   : content.brokenLinks
 

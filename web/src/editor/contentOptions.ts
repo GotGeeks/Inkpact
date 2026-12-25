@@ -31,6 +31,7 @@ export function useContentOptions() {
 
   const brokenLinks: BrokenLinksOptions = {
     stateOf: linkTarget,
+    iconOf: (pageId) => tree.byId.get(pageId)?.icon,
     describe: (state) =>
       state === 'trash' ? t('editor.link.inTrash') : t('editor.link.unavailable'),
   }

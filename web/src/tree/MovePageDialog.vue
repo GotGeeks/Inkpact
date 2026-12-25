@@ -9,6 +9,7 @@ import {
 } from 'reka-ui'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PageIcon from '../components/PageIcon.vue'
 import { useTreeStore } from '../stores/tree'
 import { isNoMove, moveTargets } from './treeModel'
 
@@ -80,9 +81,10 @@ const option =
           <li v-for="row in targets" :key="row.page.id">
             <button
               type="button"
-              :class="[option, indentClass(row.level)]"
+              :class="[option, 'gap-space-sm', indentClass(row.level)]"
               @click="moveTo(row.page.id)"
             >
+              <PageIcon :icon="row.page.icon" />
               <span
                 class="truncate"
                 :class="row.page.title ? '' : 'text-on-surface-variant italic'"

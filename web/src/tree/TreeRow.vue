@@ -9,6 +9,7 @@ import {
 import { nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import PageIcon from '../components/PageIcon.vue'
 import { isDone } from '../todos/todo'
 import type { Row, DropZone } from './treeModel'
 
@@ -43,6 +44,7 @@ const emit = defineEmits<{
   'menu-move': []
   'menu-favorite': []
   'menu-todo': []
+  'menu-icon': []
   'menu-share': []
   'menu-trash': []
 }>()
@@ -171,6 +173,7 @@ function cancel() {
         :class="selected ? '' : 'text-on-surface-variant'"
         data-testid="todo-state"
       />
+      <PageIcon :icon="row.page.icon" />
       <span
         class="min-w-0 flex-1 truncate"
         :class="[
@@ -214,6 +217,9 @@ function cancel() {
         >
           <DropdownMenuItem :class="menuItem" @select="emit('menu-rename')">{{
             t('tree.rename')
+          }}</DropdownMenuItem>
+          <DropdownMenuItem :class="menuItem" @select="emit('menu-icon')">{{
+            t('icon.menu')
           }}</DropdownMenuItem>
           <DropdownMenuItem :class="menuItem" @select="emit('menu-add-subpage')">{{
             t('tree.addSubpage')

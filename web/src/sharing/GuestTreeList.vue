@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PageIcon from '../components/PageIcon.vue'
 import type { GuestPage } from './guest'
 import GuestTreeList from './GuestTreeList.vue'
 
@@ -23,10 +24,11 @@ const hasChildren = (id: string) => props.pages.some((page) => page.parentId ===
       <RouterLink
         :to="{ name: 'linkPage', params: { linkId, pageId: page.id } }"
         :aria-current="page.id === currentId ? 'page' : undefined"
-        class="flex min-h-11 items-center rounded px-space-sm text-body-sm text-on-surface hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-surface-container-high aria-[current=page]:font-semibold md:min-h-8"
+        class="flex min-h-11 items-center gap-space-sm rounded px-space-sm text-body-sm text-on-surface hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-surface-container-high aria-[current=page]:font-semibold md:min-h-8"
         data-testid="guest-tree-page"
       >
-        {{ page.title || t('tree.untitled') }}
+        <PageIcon :icon="page.icon" />
+        <span class="min-w-0">{{ page.title || t('tree.untitled') }}</span>
       </RouterLink>
       <GuestTreeList
         v-if="hasChildren(page.id)"

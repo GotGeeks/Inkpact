@@ -11,6 +11,8 @@ export type LinkTarget = 'live' | 'trash' | 'unavailable'
 export interface BrokenLinksOptions {
   /** What a page of the app is now. Without it no link is marked. */
   stateOf?: (pageId: string) => LinkTarget
+  /** The emoji of a page that is there, shown before a link to it (issue 54). */
+  iconOf?: (pageId: string) => string | undefined
   /** The reason in words, for the title and for a screen reader. */
   describe?: (state: Exclude<LinkTarget, 'live'>) => string
 }
@@ -31,14 +33,24 @@ function screenReaderNote(text: string): HTMLElement {
   return note
 }
 
-/** The decorations of the broken links in `from`..`to` of the document. */
+/** The icon of the page a link goes to, before the link. Decoration: the link's own text says where it goes. */
+function linkIcon(icon: string): HTMLElement {
+  const element = document.createElement('span')
+  element.className = 'me-space-xs select-none'
+  element.setAttribute('aria-hidden', 'true')
+  element.setAttribute('data-link-icon', '')
+  element.textContent = icon
+  return element
+}
+
+/** The decorations of the links in `from`..`to` of the document. */
 function scan(
   doc: ProseMirrorNode,
   from: number,
   to: number,
   options: BrokenLinksOptions,
 ): Decoration[] {
-  const { stateOf, describe } = options
+  const { stateOf, iconOf, describe } = options
   if (!stateOf) return []
 
   const found: Decoration[] = []
@@ -47,8 +59,19 @@ function scan(
     const href = node.marks.find((mark) => mark.type.name === 'link')?.attrs.href as unknown
     const pageId = typeof href === 'string' ? pageIdOfLink(href) : null
     if (!pageId) return
+    const sameLink = (other: ProseMirrorNode | null | undefined) =>
+      !!other?.marks.some((mark) => mark.type.name === 'link' && mark.attrs.href === href)
     const state = stateOf(pageId)
-    if (state === 'live') return
+    if (state === 'live') {
+      const icon = iconOf?.(pageId)
+      // Once, before the first piece of the link.
+      if (icon && !(index > 0 && sameLink(parent?.maybeChild(index - 1)))) {
+        found.push(
+          Decoration.widget(pos, () => linkIcon(icon), { side: -1, key: `icon-${icon}-${pageId}` }),
+        )
+      }
+      return
+    }
 
     const reason = describe?.(state) ?? ''
     found.push(
@@ -59,11 +82,7 @@ function scan(
       }),
     )
     // Said once, after the last piece of the link (a link with some bold in it is several text nodes).
-    const next = parent?.maybeChild(index + 1)
-    const continues = next?.marks.some(
-      (mark) => mark.type.name === 'link' && mark.attrs.href === href,
-    )
-    if (reason && !continues) {
+    if (reason && !sameLink(parent?.maybeChild(index + 1))) {
       found.push(
         Decoration.widget(pos + node.nodeSize, () => screenReaderNote(reason), {
           side: 1,
@@ -118,6 +137,9 @@ function decorationsAfter(
  * Only a decoration: nothing is written into the document, so the link is whole again the moment the page is restored, and
  * a client that cannot see the page (another workspace) does not change what the others see. The page is looked up when the
  * document changes and when `refreshBrokenLinks` says the pages did.
+ *
+ * A link to a page that is there shows that page's icon before it (issue 54), a decoration for the same reasons: a page's icon is
+ * the page's, and changes in every link at once.
  */
 export const BrokenLinks = Extension.create<BrokenLinksOptions>({
   name: 'brokenLinks',

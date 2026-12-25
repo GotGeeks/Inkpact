@@ -6,6 +6,7 @@ import { jsonResponse, mountAt } from '../testing/helpers'
 import { registerLinkShortcut } from '../editor/linkShortcutRegistry'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import { useNotificationsStore } from '../stores/notifications'
+import { useTreeStore } from '../stores/tree'
 import type { SearchHit, SearchResponse, SearchSegment } from './types'
 
 const pages = outline(['Notebook', '  Weekly meeting', 'Ideas'])
@@ -757,6 +758,19 @@ describe('searching as you type', () => {
     expect(document.body.querySelector('[data-testid="search-snippet"]')!.textContent).toContain(
       'We had a meeting about it.',
     )
+  })
+
+  it('shows the icon of a page that has one (issue 54)', async () => {
+    await shell(() => answer(meeting, hit('Ideas', plain('Ideas'))))
+    const tree = useTreeStore()
+    tree.pages = tree.pages.map((p) => (p.id === 'Ideas' ? { ...p, icon: '💡' } : p))
+    await openByShortcut()
+
+    await typeAndSearch('meeting')
+
+    expect(
+      options().map((o) => o.querySelector('[data-testid="page-icon"]')?.textContent ?? null),
+    ).toEqual([null, '💡'])
   })
 
   it('never turns what a page holds into markup', async () => {
