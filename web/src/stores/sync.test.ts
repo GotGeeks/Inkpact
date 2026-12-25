@@ -48,6 +48,7 @@ describe('the sync store', () => {
       readOnly: false,
       unsent: false,
       firstSyncBytes: expect.any(Number),
+      hasContent: false,
     })
     sync.destroy()
   })

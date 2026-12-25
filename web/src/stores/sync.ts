@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type * as Y from 'yjs'
 import { ApiError, api } from '../api'
+import { holdsContent } from '../editor/firstParagraph'
 import { isOfflineIdentityEvent, readOfflineIdentity } from '../offline/identity'
 import type { OfflineDocument } from '../offline/offlineDocument'
 import type { CachedRecovery } from '../offline/types'
@@ -29,6 +30,8 @@ export interface PageSync {
   unsent: boolean
   /** About how large the page is, from its first Sync (see <code>PageHandle.firstSyncBytes</code>). */
   firstSyncBytes: number
+  /** Something of the page is in this tab, in step with the server or not (`holdsContent`). */
+  hasContent: boolean
 }
 
 function without(pages: Record<string, PageSync>, pageId: string): Record<string, PageSync> {
@@ -105,6 +108,7 @@ export const useSyncStore = defineStore('sync', () => {
       readOnly: handle.readOnly,
       unsent: handle.unconfirmed,
       firstSyncBytes: handle.firstSyncBytes,
+      hasContent: holdsContent(handle.doc),
     }
   }
 
@@ -430,12 +434,14 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Whether the page's content is here: it was in step with the server in this tab, or it was saved on this device after
-   * that. If not, there is nothing of the page to call saved.
+   * Whether the page's content is here: something of it is in this tab, or it is empty and that is known, as it is in step
+   * with the server or was saved on this device after that. If not, there is nothing of the page to call saved.
    */
   function hasContent(pageId: string) {
+    const page = pages.value[pageId]
     return (
-      pages.value[pageId]?.state === 'synced' ||
+      page?.state === 'synced' ||
+      page?.hasContent === true ||
       documents.value.get(pageId)?.metadata.ready === true
     )
   }

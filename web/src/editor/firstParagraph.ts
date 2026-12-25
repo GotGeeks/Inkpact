@@ -38,3 +38,13 @@ export function firstParagraphUpdate(): Uint8Array {
 export function applyFirstParagraph(doc: Y.Doc) {
   Y.applyUpdate(doc, firstParagraphUpdate())
 }
+
+/**
+ * Whether a document holds more than that first paragraph, which every client gives it by itself: something that came from
+ * the server or from this device, or that the person typed. Also when it was deleted since.
+ */
+export function holdsContent(doc: Y.Doc): boolean {
+  for (const client of doc.store.clients.keys())
+    if (client !== FIRST_PARAGRAPH_CLIENT_ID) return true
+  return false
+}

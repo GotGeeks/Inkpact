@@ -1,6 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as Y from 'yjs'
 import { createAppI18n } from '../i18n'
 import { OfflineDocument } from '../offline/offlineDocument'
 import type { CachedPage, OfflineRepository } from '../offline/types'
@@ -30,7 +31,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function show(ready: boolean) {
+/** What this device kept of the page, all of which the server has. */
+function snapshotWith(text: string) {
+  const doc = new Y.Doc()
+  doc.getText('text').insert(0, text)
+  return { writerId: 'old', update: Y.encodeStateAsUpdate(doc), unconfirmed: 0 }
+}
+
+async function show(ready: boolean, text = '') {
   const metadata: CachedPage = {
     userId: 'user',
     workspaceId: 'workspace',
@@ -43,7 +51,7 @@ async function show(ready: boolean) {
     lastOpened: 1,
   }
   const repository = {
-    readSnapshots: async () => [],
+    readSnapshots: async () => (text ? [snapshotWith(text)] : []),
     saveSnapshot: async () => {},
   } as unknown as OfflineRepository
   const document = await OfflineDocument.open(
@@ -74,6 +82,14 @@ describe('SyncStatus, of a page with a copy on this device', () => {
 
     expect(status.text()).toBe('Offline · not loaded')
     expect(status.attributes('data-local')).toBe('unavailable')
+  })
+
+  it('does not say that a page is not loaded when its text is here', async () => {
+    hub.refusing = true
+    const status = await show(false, 'Milk')
+
+    expect(status.text()).toBe('Offline · saved on this device')
+    expect(status.attributes('data-local')).toBe('saved')
   })
 
   it('does not say that while it waits for the page the first time either, and does once it is there', async () => {

@@ -108,14 +108,22 @@ watch(
   },
 )
 /**
+ * There is something to show: the content, or a page that is known to be empty. The page may be out of step with the server
+ * and still have text, also text that is nowhere else: someone typed without a connection, left the page and came back.
+ */
+const contentHere = computed(
+  () =>
+    everSynced.value || info.value?.hasContent === true || props.document?.metadata.ready === true,
+)
+/**
  * The connection failed before the content came (a proxy that stops WebSockets, say): the editor is empty then, and the page
  * is not. It stays during the next tries, until the content is there. A guest's own view says it when the link cannot connect.
  */
 const notLoaded = ref(false)
 watch(
-  [everSynced, () => sync.connection],
-  ([ever, connection]) => {
-    if (ever) notLoaded.value = false
+  [contentHere, () => sync.connection],
+  ([here, connection]) => {
+    if (here) notLoaded.value = false
     else if (connection === 'offline' && !guest) notLoaded.value = true
   },
   { immediate: true },
