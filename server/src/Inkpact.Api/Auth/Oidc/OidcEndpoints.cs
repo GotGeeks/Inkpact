@@ -147,7 +147,9 @@ public static class OidcEndpoints
 
     /// <summary>
     /// Lets the handler prepare the flow (its cookies and the address) and answers the address instead of redirecting. A
-    /// provider that cannot be reached, or whose description is not one, is <c>503 oidc_unavailable</c>.
+    /// provider that cannot be reached, or whose description is not one, is <c>503 oidc_unavailable</c>. One that refuses the
+    /// request (some take it from the server first, with the client secret) is <c>503 oidc_failed</c>: trying again later does
+    /// not help then, and that text sends people to the log.
     /// </summary>
     internal static async Task<IResult> StartAsync(HttpContext http, OidcFlow flow, string? prompt = null)
     {
@@ -164,8 +166,9 @@ public static class OidcEndpoints
         }
         catch (Exception exception) when (!http.RequestAborted.IsCancellationRequested)
         {
-            OidcSetup.Logger(http).LogWarning("The identity provider cannot be used: {Reason}", OidcFailure.Of(exception, started: true).Reason);
-            return Unavailable(response);
+            var failure = OidcFailure.Of(exception, started: true);
+            OidcSetup.Logger(http).LogWarning("The identity provider cannot be used: {Reason}", failure.Reason);
+            return NotStarted(response, failure.IsRefusalOfProvider ? OidcCodes.Failed : OidcCodes.Unavailable);
         }
 
         var address = response.Headers.Location.ToString();
@@ -174,16 +177,16 @@ public static class OidcEndpoints
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || !OidcOptions.IsAllowed(uri))
         {
             OidcSetup.Logger(http).LogWarning("The identity provider cannot be used: {Reason}", "address_not_https");
-            return Unavailable(response);
+            return NotStarted(response, OidcCodes.Unavailable);
         }
 
         return Results.Ok(new OidcStart(address));
     }
 
-    private static IResult Unavailable(HttpResponse response)
+    private static IResult NotStarted(HttpResponse response, string code)
     {
         // The cookies of a flow that never started.
         response.Headers.Remove("Set-Cookie");
-        return ApiResults.Error(StatusCodes.Status503ServiceUnavailable, OidcCodes.Unavailable);
+        return ApiResults.Error(StatusCodes.Status503ServiceUnavailable, code);
     }
 }

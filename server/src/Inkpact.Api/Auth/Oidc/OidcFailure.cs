@@ -11,6 +11,16 @@ internal readonly record struct OidcFailure(string Code, string Reason)
 {
     public const string BrowserUnknown = "browser_unknown";
 
+    private const string ProviderError = "provider_error ";
+
+    /// <summary>
+    /// The provider was there and refused what it was asked, such as for a wrong client secret: trying again later does not
+    /// help. The two errors it has for "not now" are left out.
+    /// </summary>
+    public bool IsRefusalOfProvider =>
+        Reason.StartsWith(ProviderError, StringComparison.Ordinal)
+        && Reason is not (ProviderError + "server_error" or ProviderError + "temporarily_unavailable");
+
     /// <summary>What a provider may answer by the standards (RFC 6749, OpenID Connect Core). Any other is logged as "other".</summary>
     private static readonly HashSet<string> KnownErrors =
     [
@@ -33,7 +43,7 @@ internal readonly record struct OidcFailure(string Code, string Reason)
                 case OidcRefusedException refused:
                     return new(refused.Code, refused.Reason);
                 case OpenIdConnectProtocolException when current.Data["error"] is string error:
-                    return new(OidcCodes.Failed, $"provider_error {(KnownErrors.Contains(error) ? error : "other")}");
+                    return new(OidcCodes.Failed, ProviderError + (KnownErrors.Contains(error) ? error : "other"));
                 case OpenIdConnectProtocolInvalidNonceException:
                     return new(OidcCodes.Failed, "nonce_invalid");
                 case OpenIdConnectProtocolException:
@@ -53,7 +63,8 @@ internal readonly record struct OidcFailure(string Code, string Reason)
                 case SecurityTokenException:
                     return new(OidcCodes.Failed, "token_invalid");
                 case HttpRequestException request:
-                    return new(OidcCodes.Unavailable, $"provider_unreachable {request.HttpRequestError}");
+                    // With the status a proxy answered for it, or else the kind of network error.
+                    return new(OidcCodes.Unavailable, $"provider_unreachable {(request.StatusCode is { } status ? $"{(int)status}" : $"{request.HttpRequestError}")}");
                 case OperationCanceledException or TimeoutException:
                     return new(OidcCodes.Unavailable, "provider_timeout");
             }

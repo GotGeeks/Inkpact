@@ -274,6 +274,135 @@ public class OidcAnswerTests(PostgresFixture postgres) : OidcTestBase(postgres)
         (await browser.LoginAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
+    [Theory]
+    [InlineData(404)]
+    [InlineData(502)]
+    [InlineData(503)]
+    [InlineData(504)]
+    public async Task A_proxy_that_answers_for_a_provider_that_is_off_is_logged_as_unreachable(int status)
+    {
+        // Traefik answers 404 for a container that was stopped, and other proxies one of the others (run 2.10b).
+        await OwnerAsync();
+        Provider.Intercept = async http =>
+        {
+            http.Response.StatusCode = status;
+            await http.Response.WriteAsync("404 page not found");
+            return true;
+        };
+
+        var response = await Browser().PostJsonAsync("/api/auth/oidc/start");
+
+        (await response.ReadErrorAsync()).Code.ShouldBe("oidc_unavailable");
+        LogLines().ShouldHaveSingleItem().ShouldBe($"The identity provider cannot be used: provider_unreachable {status}");
+    }
+
+    [Theory]
+    [InlineData(".well-known/openid-configuration")]
+    [InlineData("jwks")]
+    public async Task One_answer_that_the_provider_is_busy_does_not_stop_a_sign_in(string address)
+    {
+        await OwnerAsync();
+        var asked = 0;
+        Provider.Intercept = http =>
+        {
+            if (!http.Request.Path.Value!.EndsWith(address, StringComparison.Ordinal) || Interlocked.Increment(ref asked) > 1)
+            {
+                return Task.FromResult(false);
+            }
+
+            http.Response.StatusCode = 503;
+            return Task.FromResult(true);
+        };
+
+        (await Browser().PostJsonAsync("/api/auth/oidc/start")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        asked.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_provider_that_goes_off_after_its_description_was_read_is_unreachable_too()
+    {
+        Provider.TakesPushedRequests = true;
+        await LinkedAndSignedOutAsync();
+        Provider.Intercept = http =>
+        {
+            http.Response.StatusCode = 404;
+            return Task.FromResult(true);
+        };
+
+        var response = await Browser().PostJsonAsync("/api/auth/oidc/start");
+
+        (await response.ReadErrorAsync()).Code.ShouldBe("oidc_unavailable");
+        LogLines().ShouldHaveSingleItem().ShouldBe("The identity provider cannot be used: provider_unreachable 404");
+    }
+
+    [Theory]
+    [InlineData("invalid_client")]
+    [InlineData("invalid_request")]
+    public async Task A_provider_that_refuses_the_client_before_the_browser_goes_there_is_not_said_to_be_away(string error)
+    {
+        // Authelia and Keycloak take the request from the server first, with the client secret. Keycloak calls a wrong one
+        // an invalid request.
+        Provider.TakesPushedRequests = true;
+        Provider.Intercept = async http =>
+        {
+            if (!http.Request.Path.Value!.EndsWith("/par", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            http.Response.StatusCode = error == "invalid_client" ? 401 : 400;
+            await http.Response.WriteAsJsonAsync(new { error, error_description = "Words of the provider" });
+            return true;
+        };
+        await OwnerAsync();
+
+        var browser = Browser();
+        var response = await browser.PostJsonAsync("/api/auth/oidc/start");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await response.ReadErrorAsync()).Code.ShouldBe("oidc_failed");
+        response.SetCookies().ShouldBeEmpty();
+        LogLines().ShouldHaveSingleItem().ShouldBe($"The identity provider cannot be used: provider_error {error}");
+        (await browser.LoginAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Theory]
+    [InlineData("server_error", 500)]
+    [InlineData("temporarily_unavailable", 400)]
+    public async Task A_provider_that_says_it_does_not_work_now_is_unavailable(string error, int status)
+    {
+        Provider.TakesPushedRequests = true;
+        Provider.Intercept = async http =>
+        {
+            if (!http.Request.Path.Value!.EndsWith("/par", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            http.Response.StatusCode = status;
+            await http.Response.WriteAsJsonAsync(new { error });
+            return true;
+        };
+        await OwnerAsync();
+
+        var response = await Browser().PostJsonAsync("/api/auth/oidc/start");
+
+        (await response.ReadErrorAsync()).Code.ShouldBe("oidc_unavailable");
+        LogLines().ShouldHaveSingleItem().ShouldBe($"The identity provider cannot be used: provider_error {error}");
+    }
+
+    [Fact]
+    public async Task Someone_signs_in_at_a_provider_that_takes_the_request_from_the_server()
+    {
+        Provider.TakesPushedRequests = true;
+        var browser = await LinkedAndSignedOutAsync();
+
+        (await LoginAsync(browser)).ShouldBe("/login");
+
+        (await browser.GetStateAsync()).User.ShouldNotBeNull();
+    }
+
     [Fact]
     public async Task It_works_again_once_the_provider_is_back()
     {
