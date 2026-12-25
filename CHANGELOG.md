@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.0](https://github.com/GotGeeks/Inkpact/compare/v0.16.0...v0.17.0) (2026-12-25)
+
+
+### Features
+
+* **server:** a threat model, and no session keys in a backup (2.10) ([#348](https://github.com/GotGeeks/Inkpact/issues/348)) ([03e8d8b](https://github.com/GotGeeks/Inkpact/commit/03e8d8bc7dad23ed2b1ce8a631b7f38c9c33111d))
+* **server:** change your address, and reminders by mail (2.10) ([#345](https://github.com/GotGeeks/Inkpact/issues/345)) ([281d8f6](https://github.com/GotGeeks/Inkpact/commit/281d8f628bb4140aba3ace4a6448653f91a82e71))
+* **server:** delete a workspace for good or hand it over (2.9c) ([#337](https://github.com/GotGeeks/Inkpact/issues/337)) ([3338c93](https://github.com/GotGeeks/Inkpact/commit/3338c939bb3a56713648c0baf4efaefa0247a4d5))
+* **server:** delete an account for good (2.9c) ([#339](https://github.com/GotGeeks/Inkpact/issues/339)) ([ef68279](https://github.com/GotGeeks/Inkpact/commit/ef682790cde0e116e1e3f462333ee7e5f6e1933f))
+* **server:** limit files per person and exports at once (2.9c) ([#340](https://github.com/GotGeeks/Inkpact/issues/340)) ([4919d24](https://github.com/GotGeeks/Inkpact/commit/4919d24bf01cb9c85682606266652e1519c24d80))
+* **server:** metrics for your own prometheus (2.10) ([#347](https://github.com/GotGeeks/Inkpact/issues/347)) ([d9f89d1](https://github.com/GotGeeks/Inkpact/commit/d9f89d1f7a883321f22e9c2c357311fae8001e2a))
+* **server:** send mail and reset a forgotten password (2.10) ([#344](https://github.com/GotGeeks/Inkpact/issues/344)) ([a6dfb92](https://github.com/GotGeeks/Inkpact/commit/a6dfb92ac282b38c40dd89df995e3a258c1bdd08))
+* **web:** delete workspaces and accounts, and limit files (2.9c) ([#341](https://github.com/GotGeeks/Inkpact/issues/341)) ([6478190](https://github.com/GotGeeks/Inkpact/commit/6478190ba920f3983c1cd34db5e28bfcc2d2dd69))
+* **web:** reset a password, change your address, reminders by mail (2.10) ([#346](https://github.com/GotGeeks/Inkpact/issues/346)) ([35461e4](https://github.com/GotGeeks/Inkpact/commit/35461e486aeb1307af56b42461d4fdfd7bed98b8))
+
 ## [0.16.0](https://github.com/GotGeeks/Inkpact/compare/v0.15.0...v0.16.0) (2026-12-24)
 
 
