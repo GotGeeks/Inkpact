@@ -7,6 +7,14 @@ const { t } = useI18n()
 const sync = useSyncStore()
 const props = defineProps<{ pageId?: string }>()
 const local = computed(() => (props.pageId ? sync.localStatus(props.pageId) : null))
+/** Kept on this device, as a page: a page that never came from the server has nothing here yet. */
+const saved = computed(
+  () =>
+    !!local.value &&
+    !local.value.pending &&
+    !local.value.error &&
+    (!props.pageId || sync.hasContent(props.pageId)),
+)
 const pageUnsent = computed(() => (props.pageId ? !!sync.pages[props.pageId]?.unsent : sync.unsent))
 
 // Written out, so the lint rule that finds unused translations can see the keys.
@@ -17,7 +25,8 @@ const label = computed(() => {
     case 'offline':
       if (local.value?.error) return t('offline.notSaved')
       if (local.value?.pending) return t('offline.saving')
-      if (local.value) return pageUnsent.value ? t('offline.savedUnsynced') : t('offline.saved')
+      if (local.value && pageUnsent.value) return t('offline.savedUnsynced')
+      if (local.value) return saved.value ? t('offline.saved') : t('offline.notLoaded')
       return t('sync.status.offline')
     default:
       return t('sync.status.connecting')
@@ -33,7 +42,7 @@ const dot = computed(() => (sync.display === 'live' ? 'bg-sync-active' : 'bg-syn
     :data-state="sync.display"
     :data-unsent="sync.unsent"
     :data-local="
-      local?.error ? 'error' : local?.pending ? 'saving' : local ? 'saved' : 'unavailable'
+      local?.error ? 'error' : local?.pending ? 'saving' : saved ? 'saved' : 'unavailable'
     "
     class="inline-flex min-w-0 items-center gap-space-sm rounded-full border border-border-subtle bg-surface-subtle px-space-md py-space-xs text-label-xs text-on-surface-variant"
   >
@@ -46,7 +55,7 @@ const dot = computed(() => (sync.display === 'live' ? 'bg-sync-active' : 'bg-syn
       <span v-else-if="sync.display !== 'offline' && local?.error">{{
         t('offline.notSaved')
       }}</span>
-      <span v-else-if="sync.display !== 'offline' && local">{{ t('offline.savedHere') }}</span>
+      <span v-else-if="sync.display !== 'offline' && saved">{{ t('offline.savedHere') }}</span>
     </span>
   </span>
 </template>

@@ -429,6 +429,17 @@ export const useSyncStore = defineStore('sync', () => {
     return document ? offline.statusFor(document.metadata) : null
   }
 
+  /**
+   * Whether the page's content is here: it was in step with the server in this tab, or it was saved on this device after
+   * that. If not, there is nothing of the page to call saved.
+   */
+  function hasContent(pageId: string) {
+    return (
+      pages.value[pageId]?.state === 'synced' ||
+      documents.value.get(pageId)?.metadata.ready === true
+    )
+  }
+
   function ownsDocument(document: OfflineDocument) {
     return documents.value.get(document.metadata.pageId) === document
   }
@@ -489,6 +500,7 @@ export const useSyncStore = defineStore('sync', () => {
     loadRecoveries,
     retryRecoveries,
     localStatus,
+    hasContent,
     ownsDocument,
     open,
     close,

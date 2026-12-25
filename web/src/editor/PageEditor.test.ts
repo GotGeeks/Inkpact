@@ -13,7 +13,7 @@ import { useTreeStore } from '../stores/tree'
 import { jsonResponse } from '../testing/helpers'
 import { typeText } from '../testing/editor'
 import { editorTakesSearchShortcut } from './linkShortcutRegistry'
-import { FakeSyncHub, presenceFrame } from '../testing/fakeSyncHub'
+import { FakeSyncHub, type FakeSocket, presenceFrame } from '../testing/fakeSyncHub'
 import { MessageType } from '../sync/protocol'
 import PageEditor from './PageEditor.vue'
 import { applyFirstParagraph, FIELD } from './firstParagraph'
@@ -228,6 +228,54 @@ describe('PageEditor', () => {
     expect(root().getAttribute('contenteditable')).toBe('false')
   })
 
+  const notLoaded = () => document.querySelector('[data-testid="page-not-loaded"]')
+  const editorShown = () =>
+    document.querySelector<HTMLElement>('[data-testid="editor"]')!.style.display !== 'none'
+
+  it('says that the page is not loaded, instead of showing it empty, until its content comes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      hub.store(pageId, pageWithText('Shopping list'))
+      hub.refusing = true
+      const sockets = vi.spyOn(hub, 'createSocket')
+      await mountEditor()
+      const sync = useSyncStore()
+      expect(sync.connection).toBe('offline')
+      expect(notLoaded()?.getAttribute('role')).toBe('alert')
+      expect(notLoaded()?.textContent).toContain('has not been loaded')
+      expect(editorShown()).toBe(false)
+
+      // The next try, which the server leaves waiting: the notice does not come and go with each of them.
+      hub.refusing = false
+      hub.accepting = false
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(sync.connection).toBe('connecting')
+      expect(notLoaded()).not.toBeNull()
+      expect(editorShown()).toBe(false)
+
+      hub.open(sockets.mock.results.at(-1)!.value as FakeSocket)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(sync.connection).toBe('open')
+      expect(notLoaded()).toBeNull()
+      expect(editorShown()).toBe(true)
+      expect(root().textContent).toBe('Shopping list')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps showing a page that was there when the connection goes', async () => {
+    hub.store(pageId, pageWithText('Shopping list'))
+    await mountEditor()
+    hub.refusing = true
+    hub.current.serverClose(1006)
+    await flushPromises()
+
+    expect(useSyncStore().connection).toBe('offline')
+    expect(notLoaded()).toBeNull()
+    expect(editorShown()).toBe(true)
+  })
+
   it('opens a fully hydrated cached document for editing when the server is offline', async () => {
     const metadata: CachedPage = {
       userId: 'user',
@@ -259,6 +307,7 @@ describe('PageEditor', () => {
     await vi.waitFor(() => expect(useSyncStore().connection).toBe('offline'))
     expect(root().textContent).toBe('cached')
     expect(root().getAttribute('contenteditable')).toBe('true')
+    expect(notLoaded()).toBeNull()
   })
 
   it('is read-only for a viewer', async () => {

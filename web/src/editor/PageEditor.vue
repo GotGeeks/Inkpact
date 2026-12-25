@@ -107,6 +107,19 @@ watch(
     if (state === 'synced') everSynced.value = true
   },
 )
+/**
+ * The connection failed before the content came (a proxy that stops WebSockets, say): the editor is empty then, and the page
+ * is not. It stays during the next tries, until the content is there. A guest's own view says it when the link cannot connect.
+ */
+const notLoaded = ref(false)
+watch(
+  [everSynced, () => sync.connection],
+  ([ever, connection]) => {
+    if (ever) notLoaded.value = false
+    else if (connection === 'offline' && !guest) notLoaded.value = true
+  },
+  { immediate: true },
+)
 /** The limit on files is the owner's (run 2.9c): they can make room, and anyone else can only ask them to. */
 function uploadErrorCode(error: unknown): string {
   const code = error instanceof ApiError ? error.code : 'unknown'
@@ -542,7 +555,15 @@ defineExpose({ focus: focusAtStart, copyAll })
     >
       {{ t('editor.largePage', { size: formatFileSize(pageBytes, locale) }) }}
     </p>
-    <EditorContent :editor="editor" data-testid="editor" />
+    <p
+      v-if="notLoaded"
+      role="alert"
+      data-testid="page-not-loaded"
+      class="rounded border border-error p-space-md text-body-sm text-error"
+    >
+      {{ t('editor.notLoaded') }}
+    </p>
+    <EditorContent v-show="!notLoaded" :editor="editor" data-testid="editor" />
     <BlockHandle
       v-if="editor"
       :editor="editor"
