@@ -6,7 +6,9 @@ import AppButton from '../components/AppButton.vue'
 /**
  * A change the server will not take (run B.10): the page reached its size limit (`full`), or one change is larger than
  * a message may be (`tooLarge`). The page stays readable, so the person can copy what they need; discarding the change,
- * after a question in place, opens the page again as the server has it.
+ * after a question in place, opens the page again as the server has it. It stays in view while the page scrolls: whoever
+ * pasted at the end of a long page would otherwise only notice that the editor takes no more text. Not on a low screen (a
+ * phone on its side, a page at 400% zoom), where it would cover the text.
  */
 /** `offline`: the page cannot be opened again from the server now, so the change cannot be discarded yet. */
 const props = defineProps<{ reason: 'full' | 'tooLarge'; offline: boolean }>()
@@ -31,7 +33,7 @@ async function keep() {
 
 <template>
   <div
-    class="flex flex-col gap-space-sm rounded border border-error p-space-md text-body-sm"
+    class="z-10 flex flex-col gap-space-sm rounded border border-error bg-surface-canvas p-space-md text-body-sm [@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:top-0"
     :data-testid="`refused-${props.reason}`"
   >
     <p role="alert" class="text-error">

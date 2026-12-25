@@ -58,6 +58,77 @@ test('a change refused for the page size can be copied, then discarded to go on 
   expect(socket.refusals).toBe(1)
 })
 
+test('the notice of a refused change is in view at the end of a long page too', async ({
+  page,
+}, testInfo) => {
+  const socket = await refusingSocket(page)
+  await page.goto('/')
+  socket.pageId = await pageIdOf(
+    await createPageNamed(page, `Long-${testInfo.project.name}-${Date.now().toString(36)}`),
+  )
+  await closeDrawer(page)
+  await expect(pill(page)).toHaveAttribute('data-state', 'live')
+  const editor = editorOf(page)
+  await editor.click()
+  for (let line = 1; line <= 50; line++) {
+    await page.keyboard.insertText(`Line ${line}`)
+    await page.keyboard.press('Enter')
+  }
+  await expect(pill(page)).toHaveAttribute('data-unsent', 'false')
+  await expect(editor.getByText('Line 1', { exact: true })).not.toBeInViewport()
+
+  socket.armed = true
+  await page.keyboard.insertText('refused')
+
+  const notice = page.getByTestId('refused-full')
+  await expect(notice.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  const discard = notice.getByRole('button', { name: 'Discard unsaved change' })
+  await expect(discard).toBeInViewport({ ratio: 1 })
+  // The person stays where they were, with what was refused in view as well: it is what they may want to copy. Safari has no
+  // scroll anchoring: what appears at the top of a page moves the text down there.
+  if (testInfo.project.name !== 'iphone')
+    await expect(editor.getByText('refused')).toBeInViewport({ ratio: 1 })
+  // Nothing of the page lies over it: a click arrives, without the page scrolling back to its top.
+  await discard.click()
+  await expect(notice.getByText('Discard the change that was not saved?')).toBeFocused()
+  await expect(editor.getByText('Line 1', { exact: true })).not.toBeInViewport()
+})
+
+test('on a low screen the notice of a refused change scrolls away, and does not cover the page', async ({
+  page,
+}, testInfo) => {
+  const socket = await refusingSocket(page)
+  await page.goto('/')
+  socket.pageId = await pageIdOf(
+    await createPageNamed(page, `Low-${testInfo.project.name}-${Date.now().toString(36)}`),
+  )
+  await closeDrawer(page)
+  // A phone on its side, or a page at 400% zoom.
+  await page.setViewportSize({ width: 740, height: 340 })
+  await expect(pill(page)).toHaveAttribute('data-state', 'live')
+  const editor = editorOf(page)
+  await editor.click()
+  for (let line = 1; line <= 50; line++) {
+    await page.keyboard.insertText(`Line ${line}`)
+    await page.keyboard.press('Enter')
+  }
+  await expect(pill(page)).toHaveAttribute('data-unsent', 'false')
+
+  socket.armed = true
+  await page.keyboard.insertText('refused')
+
+  const notice = page.getByTestId('refused-full')
+  await expect(notice).toBeVisible()
+  await editor.getByText('refused').scrollIntoViewIfNeeded()
+  await expect(editor.getByText('refused')).toBeInViewport({ ratio: 1 })
+  await expect(notice).not.toBeInViewport()
+  // It is where the page starts.
+  await notice.getByRole('button', { name: 'Discard unsaved change' }).scrollIntoViewIfNeeded()
+  await expect(notice.getByRole('button', { name: 'Discard unsaved change' })).toBeInViewport({
+    ratio: 1,
+  })
+})
+
 test('a refused change stays after a reload until it is discarded', async ({ page }, testInfo) => {
   const socket = await refusingSocket(page)
   await page.goto('/')
