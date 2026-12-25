@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/GotGeeks/Inkpact/compare/v0.17.0...v0.18.0) (2026-12-25)
+
+
+### Features
+
+* keep the key of an invite out of the web address (2.10a) ([#352](https://github.com/GotGeeks/Inkpact/issues/352)) ([8df9af8](https://github.com/GotGeeks/Inkpact/commit/8df9af8a5a33c005c82bbc99295cb61a58798f93))
+
 ## [0.17.0](https://github.com/GotGeeks/Inkpact/compare/v0.16.0...v0.17.0) (2026-12-25)
 
 
