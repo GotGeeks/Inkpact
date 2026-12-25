@@ -1,5 +1,6 @@
 import { reactive, ref } from 'vue'
 import type * as Y from 'yjs'
+import { holdsContent } from '../editor/firstParagraph'
 import type { OfflineDocument } from '../offline/offlineDocument'
 import type { PageSync } from '../stores/sync'
 import {
@@ -95,6 +96,7 @@ function snapshot(handle: PageHandle): PageSync {
     readOnly: handle.readOnly,
     unsent: handle.unconfirmed,
     firstSyncBytes: handle.firstSyncBytes,
+    hasContent: holdsContent(handle.doc),
   }
 }
 

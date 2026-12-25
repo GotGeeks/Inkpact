@@ -1,3 +1,4 @@
+import type { BrowserContextOptions } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { newPage, openClient, typeText, type Client } from './syncClients'
 
@@ -143,4 +144,42 @@ test('the browser going offline and online drops the connection at once and reco
   await expect(a.status).toHaveAttribute('data-state', 'live', { timeout: 3_000 })
   await expectConverged(a, b, ['base', ' while-offline', ' meanwhile'], 5_000)
   for (const client of [a, b]) await client.context.close()
+})
+
+test('a page is not shown empty where WebSockets are blocked, and comes once they are not', async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const title = unique(testInfo.project.name, 'Blocked socket')
+  const id = await newPage(page, title)
+  await page.getByTestId('editor').locator('.ProseMirror').click()
+  await page.keyboard.type('It is here')
+  await expect(page.getByTestId('sync-status')).toHaveAttribute('data-unsent', 'false')
+
+  // Another browser of the same person, that never had the page: everything but the socket works, as behind such a proxy.
+  const context = await browser.newContext({
+    ...(testInfo.project.use as BrowserContextOptions),
+    baseURL,
+  })
+  const other = await context.newPage()
+  let blocked = true
+  await other.routeWebSocket(/\/api\/sync(?:\?.*)?$/, (route) => {
+    if (blocked) void route.close()
+    else route.connectToServer()
+  })
+  await other.goto(`/p/${id}`)
+
+  const status = other.getByTestId('sync-status')
+  const editor = other.getByTestId('editor').locator('.ProseMirror')
+  await expect(other.getByTestId('page-not-loaded')).toContainText('has not been loaded')
+  await expect(editor).toBeHidden()
+  await expect(other.getByRole('textbox', { name: 'Title' })).toHaveValue(title)
+  await expect(status).toHaveText('Offline · not loaded')
+
+  blocked = false
+  await expect(editor).toHaveText('It is here', { timeout: 30_000 })
+  await expect(other.getByTestId('page-not-loaded')).toBeHidden()
+  await expect(status).toHaveAttribute('data-local', 'saved')
+  await context.close()
 })

@@ -29,6 +29,7 @@
     "saving": "Opslaan op dit apparaat…",
     "notSaved": "Niet opgeslagen op dit apparaat",
     "saved": "Offline · opgeslagen op dit apparaat",
+    "notLoaded": "Offline · niet geladen",
     "savedUnsynced": "Offline · opgeslagen op dit apparaat · nog niet gesynchroniseerd",
     "savedHere": "· opgeslagen op dit apparaat",
     "sending": "Wijzigingen verzenden…",
@@ -430,6 +431,7 @@
     "placeholder": "Begin met schrijven…",
     "checkboxDone": "Klaar",
     "checkboxNotDone": "Niet klaar",
+    "notLoaded": "Wat op deze pagina staat is niet geladen, omdat de live verbinding met de server niet werkt. Het verschijnt zodra de verbinding er is. Blijft dit zo, dan kan wie deze server beheert nakijken of de proxy WebSockets doorlaat.",
     "newerVersion": "Deze pagina is gemaakt met een nieuwere versie van Inkpact. Herlaad de pagina om verder te werken.",
     "largePage": "Deze pagina is groot ({size}), dus openen en bewerken kan traag zijn. Een pagina heeft een maximale grootte: daarboven worden wijzigingen niet opgeslagen.",
     "blocks": {

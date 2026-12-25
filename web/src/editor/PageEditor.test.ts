@@ -13,10 +13,10 @@ import { useTreeStore } from '../stores/tree'
 import { jsonResponse } from '../testing/helpers'
 import { typeText } from '../testing/editor'
 import { editorTakesSearchShortcut } from './linkShortcutRegistry'
-import { FakeSyncHub, presenceFrame } from '../testing/fakeSyncHub'
+import { FakeSyncHub, type FakeSocket, presenceFrame } from '../testing/fakeSyncHub'
 import { MessageType } from '../sync/protocol'
 import PageEditor from './PageEditor.vue'
-import { applyFirstParagraph, FIELD } from './firstParagraph'
+import { applyFirstParagraph, FIELD, firstParagraphUpdate } from './firstParagraph'
 
 const pageId = '0a1b2c3d-0000-4000-8000-000000000001'
 
@@ -66,6 +66,33 @@ function pageWithText(text: string, attributes?: Record<string, unknown>): Uint8
   const paragraph = doc.getXmlFragment(FIELD).get(0) as Y.XmlElement
   ;(paragraph.get(0) as Y.XmlText).insert(0, text, attributes)
   return Y.encodeStateAsUpdate(doc)
+}
+
+/** The page as this device kept it after a complete Sync. */
+function cachedDocument(update: Uint8Array): Promise<OfflineDocument> {
+  const metadata: CachedPage = {
+    userId: 'user',
+    workspaceId: 'workspace',
+    pageId,
+    title: 'Cached',
+    inTrash: false,
+    ownTrash: false,
+    canEdit: true,
+    ready: true,
+    lastOpened: 1,
+  }
+  const repository: OfflineRepository = {
+    findPage: async () => metadata,
+    readSnapshots: async () => [{ ...metadata, writerId: 'old', update, unconfirmed: 0 }],
+    saveSnapshot: async () => {},
+    saveRecovery: async () => {},
+    listRecoveries: async () => [],
+    deleteRecovery: async () => {},
+    cleanup: async () => 0,
+    forgetConfirmed: async () => 0,
+    removePage: async () => undefined,
+  }
+  return OfflineDocument.open(repository, metadata, false, () => {})
 }
 
 /** Types the way a keyboard does: each character goes through ProseMirror's text input handlers, so input rules run. */
@@ -228,37 +255,97 @@ describe('PageEditor', () => {
     expect(root().getAttribute('contenteditable')).toBe('false')
   })
 
+  const notLoaded = () => document.querySelector('[data-testid="page-not-loaded"]')
+  const editorShown = () =>
+    document.querySelector<HTMLElement>('[data-testid="editor"]')!.style.display !== 'none'
+
+  it('says that the page is not loaded, instead of showing it empty, until its content comes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      hub.store(pageId, pageWithText('Shopping list'))
+      hub.refusing = true
+      const sockets = vi.spyOn(hub, 'createSocket')
+      await mountEditor()
+      const sync = useSyncStore()
+      expect(sync.connection).toBe('offline')
+      expect(notLoaded()?.getAttribute('role')).toBe('alert')
+      expect(notLoaded()?.textContent).toContain('has not been loaded')
+      expect(editorShown()).toBe(false)
+
+      // The next try, which the server leaves waiting: the notice does not come and go with each of them.
+      hub.refusing = false
+      hub.accepting = false
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(sync.connection).toBe('connecting')
+      expect(notLoaded()).not.toBeNull()
+      expect(editorShown()).toBe(false)
+
+      hub.open(sockets.mock.results.at(-1)!.value as FakeSocket)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(sync.connection).toBe('open')
+      expect(notLoaded()).toBeNull()
+      expect(editorShown()).toBe(true)
+      expect(root().textContent).toBe('Shopping list')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps showing a page that was there when the connection goes', async () => {
+    hub.store(pageId, pageWithText('Shopping list'))
+    await mountEditor()
+    hub.refusing = true
+    hub.current.serverClose(1006)
+    await flushPromises()
+
+    expect(useSyncStore().connection).toBe('offline')
+    expect(notLoaded()).toBeNull()
+    expect(editorShown()).toBe(true)
+  })
+
+  it('shows what was typed to someone who comes back to the page without a connection', async () => {
+    hub.store(pageId, pageWithText('Shopping list'))
+    const w = await mountEditor()
+    hub.refusing = true
+    hub.current.serverClose(1006)
+    await flushPromises()
+    typeText(editorOf(w), 'Milk, ')
+    // No copy on this device (the browser refuses storage), so what was typed is only in this tab.
+    w.unmount()
+    await mountEditor()
+
+    expect(useSyncStore().connection).toBe('offline')
+    expect(useSyncStore().pages[pageId]?.unsent).toBe(true)
+    expect(root().textContent).toContain('Milk, ')
+    expect(notLoaded()).toBeNull()
+    expect(editorShown()).toBe(true)
+  })
+
+  it.each([
+    ['with text', () => pageWithText('cached'), 'cached'],
+    ['that is empty', () => firstParagraphUpdate(), ''],
+  ])('shows a page %s whose copy on this device comes later', async (_, update, text) => {
+    hub.refusing = true
+    const w = await mountEditor()
+    expect(notLoaded()).not.toBeNull()
+
+    await w.setProps({ document: await cachedDocument(update()) })
+    await flushPromises()
+
+    expect(useSyncStore().connection).toBe('offline')
+    expect(root().textContent).toBe(text)
+    expect(notLoaded()).toBeNull()
+    expect(editorShown()).toBe(true)
+  })
+
   it('opens a fully hydrated cached document for editing when the server is offline', async () => {
-    const metadata: CachedPage = {
-      userId: 'user',
-      workspaceId: 'workspace',
-      pageId,
-      title: 'Cached',
-      inTrash: false,
-      ownTrash: false,
-      canEdit: true,
-      ready: true,
-      lastOpened: 1,
-    }
-    const repository: OfflineRepository = {
-      findPage: async () => metadata,
-      readSnapshots: async () => [
-        { ...metadata, writerId: 'old', update: pageWithText('cached'), unconfirmed: 0 },
-      ],
-      saveSnapshot: async () => {},
-      saveRecovery: async () => {},
-      listRecoveries: async () => [],
-      deleteRecovery: async () => {},
-      cleanup: async () => 0,
-      forgetConfirmed: async () => 0,
-      removePage: async () => undefined,
-    }
-    const document = await OfflineDocument.open(repository, metadata, false, () => {})
+    const document = await cachedDocument(pageWithText('cached'))
     hub.refusing = true
     await mountEditor({ document })
     await vi.waitFor(() => expect(useSyncStore().connection).toBe('offline'))
     expect(root().textContent).toBe('cached')
     expect(root().getAttribute('contenteditable')).toBe('true')
+    expect(notLoaded()).toBeNull()
   })
 
   it('is read-only for a viewer', async () => {

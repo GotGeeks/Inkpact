@@ -138,7 +138,9 @@ describe('DeleteAccount', () => {
   it('waits for edits that the server does not have yet', async () => {
     const { fetchMock } = await open()
     const sync = useSyncStore()
-    sync.pages = { p: { state: 'syncing', readOnly: false, unsent: true, firstSyncBytes: 0 } }
+    sync.pages = {
+      p: { state: 'syncing', readOnly: false, unsent: true, firstSyncBytes: 0, hasContent: true },
+    }
     await ask()
     await confirm('a long passphrase')
 

@@ -7,6 +7,7 @@ import {
   FIELD,
   FIRST_PARAGRAPH_CLIENT_ID,
   firstParagraphUpdate,
+  holdsContent,
 } from './firstParagraph'
 
 const editors: Editor[] = []
@@ -132,5 +133,27 @@ describe('the first paragraph', () => {
       expect(a.getText()).toContain(`a${round}`)
       expect(a.getText()).toContain(`b${round}`)
     }
+  })
+})
+
+describe('holdsContent', () => {
+  it('does not count the first paragraph, and counts what anyone typed, also once it is deleted', () => {
+    const doc = new Y.Doc()
+    expect(holdsContent(doc)).toBe(false)
+    applyFirstParagraph(doc)
+    expect(holdsContent(doc)).toBe(false)
+
+    const editor = editorFor(doc)
+    expect(holdsContent(doc)).toBe(false)
+
+    editor.commands.insertContent('typed')
+    expect(holdsContent(doc)).toBe(true)
+    const elsewhere = new Y.Doc()
+    applyFirstParagraph(elsewhere)
+    Y.applyUpdate(elsewhere, Y.encodeStateAsUpdate(doc))
+    expect(holdsContent(elsewhere)).toBe(true)
+
+    editor.commands.clearContent()
+    expect(holdsContent(doc)).toBe(true)
   })
 })

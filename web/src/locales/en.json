@@ -29,6 +29,7 @@
     "saving": "Saving on this device…",
     "notSaved": "Not saved on this device",
     "saved": "Offline · saved on this device",
+    "notLoaded": "Offline · not loaded",
     "savedUnsynced": "Offline · saved on this device · not yet synced",
     "savedHere": "· saved on this device",
     "sending": "Sending changes…",
@@ -430,6 +431,7 @@
     "placeholder": "Start writing…",
     "checkboxDone": "Done",
     "checkboxNotDone": "Not done",
+    "notLoaded": "What is on this page has not been loaded, because the live connection to the server does not work. It appears as soon as the connection is there. If this stays, whoever runs this server can check whether the proxy lets WebSockets through.",
     "newerVersion": "This page was made with a newer version of Inkpact. Reload the page to keep editing.",
     "largePage": "This page is large ({size}), so it may be slow to open and to edit. A page has a size limit: past it, changes are not saved.",
     "blocks": {
