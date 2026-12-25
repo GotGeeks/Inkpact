@@ -566,6 +566,13 @@ test.describe('on a low screen', () => {
         const { id } = ((await made.json()) as { page: { id: string } }).page
         const starred = await page.request.put(`/api/pages/${id}/favorite`, { headers, data: {} })
         expect(starred.status()).toBe(204)
+        if (number > 1) continue
+        // Overdue, for the count beside To-dos and its text for screen readers.
+        const overdue = await page.request.patch(`/api/pages/${id}/todo`, {
+          headers,
+          data: { isTodo: true, dueAt: '2020-01-06T09:30:00Z' },
+        })
+        expect(overdue.status()).toBe(200)
       }
       // A phone on its side, or a page at 400% zoom.
       await page.setViewportSize({ width, height: 340 })
@@ -573,7 +580,11 @@ test.describe('on a low screen', () => {
       await openSidebar(page)
       await expect(page.getByRole('navigation', { name: 'Favorites' })).toBeVisible()
 
+      await expect(page.getByTestId('todos-overdue-count')).toBeAttached()
+
       expect(await overlapping(page)).toEqual([])
+      // Only the sidebar scrolls, not the window with it.
+      expect(await scrolls(page.locator('html'))).toBe(0)
       // A trial click scrolls to the control, and fails when something else lies over it.
       const press = (control: Locator) => control.click({ trial: true, timeout: 5_000 })
       await press(page.getByRole('button', { name: 'New page' }))

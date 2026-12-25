@@ -36,9 +36,10 @@ async function openSearch() {
 
 <template>
   <!-- The tree scrolls by itself and takes the room that is left. Where there is too little of it (a phone on its side, a
-       page at 400% zoom, long lists of favourites and shared pages), the tree keeps its minimum and all of this scrolls. -->
+       page at 400% zoom, long lists of favourites and shared pages), the tree keeps its minimum and all of this scrolls.
+       `relative` keeps the texts for screen readers inside it: they would make the whole window scroll. -->
   <div
-    class="flex h-full min-h-0 flex-col gap-space-md overflow-y-auto bg-surface-panel py-space-md"
+    class="relative flex h-full min-h-0 flex-col gap-space-md overflow-y-auto bg-surface-panel py-space-md"
     data-testid="sidebar-content"
   >
     <div class="px-space-xs">
