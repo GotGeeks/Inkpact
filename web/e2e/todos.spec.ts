@@ -1,6 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test'
+import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { csrf, sharedWorkspaceId } from './helpers'
+import { csrf, openOwnWorkspace, sharedWorkspaceId } from './helpers'
 
 // Every project runs these at the same moment in the same workspace, so each test works with pages of its own, found by a
 // title no other test uses.
@@ -199,4 +200,54 @@ test('a due date turns the bell on; turned off it stays off after a reload, and 
   await expect.poll(() => reminderOf(page, id)).toBe(true)
   await hint.getByRole('link', { name: 'Turn them on in Settings' }).click()
   await expect(page.getByTestId('reminder-settings')).toBeVisible()
+})
+
+test.describe('with a long list', () => {
+  // A workspace of its own: thirty to-dos are in the way of the other tests.
+  test.use({ storageState: SOLO_STATE_FILE })
+
+  test('the page scrolls, and not the window with it', async ({ page }, testInfo) => {
+    const { workspaceId, pageId: notebook } = await openOwnWorkspace(
+      page,
+      `Many-${suffix(testInfo)}`,
+      'Errands',
+    )
+    const headers = await csrf(page)
+    let last = ''
+    for (let number = 1; number <= 30; number++) {
+      const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+        headers,
+        data: { title: `Errand ${number}`, parentId: notebook, isTodo: true },
+      })
+      expect(made.status()).toBe(201)
+      last = ((await made.json()) as { page: { id: string } }).page.id
+      // With a date there is a reminder, and a bell with a text for screen readers on its line.
+      const dated = await page.request.patch(`/api/pages/${last}/todo`, {
+        headers,
+        data: { dueAt: '2099-03-01T09:30:00Z' },
+      })
+      expect(dated.status()).toBe(200)
+    }
+    /** How far the window itself can scroll: the page has its own part of it that does. */
+    const windowScrolls = () =>
+      page.evaluate(() => {
+        const { scrollHeight, clientHeight } = document.documentElement
+        return scrollHeight - clientHeight
+      })
+    const bells = page.locator('#main').getByTestId('todo-reminder')
+
+    await page.goto('/todos')
+    await expect(bells).toHaveCount(30)
+    expect.soft(await windowScrolls(), 'the overview').toBe(0)
+    await page.goto(`/p/${notebook}`)
+    await expect(bells).toHaveCount(30)
+    expect.soft(await windowScrolls(), 'the notebook').toBe(0)
+
+    // A page at 400% zoom: what stands above the text of a to-do is higher than the window.
+    await page.setViewportSize({ width: 740, height: 256 })
+    await page.goto(`/p/${last}`)
+    await expect(page.getByTestId('page-todo')).toBeVisible()
+    await expect(page.getByTestId('editor')).toBeAttached()
+    expect.soft(await windowScrolls(), 'a to-do').toBe(0)
+  })
 })
