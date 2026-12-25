@@ -9,7 +9,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Inkpact.Api.Tests.Testing;
@@ -193,6 +195,15 @@ public class InkpactFactory(
                 builder.UseSetting($"Network:TrustedProxies:{i}", trustedProxies[i]);
             }
         }
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        // No test changes the settings files of a running app. Watching them is not harmless on Linux: all watchers in the
+        // process share one thread, which keeps the app that started it in memory for as long as any app watches a file.
+        builder.ConfigureHostConfiguration(configuration => configuration.AddInMemoryCollection(
+            [new("hostBuilder:reloadConfigOnChange", "false")]));
+        return base.CreateHost(builder);
     }
 
     protected override void Dispose(bool disposing)
