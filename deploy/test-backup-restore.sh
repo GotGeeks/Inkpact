@@ -100,7 +100,8 @@ for _ in $(seq 1 60); do
   [[ "$(api GET /api/admin/backups | field .running)" == true ]] || break
   sleep 1
 done
-[[ "$(api GET /api/admin/backups | field '.dumps.[0].kind')" == manual ]] || { echo "the dump was not made: $(api GET /api/admin/backups)" >&2; exit 1; }
+# Anywhere in the list: made in the same second as the daily one, it is not the first of the two.
+[[ "$(api GET /api/admin/backups)" == *'"kind":"manual"'* ]] || { echo "the dump was not made: $(api GET /api/admin/backups)" >&2; exit 1; }
 [[ "$(compose exec -T app sh -c 'stat -c %a /data/backups/*.dump | sort -u' | tr -d '\r')" == 600 ]] || { echo "others can read a dump" >&2; exit 1; }
 
 echo "== Copy /data and nothing else, and lose everything"
