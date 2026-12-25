@@ -79,9 +79,12 @@ public class InkpactFactory(
     /// <summary>What the app logged, at the levels its configuration lets through (EF Core: warnings and up).</summary>
     public CapturingLoggerProvider Logs { get; } = new();
 
+    private readonly RateLimiterDisposal _rateLimiters = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
+        builder.ConfigureServices(services => services.AddSingleton<IStartupFilter>(_rateLimiters));
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:Inkpact", connectionString);
         builder.UseSetting("Database:BackupOnMigrate", backupOnMigrate.ToString());
@@ -195,6 +198,11 @@ public class InkpactFactory(
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        if (disposing)
+        {
+            _rateLimiters.Dispose();
+        }
+
         if (disposing && _ownsKeysDirectory && Directory.Exists(_keysDirectory))
         {
             Directory.Delete(_keysDirectory, recursive: true);
