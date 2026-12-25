@@ -101,7 +101,7 @@ describe('Inviting people from the settings', () => {
     ])
     const link = wrapper!.get('[data-testid="invite-link"]')
     expect((link.get('#invite-link').element as HTMLInputElement).value).toBe(
-      `${window.location.origin}/invite/token-i1`,
+      `${window.location.origin}/invite#token-i1`,
     )
     expect(link.get('#invite-link').attributes('readonly')).toBeDefined()
     expect(link.text()).toContain('Invite link for Anna@Example.com')
@@ -119,7 +119,7 @@ describe('Inviting people from the settings', () => {
     await invite('anna@example.com')
 
     const value = (wrapper!.get('#invite-link').element as HTMLInputElement).value
-    expect(value).toBe(`${window.location.origin}/invite/token-i1`)
+    expect(value).toBe(`${window.location.origin}/invite#token-i1`)
     expect(value).not.toContain('inkpact:8080')
   })
 
@@ -131,7 +131,7 @@ describe('Inviting people from the settings', () => {
     await invite('not an address')
 
     expect((wrapper!.get('#invite-link').element as HTMLInputElement).value).toBe(
-      `${window.location.origin}/invite/token-i1`,
+      `${window.location.origin}/invite#token-i1`,
     )
     expect(wrapper!.get('#invite-address-error').text()).not.toBe('')
   })
@@ -155,7 +155,7 @@ describe('Inviting people from the settings', () => {
     await wrapper!.get('[data-testid="invite-link"] button').trigger('click')
     await flushPromises()
 
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/invite/token-i1`)
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/invite#token-i1`)
     expect(wrapper!.get('[data-testid="invite-copied"]').text()).toBe('Copied.')
   })
 

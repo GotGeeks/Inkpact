@@ -77,14 +77,14 @@ public class WorkspaceOwnerTests(PostgresFixture postgres) : LinkTestBase(postgr
         var guest = await GuestAsync(link);
         var kim = await PersonAsync("Kim");
         var invited = await Jos.Http.PostJsonAsync($"/api/workspaces/{WorkspaceId}/invites", new { email = kim.Email, role = "viewer" });
-        var token = (await invited.Content.ReadFromJsonAsync<InviteCreated>())!.Url.Split('/')[^1];
+        var token = await InviteLinks.TokenOfAsync(invited);
 
         (await HandOverAsync(Jos, robin.Id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await sam.User.Http.PatchJsonAsync($"/api/pages/{Child}", new { title = "Shopping" })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await guest.GetAsync($"/api/links/{link.Id}/tree")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await robin.User.Http.GetFromJsonAsync<List<OpenInvite>>($"/api/workspaces/{WorkspaceId}/invites"))!.Count.ShouldBe(1);
-        (await kim.User.Http.PostJsonAsync($"/api/invites/{token}/accept", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await kim.User.Http.AcceptInviteAsync(token)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -94,11 +94,11 @@ public class WorkspaceOwnerTests(PostgresFixture postgres) : LinkTestBase(postgr
         var robin = await PersonAsync("Robin", WorkspaceRole.Editor);
         var other = await PersonAsync("Other");
         var invited = await Jos.Http.PostJsonAsync($"/api/workspaces/{WorkspaceId}/invites", new { email = other.Email, role = "editor" });
-        var token = (await invited.Content.ReadFromJsonAsync<InviteCreated>())!.Url.Split('/')[^1];
+        var token = await InviteLinks.TokenOfAsync(invited);
         (await HandOverAsync(Jos, robin.Id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await robin.User.Http.DeleteJsonAsync($"{Members}/{Jos.UserId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await other.User.Http.PostJsonAsync($"/api/invites/{token}/accept", new { })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await other.User.Http.AcceptInviteAsync(token)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         (await RolesAsync()).Keys.ShouldBe([robin.Id]);
     }
@@ -276,7 +276,7 @@ public class WorkspaceOwnerTests(PostgresFixture postgres) : LinkTestBase(postgr
             return db.SaveChangesAsync();
         });
 
-        var accepted = await DuringHandoverAsync(robin.Id, () => robin.User.Http.PostJsonAsync($"/api/invites/{token}/accept", new { }));
+        var accepted = await DuringHandoverAsync(robin.Id, () => robin.User.Http.AcceptInviteAsync(token));
         accepted.StatusCode.ShouldBe(HttpStatusCode.OK);
         await ShouldBeOwnedByAsync(robin.Id);
 

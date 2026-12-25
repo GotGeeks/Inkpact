@@ -6,7 +6,10 @@ using Inkpact.Api.Auth.Oidc;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data.Entities;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Inkpact.Api.Tests.Auth.Oidc;
 
@@ -19,24 +22,25 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
     {
         var workspaceId = (await owner.GetFromJsonAsync<JsonElement>("/api/workspaces"))[0].GetProperty("id").GetGuid();
         var response = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email, role });
-        var url = (await response.Content.ReadFromJsonAsync<InviteCreated>())!.Url;
-        return (url[(url.LastIndexOf('/') + 1)..], workspaceId);
+        var url = (await response.Content.ReadFromJsonAsync<InviteCreated>())!.Link;
+        return (InviteLinks.TokenOf(url), workspaceId);
     }
 
     private static Task<HttpResponseMessage> AskAsync(HttpClient browser, string token, string? displayName = "Anna", string? workspaceName = "Anna's notes") =>
-        browser.PostJsonAsync($"/api/invites/{token}/oidc", new { displayName, workspaceName });
+        browser.PostJsonAsync("/api/invites/oidc", new { token, displayName, workspaceName });
 
     private static Task<HttpResponseMessage> SignUpAsync(HttpClient browser, string token) =>
-        browser.PostJsonAsync($"/api/invites/{token}/sign-up", new { displayName = "Anna", password = AuthTestExtensions.Password, workspaceName = "Anna's notes" });
+        browser.PostJsonAsync("/api/invites/sign-up", new { token, displayName = "Anna", password = AuthTestExtensions.Password, workspaceName = "Anna's notes" });
 
     private async Task<string> JoinAsync(HttpClient browser, string token, string subject = Subject, FakeToken? answer = null) =>
         await ReturnAsync(browser, Provider.Authorize(await UrlAsync(await AskAsync(browser, token)), subject, answer));
 
-    private static string Page(string token, string code) => $"/invite/{token}?oidc={code}";
+    /// <summary>The invite's page, which finds the key where the person's tab kept it.</summary>
+    private static string Page(string code) => $"/invite?oidc={code}";
 
     private async Task ShouldBeOpenAsync(string token)
     {
-        (await Browser().GetFromJsonAsync<InviteDetails>($"/api/invites/{token}"))!.State.ShouldBe("open");
+        (await Browser().ReadInviteAsync(token)).State.ShouldBe("open");
         (await UseDbAsync(db => db.Users.CountAsync(u => u.NormalizedEmail == Invited))).ShouldBe(0);
     }
 
@@ -48,7 +52,7 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
 
         // What the provider says about the person goes nowhere: the address is the one that was invited.
         var claims = new Dictionary<string, object> { ["email"] = AuthTestExtensions.Email, ["email_verified"] = true, ["name"] = "The provider's name" };
-        (await JoinAsync(anna, token, answer: new FakeToken(Claims: claims))).ShouldBe($"/invite/{token}?oidc=joined&workspace={workspaceId}");
+        (await JoinAsync(anna, token, answer: new FakeToken(Claims: claims))).ShouldBe($"/invite?oidc=joined&workspace={workspaceId}");
 
         var state = (await anna.GetStateAsync()).User!;
         (state.Email, state.DisplayName, state.IsAdmin).ShouldBe((Invited, "Anna", false));
@@ -79,6 +83,11 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
         FakeOidcProvider.Asked(url)["prompt"].ShouldBe("login");
         url.ShouldNotContain(token);
         url.ShouldNotContain("anna", Case.Insensitive);
+        // Nor is it in what only the server can read there: that address stays in the logs of the provider (run 2.10a).
+        var options = Factory.Services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OidcSetup.Scheme);
+        var flow = options.StateDataFormat.Unprotect(FakeOidcProvider.Asked(url)["state"]).ShouldNotBeNull();
+        flow.Items.Values.ShouldContain("Anna");
+        flow.Items.Values.ShouldNotContain(value => value != null && value.Contains(token));
     }
 
     [Fact]
@@ -91,7 +100,7 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
         var answer = Provider.Authorize(await UrlAsync(await AskAsync(anna, token, name, workspace)), Subject);
 
         answer.Length.ShouldBeLessThan(6000, "Kestrel takes 8 KB for the first line of a request, and so do most proxies");
-        (await ReturnAsync(anna, answer)).ShouldStartWith(Page(token, "joined"));
+        (await ReturnAsync(anna, answer)).ShouldStartWith(Page("joined"));
         (await anna.GetStateAsync()).User!.DisplayName.ShouldBe(name);
         (await UseDbAsync(db => db.Workspaces.CountAsync(w => w.Name == workspace))).ShouldBe(1);
     }
@@ -190,7 +199,7 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
         await EndAsync(how, token);
         var accounts = await UseDbAsync(db => db.Users.CountAsync());
 
-        (await ReturnAsync(anna, answer)).ShouldBe(Page(token, "invite_not_open"));
+        (await ReturnAsync(anna, answer)).ShouldBe(Page("invite_not_open"));
 
         await ShouldBeNobodyAsync(anna);
         (await UseDbAsync(db => db.Users.CountAsync())).ShouldBe(accounts);
@@ -206,7 +215,7 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
         var (token, _) = await InviteAsync(owner);
         var browser = Browser();
 
-        (await JoinAsync(browser, token)).ShouldBe(Page(token, "oidc_in_use"));
+        (await JoinAsync(browser, token)).ShouldBe(Page("oidc_in_use"));
 
         await ShouldBeNobodyAsync(browser);
         await ShouldBeOpenAsync(token);
@@ -246,7 +255,7 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
         var pages = await Task.WhenAll(answers.Select(a => ReturnAsync(a.Browser, a.Address)));
 
         pages.Count(p => p.Contains("oidc=joined")).ShouldBe(1);
-        pages.Count(p => p == Page(token, "invite_not_open")).ShouldBe(1);
+        pages.Count(p => p == Page("invite_not_open")).ShouldBe(1);
         (await UseDbAsync(db => db.Users.CountAsync(u => u.NormalizedEmail == Invited))).ShouldBe(1);
     }
 
@@ -255,12 +264,12 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
     [Fact]
     public async Task Whoever_opens_the_answers_address_elsewhere_learns_nothing_of_the_flow()
     {
-        // The address is in the logs of the provider and of proxies, and holds, encrypted, the invite's token.
+        // The address is in the logs of the provider and of proxies, and holds, encrypted, what the person filled in.
         var owner = await OwnerAsync();
         var (token, _) = await InviteAsync(owner);
         var anna = Browser();
         var answer = Provider.Authorize(await UrlAsync(await AskAsync(anna, token)), Subject);
-        var login = Provider.Authorize(await StartLoginAsync(anna, $"/invite/{token}"), "another login");
+        var login = Provider.Authorize(await StartLoginAsync(anna, "/invite"), "another login");
 
         foreach (var address in new[] { answer, login, answer.Replace("code=", "error=access_denied&was="), answer.Replace("code=", "error=x&was=") })
         {
@@ -268,18 +277,18 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
         }
 
         await ShouldBeOpenAsync(token);
-        (await ReturnAsync(anna, answer)).ShouldStartWith(Page(token, "joined")); // and it is still hers to finish
+        (await ReturnAsync(anna, answer)).ShouldStartWith(Page("joined")); // and it is still hers to finish
         (await ReturnAsync(anna, answer)).ShouldBe("/login?oidc=oidc_expired");
     }
 
     [Fact]
-    public async Task A_token_with_a_line_break_in_its_address_does_not_break_the_answer()
+    public async Task A_token_with_a_line_break_in_it_does_not_break_the_answer()
     {
         // It decodes to the same bytes, so it is the same invite.
         var (token, _) = await InviteAsync(await OwnerAsync());
-        var broken = $"{token[..10]}%0D%0A{token[10..]}";
+        var broken = $"{token[..10]}\r\n{token[10..]}";
 
-        (await JoinAsync(Browser(), broken)).ShouldStartWith(Page(broken, "joined"));
+        (await JoinAsync(Browser(), broken)).ShouldStartWith(Page("joined"));
     }
 
     [Theory]
@@ -290,10 +299,10 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
         var (token, _) = await InviteAsync(await OwnerAsync());
         var anna = Browser();
 
-        (await ReturnAsync(anna, Provider.Refuse(await UrlAsync(await AskAsync(anna, token)), error))).ShouldBe(Page(token, code));
+        (await ReturnAsync(anna, Provider.Refuse(await UrlAsync(await AskAsync(anna, token)), error))).ShouldBe(Page(code));
 
         await ShouldBeOpenAsync(token);
-        (await JoinAsync(anna, token)).ShouldStartWith(Page(token, "joined"));
+        (await JoinAsync(anna, token)).ShouldStartWith(Page("joined"));
     }
 
     [Fact]
@@ -315,7 +324,7 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
             """));
         var anna = Browser();
 
-        (await JoinAsync(anna, token)).ShouldBe(Page(token, "oidc_failed"));
+        (await JoinAsync(anna, token)).ShouldBe(Page("oidc_failed"));
 
         await ShouldBeNobodyAsync(anna);
         await ShouldBeOpenAsync(token);
@@ -328,7 +337,7 @@ public class OidcInviteTests(PostgresFixture postgres) : OidcTestBase(postgres)
         var owner = await OwnerAsync();
         var (token, _) = await InviteAsync(owner);
 
-        (await JoinAsync(owner, token)).ShouldStartWith(Page(token, "joined"));
+        (await JoinAsync(owner, token)).ShouldStartWith(Page("joined"));
 
         (await owner.GetStateAsync()).User!.Email.ShouldBe(Invited);
         (await UseDbAsync(db => db.Sessions.CountAsync())).ShouldBe(1);

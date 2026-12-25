@@ -125,6 +125,7 @@ describe('service worker messages', () => {
 describe('opening an address without the server', () => {
   // These pages can do nothing without the server, so they are left to the network.
   const onlineOnly = [
+    '/invite',
     '/invite/:token',
     '/s',
     '/s/:linkId/:pageId?',

@@ -144,7 +144,7 @@ export async function openOwnWorkspace(page: Page, name: string, title: string) 
   return made
 }
 
-/** An invite made through the API; the path of its link. */
+/** An invite made through the API; its link without the host, with the key after the `#`. */
 export async function inviteThroughApi(
   page: Page,
   workspaceId: string,
@@ -156,8 +156,30 @@ export async function inviteThroughApi(
     data: { email, role },
   })
   expect(response.status()).toBe(200)
-  return new URL(((await response.json()) as { url: string }).url).pathname
+  const link = new URL(((await response.json()) as { link: string }).link)
+  return link.pathname + link.hash
 }
+
+/**
+ * Every address that this page asks a server for from now on, with the pages it says it comes from: what a proxy on the way can log.
+ * What stands after a `#` is left out, as the browser does not send it.
+ */
+export function recordAddresses(page: Page) {
+  const seen: string[] = []
+  const add = (address: string | undefined) => {
+    if (address) seen.push(address.split('#')[0]!)
+  }
+  page.on('request', (request) => {
+    add(request.url())
+    add(request.headers()['referer'])
+  })
+  page.on('response', (response) => add(response.headers()['location']))
+  page.on('websocket', (socket) => add(socket.url()))
+  return seen
+}
+
+/** The key in an invite's link. */
+export const keyOf = (link: string) => link.slice(link.indexOf('#') + 1)
 
 /** Takes someone out of the workspace the specs share again. */
 export async function removeFromShared(admin: Page, email: string) {

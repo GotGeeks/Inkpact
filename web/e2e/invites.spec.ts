@@ -6,9 +6,14 @@ import {
   expectHome,
   expectLoginPage,
   inviteThroughApi,
+  keyOf,
   openSidebar,
   openUserMenu,
+  recordAddresses,
+  removeFromShared,
   rowFor,
+  sharedWorkspaceId,
+  signOut,
   workspaceWithPage,
 } from './helpers'
 
@@ -67,10 +72,10 @@ test('the administrator invites someone new, who makes an account through the li
   await invites.getByLabel('Editor: reads and changes pages').check()
   await invites.getByRole('button', { name: 'Create invite link' }).click()
   const linkField = page.locator('#invite-link')
-  await expect(linkField).toHaveValue(/\/invite\//)
+  await expect(linkField).toHaveValue(/\/invite#/)
   await expect(page.getByTestId('invite-link')).toContainText('It works once, for that address')
   await expect(page.getByTestId('open-invite').filter({ hasText: email })).toContainText('Editor')
-  const link = new URL(await linkField.inputValue()).pathname
+  const link = await linkField.inputValue()
 
   const invitee = await signUpThrough(browser, link, 'Anna')
   await expectOpen(invitee.page, workspace)
@@ -219,4 +224,55 @@ test('an owner who is not the administrator cannot invite someone without an acc
   )
   await expect(invitee.page.getByTestId('invite-link')).toHaveCount(0)
   await invitee.context.close()
+})
+
+test('the key of an invite is in no address on the way, for someone new and for someone who signs in first', async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Into the workspace the specs share, and out of it again: the administrator's list of workspaces is nearly full.
+  const email = address(testInfo, 'kim')
+  const shared = await sharedWorkspaceId(page.request)
+  const first = await inviteThroughApi(page, shared, email, 'viewer')
+  const context = await browser.newContext({ storageState: SIGNED_OUT })
+  const kim = await context.newPage()
+  const seen = recordAddresses(kim)
+
+  await kim.goto(first)
+  await expect(kim.getByLabel('Your name')).toBeVisible()
+  await expect(kim).toHaveURL(/\/invite$/)
+  await kim.reload()
+  await kim.getByLabel('Your name').fill('Kim')
+  await kim.getByLabel('Password').fill(PASSWORD)
+  await kim.getByRole('button', { name: 'Create account and join' }).click()
+  await expectHome(kim)
+  await signOut(kim)
+  await expectLoginPage(kim)
+
+  await removeFromShared(page, email)
+  const second = await inviteThroughApi(page, shared, email, 'viewer')
+  await kim.goto(second)
+  await kim.getByRole('button', { name: 'Sign in to accept' }).click()
+  await expectLoginPage(kim)
+  await kim.reload()
+  await kim.getByLabel('Email').fill(email)
+  await kim.getByLabel('Password').fill(PASSWORD)
+  await kim.getByRole('button', { name: 'Sign in' }).click()
+  await kim.getByRole('button', { name: /^Join / }).click()
+  await expectHome(kim)
+
+  // It really looked: the invite was read and taken in between.
+  expect(seen.filter((at) => at.endsWith('/api/invites/open')).length).toBeGreaterThan(2)
+  expect(seen.some((at) => at.endsWith('/api/invites/accept'))).toBe(true)
+  const keys = [keyOf(first), keyOf(second)]
+  expect(keys.map((key) => key.length)).toEqual([43, 43])
+  expect(seen.filter((at) => keys.some((key) => at.includes(key)))).toEqual([])
+
+  // A link from before still opens its invite, and leaves no key behind in the address bar.
+  await kim.goto(second.replace('#', '/'))
+  await expect(kim.getByRole('heading', { name: 'This invite has been used' })).toBeVisible()
+  await expect(kim).toHaveURL(/\/invite$/)
+
+  await removeFromShared(page, email)
+  await context.close()
 })

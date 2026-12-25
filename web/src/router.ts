@@ -101,10 +101,15 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
       },
       { path: '/setup', name: 'setup', component: () => import('./pages/SetupPage.vue') },
       {
-        // An invite link (run 2.1): open to everyone, signed in or not, as the page says what to do in each case.
-        path: '/invite/:token',
+        // An invite link (run 2.1): `/invite#<token>`. Open to everyone, signed in or not, as the page says what to do in each case.
+        path: '/invite',
         name: 'invite',
         component: () => import('./pages/InvitePage.vue'),
+      },
+      {
+        // A link from before run 2.10a. They work for seven days, so this can go in 2.11.
+        path: '/invite/:token',
+        redirect: (to) => ({ name: 'invite', hash: `#${String(to.params.token)}` }),
       },
       {
         // A share link (run 2.4): `/s#<token>`, the token in the fragment, which the browser never sends. Open to everyone:
@@ -152,6 +157,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
 
     // The cached identity only selects a local partition. Offline routes never grant access to server operations.
     if (auth.offline) {
+      // The invite's page asks the server again itself. Sent on from here, its key would be in the address of the next page.
+      if (to.name === 'invite') return true
       return to.name === 'page' || to.name === 'offline'
         ? true
         : { name: 'offline', query: { redirect: to.fullPath } }

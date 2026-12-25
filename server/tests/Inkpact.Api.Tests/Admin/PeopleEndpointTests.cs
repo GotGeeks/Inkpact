@@ -51,8 +51,8 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
         var workspaceId = await UseDbAsync(db => db.Workspaces.Where(w => w.OwnerId == owner.Id).Select(w => w.Id).SingleAsync());
         var response = await owner.User.Http.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email, role = "editor" });
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var url = (await response.Content.ReadFromJsonAsync<InviteCreated>())!.Url;
-        return url[(url.LastIndexOf('/') + 1)..];
+        var url = (await response.Content.ReadFromJsonAsync<InviteCreated>())!.Link;
+        return InviteLinks.TokenOf(url);
     }
 
     // ---- who may -------------------------------------------------------------------------------------------------------
@@ -426,16 +426,16 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
 
         await DoneAsync(BlockAsync(owner.Id));
 
-        await ExpectAsync(friend.User.Http.GetAsync($"/api/invites/{token}"), HttpStatusCode.NotFound, "invite_not_found");
-        await ExpectAsync(friend.User.Http.PostJsonAsync($"/api/invites/{token}/accept"), HttpStatusCode.NotFound, "invite_not_found");
+        await ExpectAsync(friend.User.Http.OpenInviteAsync(token), HttpStatusCode.NotFound, "invite_not_found");
+        await ExpectAsync(friend.User.Http.AcceptInviteAsync(token), HttpStatusCode.NotFound, "invite_not_found");
         await ExpectAsync(
-            Factory.CreateClient().PostJsonAsync($"/api/invites/{token}/sign-up", new { displayName = "X", password = "a long new passphrase", workspaceName = "Y" }),
+            Factory.CreateClient().PostJsonAsync("/api/invites/sign-up", new { token, displayName = "X", password = "a long new passphrase", workspaceName = "Y" }),
             HttpStatusCode.NotFound, "invite_not_found");
         (await UseDbAsync(db => db.WorkspaceMembers.CountAsync(m => m.UserId == friend.Id))).ShouldBe(0);
 
         await DoneAsync(UnblockAsync(owner.Id));
 
-        (await friend.User.Http.PostJsonAsync($"/api/invites/{token}/accept")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await friend.User.Http.AcceptInviteAsync(token)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -450,7 +450,7 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
             // The invite can be read, but not marked used: the request stands still between the two.
             await using var hold = await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlRawAsync("lock table workspace_invites in share mode");
-            var accept = friend.User.Http.PostJsonAsync($"/api/invites/{token}/accept");
+            var accept = friend.User.Http.AcceptInviteAsync(token);
             await Task.Delay(1000);
             accept.IsCompleted.ShouldBeFalse();
             await DoneAsync(BlockAsync(owner.Id));

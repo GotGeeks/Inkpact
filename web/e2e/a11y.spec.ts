@@ -1319,7 +1319,7 @@ test('the invite section of the settings, with a new link and the open invites',
   // From the keyboard, as the settings test saves: a pointer left on the button would be scanned in its hover state.
   await invites.getByLabel('Email').fill(`a11y-${Date.now().toString(36)}@example.com`)
   await invites.getByLabel('Email').press('Enter')
-  await expect(page.locator('#invite-link')).toHaveValue(/\/invite\//)
+  await expect(page.locator('#invite-link')).toHaveValue(/\/invite#/)
   await expect(page.getByTestId('open-invite')).toHaveCount(1)
   await scan(page, testInfo, 'invite section with a new link')
 
@@ -1427,7 +1427,11 @@ test('the invite page in each state', async ({ page, browser }, testInfo) => {
   await expect(invitee.getByRole('heading', { name: 'This invite has been used' })).toBeVisible()
   await scan(invitee, testInfo, 'invite page, used')
 
-  await invitee.goto('/invite/not-a-real-token')
+  await invitee.goto('/invite')
+  await expect(invitee.getByRole('heading', { name: 'There is no invite here' })).toBeVisible()
+  await scan(invitee, testInfo, 'invite page, without a link')
+
+  await invitee.goto('/invite#not-a-real-token')
   await expect(
     invitee.getByRole('heading', { name: 'This invite link does not work' }),
   ).toBeVisible()

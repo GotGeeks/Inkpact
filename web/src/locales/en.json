@@ -125,6 +125,8 @@
     "join": "Join {workspace}",
     "otherAccount": "This invite is for {email}, and you are signed in as {current}. Sign out to go on.",
     "signOut": "Sign out",
+    "noLinkTitle": "There is no invite here",
+    "noLink": "Open the invite link again, the way you did the first time. If you see this page again, ask for a new invite.",
     "notFoundTitle": "This invite link does not work",
     "notFound": "The link is not complete, or the invite was withdrawn. Ask the person who invited you for a new link.",
     "expiredTitle": "This invite has expired",

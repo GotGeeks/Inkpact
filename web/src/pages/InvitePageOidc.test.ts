@@ -19,11 +19,18 @@ const goTo = vi.spyOn(browser, 'goTo').mockImplementation(() => {})
 beforeEach(() => {
   goTo.mockClear()
   localStorage.clear()
+  sessionStorage.clear()
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const path = '/api/invites/tok-en_123'
-const page = '/invite/tok-en_123'
+const token = 'tok-en_123'.padEnd(43, 'x')
+const path = '/api/invites'
+const page = `/invite#${token}`
+/** Back from the provider, in the tab that the invite was opened in: the address says nothing of its key. */
+function back(query: string) {
+  sessionStorage.setItem('inkpact.invite', token)
+  return `/invite?${query}`
+}
 const url = 'https://auth.example.org/authorize?state=abc'
 const open = {
   state: 'open',
@@ -35,8 +42,8 @@ const open = {
   expiresAt: '2026-12-30T10:00:00Z',
 }
 const details = (body: unknown): Route => ({
-  method: 'GET',
-  path,
+  method: 'POST',
+  path: `${path}/open`,
   respond: () => jsonResponse(200, body),
 })
 const starts: Route = {
@@ -72,6 +79,7 @@ describe('InvitePage with an identity provider', () => {
 
     const call = fetchMock.mock.calls.find(([to]) => to === starts.path)!
     expect(JSON.parse(call[1].body)).toEqual({
+      token,
       displayName: 'Anna',
       workspaceName: "Anna's notes",
     })
@@ -136,20 +144,62 @@ describe('InvitePage with an identity provider', () => {
         respond: () => jsonResponse(200, []),
       },
     ])
-    const { router } = await mountAt(InvitePage, `${page}?oidc=joined&workspace=${household.id}`)
+    const { router } = await mountAt(InvitePage, back(`oidc=joined&workspace=${household.id}`))
 
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
     expect(localStorage.getItem('inkpact.workspace.u-anna')).toBe(household.id)
     // The used invite is not read: "has been used" would flash by.
-    expect(fetchMock.mock.calls.some(([to]) => to === path)).toBe(false)
+    expect(fetchMock.mock.calls.some(([to]) => to === `${path}/open`)).toBe(false)
+    expect(sessionStorage.getItem('inkpact.invite')).toBeNull()
   })
+
+  it.each([true, false])(
+    'still opens it when the server was away as they came back (key kept: %s)',
+    async (kept) => {
+      let away = true
+      const fetchMock = stubApi([
+        {
+          method: 'GET',
+          path: '/api/auth/state',
+          respond: () =>
+            away ? jsonResponse(503, { code: 'server_error' }) : jsonResponse(200, anna),
+        },
+        {
+          method: 'GET',
+          path: '/api/workspaces',
+          respond: () => jsonResponse(200, [own, household]),
+        },
+        {
+          method: 'GET',
+          path: `/api/workspaces/${household.id}/pages`,
+          respond: () => jsonResponse(200, { treeVersion: 1, pages: [] }),
+        },
+        {
+          method: 'GET',
+          path: `/api/workspaces/${household.id}/trash`,
+          respond: () => jsonResponse(200, []),
+        },
+      ])
+      const address = back(`oidc=joined&workspace=${household.id}`)
+      if (!kept) sessionStorage.clear()
+      const { wrapper, router } = await mountAt(InvitePage, address)
+      const retry = wrapper.findAll('button').find((b) => b.text() === 'Try again')
+
+      away = false
+      await retry!.trigger('click')
+
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+      expect(localStorage.getItem('inkpact.workspace.u-anna')).toBe(household.id)
+      expect(fetchMock.mock.calls.some(([to]) => to === `${path}/open`)).toBe(false)
+    },
+  )
 
   it('opens nothing for an address that names a workspace the person is not in', async () => {
     stubApi([
       state(anna),
       { method: 'GET', path: '/api/workspaces', respond: () => jsonResponse(200, [own]) },
     ])
-    const { router } = await mountAt(InvitePage, `${page}?oidc=joined&workspace=w-other`)
+    const { router } = await mountAt(InvitePage, back('oidc=joined&workspace=w-other'))
 
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
     expect(localStorage.getItem('inkpact.workspace.u-anna')).toBeNull()
@@ -157,10 +207,10 @@ describe('InvitePage with an identity provider', () => {
 
   it('takes "joined" from nobody who is not signed in', async () => {
     stubApi([both, details(open)])
-    const { wrapper, router } = await mountAt(InvitePage, `${page}?oidc=joined&workspace=w-house`)
+    const { wrapper, router } = await mountAt(InvitePage, back('oidc=joined&workspace=w-house'))
 
     expect(wrapper.find('[data-testid="invite-sign-up"]').exists()).toBe(true)
-    expect(router.currentRoute.value.fullPath).toBe(page)
+    expect(router.currentRoute.value.fullPath).toBe('/invite')
   })
 
   it.each([
@@ -172,21 +222,32 @@ describe('InvitePage with an identity provider', () => {
     ['nonsense', 'Signing in did not work.'],
   ])('says why someone came back without an account: %s', async (code, text) => {
     stubApi([both, details(open)])
-    const { wrapper, router } = await mountAt(InvitePage, `${page}?oidc=${code}`)
+    const { wrapper, router } = await mountAt(InvitePage, back(`oidc=${code}`))
 
     expect(wrapper.get('[data-testid="invite-error"]').text()).toContain(text)
     expect(wrapper.find('[data-testid="invite-sign-up"]').exists()).toBe(true)
-    expect(router.currentRoute.value.fullPath).toBe(page)
+    expect(router.currentRoute.value.fullPath).toBe('/invite')
+  })
+
+  it.each([
+    ['oidc_in_use', 'This login already has an Inkpact account.'],
+    ['invite_not_open', 'This invite can no longer be used this way.'],
+  ])('says why also when the browser did not keep the key: %s', async (code, text) => {
+    stubApi([both])
+    const { wrapper } = await mountAt(InvitePage, `/invite?oidc=${code}`)
+
+    expect(wrapper.get('h1').text()).toBe('There is no invite here')
+    expect(wrapper.get('[data-testid="invite-error"]').text()).toContain(text)
   })
 
   it('leaves it to the invite to say that it was used, or that there is an account now', async () => {
     stubApi([both, details({ ...open, hasAccount: true })])
-    const account = await mountAt(InvitePage, `${page}?oidc=invite_not_open`)
+    const account = await mountAt(InvitePage, back('oidc=invite_not_open'))
     expect(account.wrapper.text()).toContain('There is an account for anna@example.com')
     expect(account.wrapper.find('[data-testid="invite-error"]').exists()).toBe(false)
 
     stubApi([both, details({ ...open, state: 'used' })])
-    const used = await mountAt(InvitePage, `${page}?oidc=invite_not_open`)
+    const used = await mountAt(InvitePage, back('oidc=invite_not_open'))
     expect(used.wrapper.get('h1').text()).toBe('This invite has been used')
   })
 })

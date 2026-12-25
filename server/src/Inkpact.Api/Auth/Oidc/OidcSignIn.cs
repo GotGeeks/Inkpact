@@ -116,14 +116,14 @@ public sealed class OidcSignIn(InkpactDbContext db, TimeProvider time, ILogger<O
         }
 
         var account = new InviteAccount(invite.DisplayName, invite.WorkspaceName, OidcIssuer: issuer, OidcSubject: subject);
-        if (await InviteEndpoints.CreateAccountAsync(http, db, time, InviteEndpoints.HashOf(invite.Token)!, account, cancellationToken) is not { } joined)
+        if (await InviteEndpoints.CreateAccountAsync(http, db, time, invite.TokenHash, account, cancellationToken) is not { } joined)
         {
             // Or the login got an account at this very moment, from another invite.
             return OidcFlow.PageFor(flow, await HasAccountAsync(issuer, subject, cancellationToken) ? OidcCodes.InUse : OidcCodes.InviteNotOpen);
         }
 
         await AuthEndpoints.SignIn(http, joined.User);
-        return OidcFlow.JoinedPage(invite, joined.WorkspaceId);
+        return OidcFlow.JoinedPage(joined.WorkspaceId);
     }
 
     private Task<bool> HasAccountAsync(string issuer, string subject, CancellationToken cancellationToken) =>

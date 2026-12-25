@@ -115,10 +115,9 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
 
             // Someone new with an invite: a login that has an account already, and one that makes theirs.
             var newcomer = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email = $"{Marker}-oidc@example.com", role = "editor" });
-            var invite = new Uri((await newcomer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!).AbsolutePath;
-            var names = new { displayName = $"{Marker} newcomer", workspaceName = $"{Marker} notes" };
-            await ReturnAsync(provider.Authorize(await StartAsync(browser, $"/api{invite.Replace("/invite/", "/invites/")}/oidc", names), $"{Marker}-subject"), $"{invite}?oidc=oidc_in_use");
-            await ReturnAsync(provider.Authorize(await StartAsync(browser, $"/api{invite.Replace("/invite/", "/invites/")}/oidc", names), $"{Marker}-newcomer"), $"{invite}?oidc=joined");
+            var names = new { token = await InviteLinks.TokenOfAsync(newcomer), displayName = $"{Marker} newcomer", workspaceName = $"{Marker} notes" };
+            await ReturnAsync(provider.Authorize(await StartAsync(browser, "/api/invites/oidc", names), $"{Marker}-subject"), "/invite?oidc=oidc_in_use");
+            await ReturnAsync(provider.Authorize(await StartAsync(browser, "/api/invites/oidc", names), $"{Marker}-newcomer"), "/invite?oidc=joined");
         }
 
         // The administrator's list, and that newcomer signed out, blocked, refused and let in again (run 2.9).
@@ -301,21 +300,21 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         // Invites (run 2.1): an invited address, a link read and a sign-up through it, and a link that is no token.
         var invited = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email = $"{Marker}-invited@example.com", role = "editor" });
         invited.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var inviteUrl = (await invited.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
-        var inviteToken = inviteUrl[(inviteUrl.LastIndexOf('/') + 1)..];
+        var inviteUrl = (await invited.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("link").GetString()!;
+        var inviteToken = InviteLinks.TokenOf(inviteUrl);
         using (var invitee = factory.CreateClient())
         {
-            (await invitee.GetAsync($"/api/invites/{inviteToken}")).StatusCode.ShouldBe(HttpStatusCode.OK);
-            (await invitee.PostJsonAsync($"/api/invites/{inviteToken}/sign-up", new { displayName = $"{Marker} invitee", password = $"{Marker}-invitee passphrase", workspaceName = $"{Marker} own" })).StatusCode.ShouldBe(HttpStatusCode.OK);
-            (await invitee.GetAsync($"/api/invites/{Marker}-not-a-token")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await invitee.OpenInviteAsync(inviteToken)).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await invitee.PostJsonAsync("/api/invites/sign-up", new { token = inviteToken, displayName = $"{Marker} invitee", password = $"{Marker}-invitee passphrase", workspaceName = $"{Marker} own" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await invitee.OpenInviteAsync($"{Marker}-not-a-token")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
 
         // Someone who deletes their account again (run 2.9c), after a wrong password.
         var leaving = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email = $"{Marker}-leaving@example.com", role = "editor" });
-        var leavingToken = (await leaving.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!.Split('/')[^1];
+        var leavingToken = await InviteLinks.TokenOfAsync(leaving);
         using (var leaver = factory.CreateClient())
         {
-            (await leaver.PostJsonAsync($"/api/invites/{leavingToken}/sign-up", new { displayName = $"{Marker} leaver", password = $"{Marker}-leaver passphrase", workspaceName = $"{Marker} left" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await leaver.PostJsonAsync("/api/invites/sign-up", new { token = leavingToken, displayName = $"{Marker} leaver", password = $"{Marker}-leaver passphrase", workspaceName = $"{Marker} left" })).StatusCode.ShouldBe(HttpStatusCode.OK);
             (await leaver.GetAsync("/api/account/deletion")).StatusCode.ShouldBe(HttpStatusCode.OK);
             (await leaver.PostJsonAsync("/api/account/delete", new { password = $"{Marker}-wrong" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
             (await leaver.PostJsonAsync("/api/account/delete", new { password = $"{Marker}-leaver passphrase" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);

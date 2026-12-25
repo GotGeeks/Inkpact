@@ -18,6 +18,6 @@ export interface OpenInvite {
 /** A new invite: its link is in this answer only. */
 export interface CreatedInvite {
   id: string
-  url: string
+  link: string
   expiresAt: string
 }
