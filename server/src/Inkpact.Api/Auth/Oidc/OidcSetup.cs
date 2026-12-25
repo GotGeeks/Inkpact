@@ -269,6 +269,14 @@ public static class OidcSetup
             }
 
             var response = await base.SendAsync(request, cancellationToken);
+            // The library asks for the description and the keys once more after a 503. It gets an exception here instead, so
+            // that is done here.
+            if (response.StatusCode == HttpStatusCode.ServiceUnavailable && request.Method == HttpMethod.Get)
+            {
+                response.Dispose();
+                response = await base.SendAsync(request, cancellationToken);
+            }
+
             // Traefik knows no route to a container that was stopped, and answers 404.
             if (response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
             {

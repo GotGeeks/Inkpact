@@ -13,8 +13,13 @@ internal readonly record struct OidcFailure(string Code, string Reason)
 
     private const string ProviderError = "provider_error ";
 
-    /// <summary>The provider was there and answered with an error of its own, such as a wrong client secret.</summary>
-    public bool IsAnswerOfProvider => Reason.StartsWith(ProviderError, StringComparison.Ordinal);
+    /// <summary>
+    /// The provider was there and refused what it was asked, such as for a wrong client secret: trying again later does not
+    /// help. The two errors it has for "not now" are left out.
+    /// </summary>
+    public bool IsRefusalOfProvider =>
+        Reason.StartsWith(ProviderError, StringComparison.Ordinal)
+        && Reason is not (ProviderError + "server_error" or ProviderError + "temporarily_unavailable");
 
     /// <summary>What a provider may answer by the standards (RFC 6749, OpenID Connect Core). Any other is logged as "other".</summary>
     private static readonly HashSet<string> KnownErrors =

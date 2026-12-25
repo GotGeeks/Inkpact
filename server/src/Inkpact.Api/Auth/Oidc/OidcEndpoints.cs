@@ -168,7 +168,7 @@ public static class OidcEndpoints
         {
             var failure = OidcFailure.Of(exception, started: true);
             OidcSetup.Logger(http).LogWarning("The identity provider cannot be used: {Reason}", failure.Reason);
-            return NotStarted(response, failure.IsAnswerOfProvider ? OidcCodes.Failed : OidcCodes.Unavailable);
+            return NotStarted(response, failure.IsRefusalOfProvider ? OidcCodes.Failed : OidcCodes.Unavailable);
         }
 
         var address = response.Headers.Location.ToString();

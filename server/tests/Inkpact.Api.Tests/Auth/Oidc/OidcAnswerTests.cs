@@ -296,6 +296,29 @@ public class OidcAnswerTests(PostgresFixture postgres) : OidcTestBase(postgres)
         LogLines().ShouldHaveSingleItem().ShouldBe($"The identity provider cannot be used: provider_unreachable {status}");
     }
 
+    [Theory]
+    [InlineData(".well-known/openid-configuration")]
+    [InlineData("jwks")]
+    public async Task One_answer_that_the_provider_is_busy_does_not_stop_a_sign_in(string address)
+    {
+        await OwnerAsync();
+        var asked = 0;
+        Provider.Intercept = http =>
+        {
+            if (!http.Request.Path.Value!.EndsWith(address, StringComparison.Ordinal) || Interlocked.Increment(ref asked) > 1)
+            {
+                return Task.FromResult(false);
+            }
+
+            http.Response.StatusCode = 503;
+            return Task.FromResult(true);
+        };
+
+        (await Browser().PostJsonAsync("/api/auth/oidc/start")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        asked.ShouldBe(2);
+    }
+
     [Fact]
     public async Task A_provider_that_goes_off_after_its_description_was_read_is_unreachable_too()
     {
@@ -342,6 +365,31 @@ public class OidcAnswerTests(PostgresFixture postgres) : OidcTestBase(postgres)
         response.SetCookies().ShouldBeEmpty();
         LogLines().ShouldHaveSingleItem().ShouldBe($"The identity provider cannot be used: provider_error {error}");
         (await browser.LoginAsync()).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Theory]
+    [InlineData("server_error", 500)]
+    [InlineData("temporarily_unavailable", 400)]
+    public async Task A_provider_that_says_it_does_not_work_now_is_unavailable(string error, int status)
+    {
+        Provider.TakesPushedRequests = true;
+        Provider.Intercept = async http =>
+        {
+            if (!http.Request.Path.Value!.EndsWith("/par", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            http.Response.StatusCode = status;
+            await http.Response.WriteAsJsonAsync(new { error });
+            return true;
+        };
+        await OwnerAsync();
+
+        var response = await Browser().PostJsonAsync("/api/auth/oidc/start");
+
+        (await response.ReadErrorAsync()).Code.ShouldBe("oidc_unavailable");
+        LogLines().ShouldHaveSingleItem().ShouldBe($"The identity provider cannot be used: provider_error {error}");
     }
 
     [Fact]
