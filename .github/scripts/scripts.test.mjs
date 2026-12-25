@@ -363,6 +363,53 @@ test('server test shards: a count other than the matrix has, a shard outside it 
   }
 });
 
+// ---- main runs the slow suites only for a commit that the merge queue did not pass ---------------------------------------
+
+/** passed-in-queue.sh with a gh that answers this, as its outputs and what it asked for. */
+function passedInQueue(answer, { fails = false, sha = 'a'.repeat(40) } = {}) {
+  const bin = mkdtempSync(join(tmpdir(), 'inkpact-gh-'));
+  const out = join(bin, 'output');
+  const asked = join(bin, 'asked');
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash\necho "$@" > "$ASKED"\necho '${answer}'\nexit ${fails ? 1 : 0}\n`, { mode: 0o755 });
+  try {
+    const result = sh([join(scripts, 'passed-in-queue.sh'), sha], {
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, ASKED: asked, GITHUB_REPOSITORY: 'gotgeeks/inkpact', GITHUB_OUTPUT: out },
+    });
+    if (result.status !== 0) return { status: result.status };
+    return { status: 0, output: readFileSync(out, 'utf8').trim(), asked: readFileSync(asked, 'utf8') };
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+
+test('passed in queue: a commit with a passed run of the queue is tested, and only that commit and event are asked for', () => {
+  const { output, asked } = passedInQueue('1');
+  assert.equal(output, 'tested=true');
+  assert.match(asked, new RegExp(`/workflows/ci\\.yml/runs\\?head_sha=${'a'.repeat(40)}&event=merge_group&status=success`));
+});
+
+test('passed in queue: no run, no answer or an odd one means that main runs everything', () => {
+  assert.equal(passedInQueue('0').output, 'tested=false');
+  assert.equal(passedInQueue('').output, 'tested=false');
+  assert.equal(passedInQueue('null').output, 'tested=false');
+  assert.equal(passedInQueue('1', { fails: true }).output, 'tested=false');
+});
+
+test('passed in queue: anything but a full commit sha fails', () => {
+  for (const sha of ['', 'main', 'abc1234', `${'a'.repeat(40)}&status=failure`]) {
+    assert.equal(passedInQueue('1', { sha }).status, 2, sha);
+  }
+});
+
+test('passed in queue: only the slow suites are left out on main, and never when the answer is missing', () => {
+  const ci = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8').replaceAll('\r\n', '\n');
+  const jobs = ci.split('\njobs:\n')[1].split(/\n(?= {2}[a-z][\w-]*:\n)/);
+  const reading = jobs.filter((job) => job.includes('needs.changes.outputs.tested'));
+  assert.deepEqual(reading.map((job) => job.trim().split(':')[0]), ['server-tests', 'e2e-tests']);
+  // Not 'true', rather than 'false': the output is empty when the step did not run.
+  for (const job of reading) assert.ok(job.includes("needs.changes.outputs.tested != 'true' &&"));
+});
+
 /** What changed-areas.sh says about a branch that changes these files, in a repository of its own. */
 function changedAreas(change) {
   const dir = mkdtempSync(join(tmpdir(), 'areas-'));

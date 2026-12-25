@@ -61,7 +61,7 @@ pnpm check                      # ~8 min, Postgres up: everything, with the timi
 - **While working:** the tests of what you change: its server test classes (`--filter "FullyQualifiedName~..."`), `pnpm --filter web exec vitest related <files>`, the Playwright spec of the screen. Run them before saying a task is done.
 - **Before every push** (also the pushes of review fixes): `pnpm check:push`, plus the Playwright spec of any screen you changed.
 - **Before the last push of a PR** (the review done, the fixes in): `pnpm check` with Postgres up, once.
-- **In the merge queue and on main:** CI runs everything. A PR's own CI only runs the quick checks; the merge queue runs the slow suites before it merges, Dependabot's PRs included.
+- **In the merge queue:** CI runs everything the change touches, Dependabot's PRs included. A PR's own CI only runs the quick checks, and so does main after a merge: the queue already tested that exact commit. For a commit that the queue did not pass, main runs everything.
 
 Say so if a part could not be run.
 

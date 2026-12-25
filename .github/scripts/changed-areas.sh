@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Decides which CI jobs a pull request needs, from the files it changes, and writes server, web and e2e (true or false)
 # to $GITHUB_OUTPUT. Anything that is not clearly one area (a lockfile, a workflow, the root config) runs everything,
-# and a push to main always does. Usage: changed-areas.sh <base sha> <head sha>
+# and so does a push to main, unless the merge queue tested it (passed-in-queue.sh). Usage: changed-areas.sh <base sha> <head sha>
 set -euo pipefail
 
 base="${1:-}"
