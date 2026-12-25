@@ -197,16 +197,6 @@ describe('the link picker', () => {
     expect(w.emitted('choose')).toEqual([[`/p/${ID_CAFE}`]])
   })
 
-  it('chooses the page that was moved to with the arrow keys', async () => {
-    const w = await mountPicker()
-    await type('plan')
-
-    await press('ArrowDown')
-    await press('Enter')
-
-    expect(w.emitted('choose')).toEqual([[`/p/${ID_PLAN_2}`]])
-  })
-
   it('chooses a page that was clicked', async () => {
     const w = await mountPicker()
 

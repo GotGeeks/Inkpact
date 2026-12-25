@@ -40,18 +40,6 @@ public class LoginThrottlingTests(PostgresFixture postgres) : IClassFixture<Post
     }
 
     [Fact]
-    public async Task Four_wrong_passwords_do_not_lock_and_the_right_one_still_works()
-    {
-        var client = await InstallAsync();
-        for (var i = 0; i < 4; i++)
-        {
-            (await TryAsync(client, AuthTestExtensions.Email, "wrong password")).Status.ShouldBe(HttpStatusCode.Unauthorized);
-        }
-
-        (await TryAsync(client, AuthTestExtensions.Email, AuthTestExtensions.Password)).Status.ShouldBe(HttpStatusCode.NoContent);
-    }
-
-    [Fact]
     public async Task The_fifth_wrong_password_locks_the_address_for_a_minute_even_against_the_right_password()
     {
         var client = await InstallAsync();

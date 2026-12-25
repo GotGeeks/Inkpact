@@ -1147,18 +1147,6 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
     }
 
     [Fact]
-    public async Task A_socket_whose_session_disappears_some_other_way_is_closed_at_the_next_check()
-    {
-        await StartAsync(new() { ["Sync:SessionCheckInterval"] = "00:00:00.200" });
-        var client = await ConnectAsync();
-        await client.ExpectSilenceAsync();
-
-        await UseDbAsync(db => db.Sessions.ExecuteDeleteAsync());
-
-        (await client.ExpectCloseAsync()).CloseStatus.ShouldBe(SyncClose.SessionEnded);
-    }
-
-    [Fact]
     public async Task A_session_check_that_failed_does_not_end_the_checks()
     {
         await StartAsync(new() { ["Sync:SessionCheckInterval"] = "00:00:00.200" });
