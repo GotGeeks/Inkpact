@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224220548_HashSessionKeys";
+    public override string LastMigrationId => "20261225223125_AddPageIcons";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -637,6 +637,11 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasDefaultValue("")
                     .HasColumnName("file_text");
 
+                b.Property<string>("Icon")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("icon");
+
                 b.Property<bool>("IsTodo")
                     .HasColumnType("boolean")
                     .HasColumnName("is_todo");
@@ -730,6 +735,11 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("FromParentId")
                     .HasColumnType("uuid")
                     .HasColumnName("from_parent_id");
+
+                b.Property<string>("Icon")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("icon");
 
                 b.Property<string>("Kind")
                     .IsRequired()

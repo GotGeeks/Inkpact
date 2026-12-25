@@ -256,7 +256,7 @@ public sealed class ExportService(
         var rows = await db.Pages
             .FromSql($"SELECT p.* FROM live_pages({workspaceId}) live JOIN pages p ON p.id = live.page_id")
             .AsNoTracking()
-            .Select(p => new { p.Id, p.ParentId, p.Title, p.SortKey, p.CreatedAt, p.UpdatedAt, p.IsTodo, p.CompletedAt, p.DueAt })
+            .Select(p => new { p.Id, p.ParentId, p.Title, p.SortKey, p.CreatedAt, p.UpdatedAt, p.IsTodo, p.CompletedAt, p.DueAt, p.Icon })
             .ToListAsync(cancellationToken);
         var tags = (await (
                 from link in db.PageTags.AsNoTracking()
@@ -269,7 +269,7 @@ public sealed class ExportService(
         return rows
             .Select(p => new ExportPage(
                 p.Id, p.ParentId, p.Title, p.SortKey, p.CreatedAt, p.UpdatedAt, p.IsTodo, p.CompletedAt, p.DueAt,
-                [.. tags[p.Id].Order(StringComparer.OrdinalIgnoreCase).ThenBy(n => n, StringComparer.Ordinal)]))
+                [.. tags[p.Id].Order(StringComparer.OrdinalIgnoreCase).ThenBy(n => n, StringComparer.Ordinal)], p.Icon))
             .ToList();
     }
 

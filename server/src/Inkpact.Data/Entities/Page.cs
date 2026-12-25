@@ -18,6 +18,9 @@ public class Page
 
     public string Title { get; set; } = "";
 
+    /// <summary>One emoji, shown before the title; null for none (issue 54). Metadata, as the title.</summary>
+    public string? Icon { get; set; }
+
     /// <summary>Fractional index key. Compared ordinally; siblings are never renumbered.</summary>
     public string SortKey { get; set; } = "";
 
@@ -25,7 +28,7 @@ public class Page
 
     public DateTimeOffset UpdatedAt { get; set; }
 
-    /// <summary>+1 on every change to the page's place or title. Clients send the one they last saw, so conflicts show up.</summary>
+    /// <summary>+1 on every change to the page's place, title or icon. Clients send the one they last saw, so conflicts show up.</summary>
     public int Version { get; set; } = 1;
 
     /// <summary>Set when the page is in the trash; null for live pages.</summary>

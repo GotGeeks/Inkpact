@@ -10,7 +10,8 @@ internal sealed class JexException(string code, string message) : Exception(mess
     public string Code { get; } = code;
 }
 
-internal sealed record JexFolder(string Id, string ParentId, string Title, bool Encrypted, bool Trashed, long Offset, long Length);
+/// <summary>A notebook. <c>Icon</c> is what <see cref="JexIcon.Read"/> made of it.</summary>
+internal sealed record JexFolder(string Id, string ParentId, string Title, bool Encrypted, bool Trashed, long Offset, long Length, string Icon = JexIcon.None);
 
 internal sealed record JexNote(
     string Id,
@@ -204,7 +205,8 @@ internal static partial class JexArchive
                 break;
             case JexTypes.Folder:
                 index.Folders[id] = new JexFolder(
-                    id, item.Get("parent_id"), item.Title, item.Flag("encryption_applied"), item.Time("deleted_time") is not null, offset, length);
+                    id, item.Get("parent_id"), item.Title, item.Flag("encryption_applied"), item.Time("deleted_time") is not null, offset, length,
+                    JexIcon.Read(item.Get("icon")));
                 break;
             case JexTypes.Tag:
                 index.Tags[id] = new JexTag(id, item.Title, item.Flag("encryption_applied"), offset, length);

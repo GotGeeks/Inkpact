@@ -8,13 +8,20 @@ public sealed class ExportFrontMatterTests
     private static readonly DateTimeOffset Created = new(2026, 3, 4, 5, 6, 7, TimeSpan.FromHours(2));
     private static readonly DateTimeOffset Updated = new(2026, 3, 5, 5, 6, 7, TimeSpan.Zero);
 
-    private static ExportPage Page(string title = "A title", string[]? tags = null, bool todo = false, DateTimeOffset? completed = null, DateTimeOffset? due = null) =>
-        new(Id, null, title, "a0", Created, Updated, todo, completed, due, tags ?? []);
+    private static ExportPage Page(string title = "A title", string[]? tags = null, bool todo = false, DateTimeOffset? completed = null, DateTimeOffset? due = null, string? icon = null) =>
+        new(Id, null, title, "a0", Created, Updated, todo, completed, due, tags ?? [], icon);
 
     [Fact]
     public void A_page_has_its_title_id_and_dates_in_UTC() =>
         ExportFrontMatter.Of(Page()).ShouldBe(
             "---\ntitle: \"A title\"\nid: \"0197a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b\"\ncreated: 2026-03-04T03:06:07Z\nupdated: 2026-03-05T05:06:07Z\n---\n");
+
+    [Fact]
+    public void An_icon_is_written_as_the_emoji_it_is()
+    {
+        ExportFrontMatter.Of(Page(icon: "👩🏽‍🚀")).ShouldContain("icon: \"👩🏽‍🚀\"\n");
+        ExportFrontMatter.Of(Page()).ShouldNotContain("icon");
+    }
 
     [Fact]
     public void Tags_are_a_list_when_there_are_any()

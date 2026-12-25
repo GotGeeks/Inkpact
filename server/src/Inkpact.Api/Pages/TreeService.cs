@@ -13,7 +13,7 @@ namespace Inkpact.Api.Pages;
 /// larger than before them: a page that is not a to-do has no due date and no completion. <c>Reminder</c> (run 2.6): the
 /// person who asks has turned on the reminder of this to-do; only in what is read for one person. <c>DeletesAt</c> and
 /// <c>PagesBelow</c> (run 2.9b) are only in the trash: when the page is deleted for good, unless the server keeps it until someone
-/// does that, and how many pages go with it.
+/// does that, and how many pages go with it. <c>Icon</c>: the page's emoji (<see cref="PageIcon"/>), when it has one.
 /// </summary>
 public sealed record PageDto(
     Guid Id,
@@ -28,7 +28,8 @@ public sealed record PageDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DueAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Reminder = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DeletesAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PagesBelow = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PagesBelow = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null);
 
 /// <summary>
 /// A change to a page's to-do fields (run 2.5): only the fields given change. <c>DueGiven</c> tells a due date that is
@@ -102,7 +103,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         // live_pages (migration AddSearch) reaches the pages from the top, and stops at trashed ones, so their children are
         // not reached either. Search reads the same function, so it can never find a page this hides.
         var rows = await db.Database.SqlQuery<PageRow>($"""
-            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
                    p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
             FROM live_pages({workspaceId}) live JOIN pages p ON p.id = live.page_id
@@ -124,7 +125,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         Guid userId, WorkspaceRole workspaceRole, Guid workspaceId, CancellationToken cancellationToken = default)
     {
         var rows = await db.Database.SqlQuery<PageRow>($"""
-            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
                    p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt",
                    p.is_todo AND EXISTS (SELECT 1 FROM reminders r WHERE r.page_id = p.id AND r.user_id = {userId}) AS "Reminder"
@@ -160,7 +161,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     public async Task<IReadOnlyList<PageDto>> GetTrashAsync(Guid workspaceId, CancellationToken cancellationToken = default)
     {
         var rows = await db.Database.SqlQuery<PageRow>($"""
-            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
                    p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
             FROM pages p
@@ -187,7 +188,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         Guid userId, Guid workspaceId, TrashOptions options, CancellationToken cancellationToken = default)
     {
         var rows = await db.Database.SqlQuery<TrashRow>($"""
-            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.sort_key AS "SortKey",
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
                    p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder",
                    p.trash_counts_from AS "TrashCountsFrom"
@@ -391,10 +392,50 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     }
 
     /// <summary>
+    /// Gives a page an icon, or with null takes it away. It follows the rules of a title: last write wins, a new version, and a
+    /// conflict that is said when the page had changed. The icon it has already changes nothing.
+    /// </summary>
+    public async Task<TreeResult<PageChange>> SetIconAsync(
+        Guid pageId, string? icon, int? expectedVersion, Guid? changedBy = null, CancellationToken cancellationToken = default)
+    {
+        var clean = icon is null ? null : PageIcon.Clean(icon);
+        if (icon is not null && clean is null)
+        {
+            return new TreeError(StatusCodes.Status400BadRequest, "icon_invalid", "icon");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var page = await LockAndLoadAsync(pageId, cancellationToken);
+        if (page is null)
+        {
+            return new TreeError(StatusCodes.Status404NotFound, "not_found");
+        }
+
+        if (await IsInTrashAsync(pageId, cancellationToken))
+        {
+            return new TreeError(StatusCodes.Status409Conflict, "page_in_trash");
+        }
+
+        var conflict = NoteConflict(page, "icon", expectedVersion);
+        if (page.Icon != clean)
+        {
+            var before = page.Icon;
+            page.Icon = clean;
+            Touch(page);
+            await PageActivityLog.AddAsync(
+                db, page.WorkspaceId, page.Id, changedBy, page.UpdatedAt, PageActivityLog.Icon(before, clean), cancellationToken);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new PageChange(ToDto(page), conflict);
+    }
+
+    /// <summary>
     /// Changes a page's to-do fields (run 2.5). Last write wins per field, as the conflict table says: there is no expected
     /// version, and a field the change does not name is left as it is, so a tick on one device and a new due date on another
     /// both stay. It takes the tree's lock, which raises the workspace's tree version, and raises the page's time of change,
-    /// but not its version: that counts changes to the place and the title, as the re-import has it, so a tick never shows
+    /// but not its version: that counts changes to the place, the title and the icon, as the re-import has it, so a tick never shows
     /// as a conflict to a rename. A page that is not a to-do has no due date and no completion (the re-import's rule too), so
     /// setting one on such a page is <c>page_not_todo</c>; clearing one is not, as it leaves what it asks for. Completing a
     /// done to-do keeps the time it was done. The page's reminders follow the change (<see cref="ReminderRules.FollowTodoAsync"/>):
@@ -882,7 +923,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         return FractionalIndex.KeyBetween(lower, upper);
     }
 
-    /// <summary>Raises the version and the time of change. Called for every change to a page's title or place.</summary>
+    /// <summary>Raises the version and the time of change. Called for every change to a page's title, place or icon.</summary>
     private void Touch(Page page)
     {
         page.Version++;
@@ -917,7 +958,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     }
 
     private static PageDto ToDto(Page page) =>
-        new(page.Id, page.ParentId, page.Title, page.SortKey, page.Version, page.UpdatedAt, page.DeletedAt, page.IsTodo, page.CompletedAt, page.DueAt);
+        new(page.Id, page.ParentId, page.Title, page.SortKey, page.Version, page.UpdatedAt, page.DeletedAt, page.IsTodo, page.CompletedAt, page.DueAt, Icon: page.Icon);
 
     // What a raw query returns; the names match the aliases in the SQL.
     private sealed class TrashRow : PageRow
@@ -940,6 +981,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         public string Title { get; set; } = "";
 
+        public string? Icon { get; set; }
+
         public string SortKey { get; set; } = "";
 
         public int Version { get; set; }
@@ -956,7 +999,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         public bool Reminder { get; set; }
 
-        public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt, IsTodo, CompletedAt, DueAt, Reminder);
+        public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt, IsTodo, CompletedAt, DueAt, Reminder, Icon: Icon);
     }
 
     private sealed class ShareRow

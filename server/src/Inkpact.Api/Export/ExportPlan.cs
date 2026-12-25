@@ -13,7 +13,8 @@ internal sealed record ExportPage(
     bool IsTodo,
     DateTimeOffset? CompletedAt,
     DateTimeOffset? DueAt,
-    IReadOnlyList<string> Tags);
+    IReadOnlyList<string> Tags,
+    string? Icon = null);
 
 /// <summary>A row of the attachments table of the workspace: a file a page may use, stored once per content under its hash.</summary>
 internal sealed record ExportFile(Guid Id, string FileName, string Sha256, long Size, DateTimeOffset CreatedAt);

@@ -325,6 +325,120 @@ public sealed class ReimportFieldsTests(PostgresFixture postgres) : ReimportHarn
         EntryOf(import, "a").Reasons.Select(r => r.Code).ShouldBe([NoteCodes.TitleKept]);
     }
 
+    // ---- a notebook's icon (issue 54) --------------------------------------------------------------------------------------
+
+    private const string Picture = """{"type":2,"emoji":"","name":"","dataUrl":"data:image/png;base64,iVBORw0KGgo="}""";
+
+    private static string Emoji(string emoji) => $$"""{"type":1,"emoji":"{{emoji}}","name":"some_name","dataUrl":""}""";
+
+    /// <summary>A notebook with this icon (JSON as Joplin writes it) and a note in it.</summary>
+    private static JexBuilder Notebook(string icon, string title = "Work") =>
+        new JexBuilder().Folder("work", title: title, extra: new() { ["icon"] = icon }).Note("plan", "work", body: "Text");
+
+    private Task<List<PageActivity>> ActivityOfAsync(Guid pageId) =>
+        UseDbAsync(db => db.PageActivities.AsNoTracking().Where(a => a.PageId == pageId).OrderBy(a => a.At).ToListAsync());
+
+    [Fact]
+    public async Task A_notebooks_emoji_is_its_pages_icon_and_a_note_has_none()
+    {
+        await StartAsync();
+
+        var import = await ImportAsync(Notebook(Emoji("📁")));
+
+        (await PageOfAsync("work")).Icon.ShouldBe("📁");
+        (await PageOfAsync("plan")).Icon.ShouldBeNull();
+        EntriesOf(import).ShouldBeEmpty();
+        CountsOf(await ImportAsync(Notebook(Emoji("📁")))).AlreadyImported.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task An_icon_changed_only_in_Joplin_is_taken_also_when_it_is_taken_away()
+    {
+        await StartAsync();
+        await ImportAsync(Notebook(Emoji("📁")));
+        var before = await PageOfAsync("work");
+
+        var changed = await ImportAsync(Notebook(Emoji("🏠")));
+
+        var page = await PageOfAsync("work");
+        (page.Icon, page.Version).ShouldBe(("🏠", before.Version + 1));
+        CountsOf(changed).Updated.ShouldBe(1);
+        EntriesOf(changed).ShouldBeEmpty();
+        var activity = (await ActivityOfAsync(page.Id)).ShouldHaveSingleItem();
+        (activity.Kind, activity.Icon, activity.ByImport, activity.UserId).ShouldBe((PageActivityKinds.IconSet, "🏠", true, UserId));
+
+        await ImportAsync(Notebook(""));
+        (await PageOfAsync("work")).Icon.ShouldBeNull();
+        (await ActivityOfAsync(page.Id)).Select(a => a.Kind).ShouldBe([PageActivityKinds.IconSet, PageActivityKinds.IconRemoved]);
+    }
+
+    [Theory]
+    [InlineData("🌱")]
+    [InlineData(null)]
+    public async Task An_icon_changed_or_removed_here_stays_and_the_report_says_so_once_when_Joplin_changed_it_too(string? here)
+    {
+        await StartAsync();
+        await ImportAsync(Notebook(Emoji("📁")));
+        await EditPageAsync("work", p => p.Icon = here);
+
+        // Only changed here: nothing is said, also when something else of the notebook changed in Joplin.
+        EntriesOf(await ImportAsync(Notebook(Emoji("📁"), title: "Work again"))).ShouldBeEmpty();
+        (await PageOfAsync("work")).Icon.ShouldBe(here);
+
+        var both = await ImportAsync(Notebook(Emoji("🏠"), title: "Work again"));
+        (await PageOfAsync("work")).Icon.ShouldBe(here);
+        CodesOf(both, "work").ShouldBe([NoteCodes.IconKept]);
+
+        EntriesOf(await ImportAsync(Notebook(Emoji("🏠"), title: "Work again"))).ShouldBeEmpty();
+        (await PageOfAsync("work")).Icon.ShouldBe(here);
+    }
+
+    [Fact]
+    public async Task A_picture_as_the_icon_is_not_kept_and_the_report_says_so_once()
+    {
+        await StartAsync();
+
+        var first = await ImportAsync(Notebook(Picture));
+
+        (await PageOfAsync("work")).Icon.ShouldBeNull();
+        CodesOf(first, "work").ShouldBe([NoteCodes.IconNotSupported]);
+        EntryOf(first, "work").Status.ShouldBe(ReportStatus.Imperfect);
+        EntriesOf(await ImportAsync(Notebook(Picture))).ShouldBeEmpty();
+        EntriesOf(await ImportAsync(Notebook(Picture, title: "Renamed"))).ShouldBeEmpty();
+
+        // An emoji instead of the picture is taken, and a picture instead of the emoji takes it away, which is said.
+        await ImportAsync(Notebook(Emoji("📁"), title: "Renamed"));
+        (await PageOfAsync("work")).Icon.ShouldBe("📁");
+        CodesOf(await ImportAsync(Notebook(Picture, title: "Renamed")), "work").ShouldBe([NoteCodes.IconNotSupported]);
+        (await PageOfAsync("work")).Icon.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(null, "📁")]
+    [InlineData("🌱", "🌱")]
+    public async Task A_notebook_imported_before_icons_were_read_gets_its_icon_though_its_file_is_unchanged(string? here, string expected)
+    {
+        await StartAsync();
+        await ImportAsync(Notebook(Emoji("📁")));
+        // As the import before issue 54 left it: no icon on the page, and none in the base. Then, perhaps, one a person gave it.
+        await EditPageAsync("work", p => p.Icon = here);
+        await UseDbAsync(async db =>
+        {
+            var item = await db.ImportItems.SingleAsync(i => i.ExternalId == JexBuilder.Id("work"));
+            item.Base = (ImportBase.FromJson(item.Base)! with { Icon = null }).ToJson();
+            return await db.SaveChangesAsync();
+        });
+
+        var import = await ImportAsync(Notebook(Emoji("📁")));
+
+        (await PageOfAsync("work")).Icon.ShouldBe(expected);
+        CodesOf(import, "work").ShouldBe(here is null ? [] : [NoteCodes.IconKept]);
+
+        // Seen now: the next import skips it.
+        var again = await ImportAsync(Notebook(Emoji("📁")));
+        (CountsOf(again).AlreadyImported, EntriesOf(again).Count).ShouldBe((2, 0));
+    }
+
     // ---- to-do fields ----------------------------------------------------------------------------------------------------
 
     private Task<List<Reminder>> RemindersAsync(Guid pageId) =>

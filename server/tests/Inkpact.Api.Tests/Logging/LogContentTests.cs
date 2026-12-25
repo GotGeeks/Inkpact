@@ -325,6 +325,9 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         created.StatusCode.ShouldBe(HttpStatusCode.Created);
         var pageId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("page").GetProperty("id").GetGuid();
         (await owner.PatchJsonAsync($"/api/pages/{pageId}", new { title = $"{Marker} renamed" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        // Issue 54: an icon is set, on an old version too (which is logged), and one that is no emoji is refused.
+        (await owner.PatchJsonAsync($"/api/pages/{pageId}/icon", new { icon = "📁", expectedVersion = 1 })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await owner.PatchJsonAsync($"/api/pages/{pageId}/icon", new { icon = Marker })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         // Run 2.5: a to-do whose title holds the marker is changed, and a due date that is not one is refused.
         (await owner.PatchJsonAsync($"/api/pages/{pageId}/todo", new { isTodo = true, completed = true, dueAt = "2027-03-01T09:30:00Z" })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await owner.PatchJsonAsync($"/api/pages/{pageId}/todo", new { dueAt = $"{Marker} tomorrow" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

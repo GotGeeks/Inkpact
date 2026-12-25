@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Auth;
 using Inkpact.Api.Permissions;
@@ -10,7 +11,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Inkpact.Api.ShareLinks;
 
 /// <summary>A page of the link's subtree, as a guest sees it. The link's own page has no parent: what is above it is not theirs.</summary>
-public sealed record GuestPage(Guid Id, Guid? ParentId, string Title, string SortKey, DateTimeOffset UpdatedAt);
+public sealed record GuestPage(Guid Id, Guid? ParentId, string Title, string SortKey, DateTimeOffset UpdatedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null);
 
 /// <summary>The link's page and the live pages below it, flat and in tree order (a parent before its children, siblings by key), with the link's role.</summary>
 public sealed record GuestTree(string Role, IReadOnlyList<GuestPage> Pages);
@@ -83,13 +85,13 @@ public static class LinkGuestEndpoints
         var guest = http.GetLinkGuest();
         var rows = await db.Database.SqlQuery<PageRow>($"""
             WITH RECURSIVE sub AS (
-                SELECT id, parent_id, title, sort_key, updated_at, 1 AS depth FROM pages WHERE id = {guest.PageId} AND deleted_at IS NULL
+                SELECT id, parent_id, title, icon, sort_key, updated_at, 1 AS depth FROM pages WHERE id = {guest.PageId} AND deleted_at IS NULL
               UNION ALL
-                SELECT p.id, p.parent_id, p.title, p.sort_key, p.updated_at, s.depth + 1
+                SELECT p.id, p.parent_id, p.title, p.icon, p.sort_key, p.updated_at, s.depth + 1
                 FROM pages p JOIN sub s ON p.parent_id = s.id
                 WHERE p.deleted_at IS NULL AND s.depth < 10000
             )
-            SELECT id AS "Id", parent_id AS "ParentId", title AS "Title", sort_key AS "SortKey", updated_at AS "UpdatedAt" FROM sub
+            SELECT id AS "Id", parent_id AS "ParentId", title AS "Title", icon AS "Icon", sort_key AS "SortKey", updated_at AS "UpdatedAt" FROM sub
             """).ToListAsync(cancellationToken);
 
         var role = await permissions.GetPageRoleAsync(guest.LinkId, guest.PageId, cancellationToken);
@@ -103,7 +105,7 @@ public static class LinkGuestEndpoints
         // The role was asked by the endpoint's filter: it is in the request's cache. A page that is gone is a role of none.
         var page = await db.Pages.AsNoTracking()
             .Where(p => p.Id == pageId)
-            .Select(p => new PageRow { Id = p.Id, ParentId = p.ParentId, Title = p.Title, SortKey = p.SortKey, UpdatedAt = p.UpdatedAt })
+            .Select(p => new PageRow { Id = p.Id, ParentId = p.ParentId, Title = p.Title, Icon = p.Icon, SortKey = p.SortKey, UpdatedAt = p.UpdatedAt })
             .SingleOrDefaultAsync(cancellationToken);
         if (page is null)
         {
@@ -120,7 +122,7 @@ public static class LinkGuestEndpoints
         AttachmentEndpoints.UploadAsync(pageId, userId: null, name, http, attachments, options, cancellationToken);
 
     private static GuestPage ToGuestPage(PageRow row, Guid rootId) =>
-        new(row.Id, row.Id == rootId ? null : row.ParentId, row.Title, row.SortKey, row.UpdatedAt);
+        new(row.Id, row.Id == rootId ? null : row.ParentId, row.Title, row.SortKey, row.UpdatedAt, row.Icon);
 
     /// <summary>The pages in tree order: a parent before its children, siblings by key (compared ordinally, as the tree's own are).</summary>
     private static List<GuestPage> InTreeOrder(List<PageRow> rows, Guid rootId)
@@ -153,6 +155,8 @@ public static class LinkGuestEndpoints
         public Guid? ParentId { get; set; }
 
         public string Title { get; set; } = "";
+
+        public string? Icon { get; set; }
 
         public string SortKey { get; set; } = "";
 
