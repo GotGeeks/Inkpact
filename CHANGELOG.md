@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.18.1](https://github.com/GotGeeks/Inkpact/compare/v0.18.0...v0.18.1) (2026-12-25)
+
+
+### Fixes
+
+* **server:** say why the sign-in provider cannot be used, and not that it is away ([#358](https://github.com/GotGeeks/Inkpact/issues/358)) ([13dcb3a](https://github.com/GotGeeks/Inkpact/commit/13dcb3a93702687c9b263f8df8379ff7066e5832))
+* **web:** do not show a page empty when its content could not be loaded ([#360](https://github.com/GotGeeks/Inkpact/issues/360)) ([d0a0b38](https://github.com/GotGeeks/Inkpact/commit/d0a0b38c7e3a877c8db78e821e447bf7580f1749))
+* **web:** keep the notice of a refused change in view ([#361](https://github.com/GotGeeks/Inkpact/issues/361)) ([af96ac7](https://github.com/GotGeeks/Inkpact/commit/af96ac7b89b3a4c78b1f941a09d406c0b514aea5))
+* **web:** make the sidebar scroll on a low screen, and never the whole window ([#362](https://github.com/GotGeeks/Inkpact/issues/362)) ([62e0bef](https://github.com/GotGeeks/Inkpact/commit/62e0beffac5df79e7b2cdb1ea3f83553800ad2e1))
+
 ## [0.18.0](https://github.com/GotGeeks/Inkpact/compare/v0.17.0...v0.18.0) (2026-12-25)
 
 
