@@ -368,7 +368,7 @@ export function fakeTree(
           counts: true,
         },
       ]
-      return jsonResponse(200, { id, url: `http://inkpact:8080/invite/token-${id}`, expiresAt })
+      return jsonResponse(200, { id, link: `http://inkpact:8080/invite#token-${id}`, expiresAt })
     }
     const revoked = /^\/api\/workspaces\/[^/]+\/invites\/([^/]+)$/.exec(path)
     if (revoked && method === 'DELETE') {

@@ -6,7 +6,9 @@ import {
   expectHome,
   expectLoginPage,
   inviteThroughApi,
+  keyOf,
   openUserMenu,
+  recordAddresses,
   removeFromShared,
   secondPerson,
   sharedWorkspaceId,
@@ -93,6 +95,7 @@ test('someone new takes an invite with the button and is in the shared workspace
   const context = await browser.newContext({ storageState: SIGNED_OUT })
   const cas = await context.newPage()
   const watch = await watchPage(cas)
+  const seen = recordAddresses(cas)
 
   await cas.goto(link)
   await cas.getByLabel('Your name').fill('Cas')
@@ -116,6 +119,23 @@ test('someone new takes an invite with the button and is in the shared workspace
   )
   await expect(cas.getByTestId('password-form')).toHaveCount(0)
 
+  // Again, now that Cas has an account: signing in first leaves the app as well, and the invite waits in the tab.
+  await removeFromShared(page, email)
+  const again = await inviteThroughApi(page, await sharedWorkspaceId(page.request), email, 'viewer')
+  await signOut(cas)
+  await expectLoginPage(cas)
+  await cas.goto(again)
+  await cas.getByRole('button', { name: 'Sign in to accept' }).click()
+  await expectLoginPage(cas)
+  await providerButton(cas).click()
+  await continueAs(cas, who)
+  await cas.getByRole('button', { name: /^Join / }).click()
+  await expectHome(cas)
+
+  // The key was in no address, also not in those that the provider and proxies log (run 2.10a).
+  expect(seen.some((at) => at.includes('/api/auth/oidc/callback'))).toBe(true)
+  const keys = [keyOf(link), keyOf(again)]
+  expect(seen.filter((at) => keys.some((key) => at.includes(key)))).toEqual([])
   expect(watch).toEqual({ violations: [], errors: [] })
   await removeFromShared(page, email)
   await context.close()

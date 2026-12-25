@@ -102,16 +102,16 @@ public class PasswordLoginTests(PostgresFixture postgres) : OidcTestBase(postgre
         var owner = await OwnerAsync();
         var workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
         var url = (await (await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/invites", new { email = "anna@example.com", role = "editor" }))
-            .Content.ReadFromJsonAsync<InviteCreated>())!.Url;
-        var token = url[(url.LastIndexOf('/') + 1)..];
+            .Content.ReadFromJsonAsync<InviteCreated>())!.Link;
+        var token = InviteLinks.TokenOf(url);
         await using var off = Restarted();
         var anna = BrowserOf(off);
 
-        await ShouldBeOffAsync(await anna.PostJsonAsync($"/api/invites/{token}/sign-up", new { displayName = "Anna", password = AuthTestExtensions.Password, workspaceName = "notes" }));
+        await ShouldBeOffAsync(await anna.PostJsonAsync("/api/invites/sign-up", new { token, displayName = "Anna", password = AuthTestExtensions.Password, workspaceName = "notes" }));
         (await UseDbAsync(db => db.Users.CountAsync())).ShouldBe(1);
 
-        var start = await UrlAsync(await anna.PostJsonAsync($"/api/invites/{token}/oidc", new { displayName = "Anna", workspaceName = "notes" }));
-        (await ReturnAsync(anna, Provider.Authorize(start, Subject))).ShouldStartWith($"/invite/{token}?oidc=joined");
+        var start = await UrlAsync(await anna.PostJsonAsync("/api/invites/oidc", new { token, displayName = "Anna", workspaceName = "notes" }));
+        (await ReturnAsync(anna, Provider.Authorize(start, Subject))).ShouldStartWith("/invite?oidc=joined");
     }
 
     [Fact]

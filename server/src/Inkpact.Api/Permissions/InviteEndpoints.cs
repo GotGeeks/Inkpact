@@ -12,8 +12,11 @@ namespace Inkpact.Api.Permissions;
 
 public sealed record InviteRequest(string? Email, string? Role);
 
-/// <summary>The link, answered once: the server keeps only its hash.</summary>
-public sealed record InviteCreated(Guid Id, string Url, DateTimeOffset ExpiresAt);
+/// <summary>
+/// The link, answered once: the server keeps only its hash. Until run 2.10a the field was <c>Url</c>. A web app from before then drops
+/// what stands after the <c>#</c>, and would hand out a link without its key: with another name it has no link to show at all.
+/// </summary>
+public sealed record InviteCreated(Guid Id, string Link, DateTimeOffset ExpiresAt);
 
 /// <summary>
 /// An invite that was not taken yet, as its workspace's owner sees it. Never its token. <c>Counts</c>: its maker is not blocked and
@@ -28,10 +31,13 @@ public sealed record OpenInvite(
 public sealed record InviteDetails(
     string State, string? WorkspaceName, string? InvitedBy, string? Role, string? Email, bool? HasAccount, DateTimeOffset? ExpiresAt);
 
-public sealed record InviteSignUp(string? DisplayName, string? Password, string? WorkspaceName);
+/// <summary>The key of a link, which comes in the body of a request and never in an address (run 2.10a).</summary>
+public sealed record InviteKey(string? Token);
+
+public sealed record InviteSignUp(string? Token, string? DisplayName, string? Password, string? WorkspaceName);
 
 /// <summary>The same with a login at the identity provider instead of a password (run 2.8).</summary>
-public sealed record InviteOidc(string? DisplayName, string? WorkspaceName);
+public sealed record InviteOidc(string? Token, string? DisplayName, string? WorkspaceName);
 
 /// <summary>The account to make from an invite: its names, checked, and its one way in, a password or a login at the provider.</summary>
 internal sealed record InviteAccount(
@@ -61,12 +67,13 @@ public static class InviteEndpoints
         workspace.MapGet("", List).RequireWorkspaceRole(WorkspaceRole.Owner);
         workspace.MapDelete("/{inviteId}", Revoke).RequireWorkspaceRole(WorkspaceRole.Owner);
 
-        // The link's own endpoints. Limited per address as login is: a token cannot be guessed, but nobody gets to try.
+        // The link's own endpoints. Limited per address as login is: a token cannot be guessed, but nobody gets to try. The token is
+        // in the body, as a share link's is: an address is in the log of every proxy on the way (run 2.10a).
         var link = app.MapGroup("/api/invites");
-        link.MapGet("/{token}", Read).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
-        link.MapPost("/{token}/sign-up", SignUp).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
-        link.MapPost("/{token}/oidc", StartOidc).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
-        link.MapPost("/{token}/accept", Accept).RequireAuthorization(Policies.SignedIn).RequireRateLimiting(ThrottleOptions.InvitePolicy);
+        link.MapPost("/open", Open).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
+        link.MapPost("/sign-up", SignUp).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
+        link.MapPost("/oidc", StartOidc).AllowAnonymous().RequireRateLimiting(ThrottleOptions.InvitePolicy);
+        link.MapPost("/accept", Accept).RequireAuthorization(Policies.SignedIn).RequireRateLimiting(ThrottleOptions.InvitePolicy);
 
         return app;
     }
@@ -147,9 +154,10 @@ public static class InviteEndpoints
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
 
-                // The address as the person's browser reached this server (after the forwarded headers, behind a proxy).
-                var url = $"{http.Request.Scheme}://{http.Request.Host}/invite/{token}";
-                return Results.Ok(new InviteCreated(invite.Id, url, invite.ExpiresAt));
+                // The address as the person's browser reached this server (after the forwarded headers, behind a proxy). The token is in
+                // the fragment, which a browser never sends (run 2.10a).
+                var address = $"{http.Request.Scheme}://{http.Request.Host}/invite#{token}";
+                return Results.Ok(new InviteCreated(invite.Id, address, invite.ExpiresAt));
             }
             catch (Exception exception) when (attempt == 1 && AuthEndpoints.IsSerializationOrUniqueViolation(exception))
             {
@@ -195,9 +203,9 @@ public static class InviteEndpoints
     /// <summary>
     /// What the link says, to anyone who has it. Unknown, malformed and revoked look the same; expired and used say only that.
     /// </summary>
-    private static async Task<IResult> Read(string token, InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> Open(InviteKey request, InkpactDbContext db, TimeProvider time, CancellationToken cancellationToken)
     {
-        if (HashOf(token) is not { } hash)
+        if (HashOf(request.Token) is not { } hash)
         {
             return NotFound();
         }
@@ -239,7 +247,7 @@ public static class InviteEndpoints
     /// person is signed in. The address is the invite's, never typed.
     /// </summary>
     private static async Task<IResult> SignUp(
-        string token, InviteSignUp request, HttpContext http, InkpactDbContext db, IPasswordHasher hasher, TimeProvider time,
+        InviteSignUp request, HttpContext http, InkpactDbContext db, IPasswordHasher hasher, TimeProvider time,
         PasswordLogin passwordLogin, CancellationToken cancellationToken)
     {
         if (!passwordLogin.Enabled)
@@ -247,7 +255,7 @@ public static class InviteEndpoints
             return PasswordLogin.Off();
         }
 
-        if (HashOf(token) is not { } hash)
+        if (HashOf(request.Token) is not { } hash)
         {
             return NotFound();
         }
@@ -294,14 +302,14 @@ public static class InviteEndpoints
     /// on a shared computer it may still know someone else, whose login the account would then have for good.
     /// </summary>
     private static async Task<IResult> StartOidc(
-        string token, InviteOidc request, HttpContext http, InkpactDbContext db, OidcOptions oidc, TimeProvider time, CancellationToken cancellationToken)
+        InviteOidc request, HttpContext http, InkpactDbContext db, OidcOptions oidc, TimeProvider time, CancellationToken cancellationToken)
     {
         if (!oidc.Enabled)
         {
             return ApiResults.NotFound();
         }
 
-        if (HashOf(token) is not { } hash)
+        if (HashOf(request.Token) is not { } hash)
         {
             return NotFound();
         }
@@ -326,7 +334,7 @@ public static class InviteEndpoints
 
         return !IsOpen(invite.Invite, time.GetUtcNow()) || !invite.ByAdmin || invite.HasAccount
             ? NotOpen()
-            : await OidcEndpoints.StartAsync(http, OidcFlow.FromInvite(new OidcInvite(token, displayName, workspaceName)), prompt: OpenIdConnectPrompt.Login);
+            : await OidcEndpoints.StartAsync(http, OidcFlow.FromInvite(new OidcInvite(hash, displayName, workspaceName)), prompt: OpenIdConnectPrompt.Login);
     }
 
     /// <summary>
@@ -390,9 +398,9 @@ public static class InviteEndpoints
     /// used up either way.
     /// </summary>
     private static async Task<IResult> Accept(
-        string token, HttpContext http, InkpactDbContext db, TimeProvider time, SyncHub hub, CancellationToken cancellationToken)
+        InviteKey request, HttpContext http, InkpactDbContext db, TimeProvider time, SyncHub hub, CancellationToken cancellationToken)
     {
-        if (HashOf(token) is not { } hash)
+        if (HashOf(request.Token) is not { } hash)
         {
             return NotFound();
         }

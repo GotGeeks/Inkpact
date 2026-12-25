@@ -387,8 +387,8 @@ public class ShareEndpointTests(PostgresFixture postgres) : IClassFixture<Postgr
 
         var invite = await _jos.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/invites", new { email = editor.Email, role = "editor" });
         invite.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var url = (await invite.Content.ReadFromJsonAsync<InviteCreated>())!.Url;
-        (await editor.User.Http.PostJsonAsync($"/api/invites/{url[(url.LastIndexOf('/') + 1)..]}/accept")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var url = (await invite.Content.ReadFromJsonAsync<InviteCreated>())!.Link;
+        (await editor.User.Http.AcceptInviteAsync(InviteLinks.TokenOf(url))).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await client.ReceiveAsync()).Code.ShouldBe(SyncErrors.AccessChanged);
     }

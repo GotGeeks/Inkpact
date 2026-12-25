@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '../api'
@@ -8,6 +8,7 @@ import AuthLayout from '../components/AuthLayout.vue'
 import OrDivider from '../components/OrDivider.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
+import { useInviteToken } from '../composables/useInviteToken'
 import { useOidc } from '../composables/useOidc'
 import { useErrorMessage } from '../errors'
 import { useSignOut } from '../layout/signOut'
@@ -16,11 +17,12 @@ import { useAuthStore } from '../stores/auth'
 import { useTreeStore } from '../stores/tree'
 
 /**
- * An invite link, `/invite/:token` (run 2.1), outside the app's shell like login and setup. It says who invites the person
+ * An invite link, `/invite#<token>` (run 2.1), outside the app's shell like login and setup. It says who invites the person
  * to which workspace, and then, by case: the account form (no account for the address yet), "Sign in to accept" (an
  * account, signed out), "Join" (signed in as that account), or which address it is for (signed in as another). An invite
  * that is expired, used, withdrawn or unknown says what happened. After joining, the shared workspace opens. Someone new can
- * also continue with the identity provider instead of a password (run 2.8), and comes back here from it.
+ * also continue with the identity provider instead of a password (run 2.8), and comes back here from it. The key only ever goes to
+ * the server in the body of a request (run 2.10a).
  */
 interface InviteDetails {
   state: 'open' | 'expired' | 'used'
@@ -41,8 +43,7 @@ const router = useRouter()
 const signOut = useSignOut()
 const oidc = useOidc()
 
-const token = computed(() => String(route.params.token ?? ''))
-const path = () => `/api/invites/${encodeURIComponent(token.value)}`
+const { token, broken, opened, forget } = useInviteToken()
 const codeOf = (caught: unknown) => (caught instanceof ApiError ? caught.code : 'unknown')
 
 const details = ref<InviteDetails | null>(null)
@@ -50,6 +51,8 @@ const notFound = ref(false)
 /** Why the invite could not be read (the server or the network), with a retry. */
 const loadError = ref<string | null>(null)
 const error = ref('')
+/** Back from the provider with an account: the workspace to open, kept until the server says who is signed in. */
+const joinedWorkspace = ref<string | null>(null)
 const busy = ref(false)
 
 const form = reactive({ displayName: '', password: '', workspaceName: t('setup.workspaceDefault') })
@@ -57,13 +60,25 @@ const fieldErrors = reactive<Record<string, string>>({})
 
 async function load() {
   loadError.value = null
+  const asked = token.value
+  if (!asked && joinedWorkspace.value === null) return
   try {
-    details.value = await api<InviteDetails>('GET', path())
+    // The app started without the server: who is signed in is only known again now.
+    if (auth.offline) await auth.load()
+    if (joinedWorkspace.value !== null && auth.user) return await open(joinedWorkspace.value)
+    joinedWorkspace.value = null
+    if (!asked) return
+    const answer = await api<InviteDetails>('POST', '/api/invites/open', { token: asked })
+    if (token.value !== asked) return
+    details.value = answer
     notFound.value = false
+    if (answer.state !== 'open') forget()
   } catch (caught) {
+    if (token.value !== asked) return
     if (codeOf(caught) === 'invite_not_found') {
       details.value = null
       notFound.value = true
+      forget()
     } else {
       loadError.value = message(
         codeOf(caught),
@@ -74,29 +89,46 @@ async function load() {
 }
 
 onMounted(async () => {
-  const joined = route.query.workspace
+  const { workspace: given } = route.query
   const code = oidc.takeCode()
   // The account is made and signed in. The workspace is only a value in the address: one the person is not in opens nothing.
-  if (code === 'joined' && auth.user) {
-    await open(typeof joined === 'string' ? joined : '')
-    return
-  }
+  if (code === 'joined') joinedWorkspace.value = typeof given === 'string' ? given : ''
   await load()
   if (!code || code === 'joined') return
   // An invite that ended meanwhile says so itself, or what to do now.
-  if (code === 'invite_not_open' && shown.value !== 'signUp') return
+  if (code === 'invite_not_open' && !['signUp', 'noLink'].includes(shown.value)) return
   error.value = code === 'oidc_in_use' ? t('invite.loginHasAccount') : oidc.messageFor(code)
+})
+
+// A link opened in this tab, another one or the same again: the browser does not load the page for what stands after the `#`.
+watch(opened, async () => {
+  joinedWorkspace.value = null
+  details.value = null
+  notFound.value = false
+  clearErrors()
+  await load()
 })
 
 /** The server keeps addresses in lower case. */
 const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 type Case =
-  'loading' | 'failed' | 'notFound' | 'expired' | 'used' | 'signUp' | 'signIn' | 'join' | 'other'
+  | 'loading'
+  | 'failed'
+  | 'noLink'
+  | 'notFound'
+  | 'expired'
+  | 'used'
+  | 'signUp'
+  | 'signIn'
+  | 'join'
+  | 'other'
 
 const shown = computed<Case>(() => {
-  if (notFound.value) return 'notFound'
-  if (!details.value) return loadError.value ? 'failed' : 'loading'
+  if (notFound.value || broken.value) return 'notFound'
+  if (!details.value && loadError.value) return 'failed'
+  if (!token.value && joinedWorkspace.value === null) return 'noLink'
+  if (!details.value) return 'loading'
   if (details.value.state !== 'open') return details.value.state
   const email = details.value.email ?? ''
   if (auth.user) return sameAddress(auth.user.email, email) ? 'join' : 'other'
@@ -115,6 +147,8 @@ const invitation = computed(() => {
 
 const title = computed(() => {
   switch (shown.value) {
+    case 'noLink':
+      return t('invite.noLinkTitle')
     case 'notFound':
       return t('invite.notFoundTitle')
     case 'expired':
@@ -128,6 +162,8 @@ const title = computed(() => {
 
 const intro = computed(() => {
   switch (shown.value) {
+    case 'noLink':
+      return t('invite.noLink')
     case 'notFound':
       return t('invite.notFound')
     case 'expired':
@@ -144,6 +180,7 @@ const intro = computed(() => {
 
 /** Joined: the shared workspace opens (also when the list cannot be read now: then the person's own opens). */
 async function open(workspaceId: string) {
+  forget()
   await tree.select(workspaceId)
   await router.replace({ name: 'home' })
 }
@@ -175,7 +212,10 @@ async function signUp() {
   busy.value = true
   clearErrors()
   try {
-    const joined = await api<{ workspaceId: string }>('POST', `${path()}/sign-up`, { ...form })
+    const joined = await api<{ workspaceId: string }>('POST', '/api/invites/sign-up', {
+      token: token.value,
+      ...form,
+    })
     await auth.load()
     await open(joined.workspaceId)
   } catch (caught) {
@@ -193,7 +233,8 @@ async function signUpAtProvider() {
   if (busy.value || oidc.leaving.value) return
   clearErrors()
   try {
-    await oidc.start(`${path()}/oidc`, {
+    await oidc.start('/api/invites/oidc', {
+      token: token.value,
       displayName: form.displayName,
       workspaceName: form.workspaceName,
     })
@@ -209,7 +250,9 @@ async function join() {
   busy.value = true
   error.value = ''
   try {
-    const joined = await api<{ workspaceId: string }>('POST', `${path()}/accept`)
+    const joined = await api<{ workspaceId: string }>('POST', '/api/invites/accept', {
+      token: token.value,
+    })
     await open(joined.workspaceId)
   } catch (caught) {
     await refused(caught)
@@ -218,8 +261,9 @@ async function join() {
   }
 }
 
+/** The key stays in this tab: in the login page's address the server would see it. */
 async function signIn() {
-  await router.push(loginRoute(route.fullPath))
+  await router.push(loginRoute(route.path))
 }
 
 /** Signed in as another account: once signed out, the page shows the form or "Sign in to accept". */
@@ -245,18 +289,9 @@ async function leave() {
       <AppButton @click="load">{{ t('invite.retry') }}</AppButton>
     </div>
 
-    <RouterLink
-      v-else-if="shown === 'notFound' || shown === 'expired' || shown === 'used'"
-      :to="{ name: 'home' }"
-      class="self-start text-label-md text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      data-testid="invite-to-app"
-    >
-      {{ t('invite.toApp') }}
-    </RouterLink>
-
     <template v-else>
       <p
-        v-if="error"
+        v-if="error && !['notFound', 'expired', 'used'].includes(shown)"
         role="alert"
         class="rounded border border-error bg-error-container p-space-md text-body-sm text-on-error-container"
         data-testid="invite-error"
@@ -264,8 +299,17 @@ async function leave() {
         {{ error }}
       </p>
 
+      <RouterLink
+        v-if="['noLink', 'notFound', 'expired', 'used'].includes(shown)"
+        :to="{ name: 'home' }"
+        class="self-start text-label-md text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        data-testid="invite-to-app"
+      >
+        {{ t('invite.toApp') }}
+      </RouterLink>
+
       <form
-        v-if="shown === 'signUp'"
+        v-else-if="shown === 'signUp'"
         class="flex flex-col gap-space-lg"
         data-testid="invite-sign-up"
         @submit.prevent="signUp"

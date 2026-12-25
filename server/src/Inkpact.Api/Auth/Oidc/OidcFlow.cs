@@ -55,8 +55,11 @@ public enum OidcFlowKind
     Invite,
 }
 
-/// <summary>What someone new filled in on the invite's page before they went to the provider, checked already.</summary>
-public sealed record OidcInvite(string Token, string DisplayName, string WorkspaceName);
+/// <summary>
+/// What someone new filled in on the invite's page before they went to the provider, checked already. The invite by the hash of its
+/// token: the flow is in an address that the provider and proxies log, and the token itself is needed nowhere after it (run 2.10a).
+/// </summary>
+public sealed record OidcInvite(byte[] TokenHash, string DisplayName, string WorkspaceName);
 
 /// <summary>
 /// What a person went to the provider for. It travels in the flow's <c>state</c>, encrypted by the server, and comes back
@@ -80,7 +83,7 @@ public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Re
     private const string KindItem = "inkpact:kind";
     private const string UserItem = "inkpact:user";
     private const string RedirectItem = "inkpact:redirect";
-    private const string InviteItem = "inkpact:invite";
+    private const string InviteItem = "inkpact:invite-hash";
     private const string DisplayNameItem = "inkpact:name";
     private const string WorkspaceNameItem = "inkpact:workspace";
 
@@ -115,7 +118,7 @@ public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Re
 
         if (Invite is not null)
         {
-            properties.Items[InviteItem] = Invite.Token;
+            properties.Items[InviteItem] = Convert.ToHexStringLower(Invite.TokenHash);
             properties.Items[DisplayNameItem] = Invite.DisplayName;
             properties.Items[WorkspaceNameItem] = Invite.WorkspaceName;
         }
@@ -138,10 +141,10 @@ public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Re
             kind,
             properties.Items.TryGetValue(UserItem, out var user) && Guid.TryParse(user, out var userId) ? userId : null,
             redirect,
-            properties.Items.TryGetValue(InviteItem, out var token) && token is not null
+            properties.Items.TryGetValue(InviteItem, out var hash) && hash is not null
                 && properties.Items.TryGetValue(DisplayNameItem, out var displayName) && displayName is not null
                 && properties.Items.TryGetValue(WorkspaceNameItem, out var workspaceName) && workspaceName is not null
-                ? new OidcInvite(token, displayName, workspaceName)
+                ? new OidcInvite(Convert.FromHexString(hash), displayName, workspaceName)
                 : null)
         {
             Id = id,
@@ -153,24 +156,24 @@ public sealed record OidcFlow(OidcFlowKind Kind, Guid? UserId = null, string? Re
     public static string PageFor(OidcFlow? flow, string code) => flow switch
     {
         { Kind: OidcFlowKind.Link } => QueryHelpers.AddQueryString("/settings", "oidc", code),
-        { Invite: { } invite } => QueryHelpers.AddQueryString(InvitePage(invite), "oidc", code),
+        { Invite: not null } => QueryHelpers.AddQueryString(InvitePage, "oidc", code),
         _ => LoginPage(flow?.Redirect, code),
     };
 
     /// <summary>
     /// The page for an answer that did not prove it comes from the browser that started the flow. It holds nothing of the flow:
     /// the answer's address is in the logs of the provider and of proxies, and whoever opens it from there would otherwise be
-    /// told what the server encrypted in it, such as the invite's token.
+    /// told what the server encrypted in it, such as that there is an invite.
     /// </summary>
     public static string PageForStranger(OidcFlow? flow, string code) =>
         flow?.Kind == OidcFlowKind.Link ? PageFor(flow, code) : LoginPage(redirect: null, code);
 
     /// <summary>The invite's page, which opens the workspace the person is in now.</summary>
-    public static string JoinedPage(OidcInvite invite, Guid workspaceId) =>
-        QueryHelpers.AddQueryString(InvitePage(invite), new Dictionary<string, string?> { ["oidc"] = OidcCodes.Joined, ["workspace"] = workspaceId.ToString() });
+    public static string JoinedPage(Guid workspaceId) =>
+        QueryHelpers.AddQueryString(InvitePage, new Dictionary<string, string?> { ["oidc"] = OidcCodes.Joined, ["workspace"] = workspaceId.ToString() });
 
-    /// <summary>Escaped, as the token is what stood in the address someone opened, and one with a line break in it decodes too.</summary>
-    private static string InvitePage(OidcInvite invite) => $"/invite/{Uri.EscapeDataString(invite.Token)}";
+    /// <summary>Without the token: it waits in the tab that the person comes back to.</summary>
+    private const string InvitePage = "/invite";
 
     /// <summary>
     /// The login page, which sends whoever is signed in on to <paramref name="redirect"/> by its own rule: always this path, with

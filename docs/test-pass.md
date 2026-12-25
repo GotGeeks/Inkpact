@@ -295,3 +295,8 @@ Runs 2.1 to 2.10 add their checks here.
 
 - **After the update everyone is still signed in,** on the phone and the laptop, and a reminder still arrives on the phone.
 - **Read `docs/threat-model.md` once as someone who does not know Inkpact:** is each accepted risk one that you would accept for your own notes?
+
+### 2.10a: the key of an invite
+
+- **Behind Traefik:** invite someone, let them take it on their phone, and look in Traefik's access log: it has `/invite` and no key.
+- **From a chat app on the phone:** the link opens with its key, also in the browser that the chat app has inside it.

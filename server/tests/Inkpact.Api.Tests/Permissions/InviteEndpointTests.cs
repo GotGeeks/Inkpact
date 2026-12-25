@@ -61,11 +61,11 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var response = await InviteAsync(_admin, _workspaceId, email, role);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var created = (await response.Content.ReadFromJsonAsync<InviteCreated>())!;
-        return created.Url[(created.Url.LastIndexOf('/') + 1)..];
+        return InviteLinks.TokenOf(created.Link);
     }
 
     private async Task<HttpResponseMessage> SignUpAsync(HttpClient client, string token, string password = NewPassword) =>
-        await client.PostJsonAsync($"/api/invites/{token}/sign-up", new { displayName = "Anna", password, workspaceName = "Anna's notes" });
+        await client.PostJsonAsync("/api/invites/sign-up", new { token, displayName = "Anna", password, workspaceName = "Anna's notes" });
 
     private Task<List<string>> AuditTypesAsync() => UseDbAsync(db => db.AuditEvents.OrderBy(e => e.Id).Select(e => e.Type).ToListAsync());
 
@@ -77,10 +77,12 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var response = await InviteAsync(_admin, _workspaceId, " New@Example.com ", "viewer");
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var created = (await response.Content.ReadFromJsonAsync<InviteCreated>())!;
-        created.Url.ShouldStartWith("http://localhost/invite/");
-        var token = created.Url["http://localhost/invite/".Length..];
-        token.Length.ShouldBe(43);
+        var answer = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        var created = System.Text.Json.JsonSerializer.Deserialize<InviteCreated>(answer, System.Text.Json.JsonSerializerOptions.Web)!;
+        created.Link.ShouldStartWith("http://localhost/invite#"); // a browser keeps to itself what stands after the #
+        var token = InviteLinks.TokenOf(created.Link);
+        // A web app from before run 2.10a would hand out what it finds here without the key.
+        answer.TryGetProperty("url", out _).ShouldBeFalse();
         var invite = await UseDbAsync(db => db.WorkspaceInvites.SingleAsync());
         (invite.Id, invite.Email, invite.Role).ShouldBe((created.Id, "new@example.com", WorkspaceRole.Viewer));
         invite.TokenHash.ShouldBe(SHA256.HashData(Convert.FromBase64String(token.Replace('-', '+').Replace('_', '/') + "=")));
@@ -98,8 +100,8 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var second = await TokenAsync();
 
         (await UseDbAsync(db => db.WorkspaceInvites.CountAsync(i => i.RevokedAt == null))).ShouldBe(1);
-        (await _admin.GetAsync($"/api/invites/{first}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await _admin.GetAsync($"/api/invites/{second}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await _admin.OpenInviteAsync(first)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await _admin.OpenInviteAsync(second)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Theory]
@@ -181,7 +183,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         (await InviteAsync(person, _workspaceId, "other@example.com")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await person.GetAsync($"/api/workspaces/{_workspaceId}/invites")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await person.DeleteJsonAsync($"/api/workspaces/{_workspaceId}/invites/{inviteId}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await _admin.GetAsync($"/api/invites/{token}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await _admin.OpenInviteAsync(token)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -207,7 +209,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
         var text = await response.Content.ReadAsStringAsync();
         text.ShouldNotContain("token", Case.Insensitive);
-        text.ShouldNotContain("/invite/");
+        text.ShouldNotContain("/invite");
         var list = (await response.Content.ReadFromJsonAsync<List<OpenInvite>>())!;
         list.Select(i => (i.Email, i.Role, i.InvitedBy)).ShouldBe([("first@example.com", "viewer", "Jos"), ("second@example.com", "editor", "Jos")]);
         list.ShouldAllBe(i => i.Counts);
@@ -235,7 +237,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
         (await _admin.DeleteJsonAsync($"/api/workspaces/{_workspaceId}/invites/{inviteId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await _admin.GetAsync($"/api/invites/{token}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await _admin.OpenInviteAsync(token)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await SignUpAsync(_factory.CreateClient(), token)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await AuditTypesAsync()).ShouldContain(AuditEventTypes.InviteRevoked);
         var again = await _admin.DeleteJsonAsync($"/api/workspaces/{_workspaceId}/invites/{inviteId}");
@@ -261,7 +263,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         var token = await TokenAsync("new@example.com", "viewer");
 
-        var details = (await _factory.CreateClient().GetFromJsonAsync<InviteDetails>($"/api/invites/{token}"))!;
+        var details = (await _factory.CreateClient().ReadInviteAsync(token));
 
         details.State.ShouldBe("open");
         (details.WorkspaceName, details.InvitedBy, details.Role, details.Email, details.HasAccount).ShouldBe(("Private", "Jos", "viewer", "new@example.com", false));
@@ -274,7 +276,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         await PersonAsync("friend@example.com");
         var token = await TokenAsync("friend@example.com");
 
-        var details = (await _factory.CreateClient().GetFromJsonAsync<InviteDetails>($"/api/invites/{token}"))!;
+        var details = (await _factory.CreateClient().ReadInviteAsync(token));
 
         details.HasAccount.ShouldBe(true);
     }
@@ -288,8 +290,8 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         (await SignUpAsync(_factory.CreateClient(), used)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var anonymous = _factory.CreateClient();
-        (await anonymous.GetFromJsonAsync<InviteDetails>($"/api/invites/{expired}")).ShouldBe(new InviteDetails("expired", null, null, null, null, null, null));
-        (await anonymous.GetFromJsonAsync<InviteDetails>($"/api/invites/{used}")).ShouldBe(new InviteDetails("used", null, null, null, null, null, null));
+        (await anonymous.ReadInviteAsync(expired)).ShouldBe(new InviteDetails("expired", null, null, null, null, null, null));
+        (await anonymous.ReadInviteAsync(used)).ShouldBe(new InviteDetails("used", null, null, null, null, null, null));
     }
 
     [Theory]
@@ -298,10 +300,35 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
     [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA*")]
     public async Task An_unknown_or_malformed_link_is_not_found(string token)
     {
-        var response = await _factory.CreateClient().GetAsync($"/api/invites/{token}");
+        var response = await _factory.CreateClient().OpenInviteAsync(token);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await response.ReadErrorAsync()).Code.ShouldBe("invite_not_found");
+    }
+
+    [Fact]
+    public async Task The_token_is_not_taken_from_the_address()
+    {
+        // Every proxy on the way logs an address (run 2.10a).
+        var (_, _, friend) = await PersonAsync("friend@example.com");
+        var token = await TokenAsync("friend@example.com");
+        var account = new { displayName = "Anna", password = NewPassword, workspaceName = "notes" };
+
+        foreach (var response in new[]
+        {
+            await friend.GetAsync($"/api/invites/{token}"),
+            await friend.PostJsonAsync($"/api/invites/{token}/sign-up", account),
+            await friend.PostJsonAsync($"/api/invites/{token}/oidc", account),
+            await friend.PostJsonAsync($"/api/invites/{token}/accept"),
+            await friend.PostJsonAsync($"/api/invites/open?token={token}", new { }),
+            await friend.PostJsonAsync($"/api/invites/sign-up?token={token}", account),
+            await friend.PostJsonAsync($"/api/invites/accept?token={token}", new { }),
+        })
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound, response.RequestMessage!.RequestUri!.ToString());
+        }
+
+        (await friend.ReadInviteAsync(token)).State.ShouldBe("open");
     }
 
     [Fact]
@@ -312,7 +339,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 4; i++)
         {
-            statuses.Add((await client.GetAsync("/api/invites/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).StatusCode);
+            statuses.Add((await client.OpenInviteAsync(new string('A', 43))).StatusCode);
         }
 
         statuses.ShouldContain(HttpStatusCode.TooManyRequests);
@@ -387,7 +414,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         var token = await TokenAsync();
 
-        var response = await _factory.CreateClient().PostJsonAsync($"/api/invites/{token}/sign-up", new { displayName, password, workspaceName });
+        var response = await _factory.CreateClient().PostJsonAsync("/api/invites/sign-up", new { token, displayName, password, workspaceName });
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.ReadErrorAsync()).ShouldBe(new ApiError(code, field));
@@ -487,7 +514,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var (personId, _, friend) = await PersonAsync("friend@example.com");
         var token = await TokenAsync("FRIEND@example.com", "editor");
 
-        var response = await friend.PostJsonAsync($"/api/invites/{token}/accept");
+        var response = await friend.AcceptInviteAsync(token);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await response.Content.ReadFromJsonAsync<InviteJoined>())!.WorkspaceId.ShouldBe(_workspaceId);
@@ -495,7 +522,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         (await AuditTypesAsync()).ShouldContain(AuditEventTypes.InviteAccepted);
         (await friend.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = "Mine to make" })).StatusCode.ShouldBe(HttpStatusCode.Created);
 
-        var again = await friend.PostJsonAsync($"/api/invites/{token}/accept");
+        var again = await friend.AcceptInviteAsync(token);
         again.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await again.ReadErrorAsync()).Code.ShouldBe("invite_not_open");
     }
@@ -507,7 +534,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         await PersonAsync("friend@example.com");
         var token = await TokenAsync("friend@example.com");
 
-        var response = await other.PostJsonAsync($"/api/invites/{token}/accept");
+        var response = await other.AcceptInviteAsync(token);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await response.ReadErrorAsync()).Code.ShouldBe("invite_other_account");
@@ -521,7 +548,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var token = await TokenAsync();
         var anonymous = _factory.CreateClient();
 
-        (await anonymous.PostJsonAsync($"/api/invites/{token}/accept")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.AcceptInviteAsync(token)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Theory]
@@ -537,7 +564,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
             return await db.SaveChangesAsync();
         });
 
-        (await friend.PostJsonAsync($"/api/invites/{token}/accept")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await friend.AcceptInviteAsync(token)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await UseDbAsync(db => db.WorkspaceMembers.SingleAsync(m => m.WorkspaceId == _workspaceId && m.UserId == personId))).Role.ShouldBe(expected);
         (await UseDbAsync(db => db.WorkspaceInvites.SingleAsync())).AcceptedById.ShouldBe(personId);
@@ -564,8 +591,8 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
             return maker is { } role ? await members.ExecuteUpdateAsync(set => set.SetProperty(m => m.Role, role)) : await members.ExecuteDeleteAsync();
         });
 
-        var read = await _factory.CreateClient().GetAsync($"/api/invites/{token}");
-        var accepted = await friend.PostJsonAsync($"/api/invites/{token}/accept");
+        var read = await _factory.CreateClient().OpenInviteAsync(token);
+        var accepted = await friend.AcceptInviteAsync(token);
         var signedUp = await SignUpAsync(_factory.CreateClient(), newcomer);
 
         // As one that never was, not as one that is used up.
@@ -581,7 +608,7 @@ public class InviteEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var token = await TokenAsync("friend@example.com");
         await UseDbAsync(db => db.WorkspaceInvites.ExecuteUpdateAsync(set => set.SetProperty(i => i.RevokedAt, DateTimeOffset.UtcNow)));
 
-        var response = await friend.PostJsonAsync($"/api/invites/{token}/accept");
+        var response = await friend.AcceptInviteAsync(token);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await response.ReadErrorAsync()).Code.ShouldBe("invite_not_found");

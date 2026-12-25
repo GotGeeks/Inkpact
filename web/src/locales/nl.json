@@ -125,6 +125,8 @@
     "join": "Meedoen met {workspace}",
     "otherAccount": "Deze uitnodiging is voor {email}, en je bent ingelogd als {current}. Log uit om verder te gaan.",
     "signOut": "Uitloggen",
+    "noLinkTitle": "Hier is geen uitnodiging",
+    "noLink": "Open de uitnodigingslink nog een keer, zoals je dat de eerste keer deed. Zie je deze pagina dan weer, vraag dan om een nieuwe uitnodiging.",
     "notFoundTitle": "Deze uitnodigingslink werkt niet",
     "notFound": "De link is niet compleet, of de uitnodiging is ingetrokken. Vraag degene die je uitnodigde om een nieuwe link.",
     "expiredTitle": "Deze uitnodiging is verlopen",

@@ -12,11 +12,14 @@ import {
 } from '../testing/helpers'
 import InvitePage from './InvitePage.vue'
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+})
 afterEach(() => vi.unstubAllGlobals())
 
-const token = 'tok-en_123'
-const path = `/api/invites/${token}`
+const token = 'tok-en_123'.padEnd(43, 'x')
+const path = '/api/invites'
 
 const open = {
   state: 'open',
@@ -50,8 +53,8 @@ const household = {
 const own = { id: 'w-own', name: "Anna's notes", role: 'owner', createdAt: '2026-12-12T00:00:00Z' }
 
 const details = (body: unknown): Route => ({
-  method: 'GET',
-  path,
+  method: 'POST',
+  path: `${path}/open`,
   respond: () => jsonResponse(200, body),
 })
 
@@ -85,7 +88,7 @@ async function signUp(wrapper: Wrapper, password = 'a long new passphrase') {
 describe('InvitePage', () => {
   it('says who invites the person where, and offers an account for the invited address', async () => {
     stubApi([state(signedOut), details(open)])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
 
     expect(wrapper.get('h1').text()).toBe('You are invited')
     expect(wrapper.text()).toContain(
@@ -119,12 +122,13 @@ describe('InvitePage', () => {
       },
       ...workspaceReads,
     ])
-    const { wrapper, router } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
 
     await signUp(wrapper)
 
     const request = fetchMock.mock.calls.find(([url]) => url === `${path}/sign-up`)!
     expect(JSON.parse(request[1].body)).toEqual({
+      token,
       displayName: 'Anna',
       password: 'a long new passphrase',
       workspaceName: "Anna's notes",
@@ -139,7 +143,7 @@ describe('InvitePage', () => {
       details(open),
       refused('POST', `${path}/sign-up`, 400, 'password_too_short', 'password'),
     ])
-    const { wrapper, router } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
 
     await signUp(wrapper, 'short')
 
@@ -152,7 +156,11 @@ describe('InvitePage', () => {
     let used = false
     stubApi([
       state(signedOut),
-      { method: 'GET', path, respond: () => jsonResponse(200, used ? closed('used') : open) },
+      {
+        method: 'POST',
+        path: `${path}/open`,
+        respond: () => jsonResponse(200, used ? closed('used') : open),
+      },
       {
         method: 'POST',
         path: `${path}/sign-up`,
@@ -162,7 +170,7 @@ describe('InvitePage', () => {
         },
       },
     ])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
 
     await signUp(wrapper)
 
@@ -175,8 +183,8 @@ describe('InvitePage', () => {
     stubApi([
       state(signedOut),
       {
-        method: 'GET',
-        path,
+        method: 'POST',
+        path: `${path}/open`,
         respond: () => jsonResponse(200, { ...open, hasAccount: taken }),
       },
       {
@@ -188,7 +196,7 @@ describe('InvitePage', () => {
         },
       },
     ])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
 
     await signUp(wrapper)
 
@@ -202,7 +210,7 @@ describe('InvitePage', () => {
       details(open),
       refused('POST', `${path}/sign-up`, 409, 'invite_not_open'),
     ])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
 
     await signUp(wrapper)
 
@@ -213,7 +221,7 @@ describe('InvitePage', () => {
 
   it('sends someone with an account to sign in, and back to the invite', async () => {
     stubApi([state(signedOut), details({ ...open, hasAccount: true })])
-    const { wrapper, router } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
 
     expect(wrapper.text()).toContain('There is an account for anna@example.com.')
     expect(wrapper.find('form').exists()).toBe(false)
@@ -221,7 +229,7 @@ describe('InvitePage', () => {
     await flushPromises()
 
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
-    expect(router.currentRoute.value.query.redirect).toBe(`/invite/${token}`)
+    expect(router.currentRoute.value.query.redirect).toBe('/invite')
   })
 
   it('lets the invited account join, whatever case its address is in', async () => {
@@ -235,7 +243,7 @@ describe('InvitePage', () => {
       },
       ...workspaceReads,
     ])
-    const { wrapper, router } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
 
     expect(wrapper.text()).toContain('You are signed in as Anna@Example.com.')
     await button(wrapper, 'Join Household')!.trigger('click')
@@ -252,7 +260,7 @@ describe('InvitePage', () => {
       details({ ...open, hasAccount: true }),
       refused('POST', `${path}/accept`, 403, 'invite_other_account'),
     ])
-    const { wrapper, router } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
 
     await button(wrapper, 'Join Household')!.trigger('click')
     await flushPromises()
@@ -281,7 +289,7 @@ describe('InvitePage', () => {
         },
       },
     ])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
 
     expect(wrapper.get('[data-testid="invite-other-account"]').text()).toContain(
       'This invite is for anna@example.com, and you are signed in as jos@example.com.',
@@ -299,7 +307,7 @@ describe('InvitePage', () => {
     ['used', 'This invite has been used', 'works once'],
   ] as const)('says an invite is %s and to ask for a new one', async (which, title, text) => {
     stubApi([state(signedOut), details(closed(which))])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
 
     expect(wrapper.get('h1').text()).toBe(title)
     expect(wrapper.text()).toContain(text)
@@ -309,8 +317,8 @@ describe('InvitePage', () => {
   })
 
   it('says a link that does not work does not, the same for every reason', async () => {
-    stubApi([state(signedIn), refused('GET', path, 404, 'invite_not_found')])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`)
+    stubApi([state(signedIn), refused('POST', `${path}/open`, 404, 'invite_not_found')])
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
 
     expect(wrapper.get('h1').text()).toBe('This invite link does not work')
     expect(wrapper.text()).toContain('withdrawn')
@@ -322,13 +330,13 @@ describe('InvitePage', () => {
     stubApi([
       state(signedOut),
       {
-        method: 'GET',
-        path,
+        method: 'POST',
+        path: `${path}/open`,
         respond: () =>
           fail ? jsonResponse(500, { code: 'server_error' }) : jsonResponse(200, open),
       },
     ])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`)
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
     expect(wrapper.get('[role="alert"]').text()).not.toBe('')
 
     fail = false
@@ -340,7 +348,7 @@ describe('InvitePage', () => {
 
   it('speaks Dutch', async () => {
     stubApi([state(signedOut), details({ ...open, role: 'viewer' })])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`, 'nl')
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`, 'nl')
 
     expect(wrapper.get('h1').text()).toBe('Je bent uitgenodigd')
     expect(wrapper.text()).toContain(
@@ -351,9 +359,192 @@ describe('InvitePage', () => {
 
   it('says in Dutch that an invite has expired', async () => {
     stubApi([state(signedOut), details(closed('expired'))])
-    const { wrapper } = await mountAt(InvitePage, `/invite/${token}`, 'nl')
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`, 'nl')
 
     expect(wrapper.get('h1').text()).toBe('Deze uitnodiging is verlopen')
     expect(wrapper.get('[data-testid="invite-to-app"]').text()).toBe('Naar Inkpact')
+  })
+})
+
+/** The key of an invite is in no address that a server or a proxy on the way sees (run 2.10a). */
+describe('the key of an invite', () => {
+  const stored = () => sessionStorage.getItem('inkpact.invite')
+  const other = 'another'.padEnd(43, 'y')
+  const asked = (fetchMock: ReturnType<typeof stubApi>) =>
+    fetchMock.mock.calls
+      .filter(([url]) => url === `${path}/open`)
+      .map(([, request]) => (JSON.parse(request.body) as { token: string }).token)
+
+  it('goes out of the address bar at once, and to the server only in a body', async () => {
+    const fetchMock = stubApi([state(signedOut), details(open)])
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
+
+    expect(wrapper.find('#invite-email').exists()).toBe(true)
+    expect(router.currentRoute.value.fullPath).toBe('/invite')
+    expect(asked(fetchMock)).toEqual([token])
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes(token))).toEqual([])
+  })
+
+  it('is still there after a reload, and after signing in', async () => {
+    stubApi([state(signedOut), details({ ...open, hasAccount: true })])
+    const before = await mountAt(InvitePage, `/invite#${token}`)
+    await button(before.wrapper, 'Sign in to accept')!.trigger('click')
+    await vi.waitFor(() => expect(before.router.currentRoute.value.name).toBe('login'))
+    const { fullPath } = before.router.currentRoute.value
+    before.wrapper.unmount()
+
+    const fetchMock = stubApi([state(anna), details({ ...open, hasAccount: true })])
+    const { wrapper, router } = await mountAt(InvitePage, fullPath)
+
+    expect(router.currentRoute.value.fullPath).toBe('/invite')
+    expect(button(wrapper, 'Join Household')).toBeDefined()
+    expect(asked(fetchMock)).toEqual([token])
+  })
+
+  it('is forgotten once the person has joined', async () => {
+    stubApi([
+      state(anna),
+      details({ ...open, hasAccount: true }),
+      {
+        method: 'POST',
+        path: `${path}/accept`,
+        respond: () => jsonResponse(200, { workspaceId: household.id }),
+      },
+      ...workspaceReads,
+    ])
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
+    expect(stored()).toBe(token)
+
+    await button(wrapper, 'Join Household')!.trigger('click')
+    await flushPromises()
+
+    expect(stored()).toBeNull()
+  })
+
+  it.each([
+    ['used', details(closed('used')), null],
+    ['expired', details(closed('expired')), null],
+    ['unknown', refused('POST', `${path}/open`, 404, 'invite_not_found'), null],
+    ['not read, as the server failed', refused('POST', `${path}/open`, 500, 'server_error'), token],
+  ])('is forgotten only when the invite has ended: %s', async (_, answer, left) => {
+    stubApi([state(signedOut), answer])
+    await mountAt(InvitePage, `/invite#${token}`)
+
+    expect(stored()).toBe(left)
+  })
+
+  it('makes way for that of another link opened in the same tab', async () => {
+    const fetchMock = stubApi([
+      state(signedOut),
+      {
+        method: 'POST',
+        path: `${path}/open`,
+        respond: () =>
+          jsonResponse(
+            200,
+            asked(fetchMock).length > 1 ? { ...open, workspaceName: 'Club' } : open,
+          ),
+      },
+    ])
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
+    expect(wrapper.text()).toContain('Household')
+
+    await router.push(`/invite#${other}`)
+    await flushPromises()
+
+    expect(asked(fetchMock)).toEqual([token, other])
+    expect(wrapper.text()).toContain('Club')
+    expect(router.currentRoute.value.fullPath).toBe('/invite')
+    expect(stored()).toBe(other)
+  })
+
+  it('is used again when the same link is opened once more in the same tab', async () => {
+    let blocked = true
+    const fetchMock = stubApi([
+      state(signedOut),
+      {
+        method: 'POST',
+        path: `${path}/open`,
+        respond: () =>
+          blocked ? jsonResponse(404, { code: 'invite_not_found' }) : jsonResponse(200, open),
+      },
+    ])
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
+    expect(wrapper.get('h1').text()).toBe('This invite link does not work')
+
+    blocked = false
+    await router.push(`/invite#${token}`)
+    await flushPromises()
+
+    expect(asked(fetchMock)).toEqual([token, token])
+    expect(wrapper.find('#invite-email').exists()).toBe(true)
+    expect(router.currentRoute.value.fullPath).toBe('/invite')
+  })
+
+  it('is not taken from an earlier link when the one that was opened is cut off', async () => {
+    sessionStorage.setItem('inkpact.invite', token)
+    const fetchMock = stubApi([state(signedOut), details(open)])
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token.slice(0, 20)}`)
+
+    expect(wrapper.get('h1').text()).toBe('This invite link does not work')
+    expect(asked(fetchMock)).toEqual([])
+    expect(stored()).toBeNull()
+  })
+
+  it.each([
+    ['en', 'There is no invite here', 'Open the invite link again'],
+    ['nl', 'Hier is geen uitnodiging', 'Open de uitnodigingslink nog een keer'],
+  ] as const)('is asked for again when there is none (%s)', async (locale, title, text) => {
+    const fetchMock = stubApi([state(signedOut), details(open)])
+    const { wrapper } = await mountAt(InvitePage, '/invite', locale)
+
+    expect(wrapper.get('h1').text()).toBe(title)
+    expect(wrapper.text()).toContain(text)
+    expect(wrapper.find('[data-testid="invite-to-app"]').exists()).toBe(true)
+    expect(asked(fetchMock)).toEqual([])
+  })
+
+  it('works on this page where the browser refuses to keep it', async () => {
+    vi.stubGlobal('sessionStorage', undefined)
+    const fetchMock = stubApi([state(signedOut), details(open)])
+    const { wrapper } = await mountAt(InvitePage, `/invite#${token}`)
+
+    expect(wrapper.find('#invite-email').exists()).toBe(true)
+    expect(asked(fetchMock)).toEqual([token])
+  })
+
+  it('is taken from a link of before too', async () => {
+    const fetchMock = stubApi([state(signedOut), details(open)])
+    const { wrapper, router } = await mountAt(InvitePage, `/invite/${token}`)
+
+    expect(wrapper.find('#invite-email').exists()).toBe(true)
+    expect(router.currentRoute.value.fullPath).toBe('/invite')
+    expect(asked(fetchMock)).toEqual([token])
+  })
+
+  it('stays out of the address when the server cannot be reached, and works once it is back', async () => {
+    let away = true
+    stubApi([
+      {
+        method: 'GET',
+        path: '/api/auth/state',
+        respond: () =>
+          away ? jsonResponse(503, { code: 'server_error' }) : jsonResponse(200, signedOut),
+      },
+      {
+        method: 'POST',
+        path: `${path}/open`,
+        respond: () =>
+          away ? jsonResponse(503, { code: 'server_error' }) : jsonResponse(200, open),
+      },
+    ])
+    const { wrapper, router } = await mountAt(InvitePage, `/invite#${token}`)
+    expect(router.currentRoute.value.fullPath).toBe('/invite')
+
+    away = false
+    await button(wrapper, 'Try again')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('#invite-email').exists()).toBe(true)
   })
 })

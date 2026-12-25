@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -30,13 +31,15 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
         "POST /api/auth/password-reset", // run 2.10: asks for a mail with a link; the same answer for every address, throttled per address and per account
         "POST /api/auth/password-reset/complete", // run 2.10: a new password for whoever has the link from that mail; throttled, and one answer for every link that does not work
         "POST /api/auth/oidc/start", // run 2.8: the address of the identity provider to sign in at; throttled per address, needs the CSRF token
-        "GET /api/invites/{token}", // run 2.1: what an invite link says, to whoever holds it; throttled per address, unknown and revoked alike
-        "POST /api/invites/{token}/sign-up", // run 2.1: an account for the invited address only, an administrator's invite only; throttled
-        "POST /api/invites/{token}/oidc", // run 2.8: the same with a login at the identity provider: checks the names and the invite, and answers the provider's address; throttled
+        "POST /api/invites/open", // run 2.1: what an invite link says, to whoever holds it; throttled per address, unknown and revoked alike
+        "POST /api/invites/sign-up", // run 2.1: an account for the invited address only, an administrator's invite only; throttled
+        "POST /api/invites/oidc", // run 2.8: the same with a login at the identity provider: checks the names and the invite, and answers the provider's address; throttled
         "POST /api/links/open", // run 2.4: opens a share link with its token (and password); throttled per address, and a password per link; the session it makes reaches /api/links/{linkId} only
         "ANY /api/{**path}", // JSON 404 for unknown API paths
         "GET,HEAD {*path:nonfile}", // the web app shell: no data in it
     ];
+
+    private static readonly string[] KeyWords = ["token", "key", "secret", "password", "code"];
 
     private static string Describe(RouteEndpoint endpoint)
     {
@@ -51,6 +54,13 @@ public class EndpointPolicyTests(PostgresFixture postgres) : IClassFixture<Postg
         foreach (var endpoint in endpoints.OfType<RouteEndpoint>())
         {
             var name = Describe(endpoint);
+            // Every proxy on the way logs an address, so a key belongs in a body or a cookie (run 2.10a). An id opens nothing by itself.
+            problems.AddRange(endpoint.RoutePattern.Parameters
+                .Where(p => p.Name is not ("id" or "path") && !p.Name.EndsWith("Id", StringComparison.Ordinal))
+                .Select(p => $"{name} takes '{p.Name}' in its address, which is not an id"));
+            problems.AddRange(endpoint.Metadata.GetOrderedMetadata<IParameterBindingMetadata>()
+                .Where(p => p.ParameterInfo.ParameterType == typeof(string) && KeyWords.Any(word => p.Name.Contains(word, StringComparison.OrdinalIgnoreCase)))
+                .Select(p => $"{name} takes '{p.Name}' from its address, which looks like a key"));
             var anonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
             var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy).ToList();
 

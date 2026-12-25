@@ -6,6 +6,7 @@ import AppButton from '../components/AppButton.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
+import { linkHere } from '../sharing/links'
 import { useAuthStore } from '../stores/auth'
 import type { CreatedInvite, InviteRole, OpenInvite } from './invites'
 
@@ -51,7 +52,7 @@ async function create() {
   try {
     const answer = await api<CreatedInvite>('POST', base(), { ...form })
     // The link that was shown goes only now: a refused second invite keeps the first one's link to copy.
-    created.value = { ...answer, url: linkHere(answer.url), email: form.email.trim() }
+    created.value = { ...answer, link: linkHere(answer.link), email: form.email.trim() }
     copied.value = null
     form.email = ''
     await nextTick()
@@ -71,22 +72,10 @@ async function create() {
   }
 }
 
-/**
- * The link on the address this browser reached the app at. The server builds it from the request it saw, which behind a
- * proxy that rewrites the host (nginx's default) would be an address only the proxy can reach.
- */
-function linkHere(url: string): string {
-  try {
-    return new URL(new URL(url).pathname, window.location.origin).href
-  } catch {
-    return url
-  }
-}
-
 async function copy() {
   if (!created.value) return
   try {
-    await navigator.clipboard.writeText(created.value.url)
+    await navigator.clipboard.writeText(created.value.link)
     copied.value = 'yes'
   } catch {
     // No clipboard (an insecure origin, or the browser said no): the link is selected in its field to copy by hand.
@@ -205,7 +194,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
       <div ref="linkField">
         <TextField
           id="invite-link"
-          :model-value="created.url"
+          :model-value="created.link"
           :label="t('settings.invites.link', { email: created.email })"
           readonly
         />

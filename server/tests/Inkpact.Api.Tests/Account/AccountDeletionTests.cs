@@ -93,9 +93,9 @@ public class AccountDeletionTests(PostgresFixture postgres) : LinkTestBase(postg
         (await DeleteOwnAsync(robin.User)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         var invited = await Jos.Http.PostJsonAsync($"/api/workspaces/{WorkspaceId}/invites", new { email = robin.Email, role = "viewer" });
-        var token = (await invited.Content.ReadFromJsonAsync<InviteCreated>())!.Url.Split('/')[^1];
+        var token = await InviteLinks.TokenOfAsync(invited);
         var browser = Factory.CreateClient();
-        (await browser.PostJsonAsync($"/api/invites/{token}/sign-up", new { displayName = "Robin", password = AuthTestExtensions.Password, workspaceName = "New" }))
+        (await browser.PostJsonAsync("/api/invites/sign-up", new { token, displayName = "Robin", password = AuthTestExtensions.Password, workspaceName = "New" }))
             .StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var workspaces = (await browser.GetFromJsonAsync<List<WorkspaceSummary>>("/api/workspaces"))!;

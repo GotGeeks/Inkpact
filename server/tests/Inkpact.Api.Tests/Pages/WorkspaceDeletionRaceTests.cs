@@ -192,7 +192,7 @@ public class WorkspaceDeletionRaceTests(PostgresFixture postgres) : IClassFixtur
         });
         var kim = await SyncUser.LogInAsync(_factory, email);
 
-        var answer = await AfterDeletionAsync(() => kim.Http.PostJsonAsync($"/api/invites/{token}/accept", new { }));
+        var answer = await AfterDeletionAsync(() => kim.Http.AcceptInviteAsync(token));
 
         answer.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         await ShouldBeGoneAsync();
