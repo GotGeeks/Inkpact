@@ -76,6 +76,9 @@ internal static class PageActivityLog
     internal static List<PageActivity> Moved(Guid? from, Guid? to) =>
         from == to ? [] : [new PageActivity { Kind = PageActivityKinds.Moved, FromParentId = from, ToParentId = to }];
 
+    internal static List<PageActivity> Icon(string? from, string? to) =>
+        from == to ? [] : [new PageActivity { Kind = to is null ? PageActivityKinds.IconRemoved : PageActivityKinds.IconSet, Icon = to }];
+
     /// <summary>Removed first, as the services write them; each by name.</summary>
     internal static List<PageActivity> Tags(IEnumerable<string> removed, IEnumerable<string> added) =>
     [

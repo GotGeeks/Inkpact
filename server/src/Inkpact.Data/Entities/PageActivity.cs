@@ -16,6 +16,9 @@ public static class PageActivityKinds
     /// <summary>To another parent. A new order under the same one is not recorded.</summary>
     public const string Moved = "moved";
 
+    public const string IconSet = "icon_set";
+    public const string IconRemoved = "icon_removed";
+
     public const string TagAdded = "tag_added";
     public const string TagRemoved = "tag_removed";
     public const string Trashed = "trashed";
@@ -52,6 +55,9 @@ public class PageActivity
 
     /// <summary>For a tag: its name as it was then.</summary>
     public string? TagName { get; set; }
+
+    /// <summary>For an icon that was set.</summary>
+    public string? Icon { get; set; }
 
     /// <summary>For a due date that was set.</summary>
     public DateTimeOffset? DueAt { get; set; }

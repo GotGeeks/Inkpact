@@ -85,6 +85,10 @@ export function useImportMessages() {
         return t('import.reasons.content_conflict')
       case 'title_kept':
         return t('import.reasons.title_kept')
+      case 'icon_kept':
+        return t('import.reasons.icon_kept')
+      case 'icon_not_supported':
+        return t('import.reasons.icon_not_supported')
       case 'notebook_kept':
         return t('import.reasons.notebook_kept')
       case 'todo_kept':

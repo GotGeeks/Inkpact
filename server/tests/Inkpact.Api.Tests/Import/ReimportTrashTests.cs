@@ -146,6 +146,22 @@ public sealed class ReimportTrashTests(PostgresFixture postgres) : ReimportHarne
         EntriesOf(import).ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("work")]
+    [InlineData("plan")]
+    public async Task A_page_that_was_given_an_icon_here_stays_when_Joplin_trashes_it(string name)
+    {
+        await StartAsync();
+        await ImportAsync(Library());
+        await EditPageAsync(name, p => p.Icon = "📁");
+
+        var import = await ImportAsync(Library(planDeleted: true, otherDeleted: true, workDeleted: true));
+
+        (await PageOfAsync(name)).DeletedAt.ShouldBeNull();
+        (await PageOfAsync("work")).DeletedAt.ShouldBeNull();
+        CodesOf(import, name).ShouldBe([NoteCodes.DeletedInJoplinKept]);
+    }
+
     [Fact]
     public async Task A_note_the_import_puts_in_the_trash_ends_for_a_share_links_guest_who_has_it_open()
     {

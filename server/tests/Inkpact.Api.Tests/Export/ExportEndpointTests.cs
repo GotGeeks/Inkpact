@@ -259,12 +259,13 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
     }
 
     [Fact]
-    public async Task A_page_has_its_tags_and_to_do_state_in_its_front_matter()
+    public async Task A_page_has_its_icon_tags_and_to_do_state_in_its_front_matter()
     {
         var todo = await PageAsync("Pay the bill", document: Pm.Doc(Pm.P(Pm.T("Today"))));
         await UseDbAsync(async db =>
         {
             var page = await db.Pages.SingleAsync(p => p.Id == todo);
+            page.Icon = "💶";
             page.IsTodo = true;
             page.DueAt = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
             var tag = new Tag { WorkspaceId = _workspaceId, Name = "Money", NormalizedName = "money", CreatedAt = DateTimeOffset.UtcNow };
@@ -276,6 +277,7 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
 
         var text = Text(await ExportAsync(), "Pay the bill.md");
 
+        text.ShouldContain("icon: \"💶\"\n");
         text.ShouldContain("tags: [\"Money\"]\n");
         text.ShouldContain("todo: true\n");
         text.ShouldContain("due: 2026-12-01T09:00:00Z\n");

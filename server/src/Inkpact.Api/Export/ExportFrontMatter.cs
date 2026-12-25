@@ -4,7 +4,7 @@ using System.Text;
 namespace Inkpact.Api.Export;
 
 /// <summary>
-/// The YAML at the top of each exported page: what is on the page row and not in the document (title, id, dates, tags, to-do
+/// The YAML at the top of each exported page: what is on the page row and not in the document (title, id, dates, icon, tags, to-do
 /// fields). Text is a YAML double-quoted string: only the backslash, the quote and characters that are not printable (control
 /// characters, line and paragraph separators) are escaped, so no title can break out of its line, and every other character,
 /// emoji included, is written as it is and reads as itself. The title is not repeated as a heading: it is not one in Inkpact either.
@@ -21,6 +21,11 @@ internal static class ExportFrontMatter
             $"created: {Date(page.CreatedAt)}",
             $"updated: {Date(page.UpdatedAt)}",
         };
+        if (page.Icon is { } icon)
+        {
+            lines.Add($"icon: {Quote(icon)}");
+        }
+
         if (page.Tags.Count > 0)
         {
             lines.Add($"tags: [{string.Join(", ", page.Tags.Select(Quote))}]");

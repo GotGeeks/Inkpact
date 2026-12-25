@@ -52,6 +52,8 @@ const serverCodes = [
   'parent_failed',
   'content_conflict',
   'title_kept',
+  'icon_kept',
+  'icon_not_supported',
   'notebook_kept',
   'todo_kept',
   'completed_kept',

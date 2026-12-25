@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Inkpact.Api.Import;
 
 /// <summary>
-/// The fields of an item an earlier import made (run 1.16b): title, place, to-do fields and tags of a note, title and place of
-/// a notebook, the name of a tag, and the notes Joplin has put in its trash. Each field follows <see cref="ThreeWay"/>: what
+/// The fields of an item an earlier import made (run 1.16b): title, place, to-do fields and tags of a note, title, place and
+/// icon of a notebook, the name of a tag, and the notes Joplin has put in its trash. Each field follows <see cref="ThreeWay"/>: what
 /// Joplin had when it was last imported (the item's base), what it has now, and what is here.
 /// </summary>
 public sealed partial class ImportRunner
@@ -28,7 +28,8 @@ public sealed partial class ImportRunner
         bool IsTodo,
         long? Due,
         long? Completed,
-        IReadOnlyList<string> TagIds);
+        IReadOnlyList<string> TagIds,
+        string? Icon = null);
 
     /// <summary>What the comparison of an item's fields decided: what is taken, what is kept (and why), and the base to keep.</summary>
     private sealed class FieldPlan
@@ -36,6 +37,8 @@ public sealed partial class ImportRunner
         public Take<string>? Title { get; set; }
 
         public Take<Guid?>? Parent { get; set; }
+
+        public Take<string?>? Icon { get; set; }
 
         public Take<bool>? IsTodo { get; set; }
 
@@ -55,7 +58,7 @@ public sealed partial class ImportRunner
         public ImportBase Base { get; set; } = new();
 
         /// <summary>Whether the page itself has to be written.</summary>
-        public bool Taken => Title is not null || Parent is not null || IsTodo is not null || Completed is not null || Due is not null
+        public bool Taken => Title is not null || Parent is not null || Icon is not null || IsTodo is not null || Completed is not null || Due is not null
             || AddTags.Count > 0 || RemoveTags.Count > 0;
     }
 
@@ -113,7 +116,7 @@ public sealed partial class ImportRunner
     private static JoplinFields FieldsOf(Run run, JexFolder folder, ImportStep step)
     {
         var (target, refusal) = PlaceOf(run, step.ParentId);
-        return new JoplinFields(folder.Title, folder.ParentId, target, refusal, IsNote: false, false, null, null, []);
+        return new JoplinFields(folder.Title, folder.ParentId, target, refusal, IsNote: false, false, null, null, [], folder.Icon);
     }
 
     /// <summary>The Joplin ids of the tags that are here, sorted: what the base keeps, since a tag that is not here yet is still to be added.</summary>
@@ -203,6 +206,25 @@ public sealed partial class ImportRunner
             }
         }
 
+        if (!joplin.IsNote)
+        {
+            // A notebook imported before icons were read has none in its base, and its page had none either: the base is known.
+            switch (ThreeWay.Decide(JexIcon.ForPage(baseInfo?.Icon), JexIcon.ForPage(joplin.Icon), page.Icon, baseKnown: true))
+            {
+                case FieldOutcome.Take:
+                    plan.Icon = new Take<string?>(JexIcon.ForPage(joplin.Icon));
+                    break;
+                case FieldOutcome.Keep:
+                    plan.Reasons.Add(new ConversionNote(NoteCodes.IconKept));
+                    break;
+            }
+
+            if (joplin.Icon == JexIcon.Other && baseInfo?.Icon != JexIcon.Other)
+            {
+                plan.Reasons.Add(new ConversionNote(NoteCodes.IconNotSupported));
+            }
+        }
+
         var tagIds = joplin.IsNote ? TagIdsHere(run, joplin.TagIds) : null;
         if (joplin.IsNote)
         {
@@ -283,6 +305,7 @@ public sealed partial class ImportRunner
             TodoDue = joplin.Due,
             TodoCompleted = joplin.Completed,
             TagIds = tagIds,
+            Icon = joplin.Icon,
         };
         return plan;
     }
@@ -297,7 +320,7 @@ public sealed partial class ImportRunner
             .ToListAsync(cancellationToken)).Single();
         var now = time.GetUtcNow();
         var before = new TodoState(page.IsTodo, page.DueAt);
-        var (oldParent, oldCompleted) = (page.ParentId, page.CompletedAt);
+        var (oldParent, oldCompleted, oldIcon) = (page.ParentId, page.CompletedAt, page.Icon);
 
         var retitled = plan.Title is { } newTitle && newTitle.Value != page.Title;
         if (plan.Title is { } title)
@@ -312,7 +335,12 @@ public sealed partial class ImportRunner
             page.SortKey = await NextKeyAsync(run, db, parent.Value, cancellationToken);
         }
 
-        if (plan.Title is not null || plan.Parent is not null)
+        if (plan.Icon is { } icon)
+        {
+            page.Icon = icon.Value;
+        }
+
+        if (plan.Title is not null || plan.Parent is not null || plan.Icon is not null)
         {
             page.Version++;
         }
@@ -359,6 +387,7 @@ public sealed partial class ImportRunner
             db, page.WorkspaceId, page.Id, run.UserId, now,
             [
                 .. PageActivityLog.Moved(oldParent, page.ParentId),
+                .. PageActivityLog.Icon(oldIcon, page.Icon),
                 .. PageActivityLog.Todo(before.IsTodo, oldCompleted, before.Due, page.IsTodo, page.CompletedAt, page.DueAt),
                 .. PageActivityLog.Tags(removedTags.Select(id => tagNames[id]), addedTags.Select(id => tagNames[id])),
             ],
@@ -502,13 +531,20 @@ public sealed partial class ImportRunner
     {
         var bytes = await ReadItemAsync(run, folder.Offset, folder.Length, cancellationToken);
         var hash = HashOf(bytes);
-        if (existing.HasBase && hash == existing.ContentHash)
+        if (existing.HasBase && hash == existing.ContentHash && folder.Icon == JexIcon.None)
         {
             run.Counts.AlreadyImported++;
             return;
         }
 
         var baseInfo = ImportBase.FromJson((await ReadItemRowAsync(existing.Id, cancellationToken)).Base);
+        if (existing.HasBase && hash == existing.ContentHash && baseInfo?.Icon is not null)
+        {
+            // Unchanged, and its icon was seen. A notebook imported before icons were read goes on, to get the one it has.
+            run.Counts.AlreadyImported++;
+            return;
+        }
+
         if (!existing.HasBase && hash == existing.ContentHash)
         {
             // Run 1.15 imported this very version of the file: what it holds is the base.
@@ -764,7 +800,8 @@ public sealed partial class ImportRunner
         Run run, DeletedItem item, ImportItem row, Page page, Dictionary<Guid, HashSet<Guid>> tagsOf, CancellationToken cancellationToken)
     {
         var baseInfo = ImportBase.FromJson(row.Base);
-        if (baseInfo?.Title is null || baseInfo.ParentId is null || page.Title != baseInfo.Title || !StillUnder(run, baseInfo.ParentId, page.ParentId))
+        if (baseInfo?.Title is null || baseInfo.ParentId is null || page.Title != baseInfo.Title || !StillUnder(run, baseInfo.ParentId, page.ParentId)
+            || page.Icon != JexIcon.ForPage(baseInfo.Icon))
         {
             return false;
         }
@@ -827,6 +864,7 @@ public sealed partial class ImportRunner
                 && after.Version == before.Version
                 && after.ParentId == before.ParentId
                 && after.Title == before.Title
+                && after.Icon == before.Icon
                 && after.IsTodo == before.IsTodo
                 && after.CompletedAt == before.CompletedAt
                 && after.DueAt == before.DueAt

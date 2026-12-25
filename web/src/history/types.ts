@@ -45,6 +45,8 @@ export type ActivityKind =
   | 'reopened'
   | 'due_set'
   | 'due_cleared'
+  | 'icon_set'
+  | 'icon_removed'
   | 'moved'
   | 'tag_added'
   | 'tag_removed'
@@ -67,6 +69,8 @@ export interface ActivitySummary {
   byImport: boolean
   tag: string | null
   due: string | null
+  /** The emoji, for an icon that was set. */
+  icon?: string | null
   /** For a move. */
   from: ActivityPlace | null
   /** For a move, and for a restore that did not go back to where the page was. */

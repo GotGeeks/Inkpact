@@ -304,6 +304,10 @@ function changeLine(change: ActivitySummary): string | null {
       return t('history.activity.dueSet', { name, due: change.due ? when(change.due) : '' })
     case 'due_cleared':
       return t('history.activity.dueCleared', { name })
+    case 'icon_set':
+      return t('history.activity.iconSet', { name, icon: change.icon ?? '' })
+    case 'icon_removed':
+      return t('history.activity.iconRemoved', { name })
     case 'moved':
       return moveLine(name, change)
     case 'tag_added':

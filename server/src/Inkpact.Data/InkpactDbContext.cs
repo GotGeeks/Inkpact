@@ -115,6 +115,7 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
         {
             page.ToTable("pages");
             page.Property(p => p.Title).HasMaxLength(500).IsRequired();
+            page.Property(p => p.Icon).HasMaxLength(32);
             // Fractional index keys must sort byte by byte, whatever the database locale is.
             page.Property(p => p.SortKey).HasMaxLength(100).UseCollation("C").IsRequired();
             page.Property(p => p.ExternalSourceType).HasMaxLength(50);
@@ -340,6 +341,7 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
             activity.ToTable("page_activity");
             activity.Property(a => a.Kind).HasMaxLength(32).IsRequired();
             activity.Property(a => a.TagName).HasMaxLength(200);
+            activity.Property(a => a.Icon).HasMaxLength(32);
             activity.HasOne<Page>().WithMany().HasForeignKey(a => a.PageId).OnDelete(DeleteBehavior.Cascade);
             activity.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.SetNull);
             // The list, newest first, as page_versions has it.

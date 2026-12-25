@@ -613,6 +613,11 @@ public sealed partial class ImportRunner(
             reasons.Add(NoteCodes.NotebookCycle);
         }
 
+        if (folder.Icon == JexIcon.Other)
+        {
+            reasons.Add(NoteCodes.IconNotSupported);
+        }
+
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -626,6 +631,7 @@ public sealed partial class ImportRunner(
             WorkspaceId = run.WorkspaceId,
             ParentId = parentPage,
             Title = title,
+            Icon = JexIcon.ForPage(folder.Icon),
             SortKey = await NextKeyAsync(run, db, parentPage, cancellationToken),
             CreatedAt = now,
             UpdatedAt = now,
@@ -633,7 +639,7 @@ public sealed partial class ImportRunner(
             ExternalId = folder.Id,
         };
         db.Pages.Add(page);
-        var row = NewItem(run, "notebook", folder.Id, page.Id, HashOf(bytes), page: null, new ImportBase { Title = title, ParentId = folder.ParentId });
+        var row = NewItem(run, "notebook", folder.Id, page.Id, HashOf(bytes), page: null, new ImportBase { Title = title, ParentId = folder.ParentId, Icon = folder.Icon });
         db.ImportItems.Add(row);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

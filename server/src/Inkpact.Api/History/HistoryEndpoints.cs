@@ -42,10 +42,11 @@ public sealed record ActivityPlace(string Kind, string? Title = null)
 /// Something that changed on the page outside its text (run 2.7b): <paramref name="Kind"/> is one of
 /// <see cref="PageActivityKinds"/>. <paramref name="By"/> is null when that person's account is gone.
 /// <paramref name="From"/> and <paramref name="To"/> are there for a move, and <paramref name="To"/> for a restore that did
-/// not go back to where the page was.
+/// not go back to where the page was. <paramref name="Icon"/>: the emoji that was set.
 /// </summary>
 public sealed record ActivitySummary(
-    Guid Id, DateTimeOffset At, string Kind, VersionAuthor? By, bool ByImport, string? Tag, DateTimeOffset? Due, ActivityPlace? From, ActivityPlace? To);
+    Guid Id, DateTimeOffset At, string Kind, VersionAuthor? By, bool ByImport, string? Tag, DateTimeOffset? Due, ActivityPlace? From, ActivityPlace? To,
+    string? Icon = null);
 
 /// <summary>
 /// One page of a page's versions, newest first. <paramref name="Next"/> asks for the page after it. <paramref name="State"/>
@@ -245,7 +246,8 @@ public static class HistoryEndpoints
                 a.UserId is { } user && names.TryGetValue(user, out var name) ? new VersionAuthor(user, name) : null,
                 a.ByImport, a.TagName, a.DueAt,
                 a.Kind == PageActivityKinds.Moved ? Place(a.FromParentId) : null,
-                a.Kind == PageActivityKinds.Moved || (a.Kind == PageActivityKinds.Restored && a.FromParentId != a.ToParentId) ? Place(a.ToParentId) : null)),
+                a.Kind == PageActivityKinds.Moved || (a.Kind == PageActivityKinds.Restored && a.FromParentId != a.ToParentId) ? Place(a.ToParentId) : null,
+                a.Icon)),
         ];
     }
 

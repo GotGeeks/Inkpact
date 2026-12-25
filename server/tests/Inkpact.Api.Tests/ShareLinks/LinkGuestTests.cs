@@ -64,6 +64,17 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
     }
 
     [Fact]
+    public async Task The_tree_and_a_page_have_the_icons_a_guest_may_see()
+    {
+        (await Jos.Http.PatchJsonAsync($"/api/pages/{Grandchild}/icon", new { icon = "🥛" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var link = await MakeLinkAsync(Child, "viewer");
+        using var guest = await GuestAsync(link);
+
+        (await ReadAsync<GuestTree>(await GetAsync(guest, link, "tree"))).Pages.Select(p => p.Icon).ShouldBe([null, "🥛"]);
+        (await ReadAsync<GuestPageDetail>(await GetAsync(guest, link, $"pages/{Grandchild}"))).Page.Icon.ShouldBe("🥛");
+    }
+
+    [Fact]
     public async Task A_page_comes_with_its_title_and_the_links_role()
     {
         var link = await MakeLinkAsync(Child, "viewer");

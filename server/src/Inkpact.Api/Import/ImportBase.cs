@@ -39,6 +39,13 @@ public sealed record ImportBase
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? TagIds { get; init; }
 
+    /// <summary>
+    /// A notebook's icon as <see cref="JexIcon.Read"/> gives it: an emoji, empty for none, or <see cref="JexIcon.Other"/>. Null on a
+    /// notebook from before icons were read, whose page had none then.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Icon { get; init; }
+
     public string ToJson() => ImportJson.Write(this);
 
     public static ImportBase? FromJson(string? json) => json is null ? null : ImportJson.Read<ImportBase>(json);

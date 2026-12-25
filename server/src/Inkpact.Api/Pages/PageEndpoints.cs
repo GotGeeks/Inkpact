@@ -26,6 +26,12 @@ public sealed record CreatePageRequest(
 
 public sealed record RenamePageRequest(string? Title, int? ExpectedVersion);
 
+/// <summary>
+/// A page's icon: an emoji, or <c>null</c> for none. Read as it came, so that a request without the field is refused and does not
+/// take the icon away.
+/// </summary>
+public sealed record IconRequest(JsonElement Icon, int? ExpectedVersion);
+
 public sealed record MovePageRequest(Guid? ParentId, Guid? AfterId, Guid? BeforeId, int? ExpectedVersion);
 
 public sealed record VersionedRequest(int? ExpectedVersion);
@@ -65,6 +71,7 @@ public static class PageEndpoints
 
         app.MapGet("/api/pages/{pageId}", GetPage).RequirePageRole(WorkspaceRole.Viewer);
         app.MapPatch("/api/pages/{pageId}", Rename).RequirePageRole(WorkspaceRole.Editor);
+        app.MapPatch("/api/pages/{pageId}/icon", SetIcon).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/move", Move).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/trash", Trash).RequirePageRole(WorkspaceRole.Editor);
         app.MapPost("/api/pages/{pageId}/restore", Restore).RequirePageRole(WorkspaceRole.Editor);
@@ -258,6 +265,30 @@ public static class PageEndpoints
 
     private static async Task<IResult> Rename(Guid pageId, RenamePageRequest request, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
         Respond(await tree.RenameAsync(pageId, request.Title, request.ExpectedVersion, cancellationToken, changedBy: http.UserId()));
+
+    private static async Task<IResult> SetIcon(Guid pageId, IconRequest request, HttpContext http, TreeService tree, CancellationToken cancellationToken) =>
+        Respond(ReadIcon(request, out var icon) is { } error
+            ? error
+            : await tree.SetIconAsync(pageId, icon, request.ExpectedVersion, http.UserId(), cancellationToken));
+
+    /// <summary>The icon a request names; an error when it names none, or something that is no text. Whether it is an emoji is the tree's to say.</summary>
+    private static TreeError? ReadIcon(IconRequest request, out string? icon)
+    {
+        icon = null;
+        try
+        {
+            if (request.Icon.ValueKind == JsonValueKind.Null || (request.Icon.ValueKind == JsonValueKind.String && (icon = request.Icon.GetString()) is not null))
+            {
+                return null;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // Half of a character, which JSON can write and no text has.
+        }
+
+        return new TreeError(StatusCodes.Status400BadRequest, "icon_invalid", "icon");
+    }
 
     private static async Task<IResult> Move(
         Guid pageId, MovePageRequest request, HttpContext http, TreeService tree, IPermissionService permissions, SyncHub hub,

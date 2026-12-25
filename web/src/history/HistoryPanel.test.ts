@@ -876,6 +876,8 @@ describe('what else happened', () => {
       change('due_set', { due: '2027-03-01T09:30:00Z' }),
     ],
     ['Robin removed the due date', change('due_cleared')],
+    ['Robin set the icon to 📁', change('icon_set', { icon: '📁' })],
+    ['Robin removed the icon', change('icon_removed')],
     ['Robin added the tag “work”', change('tag_added', { tag: 'work' })],
     ['Robin removed the tag “work”', change('tag_removed', { tag: 'work' })],
     ['Robin put it in the trash', change('trashed')],

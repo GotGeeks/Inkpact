@@ -97,6 +97,12 @@ public static class NoteCodes
     /// <summary>The title changed in Joplin and here: the one here stays.</summary>
     public const string TitleKept = "title_kept";
 
+    /// <summary>The notebook's icon changed in Joplin and here: the one here stays.</summary>
+    public const string IconKept = "icon_kept";
+
+    /// <summary>The notebook has a picture as its icon in Joplin, and a page's icon is an emoji: it was not taken over.</summary>
+    public const string IconNotSupported = "icon_not_supported";
+
     /// <summary>The notebook the note was moved to in Joplin differs from where it was moved here: the page stays where it is.</summary>
     public const string NotebookKept = "notebook_kept";
 

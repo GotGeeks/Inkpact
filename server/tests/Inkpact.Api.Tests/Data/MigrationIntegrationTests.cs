@@ -126,7 +126,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         columns["page_version_files"].ShouldBe(["version_id", "attachment_id"]);
         columns["page_version_authors"].ShouldBe(["id", "version_id", "user_id", "is_guest"]);
         columns["page_history_state"].ShouldBe(["page_id", "captured_seq", "captured_updates", "failed_attempts", "waiting_attempts", "next_attempt_at", "failure", "failed_at", "authors_missing", "deleted_author_seq"]);
-        columns["page_activity"].ShouldBe(["id", "page_id", "user_id", "at", "kind", "by_import", "from_parent_id", "to_parent_id", "tag_name", "due_at"]);
+        columns["page_activity"].ShouldBe(["id", "page_id", "user_id", "at", "kind", "by_import", "from_parent_id", "to_parent_id", "tag_name", "due_at", "icon"]);
         columns["page_restores"].ShouldBe(["operation_id", "page_id", "version_id", "user_id", "before_version_id", "restore_version_id", "title", "page_version", "created_at"]);
         columns["page_title_changes"].ShouldBe(["id", "page_id", "title", "page_version", "changed_at", "changed_by"]);
         columns["attachments"].ShouldBe(["id", "page_id", "file_name", "content_type", "size", "sha256", "created_at", "created_by", "external_id", "external_source_type", "adopted_from_id", "unused_since"]);
@@ -149,7 +149,7 @@ public class MigrationIntegrationTests(PostgresFixture postgres) : IClassFixture
         columns["pages"].ShouldBe(
         [
             "id", "workspace_id", "parent_id", "title", "sort_key", "created_at", "updated_at", "deleted_at",
-            "is_todo", "completed_at", "due_at", "external_source_type", "external_id", "version", "content_text", "tag_text", "title_vector", "file_text", "search_vector", "links_indexed", "trash_counts_from",
+            "is_todo", "completed_at", "due_at", "external_source_type", "external_id", "version", "content_text", "tag_text", "title_vector", "file_text", "search_vector", "links_indexed", "trash_counts_from", "icon",
         ]);
     }
 
