@@ -2,7 +2,7 @@
 
 Inkpact runs as two containers: the app (server, web client and the Yjs sidecar in one image) and PostgreSQL 18. The image is published to GitHub's container registry for amd64 and arm64.
 
-> Until the first release, the only tag is `edge`: the latest merge to main. Expect rough edges.
+> `latest` is the newest release, and what the compose file uses. `edge` is the latest merge to main: expect rough edges there.
 
 ## Start it
 
@@ -369,7 +369,7 @@ As long as passwords work, someone who has yours gets past the two-factor of you
 | In the log | What to look at |
 | --- | --- |
 | `provider_unreachable`, `provider_timeout` | The container cannot reach the provider at that address, or does not trust its certificate |
-| `provider_error invalid_client` | The client ID or secret is wrong, or Authelia's client has no `client_secret_post` |
+| `provider_error invalid_client`, or with Keycloak `provider_error invalid_request` | The client ID or secret is wrong, or Authelia's client has no `client_secret_post` |
 | Anything that starts with `signature_` | In Authentik, no signing key is chosen |
 | `issuer_invalid` | `Oidc__Authority` is not the address the provider gives itself |
 | `token_expired_or_clock_wrong` | The clocks of the two servers differ |
@@ -520,7 +520,7 @@ docker buildx imagetools inspect ghcr.io/gotgeeks/inkpact:0.1.0 --format '{{ jso
 
 ## Behind a reverse proxy
 
-The proxy must terminate HTTPS and send `X-Forwarded-Proto`, (Traefik sends `wss` for the sync WebSocket, which the app reads as `https`) and must pass the `Host` header through unchanged (the sync WebSocket checks that the `Origin` matches). The app trusts forwarded headers from the private ranges (10/8, 172.16/12, 192.168/16), which covers Docker and Unraid. For a proxy outside those, uncomment `Network__TrustedProxies__0` in the compose file. The app expects one proxy in front of it. With two (a Cloudflare or Tailscale tunnel in front of Traefik, for example), set `Network__ForwardLimit` to `2`: otherwise every visitor appears to come from the outer proxy and they share one login limit (ten attempts a minute). WebSockets need no extra proxy setting.
+The proxy must terminate HTTPS and send `X-Forwarded-Proto`, (Traefik sends `wss` for the sync WebSocket, which the app reads as `https`) and must pass the `Host` header through unchanged (the sync WebSocket checks that the `Origin` matches). The app trusts forwarded headers from the private ranges (10/8, 172.16/12, 192.168/16), which covers Docker and Unraid. For a proxy outside those, uncomment `Network__TrustedProxies__0` in the compose file. The app expects one proxy in front of it. With two (a Cloudflare or Tailscale tunnel in front of Traefik, for example), set `Network__ForwardLimit` to `2`: otherwise every visitor appears to come from the outer proxy and they share one login limit (ten attempts a minute). The inner proxy has to pass on what the outer one says: Traefik only does that for a proxy it trusts (see the example). WebSockets need no extra proxy setting.
 
 The app sets its own security headers, including a strict Content-Security-Policy. Add only HSTS in the proxy.
 
@@ -541,6 +541,22 @@ With Traefik in the same Docker network, remove the `ports` section from `app` a
 ```
 
 with the `traefik` network declared as external at the bottom of the file.
+
+Two settings belong in Traefik's own configuration, on the entry point for HTTPS:
+
+```yaml
+entryPoints:
+  websecure:
+    address: ':443'
+    transport:
+      respondingTimeouts:
+        readTimeout: 30m # large uploads
+    forwardedHeaders:
+      trustedIPs: ['192.0.2.10'] # only with a second proxy in front of Traefik: its address
+```
+
+- **`readTimeout`:** Traefik 3 cuts off every request that takes longer than 60 seconds to arrive. A large file or a Joplin export over a slow connection then fails halfway.
+- **`trustedIPs`:** without it Traefik drops the visitor's address that the outer proxy passes on, and `Network__ForwardLimit` changes nothing. List only the outer proxy, not a whole Docker network: whoever is in this list can claim any address.
 
 ## Unraid
 
