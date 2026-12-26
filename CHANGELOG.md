@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.0](https://github.com/GotGeeks/Inkpact/compare/v0.18.1...v0.19.0) (2026-12-26)
+
+
+### Features
+
+* **server:** page icons, and keep the icons of Joplin notebooks ([#363](https://github.com/GotGeeks/Inkpact/issues/363)) ([f543046](https://github.com/GotGeeks/Inkpact/commit/f5430467485586109fd96e159669885c9ad555a0))
+* **web:** show page icons, and set them ([#365](https://github.com/GotGeeks/Inkpact/issues/365)) ([41f9409](https://github.com/GotGeeks/Inkpact/commit/41f94094bf0f5d203dc327e31a224c85a8d63a67))
+
 ## [0.18.1](https://github.com/GotGeeks/Inkpact/compare/v0.18.0...v0.18.1) (2026-12-25)
 
 
