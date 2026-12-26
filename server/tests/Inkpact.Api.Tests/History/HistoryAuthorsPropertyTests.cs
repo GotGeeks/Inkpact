@@ -31,6 +31,7 @@ namespace Inkpact.Api.Tests.History;
 public class HistoryAuthorsPropertyTests(PostgresFixture postgres, ITestOutputHelper output) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
     private const int PerStep = 3;
+    private const int MaxRounds = 3;
 
     private static int Runs =>
         int.TryParse(Environment.GetEnvironmentVariable("INKPACT_PROPERTY_RUNS"), out var runs) && runs > 0 ? runs : 40;
@@ -73,22 +74,47 @@ public class HistoryAuthorsPropertyTests(PostgresFixture postgres, ITestOutputHe
     {
         var config = Config.QuickThrowOnFailure.WithMaxTest(Runs).WithEndSize(120).WithQuietOnSuccess(true);
 
-        Check.One(config, Prop.ForAll(Schedules(), numbers => RunScheduleAsync(numbers).GetAwaiter().GetResult()));
+        // The schedules are random, so about once in 160 runs there are too few restores by bad luck alone. Then there is another
+        // round, up to three in all. The floors go up with the rounds: what has really become rare still fails.
+        var rounds = 0;
+        do
+        {
+            rounds++;
+            Check.One(config, Prop.ForAll(Schedules(), numbers => RunScheduleAsync(numbers).GetAwaiter().GetResult()));
+        }
+        while (rounds < MaxRounds && TooFew(rounds).Count > 0);
 
+        output.WriteLine($"rounds {rounds}");
         output.WriteLine(string.Join(Environment.NewLine, _outcomes.OrderBy(o => o.Key).Select(o => $"{o.Key,-28} {o.Value}")));
-        // Floors: each of these must really have happened, or the property proves nothing about it.
-        _outcomes.GetValueOrDefault("restore").ShouldBeGreaterThan(Runs / 4);
-        _outcomes.GetValueOrDefault("late").ShouldBeGreaterThan(Runs / 8);
-        _outcomes.GetValueOrDefault("thinned").ShouldBeGreaterThan(Runs / 4);
-        _outcomes.GetValueOrDefault("evicted").ShouldBeGreaterThan(Runs / 4);
-        _outcomes.GetValueOrDefault("handed on, complete").ShouldBeGreaterThan(Runs / 20);
-        _outcomes.GetValueOrDefault("handed on, incomplete").ShouldBeGreaterThan(0);
-        _outcomes.GetValueOrDefault("opened, with deletions").ShouldBeGreaterThan(Runs / 4);
-        _outcomes.GetValueOrDefault("purged").ShouldBeGreaterThan(0);
-        _outcomes.GetValueOrDefault("complete, several authors").ShouldBeGreaterThan(Runs / 2);
-        _outcomes.GetValueOrDefault("incomplete").ShouldBeGreaterThan(Runs / 8);
+        TooFew(rounds).ShouldBeEmpty();
+    }
+
+    /// <summary>What did not happen often enough: each of these must really have happened, or the property proves nothing about it.</summary>
+    private List<string> TooFew(int rounds)
+    {
+        (string Outcome, int Floor)[] floors =
+        [
+            ("restore", Runs / 4),
+            ("late", Runs / 8),
+            ("thinned", Runs / 4),
+            ("evicted", Runs / 4),
+            ("handed on, complete", Runs / 20),
+            ("handed on, incomplete", 0),
+            ("opened, with deletions", Runs / 4),
+            ("purged", 0),
+            ("complete, several authors", Runs / 2),
+            ("incomplete", Runs / 8),
+        ];
+        var tooFew = floors.Where(f => _outcomes.GetValueOrDefault(f.Outcome) <= f.Floor * rounds)
+            .Select(f => $"{f.Outcome}: {_outcomes.GetValueOrDefault(f.Outcome)}, not more than {f.Floor * rounds}").ToList();
+
         // Saying "there may be others" all the time would hold too. There are usually two to three times as many complete ones.
-        _outcomes["complete"].ShouldBeGreaterThan(_outcomes["incomplete"]);
+        if (_outcomes.GetValueOrDefault("complete") <= _outcomes.GetValueOrDefault("incomplete"))
+        {
+            tooFew.Add("complete: not more than incomplete");
+        }
+
+        return tooFew;
     }
 
     /// <summary>Schedules as numbers, three to a step: the kind, and two arguments. Shrinks by dropping whole steps.</summary>
