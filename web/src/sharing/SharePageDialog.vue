@@ -261,7 +261,7 @@ const menuItem =
                 type="radio"
                 name="share-role"
                 value="viewer"
-                class="size-11 accent-primary md:size-5"
+                class="size-5 shrink-0 accent-primary"
               />
               {{ t('sharing.viewerChoice') }}
             </label>
@@ -271,7 +271,7 @@ const menuItem =
                 type="radio"
                 name="share-role"
                 value="editor"
-                class="size-11 accent-primary md:size-5"
+                class="size-5 shrink-0 accent-primary"
               />
               {{ t('sharing.editorChoice') }}
             </label>

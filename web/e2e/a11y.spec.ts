@@ -99,7 +99,9 @@ async function targets(page: Page, name: string) {
     const found: string[] = []
     for (const el of controls) {
       if (el.closest('.ProseMirror, [data-testid="notice-copy"]')) continue
-      const rect = el.getBoundingClientRect()
+      // A tick box or a radio button is drawn small inside its label, and the label is what a finger hits.
+      const label = el.matches('[type=checkbox], [type=radio]') ? el.closest('label') : null
+      const rect = (label ?? el).getBoundingClientRect()
       // Not on the screen (hidden, or the skip link while it is not focused).
       if (rect.width <= 1 || rect.height <= 1) continue
       const style = getComputedStyle(el)
@@ -107,9 +109,9 @@ async function targets(page: Page, name: string) {
       // A link in running text is exempt (WCAG 2.5.8): its line is its size.
       if (el.matches('a') && el.closest('p, li')?.textContent !== el.textContent) continue
       if (rect.width < 43.5 || rect.height < 43.5) {
-        const label = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''
+        const name = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''
         found.push(
-          `${el.tagName.toLowerCase()} "${label}" ${Math.round(rect.width)}x${Math.round(rect.height)}`,
+          `${el.tagName.toLowerCase()} "${name}" ${Math.round(rect.width)}x${Math.round(rect.height)}`,
         )
       }
     }

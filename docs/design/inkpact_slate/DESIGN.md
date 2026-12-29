@@ -246,7 +246,7 @@ The system uses `roundedness: 2` (base 0.5rem / 8px radius) to maintain modern, 
 ## Components
 
 ### Buttons & Interactive Controls
-- **Touch targets**: on a touch screen (`pointer-coarse:`) every button, link, field and menu item is at least 44x44px, also the small icon buttons of a tree row or a menu; the desktop keeps its density.
+- **Touch targets**: on a touch screen (`pointer-coarse:`) every button, link, field and menu item is at least 44x44px, also the small icon buttons of a tree row or a menu; the desktop keeps its density. A tick box or a radio button is drawn at 20px on every screen; the label around it is the 44px target.
 - **Primary Button**: Solid fill with `primary` (`#4F46E5`), white text, 8px corner radius (`rounded`), height of 36px on desktop and 44px on mobile touch targets. Focus state shows a 2px offset ring in `primary`.
 - **Secondary / Ghost Button**: Transparent background, `border-subtle` stroke, subtle hover shift to `surface-elevated`. Active tap states provide instantaneous 98% scale feedback.
 

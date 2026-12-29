@@ -29,14 +29,17 @@ async function toggle(event: Event) {
 </script>
 
 <template>
-  <!-- 44 px for a finger on a phone, as the settings' boxes are; the label is the larger target with a mouse. -->
-  <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center md:size-9">
+  <!-- The label is the target, 44 px for a finger on a phone; the box itself stays small, and stands under the icons
+       of the rows without one. -->
+  <label
+    class="-ml-space-xs flex size-11 shrink-0 cursor-pointer items-center justify-center md:ml-0 md:size-9"
+  >
     <input
       type="checkbox"
       :checked="done"
       :disabled="readOnly"
       :aria-label="t('todos.doneLabel', { title: page.title || t('tree.untitled') })"
-      class="size-11 cursor-pointer accent-primary disabled:cursor-default md:size-5"
+      class="size-5 cursor-pointer accent-primary disabled:cursor-default"
       data-testid="todo-checkbox"
       @change="toggle"
     />

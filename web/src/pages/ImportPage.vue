@@ -303,7 +303,7 @@ const primaryButton =
             <input
               v-model="bringBackDeleted"
               type="checkbox"
-              class="size-11 shrink-0 accent-primary md:size-5"
+              class="size-5 shrink-0 accent-primary"
               aria-describedby="import-bring-back-hint"
               data-testid="import-bring-back"
             />

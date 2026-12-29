@@ -628,7 +628,7 @@ const row =
                     v-model="showChanges"
                     type="checkbox"
                     role="switch"
-                    class="size-11 accent-primary md:size-5"
+                    class="size-5 shrink-0 accent-primary"
                     data-testid="show-changes"
                   />
                   {{ t('history.changes.show') }}

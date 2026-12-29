@@ -104,7 +104,7 @@ const radio = 'flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9'
           type="radio"
           :name="group"
           value="everyone"
-          class="size-11 accent-primary md:size-5"
+          class="size-5 shrink-0 accent-primary"
         />
         {{
           quotaPerPerson > 0
@@ -118,7 +118,7 @@ const radio = 'flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9'
           type="radio"
           :name="group"
           value="own"
-          class="size-11 accent-primary md:size-5"
+          class="size-5 shrink-0 accent-primary"
         />
         {{ t('admin.people.quota.own') }}
       </label>
@@ -128,7 +128,7 @@ const radio = 'flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9'
           type="radio"
           :name="group"
           value="none"
-          class="size-11 accent-primary md:size-5"
+          class="size-5 shrink-0 accent-primary"
         />
         {{ t('admin.people.quota.none') }}
       </label>

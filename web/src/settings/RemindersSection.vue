@@ -133,7 +133,7 @@ async function test() {
           role="switch"
           :checked="on"
           :disabled="busy"
-          class="size-11 accent-primary md:size-5"
+          class="size-5 shrink-0 accent-primary"
           data-testid="reminders-switch"
           @change="toggle"
         />
