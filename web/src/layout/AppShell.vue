@@ -242,11 +242,13 @@ watch([selectedId, () => tree.loaded], ([id, loaded]) => {
   if (id && loaded) tree.reveal(id)
 })
 
-// The Undo notice for a trashed page cannot be reached behind the open drawer, so the drawer makes way for it.
+// The Undo notice for a trashed page cannot be reached behind the open drawer, so the drawer makes way for it. Only for a
+// new notice, which has the highest id: when another one goes away, an older one of a trashed page can be the last again.
 watch(
-  () => notifications.notices.length,
-  () => {
-    if (notifications.notices.at(-1)?.type === 'trashed') drawerOpen.value = false
+  () => notifications.notices.at(-1)?.id ?? 0,
+  (newest, before) => {
+    if (newest > before && notifications.notices.at(-1)?.type === 'trashed')
+      drawerOpen.value = false
   },
 )
 

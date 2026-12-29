@@ -449,6 +449,30 @@ describe('AppShell on a narrow screen', () => {
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   })
 
+  it('stays open when an older notice of a trashed page goes away', async () => {
+    screen(false)
+    await shell()
+    const notices = useNotificationsStore()
+    notices.post({ type: 'trashed', pageId: 'Notes', title: 'Notes' })
+    notices.post({ type: 'trashed', pageId: 'Work', title: 'Work' })
+    notices.post({ type: 'error', code: 'server_error' })
+    await flushPromises()
+    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
+    await flushPromises()
+
+    // The oldest first, as they time out; and the newest, which leaves one of a trashed page as the last.
+    for (const { id } of [notices.notices[0]!, notices.notices[2]!]) {
+      notices.dismiss(id)
+      await flushPromises()
+      expect(menu()).not.toBeNull()
+    }
+
+    // The next page that is trashed closes it again.
+    notices.post({ type: 'trashed', pageId: 'Ideas', title: 'Ideas' })
+    await flushPromises()
+    expect(menu()).toBeNull()
+  })
+
   it('names the dialog for assistive technology', async () => {
     screen(false)
     await shell()
