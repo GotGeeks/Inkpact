@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using Inkpact.Api.Compaction;
@@ -32,6 +33,16 @@ public class WorkspaceDeletionTests(PostgresFixture postgres) : LinkTestBase(pos
     private Task<List<Guid>> WorkspacesAsync() => UseDbAsync(db => db.Workspaces.Select(w => w.Id).ToListAsync());
 
     private Task NameItAsync() => UseDbAsync(db => db.Workspaces.Where(w => w.Id == WorkspaceId).ExecuteUpdateAsync(set => set.SetProperty(w => w.Name, Name)));
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!await condition())
+        {
+            clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(15));
+            await Task.Delay(20);
+        }
+    }
 
     private void ShouldHaveLoggedNothingWrong() =>
         Factory.Logs.WarningsAndErrors.Where(line => (line.Contains(" Inkpact.") && !line.Contains("SetupCode")) || line.Contains(" Microsoft.EntityFrameworkCore")).ShouldBeEmpty();
@@ -182,17 +193,22 @@ public class WorkspaceDeletionTests(PostgresFixture postgres) : LinkTestBase(pos
         var browser = await BrowserAsync(link);
         await using var member = await editor.User.ConnectAsync();
         await using var other = await shared.User.ConnectAsync();
+        // A guest's socket looks at its session at once, beside everything else. If that look came after the workspace went, it
+        // would close the socket (session_ended) before the page is told about. The look shows as the session being seen again.
+        var longAgo = DateTimeOffset.UtcNow.AddHours(-1);
+        await UseDbAsync(db => db.LinkSessions.ExecuteUpdateAsync(set => set.SetProperty(s => s.LastSeenAt, longAgo)));
         await using var guest = new SyncTestClient(await OpenSocketAsync(link.Id, browser.CookieHeader));
         await member.JoinAsync(Sibling);
         await other.JoinAsync(Child);
         await guest.JoinAsync(Child);
+        await WaitUntilAsync(() => UseDbAsync(db => db.LinkSessions.AllAsync(s => s.LastSeenAt > longAgo.AddMinutes(30))));
 
         (await DeleteAsync(Jos)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         foreach (var (socket, page) in new[] { (member, Sibling), (other, Child), (guest, Child) })
         {
             var told = await socket.ReceiveAsync(MessageType.Error);
-            (told.PageId, told.Code).ShouldBe((page, SyncErrors.PageNotFound));
+            (told.PageId, told.Code).ShouldBe((page, SyncErrors.PageNotFound), told.ToString());
         }
 
         // The socket itself goes on: the owner's other workspace is not touched.
