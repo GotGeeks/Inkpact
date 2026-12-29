@@ -70,7 +70,7 @@ async function standInForPush(page: Page) {
 async function openSettings(page: Page) {
   await signInThroughTheForm(page)
   await expectHome(page)
-  await page.goto('/settings')
+  await page.goto('/settings/reminders')
   await expect(
     page.getByRole('heading', { level: 2, name: 'Reminders on this device' }),
   ).toBeVisible()

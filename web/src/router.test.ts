@@ -172,7 +172,7 @@ describe('navigation guard', () => {
     expect((await go('/p/some-page')).name).toBe('page')
     const elsewhere = await go('/settings')
     expect(elsewhere.name).toBe('offline')
-    expect(elsewhere.query.redirect).toBe('/settings')
+    expect(elsewhere.query.redirect).toBe('/settings/account')
   })
 
   it.each([401, 403])('does not open the saved pages for a %i', async (status) => {

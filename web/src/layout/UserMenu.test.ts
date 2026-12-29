@@ -3,9 +3,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createAppI18n } from '../i18n'
-import { followLocale, forgetDevice } from '../push/devicePush'
+import { forgetDevice } from '../push/devicePush'
 import { useAuthStore } from '../stores/auth'
-import { useNotificationsStore } from '../stores/notifications'
 import { useOfflineStore } from '../stores/offline'
 import { useTreeStore } from '../stores/tree'
 import { fakeTree } from '../testing/treeFixtures'
@@ -14,17 +13,14 @@ import UserMenu from './UserMenu.vue'
 // This device's reminders: the browser's subscription, which jsdom has none of.
 vi.mock('../push/devicePush', async (original) => ({
   ...(await original<typeof import('../push/devicePush')>()),
-  followLocale: vi.fn(),
   forgetDevice: vi.fn(),
 }))
 
 let wrapper: VueWrapper | null = null
 
 beforeEach(() => {
-  vi.mocked(followLocale).mockReset().mockResolvedValue(undefined)
   vi.mocked(forgetDevice).mockReset().mockResolvedValue(undefined)
   localStorage.clear()
-  document.documentElement.removeAttribute('data-theme')
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -48,7 +44,6 @@ async function menu(
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/login', name: 'login', component: { template: '<div />' } },
-      { path: '/import/joplin/:importId?', name: 'import', component: { template: '<div />' } },
       { path: '/settings', name: 'settings', component: { template: '<div />' } },
       { path: '/admin', name: 'admin', component: { template: '<div />' } },
     ],
@@ -83,63 +78,15 @@ describe('UserMenu', () => {
     expect(document.body.textContent).toContain('Signed in as jos@example.com')
   })
 
-  it('offers both languages as radio items, with the current one marked', async () => {
-    const { item } = await menu()
+  it('holds the settings, the administration and signing out, and nothing that is in the settings', async () => {
+    const { items } = await menu()
 
-    expect(item('English').getAttribute('aria-checked')).toBe('true')
-    expect(item('Nederlands').getAttribute('aria-checked')).toBe('false')
-  })
-
-  it('switches the language, and remembers it', async () => {
-    const { item, i18n } = await menu()
-
-    item('Nederlands').click()
-    await flushPromises()
-
-    expect(i18n.global.locale.value).toBe('nl')
-    expect(localStorage.getItem('inkpact.locale')).toBe('nl')
-    expect(document.documentElement.lang).toBe('nl')
-    expect(followLocale).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'nl')
-  })
-
-  it('offers System, Light and Dark, with System marked until one is chosen', async () => {
-    const { item } = await menu()
-
-    expect(item('System').getAttribute('aria-checked')).toBe('true')
-    expect(item('Light').getAttribute('aria-checked')).toBe('false')
-    expect(item('Dark').getAttribute('aria-checked')).toBe('false')
-  })
-
-  it('switches the theme on the page and remembers it for this device', async () => {
-    const { item } = await menu()
-
-    item('Light').click()
-    await flushPromises()
-    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
-    expect(localStorage.getItem('inkpact.theme')).toBe('light')
-  })
-
-  it('shows the theme chosen before, and System removes it again', async () => {
-    localStorage.setItem('inkpact.theme', 'dark')
-    document.documentElement.setAttribute('data-theme', 'dark')
-    const { item } = await menu()
-
-    expect(item('Dark').getAttribute('aria-checked')).toBe('true')
-    item('System').click()
-    await flushPromises()
-
-    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
-    expect(localStorage.getItem('inkpact.theme')).toBeNull()
-  })
-
-  it('opens the Joplin import page, and tells the drawer to make way', async () => {
-    const { item, router, onNavigate } = await menu()
-
-    item('Import from Joplin').click()
-    await flushPromises()
-
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('import'))
-    expect(onNavigate).toHaveBeenCalledOnce()
+    expect(items().map((el) => el.textContent?.trim())).toEqual([
+      'Settings',
+      'Administration',
+      'Sign out',
+      'Sign out everywhere',
+    ])
   })
 
   it.each(['owner', 'viewer'] as const)(
@@ -154,70 +101,6 @@ describe('UserMenu', () => {
       expect(onNavigate).toHaveBeenCalledOnce()
     },
   )
-
-  it('does not offer the import to someone who can only read', async () => {
-    const { items } = await menu('viewer')
-
-    expect(items().map((el) => el.textContent?.trim())).not.toContain('Import from Joplin')
-  })
-
-  it('asks the server first, then downloads the export of the workspace in the language shown', async () => {
-    const { item, server } = await menu()
-    const clicked: string[] = []
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      clicked.push(
-        `${this.getAttribute('href')}|${this.hasAttribute('download')}|${this.isConnected}`,
-      )
-    })
-    server.fetch.mockClear()
-
-    item('Export everything').click()
-    await flushPromises()
-
-    expect(server.fetch.mock.calls.map((call) => String(call[0]))).toEqual([
-      expect.stringMatching(/^\/api\/workspaces\/[^/]+\/export\/check$/),
-    ])
-    expect(clicked).toEqual([
-      expect.stringMatching(/^\/api\/workspaces\/[^/]+\/export\?lang=en\|true\|true$/),
-    ])
-    // The link was only there for the click.
-    expect(document.querySelector('a[download]')).toBeNull()
-  })
-
-  it('says in the language of the page why there is no export, instead of starting a download that fails', async () => {
-    const { item } = await menu('owner', {
-      exportCheck: () =>
-        new Response(JSON.stringify({ code: 'export_unavailable' }), {
-          status: 503,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    })
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-
-    item('Export everything').click()
-    await flushPromises()
-
-    expect(click).not.toHaveBeenCalled()
-    expect(useNotificationsStore().notices).toEqual([
-      expect.objectContaining({ type: 'error', code: 'export_unavailable' }),
-    ])
-  })
-
-  it('names the export item by its visible text and describes it with the hint under it', async () => {
-    const { item } = await menu()
-
-    const entry = item('Export everything')
-    const hint = document.getElementById(entry.getAttribute('aria-describedby')!)
-
-    // The name is the text on the screen (WCAG 2.5.3), so the hint is not part of it.
-    expect(entry.textContent?.trim()).toBe('Export everything')
-    expect(entry.getAttribute('aria-labelledby')).toBeNull()
-    expect(hint?.textContent).toContain('A zip of your notes as Markdown files')
-    // Nothing but items, labels and separators in the menu: the hint is no stray paragraph.
-    expect(document.querySelector('[role="menu"] > p')).toBeNull()
-  })
 
   it('tells the administrator under Settings that a newer release is out', async () => {
     await menu('owner', {
@@ -279,35 +162,6 @@ describe('UserMenu', () => {
 
     expect(items().some((el) => el.textContent?.trim() === 'Administration')).toBe(false)
     expect(server.fetch.mock.calls.some(([path]) => String(path).includes('/admin/'))).toBe(false)
-  })
-
-  it('asks for the README of the export in Dutch after the language is switched', async () => {
-    const { item, trigger } = await menu()
-    const clicked: string[] = []
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      clicked.push(this.getAttribute('href') ?? '')
-    })
-
-    item('Nederlands').click()
-    await flushPromises()
-    // The menu closes when a language is chosen; open it again.
-    if (!document.querySelector('[data-testid="export-item"]')) {
-      ;(trigger.element as HTMLElement).focus()
-      await trigger.trigger('keydown', { key: 'ArrowDown' })
-      await flushPromises()
-    }
-    document.querySelector<HTMLElement>('[data-testid="export-item"]')!.click()
-    await flushPromises()
-
-    expect(clicked).toEqual([expect.stringMatching(/\/export\?lang=nl$/)])
-  })
-
-  it('offers the export to someone who can only read', async () => {
-    const { items } = await menu('viewer')
-
-    expect(items().some((el) => el.textContent?.trim().startsWith('Export everything'))).toBe(true)
   })
 
   it('signs out and goes to the login page', async () => {

@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseLanguage, closeDrawer, openSidebar, openUserMenu, rowFor } from './helpers'
+import { chooseLanguage, closeDrawer, openSidebar, rowFor } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex, generateLargeJex, generateLinkedJex, NOTEBOOK_ICON } from './jex'
 
@@ -150,8 +150,8 @@ test('the import page is in Dutch for someone who chose Dutch', async ({ page },
   await page.goto('/')
   await chooseLanguage(page, 'Nederlands')
 
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Importeren uit Joplin', exact: true }).click()
+  await page.goto('/settings/workspace')
+  await page.getByRole('button', { name: 'Importeren uit Joplin', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Importeren uit Joplin' })).toBeVisible()
   await importJex(page, jex)
 

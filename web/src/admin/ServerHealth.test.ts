@@ -131,7 +131,7 @@ describe('how the server is doing', () => {
     expect(health.text()).toContain('Version 0.15.0')
     const link = health.get('a')
     expect(link.text()).toBe('Inkpact 0.16.0 is out')
-    expect(link.attributes('href')).toBe('/settings')
+    expect(link.attributes('href')).toBe('/settings/about')
   })
 
   it('never says that all is well while the server cannot be reached, and tries again', async () => {

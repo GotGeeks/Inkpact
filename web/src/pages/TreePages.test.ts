@@ -595,7 +595,7 @@ describe('the bell (run 2.6)', () => {
     expect(hint().text()).toContain('This device does not show reminders.')
     const link = hint().get('a')
     expect(link.text()).toBe('Turn them on in Settings')
-    expect(link.attributes('href')).toBe(router.resolve({ name: 'settings' }).href)
+    expect(link.attributes('href')).toBe(router.resolve({ name: 'settingsReminders' }).href)
 
     await bell().trigger('click')
     await flushPromises()

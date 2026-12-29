@@ -1,13 +1,13 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { openUserMenu } from './helpers'
+import { openSettings } from './helpers'
 import type { GeneratedJex, LargeJex, LinkedJex } from './jex'
 
-/** From the account menu, the way a person gets there. On a phone the menu is in the drawer, which closes behind it. */
-export async function openImportPage(page: Page, menuItem = 'Import from Joplin') {
+/** From the workspace's settings, the way a person gets there. */
+export async function openImportPage(page: Page) {
   await page.goto('/')
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: menuItem, exact: true }).click()
+  await openSettings(page, 'Workspace')
+  await page.getByRole('button', { name: 'Import from Joplin', exact: true }).click()
   await expect(page).toHaveURL(/\/import\/joplin$/)
   await expect(page.getByTestId('import-choose')).toBeVisible()
 }

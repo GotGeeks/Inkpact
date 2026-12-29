@@ -157,7 +157,7 @@ function clearDue() {
     >
       {{ t('todos.deviceOff') }}
       <RouterLink
-        :to="{ name: 'settings' }"
+        :to="{ name: 'settingsReminders' }"
         class="rounded text-primary underline focus-visible:outline-2 focus-visible:outline-primary"
         >{{ t('todos.deviceOffLink') }}</RouterLink
       >

@@ -98,7 +98,7 @@ test('saved pages open when a proxy answers for a server that is down, and work 
 
     proxy.setDown(true)
     // Any address of the app says what is going on, instead of an empty page or the browser's own error.
-    for (const path of ['/', '/settings', '/todos']) {
+    for (const path of ['/', '/settings', '/settings/history', '/todos']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Not available offline' })).toBeVisible()
     }

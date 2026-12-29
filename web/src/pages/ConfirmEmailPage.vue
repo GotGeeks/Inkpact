@@ -148,7 +148,7 @@ const link =
       <RouterLink v-if="shown === 'done'" :to="{ name: 'home' }" :class="link">{{
         t('confirmEmail.home')
       }}</RouterLink>
-      <RouterLink v-else :to="{ name: 'settings' }" :class="link">{{
+      <RouterLink v-else :to="{ name: 'settingsAccount' }" :class="link">{{
         t('confirmEmail.settings')
       }}</RouterLink>
     </template>
