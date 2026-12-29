@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 import type { Browser, Download, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseLanguage, closeDrawer, createPageNamed, openUserMenu, secondPerson } from './helpers'
+import { chooseLanguage, closeDrawer, createPageNamed, openSettings, secondPerson } from './helpers'
 
 const unique = () => `Export ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
@@ -13,12 +13,11 @@ function exporter(browser: Browser, admin: Page, testInfo: TestInfo) {
   return secondPerson(browser, admin, 'Exporter', email)
 }
 
-/** From the account menu, the way a person gets there. On a phone the menu is in the drawer. */
+/** From the workspace's settings, which are open. */
 async function takeExport(page: Page, label: string): Promise<Download> {
-  await openUserMenu(page)
-  const link = page.getByRole('menuitem', { name: label, exact: true })
-  await expect(link).toBeVisible()
-  const [download] = await Promise.all([page.waitForEvent('download'), link.click()])
+  const button = page.getByRole('button', { name: label, exact: true })
+  await expect(button).toBeVisible()
+  const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
   return download
 }
 
@@ -27,7 +26,7 @@ async function bytesOf(download: Download) {
   return readFile(await download.path())
 }
 
-test('the account menu downloads the library as a zip that is whole', async ({
+test('the settings download the library as a zip that is whole', async ({
   page: admin,
   browser,
 }, testInfo) => {
@@ -36,6 +35,7 @@ test('the account menu downloads the library as a zip that is whole', async ({
   await page.goto('/')
   await createPageNamed(page, title)
   await closeDrawer(page)
+  await openSettings(page, 'Workspace')
 
   const download = await takeExport(page, 'Export everything')
 
@@ -54,6 +54,7 @@ test('the export is offered in Dutch', async ({ page: admin, browser }, testInfo
   const { page, leave } = await exporter(browser, admin, testInfo)
   await page.goto('/')
   await chooseLanguage(page, 'Nederlands')
+  await page.goto('/settings/workspace')
 
   const download = await takeExport(page, 'Alles exporteren')
 

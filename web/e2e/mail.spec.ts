@@ -1,12 +1,11 @@
-import type { APIRequestContext, Page, TestInfo } from '@playwright/test'
+import type { APIRequestContext, TestInfo } from '@playwright/test'
 import { ADMIN, SIGNED_OUT } from './credentials'
 import { expect, test, watchPage } from './fixtures'
 import {
   chooseLanguage,
-  closeDrawer,
   expectHome,
   expectLoginPage,
-  openUserMenu,
+  openSettings,
   secondPerson,
   signInThroughTheForm,
   signOut,
@@ -48,13 +47,6 @@ function linkIn(text: string, path: string): string {
   const link = new RegExp(`${path}#[A-Za-z0-9_-]{43}`).exec(text)?.[0]
   expect(link, `a link to ${path} in: ${text}`).toBeDefined()
   return link!
-}
-
-async function openSettings(page: Page) {
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
-  await expect(page.getByTestId('email-form')).toBeVisible()
 }
 
 test('someone who forgot their password signs in with a new one, and is signed out elsewhere', async ({
@@ -155,7 +147,7 @@ test('reminders by mail are turned on for the account, and follow the language o
   const sam = person.page
   const section = sam.getByTestId('mail-reminders')
 
-  await openSettings(sam)
+  await openSettings(sam, 'Reminders')
   await expect(section).toContainText('every mail server on the way can read that')
   await section.getByRole('switch', { name: 'Send my reminders by mail' }).check()
   await expect(sam.getByTestId('mail-reminders-how')).toContainText('English')

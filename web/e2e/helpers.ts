@@ -64,15 +64,30 @@ export async function signOut(page: Page, everywhere = false) {
     .click()
 }
 
-export async function chooseLanguage(page: Page, language: 'English' | 'Nederlands') {
+/**
+ * Chooses a language or a theme under Settings → Display, and goes back to the screen that was open. By addresses and not by
+ * the names of the links, which are in the language of the app.
+ */
+export async function chooseDisplay(
+  page: Page,
+  choice: 'English' | 'Nederlands' | 'System' | 'Light' | 'Dark',
+) {
+  const before = page.url()
   await openUserMenu(page)
-  await page.getByRole('menuitemradio', { name: language }).click()
-  // On a phone the drawer stays open behind the menu; close it, as a person would, to see the page again.
-  if (await page.getByRole('dialog').isVisible()) {
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toBeHidden()
-  }
+  await page.getByTestId('settings-item').click()
+  await closeDrawer(page)
+  await expect(page).toHaveURL(/\/settings\/account$/)
+  await page.locator('a[href="/settings/display"]').click()
+  await page.getByRole('radio', { name: choice, exact: true }).check()
+  // Past the account, where the settings open. Not by loading the address again: that would end the requests on their way.
+  await page.goBack()
+  await expect(page).toHaveURL(/\/settings\/account$/)
+  await page.goBack()
+  await expect(page).toHaveURL(before)
 }
+
+export const chooseLanguage = (page: Page, language: 'English' | 'Nederlands') =>
+  chooseDisplay(page, language)
 
 /** On a phone the drawer stays open after a page is made in it; close it, as a person would, to see the page. */
 export async function closeDrawer(page: Page) {
@@ -80,6 +95,25 @@ export async function closeDrawer(page: Page) {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toBeHidden()
   }
+}
+
+export type SettingsTab = 'Account' | 'Display' | 'Reminders' | 'Workspace' | 'History' | 'About'
+
+/** Opens one of the tabs of the settings, which are open. */
+export async function settingsTab(page: Page, tab: SettingsTab) {
+  const link = page
+    .getByRole('navigation', { name: 'Parts of the settings' })
+    .getByRole('link', { name: tab, exact: true })
+  await link.click()
+  await expect(link).toHaveAttribute('aria-current', 'page')
+}
+
+/** Opens the settings from the account menu, at the account or at the tab that is asked for. */
+export async function openSettings(page: Page, tab?: SettingsTab) {
+  await openUserMenu(page)
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await closeDrawer(page)
+  if (tab) await settingsTab(page, tab)
 }
 
 /** The line of the sidebar for a page, found by its title. Titles in the tests are unique. */

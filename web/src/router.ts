@@ -65,9 +65,43 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
           { path: 'tags/:tagId', name: 'tag', component: () => import('./tags/TagView.vue') },
           { path: 'todos', name: 'todos', component: () => import('./todos/TodosView.vue') },
           {
+            // The way back from the identity provider is `/settings?oidc=<code>` (run 2.8): the redirect keeps the query, and the
+            // account section reads it.
             path: 'settings',
-            name: 'settings',
             component: () => import('./settings/SettingsPage.vue'),
+            children: [
+              { path: '', name: 'settings', redirect: { name: 'settingsAccount' } },
+              {
+                path: 'account',
+                name: 'settingsAccount',
+                component: () => import('./settings/AccountSection.vue'),
+              },
+              {
+                path: 'display',
+                name: 'settingsDisplay',
+                component: () => import('./settings/DisplaySection.vue'),
+              },
+              {
+                path: 'reminders',
+                name: 'settingsReminders',
+                component: () => import('./settings/RemindersTab.vue'),
+              },
+              {
+                path: 'workspace',
+                name: 'settingsWorkspace',
+                component: () => import('./settings/WorkspaceSection.vue'),
+              },
+              {
+                path: 'history',
+                name: 'settingsHistory',
+                component: () => import('./settings/HistorySection.vue'),
+              },
+              {
+                path: 'about',
+                name: 'settingsAbout',
+                component: () => import('./settings/AboutSection.vue'),
+              },
+            ],
           },
           {
             // The administrator's page (run 2.9): anyone may open the address, the server only answers the administrator.

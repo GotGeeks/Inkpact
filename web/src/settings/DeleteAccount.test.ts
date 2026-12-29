@@ -58,7 +58,9 @@ async function open(
     get('/api/account/storage', options.storage ?? { files: 1_200_000_000, limit: null }),
     get('/api/account/deletion', options.answer ?? preview),
   ])
-  const mounted = await mountAt(AccountSection, '/settings', options.locale, { attach: true })
+  const mounted = await mountAt(AccountSection, '/settings/account', options.locale, {
+    attach: true,
+  })
   wrapper = mounted.wrapper
   return { ...mounted, fetchMock }
 }
@@ -161,7 +163,7 @@ describe('DeleteAccount', () => {
     expect(wrapper!.get('#delete-account-password').attributes('aria-invalid')).toBe('true')
     expect(forget).not.toHaveBeenCalled()
     expect(useAuthStore().user?.id).toBe('r')
-    expect(router.currentRoute.value.name).toBe('settings')
+    expect(router.currentRoute.value.name).toBe('settingsAccount')
   })
 
   it('says why the account cannot go now', async () => {

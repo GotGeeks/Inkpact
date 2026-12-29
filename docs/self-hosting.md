@@ -206,7 +206,7 @@ scrape_configs:
 
 ## Adding people
 
-Inkpact does not mail invites. You invite someone with a link: open the workspace, go to **Settings → This workspace → Invite someone**, enter their address and a role (an editor reads and changes pages, a viewer only reads them), and choose **Create invite link**.
+Inkpact does not mail invites. You invite someone with a link: open the workspace, go to **Settings → Workspace → Invite someone**, enter their address and a role (an editor reads and changes pages, a viewer only reads them), and choose **Create invite link**.
 
 - **The link is a key.** Send it as you would send a password, in a message only they read. It works once, only for that address, for seven days, and it is shown only once. **Open invites**, below the form, lists the invites that can still be used; **Revoke** makes a link useless at once.
 - **The link's key stands after the `#`,** which a browser does not send, so your proxy's log does not have it. Links made before this version still have it in the address. They work until they are used or a week old. If others can read that log, revoke those and make new ones.
@@ -218,11 +218,11 @@ Making, revoking and accepting invites are in the audit log, with the workspace.
 
 ## Deleting a workspace or an account
 
-**A workspace:** its owner finds **Delete this workspace** at the end of **Settings → This workspace**. It asks for the workspace's name, says how many pages go, and offers the export first; while that is being made, the workspace stays. It is gone at once for everyone, with its history and what was shared of it; its files go [a while later](#attachments). Nothing undoes it, except a [dump](#what-you-delete-for-good-is-in-the-dumps-a-little-longer) from before. The last workspace that someone owns stays: make another one first.
+**A workspace:** its owner finds **Delete this workspace** at the end of **Settings → Workspace**. It asks for the workspace's name, says how many pages go, and offers the export first; while that is being made, the workspace stays. It is gone at once for everyone, with its history and what was shared of it; its files go [a while later](#attachments). Nothing undoes it, except a [dump](#what-you-delete-for-good-is-in-the-dumps-a-little-longer) from before. The last workspace that someone owns stays: make another one first.
 
 **Handing one over:** the owner chooses **Hand over** beside a member. That person is the owner at once and is not asked first; the old owner stays as an editor. The files in it count for the new owner from then on.
 
-**An account:** someone deletes their own under **Settings → Your account**, with their password. You can delete anyone's under **Administration → People**, also that of someone who has no password. Your own account, the administrator's, cannot be deleted.
+**An account:** someone deletes their own under **Settings → Account**, with their password. You can delete anyone's under **Administration → People**, also that of someone who has no password. Your own account, the administrator's, cannot be deleted.
 
 - **Workspaces that nobody else is in** go with it, with everything in them, also what was shared with others by page or by link.
 - **Workspaces with other members** stay, and the editor who has been in it the longest becomes the owner; without an editor, the viewer who has. Hand it over first when it should be someone else.
@@ -250,7 +250,7 @@ Whoever made the first account finds **Administration** in the account menu. It 
 
 ## A forgotten password
 
-Someone who knows their password changes it under **Settings → Your account**; that signs out their other devices.
+Someone who knows their password changes it under **Settings → Account**; that signs out their other devices.
 
 For a forgotten one, the server can mail a link once you [set up mail](#mail): **Forgot your password?** on the login page, or **Mail a link for a new password** under **Administration → People**. The link works once, for an hour at most, and signs the person out everywhere when they use it. Someone who asks more than once gets one mail in five minutes, and five a day.
 
@@ -272,8 +272,8 @@ The account is signed out everywhere, and a login lockout of that address is cle
 With a mail server set:
 
 - someone who forgot their password gets a link for a new one, and everyone hears by mail when their password was changed;
-- people can have their reminders by mail, under **Settings → Reminders by mail**. It is off until they turn it on. The mail has the title of the page in it, which every mail server on the way can read;
-- people can change the address of their account, under **Settings → Your account**. A link goes to the new address, and has to be opened by someone who is signed in to that account. The old address hears of it.
+- people can have their reminders by mail, under **Settings → Reminders**. It is off until they turn it on. The mail has the title of the page in it, which every mail server on the way can read;
+- people can change the address of their account, under **Settings → Account**. A link goes to the new address, and has to be opened by someone who is signed in to that account. The old address hears of it.
 
 Inkpact sends through the mail account you give it; it does not receive mail and is no mail server itself.
 
@@ -346,7 +346,7 @@ In `docker-compose.yml` they are there as comments, with the secret in `.env`; i
 
 **The container must reach the provider at the same address as your browser,** with a certificate it trusts (one from Let's Encrypt is fine, one you signed yourself is not).
 
-**3. Link your account,** once: sign in with your password, go to **Settings → Your account → Signing in with …**, and choose **Link with …**. From then on the button on the login page signs you in. Everyone who has an account does this for themselves. Inkpact never links by email address, as whoever can choose their address at the provider could then take over someone's account.
+**3. Link your account,** once: sign in with your password, go to **Settings → Account → Signing in with …**, and choose **Link with …**. From then on the button on the login page signs you in. Everyone who has an account does this for themselves. Inkpact never links by email address, as whoever can choose their address at the provider could then take over someone's account.
 
 **Someone new** still needs an invite: being known to your provider is not enough. On the invite's page they can continue with the provider instead of choosing a password.
 
@@ -394,7 +394,7 @@ history is off.
 **History is not a backup.** It lives in the same database as the pages: a lost database or volume takes it along. Keep
 the backups described above.
 
-The owner of the workspace sets how much is kept under **Settings** (in the account menu); everyone else can read it.
+The owner of the workspace sets how much is kept under **Settings → History** (in the account menu); everyone else can read it.
 
 - **Every version** for the first hours (24 by default), **then the newest of each day** until a number of days (30),
   **then the newest of each week** until a number of days (365). Older versions are removed, within the hour.
@@ -438,7 +438,7 @@ A file added to a page is stored once per content (by its SHA-256), however ofte
 
 ## Exporting everything
 
-**Account menu → Export everything** downloads a zip of every note you can read in the workspace, as Markdown files, with their pictures and files. It needs no Inkpact to read: open it in a text editor, Obsidian, or any tool that reads Markdown folders. A note is `Title.md` and the notes under it are in a folder with the same name beside it; pictures and files are in `_attachments`; links between notes are relative paths; and the title, dates, tags and to-do state of each note are at the top of its file. The `README.md` inside says the same.
+**Settings → Workspace → Export everything** downloads a zip of every note you can read in the workspace, as Markdown files, with their pictures and files. It needs no Inkpact to read: open it in a text editor, Obsidian, or any tool that reads Markdown folders. A note is `Title.md` and the notes under it are in a folder with the same name beside it; pictures and files are in `_attachments`; links between notes are relative paths; and the title, dates, tags and to-do state of each note are at the top of its file. The `README.md` inside says the same.
 
 One person makes one export at a time, and the server makes three at the same time; `Export__MaxAtOnce` changes that number.
 
@@ -448,7 +448,7 @@ The zip is made while it downloads, so a large library takes a minute and nothin
 
 ## Importing from Joplin
 
-In Joplin desktop, choose File → Export all → JEX (leave encryption off; an encrypted note cannot be imported, and the report lists it). Then use the import page of Inkpact and pick the file.
+In Joplin desktop, choose File → Export all → JEX (leave encryption off; an encrypted note cannot be imported, and the report lists it). Then open **Settings → Workspace → Import from Joplin** in Inkpact and pick the file.
 
 - **Where the file waits:** the upload is written to `/data/imports` until the import has read it, and deleted when the import ends. Make room for it: it is as large as your export, resources included. A file left by a restart is removed at the next start.
 - **How large it may be:** 2 GB. Set `Import__MaxFileSize` (in bytes) in the compose file's `environment` to change it. Behind a reverse proxy, check that the proxy allows request bodies of that size and does not cut a slow upload short (nginx: `client_max_body_size` and `proxy_request_buffering off`).
@@ -494,9 +494,9 @@ A release's images are published a while after the release itself appears, once 
 
 When the new version changes the database, the app writes a `pg_dump` to `/data/backups` first and stops with a clear message if that fails, before it changes anything. Old dumps are not removed; see "The dumps before a migration" for removing them.
 
-**Which version runs:** **Settings → About Inkpact** says so, for everyone signed in.
+**Which version runs:** **Settings → About** says so, for everyone signed in.
 
-**The update notice:** once a day the app asks GitHub for Inkpact's newest release. When it is newer than the running version, the administrator sees it under Settings in the account menu, and **Settings** links to its release notes.
+**The update notice:** once a day the app asks GitHub for Inkpact's newest release. When it is newer than the running version, the administrator sees it under Settings in the account menu, and **Settings → About** links to its release notes.
 
 - **What is sent:** one request to `api.github.com` for the public release list, which names the app and its version. Nothing about your install, your users or your notes. The browser never contacts GitHub itself.
 - **Turning it off:** set `UpdateCheck__Enabled` to `false` (it is in the compose file, commented out). A build without a version (see "Building the image yourself") never asks.

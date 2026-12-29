@@ -126,7 +126,7 @@ An Android phone with the app installed.
 
 - [ ] review · On an Android phone, look at the installed app's icon: without a maskable icon Android crops the plain one into a circle. Note whether it looks cut off.
 - [ ] 2.1 · **Workspaces on a phone:** open the drawer, make a workspace from the switcher at its top, and switch back and forth. Each shows its own pages; the phone opens the last one chosen after a reload, and the laptop keeps its own choice.
-- [ ] B.3 · On the phone, switch the system between light and dark: Inkpact follows, also in the browser's bar; on the laptop, choose Light in the user menu with a dark system, reload: still light.
+- [ ] B.3 · On the phone, switch the system between light and dark: Inkpact follows, also in the browser's bar; on the laptop, choose Light under Settings → Display with a dark system, reload: still light.
 - [ ] B.3 · Read a long note in the light theme in daylight on the phone, and in the dark theme at night: both comfortable; the editor's toolbar, menus, notices and the import report readable in both.
 - [ ] 1.19 · With the phone's text size at its largest: the drawer, a page, search and the import report still fit without scrolling sideways.
 - [ ] 1.14 · A photo from the phone's camera roll, added from the toolbar, shows on the laptop.
@@ -147,7 +147,7 @@ An Android phone with the app installed.
 - [ ] B.10 · **The phone:** open that page on the phone while the laptop is refused. It opens, and shows nothing of the refused paste.
 - [ ] 2.6 · **A to-do:** set a due date two minutes ahead; at that time every device with reminders on shows its title. Tapping the notification opens the page, in the app if it is open. The time in the text is the device's local time, in Dutch when the app was in Dutch when reminders were turned on, and after switching the language in the account menu.
 - [ ] 2.6 · **Stopping:** sign out on the phone, or sign it out from the laptop's Settings, and it gets no more reminders; its Settings show them off after signing in again. Tick the to-do before its time, and nothing arrives.
-- [ ] B.9 · **Devices:** on the laptop, Settings → "Signed-in devices" shows the laptop and the phone with readable names ("Safari on iOS"). Sign the phone out from the laptop: the phone goes to the login page within seconds if the app is open, or at its next request.
+- [ ] B.9 · **Devices:** on the laptop, Settings → Account → "Signed-in devices" shows the laptop and the phone with readable names ("Safari on iOS"). Sign the phone out from the laptop: the phone goes to the login page within seconds if the app is open, or at its next request.
 - [ ] B.9 · **Password:** with a page open on the phone, change the password on the laptop. The phone is signed out at once; the laptop stays signed in; the new password signs in on the phone, the old one does not. The browser offers to save the new password.
 - [ ] 2.1 · **Copying the link on a phone:** "Copy link" puts it on the clipboard (over HTTPS behind Traefik); paste it into a message.
 - [ ] 2.10a · **From a chat app on the phone:** the link opens with its key, also in the browser that the chat app has inside it.

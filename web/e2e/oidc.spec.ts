@@ -7,6 +7,7 @@ import {
   expectLoginPage,
   inviteThroughApi,
   keyOf,
+  openSettings,
   openUserMenu,
   recordAddresses,
   removeFromShared,
@@ -38,13 +39,6 @@ async function continueAs(page: Page, who: string) {
   await page.getByRole('button', { name: 'Continue to Inkpact' }).click()
 }
 
-async function openSettings(page: Page) {
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
-  await expect(page.getByTestId('sign-in-methods')).toBeVisible()
-}
-
 test('someone links their account, signs out, signs in with the button and removes the link', async ({
   page,
   browser,
@@ -63,7 +57,7 @@ test('someone links their account, signs out, signs in with the button and remov
   await expect(section.getByTestId('link-done')).toHaveText(
     'Your account is linked now. From now on you can sign in with Test ID.',
   )
-  await expect(bea).toHaveURL(/\/settings$/)
+  await expect(bea).toHaveURL(/\/settings\/account$/)
 
   await signOut(bea)
   await expectLoginPage(bea)

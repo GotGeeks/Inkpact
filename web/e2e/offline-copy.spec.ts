@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { openSidebar, openUserMenu, pageIdOf, rowFor } from './helpers'
+import { openSidebar, pageIdOf, rowFor } from './helpers'
+import { openImportPage } from './importHelpers'
 import { generateLargeJex } from './jex'
 import { newPage, openClient, removeLastBlock, typeText, type Client } from './syncClients'
 
@@ -92,10 +93,7 @@ test('offline edits to a page larger than a sync message, as an imported note is
   const jex = generateLargeJex(unique(testInfo.project.name, 'Copy'), 6_000_000)
 
   // The page is made the way such a page comes about: by importing a note of several MiB.
-  await page.goto('/')
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Import from Joplin', exact: true }).click()
-  await expect(page.getByTestId('import-choose')).toBeVisible()
+  await openImportPage(page)
   await expect(async () => {
     await page.getByTestId('import-file').setInputFiles({
       name: 'export.jex',

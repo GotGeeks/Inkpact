@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { RouterView, useRoute } from 'vue-router'
+import PartTabs from '../components/PartTabs.vue'
 import { useAdminStatusStore } from '../stores/adminStatus'
 import { useAuthStore } from '../stores/auth'
 import ServerHealth from './ServerHealth.vue'
@@ -40,17 +41,7 @@ watch(
     <template v-if="auth.user?.isAdmin">
       <ServerHealth />
 
-      <nav :aria-label="t('admin.parts')" class="border-b border-border-subtle">
-        <ul class="flex flex-wrap gap-x-space-xs">
-          <li v-for="part in parts" :key="part.name">
-            <RouterLink
-              :to="{ name: part.name }"
-              class="-mb-px flex min-h-11 items-center border-b-2 border-transparent px-space-md text-label-md text-on-surface-variant hover:text-on-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary aria-[current=page]:border-primary aria-[current=page]:text-primary"
-              >{{ part.text }}</RouterLink
-            >
-          </li>
-        </ul>
-      </nav>
+      <PartTabs :label="t('admin.parts')" :parts="parts" />
 
       <RouterView />
     </template>

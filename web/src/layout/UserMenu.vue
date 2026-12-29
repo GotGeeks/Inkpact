@@ -4,37 +4,26 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuPortal,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from 'reka-ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
-import { useExport } from '../composables/useExport'
-import { applyLocale, locales, type Locale } from '../i18n'
-import { applyTheme, detectTheme, isTheme, themes, type Theme } from '../theme'
 import { useAdminStatusStore } from '../stores/adminStatus'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
-import { useSettingsStore } from '../stores/settings'
-import { useTreeStore } from '../stores/tree'
 import { useVersionStore } from '../stores/version'
-import { browserEnvironment, followLocale } from '../push/devicePush'
 import { useSignOut } from './signOut'
 
 const emit = defineEmits<{ navigate: [] }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const auth = useAuthStore()
-const settings = useSettingsStore()
-const tree = useTreeStore()
 const notifications = useNotificationsStore()
 const signOut = useSignOut()
-const exportWorkspace = useExport()
 const versions = useVersionStore()
 const adminStatus = useAdminStatusStore()
 const router = useRouter()
@@ -48,36 +37,8 @@ onMounted(() => {
 })
 const update = computed(() => (auth.user?.isAdmin ? (versions.info?.update ?? null) : null))
 
-// Static keys, so the unused-keys lint rule can see them.
-const names = computed(() => ({ en: t('language.en'), nl: t('language.nl') }))
-
-function chooseLocale(next: unknown) {
-  if (typeof next !== 'string') return
-  if (!(locales as readonly string[]).includes(next)) return
-  settings.setLocale(next as Locale)
-  locale.value = next
-  applyLocale(next as Locale)
-  // This device's reminders come in the new language from now on.
-  void followLocale(browserEnvironment(), next).catch((caught: unknown) =>
-    console.error('The language of reminders could not be changed', caught),
-  )
-}
-
-const themeNames = computed(() => ({
-  system: t('theme.system'),
-  light: t('theme.light'),
-  dark: t('theme.dark'),
-}))
-// Per device, like the language: kept in this browser, System by default.
-const theme = ref<Theme>(detectTheme())
-
-function chooseTheme(next: unknown) {
-  if (!isTheme(next)) return
-  theme.value = next
-  applyTheme(next)
-}
-
 async function openSettings() {
+  // On a phone the menu sits in the drawer, which has to make way for the page.
   emit('navigate')
   await router.push({ name: 'settings' })
 }
@@ -87,21 +48,11 @@ async function openAdmin() {
   await router.push({ name: 'admin' })
 }
 
-async function openImport() {
-  // On a phone the menu sits in the drawer, which has to make way for the page.
-  emit('navigate')
-  await router.push({ name: 'import' })
-}
-
 async function leave(everywhere: boolean) {
   const { signedOut, error } = await signOut(everywhere)
   if (error) notifications.post({ type: 'error', code: error })
   if (!signedOut) return
   await router.replace({ name: 'login' })
-}
-
-async function exportEverything() {
-  if (tree.workspace) await exportWorkspace(tree.workspace.id)
 }
 
 const item =
@@ -133,36 +84,6 @@ const item =
         <DropdownMenuLabel class="px-space-md py-space-xs text-label-xs text-on-surface-variant">
           {{ t('user.signedInAs', { email: auth.user?.email }) }}
         </DropdownMenuLabel>
-        <DropdownMenuSeparator class="my-space-xs h-px bg-border-subtle" />
-        <DropdownMenuLabel class="px-space-md py-space-xs text-label-xs text-on-surface-variant">{{
-          t('language.label')
-        }}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup :model-value="locale" @update:model-value="chooseLocale">
-          <DropdownMenuRadioItem
-            v-for="code in locales"
-            :key="code"
-            :value="code"
-            :class="[item, 'justify-between']"
-          >
-            {{ names[code] }}
-            <AppIcon v-if="locale === code" name="check" class="text-primary" />
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator class="my-space-xs h-px bg-border-subtle" />
-        <DropdownMenuLabel class="px-space-md py-space-xs text-label-xs text-on-surface-variant">{{
-          t('theme.label')
-        }}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup :model-value="theme" @update:model-value="chooseTheme">
-          <DropdownMenuRadioItem
-            v-for="choice in themes"
-            :key="choice"
-            :value="choice"
-            :class="[item, 'justify-between']"
-          >
-            {{ themeNames[choice] }}
-            <AppIcon v-if="theme === choice" name="check" class="text-primary" />
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator class="my-space-xs h-px bg-border-subtle" />
         <!-- For everyone, with or without a workspace: the account section needs none (run B.9). -->
         <template v-if="auth.user">
@@ -197,26 +118,6 @@ const item =
               >{{ t('admin.menuHint') }}</DropdownMenuLabel
             >
           </template>
-          <DropdownMenuSeparator class="my-space-xs h-px bg-border-subtle" />
-        </template>
-        <DropdownMenuItem v-if="tree.canEdit" :class="item" @select="openImport">{{
-          t('import.menu')
-        }}</DropdownMenuItem>
-        <DropdownMenuSeparator v-if="tree.canEdit" class="my-space-xs h-px bg-border-subtle" />
-        <template v-if="tree.workspace">
-          <!-- The item's name is its visible text; the hint under it is a label of the menu and describes the item. -->
-          <DropdownMenuItem
-            aria-describedby="export-hint"
-            data-testid="export-item"
-            :class="item"
-            @select="exportEverything"
-            >{{ t('export.menu') }}</DropdownMenuItem
-          >
-          <DropdownMenuLabel
-            id="export-hint"
-            class="px-space-md pb-space-xs text-label-xs text-on-surface-variant"
-            >{{ t('export.hint') }}</DropdownMenuLabel
-          >
           <DropdownMenuSeparator class="my-space-xs h-px bg-border-subtle" />
         </template>
         <DropdownMenuItem :class="item" @select="leave(false)">{{

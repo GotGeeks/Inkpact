@@ -183,14 +183,14 @@ describe('WorkspaceSwitcher', () => {
   })
 
   it('stays on a screen that belongs to no page, which reads the new workspace', async () => {
-    const { router, server } = await shell('/settings')
+    const { router, server } = await shell('/settings/history')
     await vi.waitFor(() =>
-      expect(wrapper!.find('[data-testid="workspace-settings"]').exists()).toBe(true),
+      expect(wrapper!.find('[data-testid="history-settings"]').exists()).toBe(true),
     )
 
     await choose('Club')
 
-    expect(router.currentRoute.value.name).toBe('settings')
+    expect(router.currentRoute.value.name).toBe('settingsHistory')
     await vi.waitFor(() =>
       expect(server.fetch.mock.calls.map(([path]) => String(path))).toContain(
         '/api/workspaces/w2/history-policy',
