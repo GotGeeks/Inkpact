@@ -7,7 +7,7 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
 } from 'reka-ui'
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
@@ -19,6 +19,7 @@ import { useTreeStore } from '../stores/tree'
 import type { PageNode } from '../tree/types'
 import ReminderMark from './ReminderMark.vue'
 import TodoCheckbox from './TodoCheckbox.vue'
+import { keepFocus } from './keepFocus'
 import { isDone } from './todo'
 import { notebookOf, notebooksWithTodos, todoSections, type TodoSections } from './overview'
 import { useDueText } from './useDueText'
@@ -99,23 +100,9 @@ async function newTodo() {
   }
 }
 
-/**
- * A ticked to-do leaves its section, and the box that had the focus goes with it: the focus stays in the section, on the
- * box that took its place (or the one before it), or on the section's heading when it is empty, or on the view's title.
- */
-async function keepFocus(section: string, index: number) {
-  await nextTick()
-  const active = document.activeElement
-  if (active && active !== document.body && document.contains(active)) return
-  const boxes = [
-    ...document.querySelectorAll<HTMLElement>(
-      `[data-testid="todos-${section}"] [data-testid="todo-checkbox"]`,
-    ),
-  ]
-  const next = boxes[Math.min(index, boxes.length - 1)]
-  if (next) next.focus()
-  else document.getElementById('todos-title')?.focus()
-}
+/** The section's next box keeps the focus of a ticked one, or the view's title when the section is gone. */
+const focusAfter = (section: string, index: number) =>
+  keepFocus(`todos-${section}`, index, () => document.getElementById('todos-title'))
 
 const menuItem =
   'flex min-h-11 cursor-pointer items-center gap-space-sm rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
@@ -223,7 +210,7 @@ const menuItem =
             <TodoCheckbox
               :page="page"
               :read-only="!tree.canEditPage(page.id)"
-              @toggled="keepFocus(section.key, index)"
+              @toggled="focusAfter(section.key, index)"
             />
             <RouterLink
               :to="{ name: 'page', params: { pageId: page.id } }"
@@ -280,7 +267,7 @@ const menuItem =
             <TodoCheckbox
               :page="page"
               :read-only="!tree.canEditPage(page.id)"
-              @toggled="keepFocus('completed', index)"
+              @toggled="focusAfter('completed', index)"
             />
             <RouterLink
               :to="{ name: 'page', params: { pageId: page.id } }"

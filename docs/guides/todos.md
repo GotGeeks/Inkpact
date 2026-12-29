@@ -15,6 +15,8 @@ A to-do is a page like any other. It can have text, pictures and tags, and it st
 
 Fill in the due date and time if it has one. Tick **Done** when it is done, on the page or in the list.
 
+In the list of its notebook, a done to-do moves to **Completed**. Choose **Completed** to see them, and untick one to put it back in its old place, for example something that you need to buy again.
+
 > [!TIP]
 > For the small steps inside a page, such as a shopping list, use a checklist: type `[ ] ` and a space. Those lines are not in the list of to-dos.
 

@@ -394,6 +394,7 @@ describe('To-dos (run 2.5)', () => {
       .get('[data-testid="child-pages"]')
       .findAll('li')
       .find((li) => li.find('a').text().startsWith(title))!
+  const completed = () => wrapper!.get('[data-testid="child-pages-completed-toggle"]')
 
   it('puts a box in front of each to-do in the list, ticked and crossed out when done, and none in front of a page', async () => {
     await open('/p/Home', { pages: groceries })
@@ -402,6 +403,7 @@ describe('To-dos (run 2.5)', () => {
     const milk = listRow('Milk').get<HTMLInputElement>('[data-testid="todo-checkbox"]')
     expect(milk.element.checked).toBe(false)
     expect(milk.attributes('aria-label')).toBe('Done: Milk')
+    await completed().trigger('click')
     const bread = listRow('Bread').get<HTMLInputElement>('[data-testid="todo-checkbox"]')
     expect(bread.element.checked).toBe(true)
     expect(listRow('Bread').find('.line-through').text()).toBe('Bread')
@@ -415,10 +417,114 @@ describe('To-dos (run 2.5)', () => {
     const milkDue = listRow('Milk').get('[data-testid="todo-due"]')
     expect(milkDue.text()).toMatch(/^Overdue: Jan 6, 2020/)
     expect(milkDue.classes()).toContain('text-error')
+    await completed().trigger('click')
     const breadDue = listRow('Bread').get('[data-testid="todo-due"]')
     expect(breadDue.text()).toMatch(/^Mar 1, 2099/)
     expect(breadDue.classes()).not.toContain('text-error')
     expect(listRow('Notes').find('[data-testid="todo-due"]').exists()).toBe(false)
+  })
+
+  it('folds the done ones away below the rest, says how many, and remembers on this device that they were opened', async () => {
+    const titles = () => wrapper!.findAll('[data-testid="child-pages"] li a').map((a) => a.text())
+    await open('/p/Home', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+
+    expect(titles().map((title) => title.slice(0, 4))).toEqual(['Milk', 'Note'])
+    expect(completed().text()).toBe('Completed 1')
+    expect(completed().attributes('aria-expanded')).toBe('false')
+    await completed().trigger('click')
+    expect(completed().attributes('aria-expanded')).toBe('true')
+    expect(titles().map((title) => title.slice(0, 4))).toEqual(['Milk', 'Note', 'Brea'])
+
+    wrapper!.unmount()
+    await open('/p/Home', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+    expect(completed().attributes('aria-expanded')).toBe('true')
+    await completed().trigger('click')
+    expect(titles()).toHaveLength(2)
+  })
+
+  it('starts folded when the browser keeps nothing', async () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    try {
+      await open('/p/Home', { pages: groceries })
+      await vi.waitFor(() =>
+        expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true),
+      )
+      expect(completed().attributes('aria-expanded')).toBe('false')
+      await completed().trigger('click')
+      expect(completed().attributes('aria-expanded')).toBe('true')
+    } finally {
+      get.mockRestore()
+      set.mockRestore()
+    }
+  })
+
+  it('has no part for the done ones when nothing is done, and only that part when everything is', async () => {
+    await open('/p/Home', {
+      pages: groceries.map((page) => ({ ...page, completedAt: undefined })),
+    })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+    expect(wrapper!.find('[data-testid="child-pages-completed-toggle"]').exists()).toBe(false)
+    wrapper!.unmount()
+
+    const all = outline(['Home', '  Milk', '  Bread']).map((page) =>
+      page.id === 'Home' ? page : { ...page, isTodo: true, completedAt: PAST },
+    )
+    await open('/p/Home', { pages: all })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+    expect(wrapper!.find('[data-testid="child-pages-open"]').exists()).toBe(false)
+    expect(completed().text()).toBe('Completed 2')
+  })
+
+  it('moves a ticked to-do to the done ones and an unticked one back to its place, and keeps the focus near', async () => {
+    const shop = (done: string[]) =>
+      outline(['Home', '  Apples', '  Notes', '  Bread', '  Milk']).map((page) =>
+        ['Home', 'Notes'].includes(page.id)
+          ? page
+          : { ...page, isTodo: true, completedAt: done.includes(page.id) ? PAST : undefined },
+      )
+    const { server } = await open('/p/Home', { pages: shop([]) })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true))
+    document.body.append(wrapper!.element)
+    const titlesIn = (list: string) =>
+      wrapper!.findAll(`[data-testid="child-pages-${list}"] li a`).map((a) => a.text())
+    const press = async (title: string, checked: boolean, done: string[]) => {
+      server.setPages(shop(done))
+      const box = listRow(title).get<HTMLInputElement>('[data-testid="todo-checkbox"]').element
+      box.focus()
+      box.checked = checked
+      box.dispatchEvent(new Event('change'))
+      await flushPromises()
+    }
+    const focused = () => document.activeElement?.getAttribute('aria-label')
+
+    // The box that took its place, past the page without one.
+    await press('Bread', true, ['Bread'])
+    expect(titlesIn('open')).toEqual(['Apples', 'Notes', 'Milk'])
+    expect(focused()).toBe('Done: Milk')
+    // The last one goes: the one before it. No box is left: the part they went to.
+    await press('Milk', true, ['Bread', 'Milk'])
+    expect(focused()).toBe('Done: Apples')
+    await press('Apples', true, ['Apples', 'Bread', 'Milk'])
+    expect(document.activeElement).toBe(completed().element)
+
+    await completed().trigger('click')
+    expect(titlesIn('completed')).toEqual(['Apples', 'Bread', 'Milk'])
+    await press('Bread', false, ['Apples', 'Milk'])
+    expect(titlesIn('open')).toEqual(['Notes', 'Bread'])
+    expect(focused()).toBe('Done: Milk')
+    await press('Milk', false, ['Apples'])
+    await press('Apples', false, [])
+    expect(titlesIn('open')).toEqual(['Apples', 'Notes', 'Bread', 'Milk'])
+    expect(focused()).toBe('Done: Apples')
+    // Never the heading: it would take the taps just above the first box.
+    expect(wrapper!.get('[data-testid="child-pages"] h2').attributes('tabindex')).toBeUndefined()
   })
 
   it('ticks a to-do from the list', async () => {

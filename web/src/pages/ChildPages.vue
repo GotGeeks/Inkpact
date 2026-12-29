@@ -1,23 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
-import PageIcon from '../components/PageIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 import { useTreeStore } from '../stores/tree'
-import ReminderMark from '../todos/ReminderMark.vue'
-import TodoCheckbox from '../todos/TodoCheckbox.vue'
-import { isDone, isOverdue } from '../todos/todo'
-import { useDueText } from '../todos/useDueText'
+import { keepFocus } from '../todos/keepFocus'
+import { isDone } from '../todos/todo'
 import { useNow } from '../todos/useNow'
 import { groupByParent } from '../tree/treeModel'
 import type { PageNode } from '../tree/types'
+import ChildPageRow from './ChildPageRow.vue'
 
 const props = defineProps<{ pageId: string }>()
 
 const { t, n } = useI18n()
 const tree = useTreeStore()
 const now = useNow()
-const dueText = useDueText()
 
 // What the sidebar shows, so the list follows every change to the tree at once.
 const groups = computed(() => groupByParent(tree.pages))
@@ -25,52 +22,106 @@ const groups = computed(() => groupByParent(tree.pages))
 const children = computed(() => groups.value.get(props.pageId) ?? [])
 const countOf = (id: string) => groups.value.get(id)?.length ?? 0
 
-/** A to-do's due date, and whether it has passed (run 2.5): said in words too, not by its colour alone. */
-function due(page: PageNode): { text: string; overdue: boolean } | null {
-  if (!page.isTodo || !page.dueAt) return null
-  const when = dueText(page.dueAt, now.value)
-  const overdue = isOverdue(page, now.value)
-  return { text: overdue ? t('todos.overdue', { when }) : when, overdue }
+/** Done to-dos stand apart, below the rest, so a long list shows what is left. Both keep the sidebar's order. */
+const open = computed(() => children.value.filter((page) => !isDone(page)))
+const completed = computed(() => children.value.filter(isDone))
+
+/** Whether the done ones are shown: one choice for every list, kept on this device. */
+const storageKey = 'inkpact.completed-subpages'
+function readShown(): boolean {
+  try {
+    return localStorage.getItem(storageKey) === '1'
+  } catch {
+    // Storage can be blocked: start folded.
+    return false
+  }
 }
-const dues = computed(() => new Map(children.value.map((child) => [child.id, due(child)])))
+const showCompleted = ref(readShown())
+function toggleCompleted() {
+  showCompleted.value = !showCompleted.value
+  try {
+    if (showCompleted.value) localStorage.setItem(storageKey, '1')
+    else localStorage.removeItem(storageKey)
+  } catch {
+    // Not remembered, which is fine.
+  }
+}
+
+const nav = ref<HTMLElement | null>(null)
+const toggle = ref<HTMLElement | null>(null)
+
+/**
+ * The box of a to-do in the list of open ones. The focus goes there when the last done one is unticked, not to the
+ * heading: a heading that can have the focus takes the taps of a finger just above the first box (Chrome on Android).
+ */
+const openBox = (page: PageNode) =>
+  nav.value?.querySelectorAll<HTMLElement>('[data-testid="todo-checkbox"]')[
+    open.value.filter((other) => other.isTodo).findIndex((other) => other.id === page.id)
+  ]
+
+/** The row went to the other list. `index` is its place among the rows, of which only the to-dos have a box. */
+function moved(list: 'open' | 'completed', pages: PageNode[], index: number, page: PageNode) {
+  const box = pages.slice(0, index).filter((page) => page.isTodo).length
+  void keepFocus(`child-pages-${list}`, box, () => toggle.value ?? openBox(page))
+}
 </script>
 
 <template>
-  <nav v-if="children.length > 0" :aria-labelledby="`children-${pageId}`" data-testid="child-pages">
+  <nav
+    v-if="children.length > 0"
+    ref="nav"
+    :aria-labelledby="`children-${pageId}`"
+    data-testid="child-pages"
+  >
     <h2
       :id="`children-${pageId}`"
       class="mb-space-xs text-label-md text-on-surface-variant uppercase"
     >
       {{ t('page.children') }}
     </h2>
-    <ul class="flex flex-col">
-      <li v-for="child in children" :key="child.id" class="flex items-center">
-        <!-- A to-do has its box in front, as in Joplin's list of notes; a page that is not one has none (run 2.5). -->
-        <TodoCheckbox v-if="child.isTodo" :page="child" :read-only="!tree.canEditPage(child.id)" />
-        <RouterLink
-          :to="{ name: 'page', params: { pageId: child.id } }"
-          class="flex min-h-11 min-w-0 flex-1 items-center gap-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
-        >
-          <PageIcon :icon="child.icon" />
-          <span
-            class="min-w-0 flex-1 truncate"
-            :class="isDone(child) ? 'text-outline line-through' : ''"
-            >{{ child.title || t('tree.untitled') }}</span
-          >
-          <span
-            v-if="dues.get(child.id)"
-            class="shrink-0 text-label-md"
-            :class="dues.get(child.id)!.overdue ? 'text-error' : 'text-on-surface-variant'"
-            data-testid="todo-due"
-            >{{ dues.get(child.id)!.text }}</span
-          >
-          <ReminderMark v-if="child.isTodo && child.reminder && !isDone(child)" />
-          <!-- A page with pages of its own (a notebook) says how many, which is how it is told from a note here. -->
-          <span v-if="countOf(child.id) > 0" class="shrink-0 text-label-md text-on-surface-variant">
-            {{ t('page.childCount', { count: n(countOf(child.id)) }, countOf(child.id)) }}
-          </span>
-        </RouterLink>
-      </li>
+    <ul v-if="open.length > 0" class="flex flex-col" data-testid="child-pages-open">
+      <ChildPageRow
+        v-for="(child, index) in open"
+        :key="child.id"
+        :page="child"
+        :count="countOf(child.id)"
+        :now="now"
+        @toggled="moved('open', open, index, child)"
+      />
     </ul>
+    <template v-if="completed.length > 0">
+      <h3 class="text-label-md text-on-surface-variant uppercase">
+        <button
+          ref="toggle"
+          type="button"
+          :aria-expanded="showCompleted"
+          :aria-controls="`children-completed-${pageId}`"
+          class="flex min-h-11 items-center gap-space-xs rounded uppercase focus-visible:outline-2 focus-visible:outline-primary md:min-h-8"
+          data-testid="child-pages-completed-toggle"
+          @click="toggleCompleted"
+        >
+          <AppIcon name="chevron" :class="showCompleted ? 'rotate-90' : ''" />
+          {{ t('todos.sections.completed') }}
+          <span class="rounded-full bg-surface-container-high px-space-sm text-label-xs">{{
+            n(completed.length)
+          }}</span>
+        </button>
+      </h3>
+      <ul
+        v-if="showCompleted"
+        :id="`children-completed-${pageId}`"
+        class="flex flex-col"
+        data-testid="child-pages-completed"
+      >
+        <ChildPageRow
+          v-for="(child, index) in completed"
+          :key="child.id"
+          :page="child"
+          :count="countOf(child.id)"
+          :now="now"
+          @toggled="moved('completed', completed, index, child)"
+        />
+      </ul>
+    </template>
   </nav>
 </template>

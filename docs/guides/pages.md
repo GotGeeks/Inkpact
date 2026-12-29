@@ -10,7 +10,7 @@ There is one kind of thing in Inkpact: a page. A page with other pages in it wor
 - **A page inside another one:** open the menu (**⋯**) beside a page and choose **Add subpage**. On a phone you can also hold your finger on the page to open its menu.
 - **Another title:** change it at the top of the page, or choose **Rename** in the menu.
 
-The page that holds other pages lists them under **Pages in here**.
+The page that holds other pages lists them under **Pages in here**. [To-dos](todos.md) that are done stand below the others, folded away under **Completed**.
 
 ## Moving pages
 
