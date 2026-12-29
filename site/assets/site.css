@@ -476,6 +476,11 @@ a.card:hover {
   min-width: 0;
 }
 
+.guide-side {
+  display: grid;
+  gap: 0.75rem;
+}
+
 .guide-menu {
   border: 1px solid var(--color-border-subtle);
   border-radius: 0.75rem;
@@ -592,12 +597,25 @@ a.card:hover {
     padding-block: 2.5rem;
   }
 
-  /* Always open here (site.js sees to that), so the line that opens it goes. */
-  .guide-menu {
+  /* The search box stays while the menu under it scrolls. Above the guide, for its results. */
+  .guide-side {
     position: sticky;
     top: 5rem;
+    z-index: 1;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 1.25rem;
     align-self: start;
     max-height: calc(100vh - 6rem);
+  }
+
+  /* Wider than the menu, so that a result reads on a line or two. */
+  .guide-side .search-panel {
+    width: 30rem;
+  }
+
+  /* Always open here (site.js sees to that, and measures in it), so the line that opens it goes. */
+  .guide-menu {
+    position: relative;
     overflow-y: auto;
     border: 0;
     background: none;
@@ -613,6 +631,105 @@ a.card:hover {
 
   .guide-menu nav p:first-child {
     margin-top: 0;
+  }
+}
+
+/* ── The search of the guides ───────────────────────────────────────────── */
+
+.search {
+  position: relative;
+}
+
+.search input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.75rem;
+  background: var(--color-surface-canvas);
+  color: var(--color-on-surface);
+  font: inherit;
+}
+
+.search input::placeholder {
+  color: var(--color-on-surface-variant);
+  opacity: 1;
+}
+
+.page-head .search {
+  max-width: 42rem;
+  margin-top: 1.5rem;
+}
+
+/* Over the guide, under the bar at the top. */
+.search-panel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  z-index: 5;
+  width: 100%;
+  max-height: min(32rem, 65vh);
+  padding: 0.5rem;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.75rem;
+  background: var(--color-surface-panel);
+}
+
+.search-panel ul {
+  padding: 0;
+  list-style: none;
+}
+
+.search-status {
+  padding: 0.25rem 0.6rem;
+  color: var(--color-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+.search-panel a {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.55rem 0.6rem;
+  border-radius: 0.5rem;
+  color: var(--color-on-surface);
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.search-panel a:hover,
+.search-panel a:focus-visible {
+  background: var(--color-surface-elevated);
+}
+
+.search-panel a:focus-visible {
+  outline-offset: -2px;
+}
+
+.search-title {
+  font-weight: 600;
+}
+
+.search-guide {
+  color: var(--color-primary);
+  font-size: 0.875rem;
+}
+
+.search-text {
+  color: var(--color-on-surface-variant);
+  font-size: 0.9375rem;
+}
+
+.search mark {
+  border-radius: 0.15rem;
+  background: color-mix(in srgb, var(--color-primary-container) 30%, transparent);
+  color: inherit;
+}
+
+@media (scripting: none) {
+  .search {
+    display: none;
   }
 }
 
