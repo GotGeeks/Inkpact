@@ -1,11 +1,11 @@
 // Builds the website into _site/ (or the folder that is given): the pages of site/pages, the guides of docs/guides, and the
 // gallery of docs/screenshots. `pnpm site:build`; .github/workflows/pages.yml publishes the result.
 import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { problems } from './check.mjs'
 import { isGuide, readIndex } from './index.mjs'
 import { icon, layout } from './layout.mjs'
-import { codeBlock, escapeHtml, headings, render, shot, siteLink } from './markdown.mjs'
+import { codeBlock, escapeHtml, headings, render, sections, shot, siteLink, sitePath } from './markdown.mjs'
 import { RAW, REPOSITORY, ROOT, SHOTS_FOLDER, SITE, read, tokens } from './repo.mjs'
 import { deadLinks } from './output.mjs'
 
@@ -29,6 +29,7 @@ export function build(out) {
 
   for (const [path, html] of pages) write(out, path, html)
   write(out, 'assets/tokens.css', tokens())
+  write(out, 'guides/search-index.js', `export default ${JSON.stringify(guides.flatMap(({ file }) => searchable(file, read(file))))}\n`)
   write(out, 'sitemap.xml', sitemap([...pages.keys()]))
   // Served as it is: no Jekyll.
   write(out, '.nojekyll', '')
@@ -78,9 +79,29 @@ function written(name) {
 /** The address of a row of the index, from a page in guides/. */
 const addressOf = (row) => siteLink(row.href, 'docs/README.md', '../')
 
+/** What the search finds of a guide: each heading with the text under it, addressed from a page in guides/. */
+export function searchable(file, markdown) {
+  const page = basename(sitePath(file))
+  const parts = sections(markdown)
+  return parts.map(({ level, id, title, text }) => ({
+    href: level === 1 ? page : `${page}#${id}`,
+    guide: parts[0].title,
+    title,
+    text,
+  }))
+}
+
+/** The search box of the guides (assets/search.js). Without a script it is not shown. */
+const searchBox = () => `<form class="search" role="search">
+<input type="search" aria-label="Search the guides" placeholder="Search the guides" autocomplete="off" spellcheck="false">
+<div class="search-panel" hidden><p class="search-status" role="status"></p><ul></ul></div>
+</form>
+<script type="module" src="../assets/search.js"></script>`
+
 function guidesPage(groups) {
   const { title, lead, leadHtml } = render(read('docs/README.md'), { file: 'docs/README.md', root: '../' })
-  const body = `<div class="page-head"><div class="wide"><h1>${escapeHtml(title)}</h1><p class="lead">${leadHtml}</p></div></div>
+  const body = `<div class="page-head"><div class="wide"><h1>${escapeHtml(title)}</h1><p class="lead">${leadHtml}</p>
+${searchBox()}</div></div>
 <div class="wide guide-index">
 ${groups
   .map(
@@ -120,7 +141,10 @@ ${toc.map((heading) => `<li><a href="#${heading.id}">${escapeHtml(heading.text)}
   const step = (item, label, kind) =>
     item ? `<a class="card step-${kind}" href="${addressOf(item)}"><span>${label}</span><strong>${escapeHtml(item.title)}</strong></a>` : ''
   const html = `<div class="wide guide">
+<div class="guide-side">
+${searchBox()}
 <details class="guide-menu" data-menu><summary>${icon('menu')}All guides</summary><nav aria-label="Guides">${menu}</nav></details>
+</div>
 <article class="prose">
 <h1>${escapeHtml(title)}</h1>
 ${leadHtml ? `<p class="lead">${leadHtml}</p>` : ''}

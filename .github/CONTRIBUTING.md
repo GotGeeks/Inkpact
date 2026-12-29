@@ -58,7 +58,7 @@ pnpm screenshots   # takes the pictures again
 
 - **Write for someone who sees Inkpact for the first time.** Say what to do and what they will see, in short steps. How it works inside belongs in `docs/architecture.md`.
 - **Name buttons and menus as the app does.** Put a way through the menus in bold with arrows, such as **Settings → About**. The check compares every part of it with `en.json`, and what follows **Settings** with its tabs.
-- **A new guide** needs a line in a table of [`docs/README.md`](../docs/README.md). The menu of the website comes from there.
+- **A new guide** needs a line in a table of [`docs/README.md`](../docs/README.md). The menu of the website comes from there, and its search box finds the guide by itself.
 - **Pictures** are taken by a script, with made-up notes. [How to take and add them](../docs/screenshots/README.md#taking-new-ones).
 
 `pnpm docs:check` finds links that lead nowhere, pictures that are missing or have no description, and menus and settings that the app does not have. The website is published after a merge to main (`.github/workflows/pages.yml`).

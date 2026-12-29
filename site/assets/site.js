@@ -1,5 +1,5 @@
 // What the pages do with a script. Without it everything can still be read: a screenshot opens as a file, the menu of the guides
-// folds open, and the buttons to copy stay hidden.
+// folds open, and the buttons to copy stay hidden. The search of the guides has a file of its own, search.js.
 
 // The menu of the guides stands open beside a guide when there is room for it (site.css hides the line that opens it then).
 const menu = document.querySelector('[data-menu]')

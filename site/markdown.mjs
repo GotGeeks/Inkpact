@@ -38,6 +38,27 @@ export function headings(markdown) {
   )
 }
 
+/** What the reader sees of a text: without the HTML in it, and without the descriptions of pictures. */
+const shownText = (token) =>
+  textOf({ children: (token.children ?? []).filter((child) => child.type !== 'html_inline' && child.type !== 'image') })
+
+/** Each heading with the plain text under it, tables, code and folded parts included, for the search. */
+export function sections(markdown) {
+  const found = headings(markdown).map(({ level, id, text }) => ({ level, id, title: text, under: [] }))
+  let at = -1
+  parser.parse(markdown, {}).forEach((token, i, tokens) => {
+    if (token.type === 'heading_open') at++
+    if (at < 0) return
+    const { under } = found[at]
+    if (token.type === 'inline' && tokens[i - 1].type !== 'heading_open')
+      under.push(shownText(token).replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING)\]/, ''))
+    if (token.type === 'fence' || token.type === 'code_block') under.push(token.content)
+    if (token.type === 'html_block')
+      under.push(...[...token.content.matchAll(/<summary>([^<]*)<\/summary>/g)].map((match) => match[1]))
+  })
+  return found.map(({ under, ...heading }) => ({ ...heading, text: under.join(' ').replace(/\s+/g, ' ').trim() }))
+}
+
 export const anchors = (markdown) =>
   new Set([
     ...headings(markdown).map((heading) => heading.id),
