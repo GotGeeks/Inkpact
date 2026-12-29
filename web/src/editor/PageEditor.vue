@@ -212,6 +212,11 @@ function closePicker(caretAfter: boolean) {
   if (range && caretAfter) chain.setTextSelection(range.to).unsetMark('link')
   else if (range) chain.setTextSelection(range)
   chain.run()
+  // TipTap gives the focus back in the next frame, and that frame can be a late one, with the blur behind the dialog to clear.
+  // A shortcut pressed right after the picker is for this text, so the focus comes back as soon as the picker is gone.
+  void nextTick(() => {
+    if (!current.isDestroyed) current.view.focus()
+  })
 }
 
 /** Changes the link with `change`, on the picker's text where it is now; nothing when it is gone or the page became read-only. */

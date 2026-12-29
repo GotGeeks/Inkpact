@@ -16,6 +16,7 @@ import {
   rowFor,
   settingsTab,
   sharedWorkspaceId,
+  trashFromMenu,
   workspaceWithPage,
 } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
@@ -492,6 +493,9 @@ test('a page in the trash and the trash', async ({ page }, testInfo) => {
   const id = await pageIdOf(row)
   await row.getByRole('button', { name: /^Actions for / }).click()
   await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).click()
+  await expect(page.getByTestId('trash-page-dialog')).toBeVisible()
+  await scan(page, testInfo, 'the question before the trash')
+  await page.getByTestId('trash-page-dialog').getByRole('button', { name: 'Move to trash' }).click()
 
   // The notice with Undo, on top of the page.
   await expect(page.getByRole('button', { name: 'Undo' }).first()).toBeVisible()
@@ -1518,8 +1522,7 @@ test('a page with the pages that link to it, and a link to a page in the trash',
   // The page it links to goes to the trash: its link is struck through, with the reason for a screen reader.
   await openSidebar(page)
   const row = rowFor(page, jex.titles.first)
-  await row.getByRole('button', { name: /^Actions for / }).click()
-  await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).click()
+  await trashFromMenu(page, row)
   await closeDrawer(page)
   await expect(page.locator('[data-broken-link="trash"]')).toBeVisible()
   await scan(page, testInfo, 'a page with a link to a page in the trash')

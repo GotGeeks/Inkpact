@@ -14,6 +14,12 @@ import { useNotificationsStore, type PostedNotice } from '../stores/notification
 import { useTreeStore } from '../stores/tree'
 import AppIcon from '../components/AppIcon.vue'
 
+/**
+ * Where the notices are shown instead of at the bottom of the screen: the place the phone's menu has for them while it is
+ * open. Outside that dialog they could not be pressed.
+ */
+defineProps<{ host?: HTMLElement | null }>()
+
 const { t, n } = useI18n()
 const message = useErrorMessage()
 const notifications = useNotificationsStore()
@@ -149,8 +155,15 @@ function openPage(notice: PostedNotice) {
         <AppIcon name="close" />
       </ToastClose>
     </ToastRoot>
-    <ToastViewport
-      class="fixed inset-x-space-md bottom-space-md z-[60] m-0 flex list-none flex-col gap-space-sm p-0 outline-none md:inset-x-auto md:end-space-lg md:w-96"
-    />
+    <Teleport :to="host" :disabled="!host">
+      <ToastViewport
+        :class="[
+          'z-[60] m-0 flex list-none flex-col gap-space-sm p-0 outline-none',
+          host
+            ? 'absolute inset-x-space-md bottom-space-sm'
+            : 'fixed inset-x-space-md bottom-space-md md:inset-x-auto md:end-space-lg md:w-96',
+        ]"
+      />
+    </Teleport>
   </ToastProvider>
 </template>

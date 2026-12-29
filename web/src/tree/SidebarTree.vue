@@ -8,8 +8,10 @@ import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
 import MovePageDialog from './MovePageDialog.vue'
 import PageIconDialog from './PageIconDialog.vue'
+import TrashPageDialog from './TrashPageDialog.vue'
 import TreeRow from './TreeRow.vue'
 import {
+  descendantIds,
   dropPosition,
   keyboardMove,
   visibleRows,
@@ -99,14 +101,29 @@ async function moveWith(id: string, direction: MoveDirection) {
   if (await tree.move(id, position)) focusRow(id)
 }
 
-async function trashRow(id: string) {
-  // Focus goes to the row below, or above when it was the last, so that the keyboard does not lose its place.
-  const ids = rows.value.map((row) => row.page.id)
+/** The page that the question is about: whether it may go to the trash. */
+const trashingId = ref<string | null>(null)
+let afterTrash: { asked: string; next: string | null } | null = null
+
+function askTrash(id: string) {
+  // What is inside the page goes along with it, so none of that can be the next row.
+  const gone = descendantIds(tree.pages, id)
+  const ids = rows.value.map((row) => row.page.id).filter((row) => !gone.has(row))
   const index = ids.indexOf(id)
-  const next = ids[index + 1] ?? ids[index - 1] ?? null
-  if (await tree.trashPage(id)) {
-    if (next) focusRow(next)
-  }
+  afterTrash = { asked: id, next: ids[index + 1] ?? ids[index - 1] ?? null }
+  trashingId.value = id
+}
+
+/**
+ * Focus goes to the row below, or above when it was the last, so that the keyboard does not lose its place. A page that
+ * stayed keeps it.
+ */
+function onTrashQuestionClosed() {
+  if (!afterTrash) return
+  const { asked, next } = afterTrash
+  afterTrash = null
+  const id = tree.byId.has(asked) ? asked : next
+  if (id) focusRow(id)
 }
 
 const movingId = ref<string | null>(null)
@@ -119,6 +136,13 @@ watch(
   () => sharingId.value !== null && !tree.byId.has(sharingId.value),
   (gone) => {
     if (gone) sharingId.value = null
+  },
+)
+// The question about the trash too, when someone else was first.
+watch(
+  () => trashingId.value !== null && !tree.byId.has(trashingId.value),
+  (gone) => {
+    if (gone) trashingId.value = null
   },
 )
 
@@ -189,7 +213,7 @@ function onKeydown(event: KeyboardEvent, row: Row, index: number) {
     case 'Delete':
       if (canMovePage(id)) {
         event.preventDefault()
-        void trashRow(id)
+        askTrash(id)
       }
       break
     case 'ContextMenu':
@@ -341,12 +365,17 @@ defineExpose({ newPage })
         @menu-share="sharingId = row.page.id"
         @menu-favorite="favorites.toggle(row.page.id)"
         @menu-todo="tree.setTodo(row.page.id, { isTodo: !row.page.isTodo })"
-        @menu-trash="trashRow(row.page.id)"
+        @menu-trash="askTrash(row.page.id)"
       />
     </ul>
 
     <PageIconDialog :page="iconPage" @close="iconId = null" />
     <MovePageDialog :page-id="movingId" @close="movingId = null" />
     <SharePageDialog :page-id="sharingId" @close="sharingId = null" />
+    <TrashPageDialog
+      :page-id="trashingId"
+      @close="trashingId = null"
+      @closed="onTrashQuestionClosed"
+    />
   </div>
 </template>

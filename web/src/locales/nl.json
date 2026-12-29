@@ -417,6 +417,8 @@
     "kept": "Pagina’s blijven hier staan tot de eigenaar van de werkruimte ze definitief verwijdert.",
     "below": "{n} pagina eronder | {n} pagina’s eronder",
     "deletesIn": "Wordt binnen een dag definitief verwijderd | Wordt over {n} dag definitief verwijderd | Wordt over {n} dagen definitief verwijderd",
+    "moveTitle": "“{title}” naar de prullenbak verplaatsen?",
+    "moveQuestion": "Je kunt de pagina terugzetten vanuit de prullenbak. | De pagina die erin staat gaat mee. Je kunt ze terugzetten vanuit de prullenbak. | De {n} pagina’s die erin staan gaan mee. Je kunt ze terugzetten vanuit de prullenbak.",
     "deleteNow": "Nu verwijderen",
     "deleteNowNamed": "Nu verwijderen: {title}",
     "emptyAll": "Prullenbak legen",

@@ -8,6 +8,7 @@ import {
   openSidebar,
   pageIdOf,
   rowFor,
+  trashFromMenu,
 } from './helpers'
 
 // Each test has a workspace of its own: the start page lists the last ten pages the account opened, and in the workspace the
@@ -123,11 +124,7 @@ test('the pages opened last are on the start page, the last one first, and leave
   await openSidebar(page)
   await expect(favoritesNav(page).getByRole('link', { name: second })).toBeVisible()
 
-  await chooseAction(
-    page,
-    page.locator(`[role="treeitem"][data-page-id="${secondId}"]`),
-    'Move to trash',
-  )
+  await trashFromMenu(page, page.locator(`[role="treeitem"][data-page-id="${secondId}"]`))
   await expect.poll(async () => await listed(page, workspaceId, 'recent')).not.toContain(secondId)
   await expect
     .poll(async () => await listed(page, workspaceId, 'favorites'))

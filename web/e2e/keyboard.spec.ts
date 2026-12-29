@@ -175,9 +175,15 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   ])
   expect(download.suggestedFilename()).toMatch(/\.zip$/)
 
-  // 8. Delete puts the row in the trash, the trash link opens the list, and Restore brings the page back.
+  // 8. Delete asks, and puts the row in the trash; the trash link opens the list, and Restore brings the page back.
   await tabTo(page, renamedRow)
   await page.keyboard.press('Delete')
+  const confirm = page
+    .getByTestId('trash-page-dialog')
+    .getByRole('button', { name: 'Move to trash' })
+  await tabTo(page, confirm)
+  await expectFocusShown(confirm)
+  await page.keyboard.press('Enter')
   await expect(page.locator('[role="treeitem"]').filter({ hasText: renamed })).toHaveCount(0)
   const trash = page.getByRole('link', { name: /Trash/ })
   await tabTo(page, trash)

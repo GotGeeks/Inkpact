@@ -2,7 +2,6 @@
 import {
   DialogContent,
   DialogDescription,
-  DialogOverlay,
   DialogPortal,
   DialogRoot,
   DialogTitle,
@@ -21,6 +20,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import DialogBackdrop from '../components/DialogBackdrop.vue'
 import PageIcon from '../components/PageIcon.vue'
 import { useErrorMessage } from '../errors'
 import { useCurrentPageStore } from '../stores/currentPage'
@@ -368,7 +368,7 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
 <template>
   <DialogRoot :open="search.open" @update:open="(open: boolean) => !open && search.hide()">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/70" />
+      <DialogBackdrop />
       <DialogContent
         class="fixed inset-0 z-50 flex flex-col bg-surface-panel text-on-surface outline-none md:inset-auto md:start-1/2 md:top-[10dvh] md:max-h-[70dvh] md:w-[min(40rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-subtle md:shadow-lg"
         data-testid="search-dialog"

@@ -242,15 +242,9 @@ watch([selectedId, () => tree.loaded], ([id, loaded]) => {
   if (id && loaded) tree.reveal(id)
 })
 
-// The Undo notice for a trashed page cannot be reached behind the open drawer, so the drawer makes way for it. Only for a
-// new notice, which has the highest id: when another one goes away, an older one of a trashed page can be the last again.
-watch(
-  () => notifications.notices.at(-1)?.id ?? 0,
-  (newest, before) => {
-    if (newest > before && notifications.notices.at(-1)?.type === 'trashed')
-      drawerOpen.value = false
-  },
-)
+// The notices of a trashed page and the like are shown in the open menu, which covers the rest of the screen.
+const menu = useTemplateRef('menu')
+const noticesHost = computed(() => menu.value?.notices ?? null)
 
 watch(wide, (isWide) => {
   if (isWide) drawerOpen.value = false
@@ -544,6 +538,7 @@ function retryOfflineStorage() {
           <DialogTitle class="sr-only">{{ t('shell.sidebar') }}</DialogTitle>
           <DialogDescription class="sr-only">{{ t('shell.sidebarDescription') }}</DialogDescription>
           <MobileMenu
+            ref="menu"
             :selected-id="selectedId"
             @open="open"
             @created="show"
@@ -555,6 +550,6 @@ function retryOfflineStorage() {
 
     <SearchDialog v-if="!localOnly" @command="dispatchCommand" />
 
-    <NoticeToaster />
+    <NoticeToaster :host="noticesHost" />
   </div>
 </template>

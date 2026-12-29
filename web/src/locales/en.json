@@ -417,6 +417,8 @@
     "kept": "Pages stay here until the owner of the workspace deletes them for good.",
     "below": "{n} page below it | {n} pages below it",
     "deletesIn": "Deleted for good within a day | Deleted for good in {n} day | Deleted for good in {n} days",
+    "moveTitle": "Move “{title}” to the trash?",
+    "moveQuestion": "You can restore it from the trash. | The page inside it goes along. You can restore them from the trash. | The {n} pages inside it go along. You can restore them from the trash.",
     "deleteNow": "Delete now",
     "deleteNowNamed": "Delete now: {title}",
     "emptyAll": "Empty the trash",

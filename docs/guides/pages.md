@@ -40,7 +40,7 @@ Choose **Add tag** under the title and type a word. Inkpact suggests the tags yo
 
 ## The trash
 
-**Move to trash** in the menu of a page puts it away, with everything inside it. For a moment you can still choose **Undo**.
+**Move to trash** in the menu of a page puts it away, with everything inside it. Inkpact asks first, and for a moment afterwards you can still choose **Undo**.
 
 ![The trash, with two pages that can be restored or deleted for good](../screenshots/desktop-trash.webp)
 
