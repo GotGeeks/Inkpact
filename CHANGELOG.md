@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.1](https://github.com/GotGeeks/Inkpact/compare/v0.21.0...v0.21.1) (2026-12-29)
+
+
+### Fixes
+
+* **web:** give buttons and menu items the corners of the design ([#390](https://github.com/GotGeeks/Inkpact/issues/390)) ([7423cd8](https://github.com/GotGeeks/Inkpact/commit/7423cd85d818232acd3b6a4723aaebda3a556100))
+* **web:** keep the icon and text of a button on one line ([#392](https://github.com/GotGeeks/Inkpact/issues/392)) ([3f71ed2](https://github.com/GotGeeks/Inkpact/commit/3f71ed2a62c3d9b5a0a16443139da6e4c8b8feee))
+
 ## [0.21.0](https://github.com/GotGeeks/Inkpact/compare/v0.20.0...v0.21.0) (2026-12-29)
 
 
