@@ -90,6 +90,9 @@
   --text-code-inline: 0.875rem;
   --text-code-inline--line-height: 1.25rem;
 
+  /* `rounded`: buttons, fields and menu items. Without it Tailwind falls back to its own 0.25rem. A box around buttons
+     has the radius of the button plus its padding: `rounded` in `rounded-md`, `rounded-md` in `rounded-lg`. */
+  --radius: 0.5rem;
   --radius-sm: 0.25rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;

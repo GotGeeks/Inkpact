@@ -396,45 +396,52 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
           <ul class="flex flex-col gap-space-sm overflow-y-auto p-space-md">
             <li class="flex items-center justify-between gap-space-md">
               <span>{{ t('palette.shortcutOpenPages') }}</span>
-              <kbd class="shrink-0 rounded bg-surface-container-high px-space-sm text-label-xs">{{
-                t('palette.keys.openPages', { modifier })
-              }}</kbd>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.openPages', { modifier }) }}</kbd
+              >
             </li>
             <li class="flex items-center justify-between gap-space-md">
               <span>{{ t('palette.shortcutOpenCommands') }}</span>
-              <kbd class="shrink-0 rounded bg-surface-container-high px-space-sm text-label-xs">{{
-                t('palette.keys.openCommands', { commandModifier })
-              }}</kbd>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.openCommands', { commandModifier }) }}</kbd
+              >
             </li>
             <li class="flex items-center justify-between gap-space-md">
               <span>{{ t('palette.shortcutNewPage') }}</span>
-              <kbd class="shrink-0 rounded bg-surface-container-high px-space-sm text-label-xs">{{
-                t('palette.keys.newPage', { commandModifier })
-              }}</kbd>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.newPage', { commandModifier }) }}</kbd
+              >
             </li>
             <li class="flex items-center justify-between gap-space-md">
               <span>{{ t('palette.shortcutTreeRename') }}</span>
-              <kbd class="shrink-0 rounded bg-surface-container-high px-space-sm text-label-xs">{{
-                t('palette.keys.treeRename')
-              }}</kbd>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.treeRename') }}</kbd
+              >
             </li>
             <li class="flex items-center justify-between gap-space-md">
               <span>{{ t('palette.shortcutTreeDelete') }}</span>
-              <kbd class="shrink-0 rounded bg-surface-container-high px-space-sm text-label-xs">{{
-                t('palette.keys.treeDelete')
-              }}</kbd>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.treeDelete') }}</kbd
+              >
             </li>
             <li class="flex items-center justify-between gap-space-md">
               <span>{{ t('palette.shortcutTreeMove') }}</span>
-              <kbd class="shrink-0 rounded bg-surface-container-high px-space-sm text-label-xs">{{
-                t('palette.keys.treeMove')
-              }}</kbd>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.treeMove') }}</kbd
+              >
             </li>
             <li class="flex items-center justify-between gap-space-md">
               <span>{{ t('palette.shortcutBlockMove') }}</span>
-              <kbd class="shrink-0 rounded bg-surface-container-high px-space-sm text-label-xs">{{
-                t('palette.keys.blockMove')
-              }}</kbd>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.blockMove') }}</kbd
+              >
             </li>
           </ul>
         </template>
@@ -895,7 +902,7 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
                       </span>
                       <kbd
                         v-if="command.shortcut === 'newPage'"
-                        class="shrink-0 rounded bg-surface-container-high px-space-sm text-label-xs"
+                        class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
                       >
                         {{ t('palette.keys.newPage', { commandModifier }) }}
                       </kbd>

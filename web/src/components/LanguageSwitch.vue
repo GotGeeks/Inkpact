@@ -25,7 +25,7 @@ function select(next: unknown) {
     type="single"
     :model-value="locale"
     :aria-label="t('language.label')"
-    class="inline-flex gap-space-xs rounded-lg border border-border-subtle bg-surface-panel p-space-xs"
+    class="inline-flex gap-space-xs rounded-md border border-border-subtle bg-surface-panel p-space-xs"
     @update:model-value="select"
   >
     <ToggleGroupItem

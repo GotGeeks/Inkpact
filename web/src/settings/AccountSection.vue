@@ -235,7 +235,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
               {{ nameOf(session) }}
               <span
                 v-if="session.current"
-                class="ms-space-xs rounded bg-surface-container-high px-space-xs text-label-xs text-on-surface-variant"
+                class="ms-space-xs rounded-sm bg-surface-container-high px-space-xs text-label-xs text-on-surface-variant"
                 >{{ t('settings.account.thisDevice') }}</span
               >
             </p>
