@@ -124,6 +124,23 @@ describe('SidebarTree: what it shows', () => {
     expect(wrapper!.text()).toContain('There are no pages yet.')
   })
 
+  it('does not say that there are no pages while the tree is still being read', async () => {
+    fakeTree({ pages: [] })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const reading = useTreeStore().init()
+    wrapper = mount(SidebarTree, {
+      props: { selectedId: null },
+      global: { plugins: [pinia, createAppI18n('en')] },
+    })
+
+    expect(wrapper.text()).not.toContain('There are no pages yet.')
+
+    await reading
+    await flushPromises()
+    expect(wrapper.text()).toContain('There are no pages yet.')
+  })
+
   it('shows "Untitled" for a page with no title', async () => {
     const { row } = await mountTree({ pages: [{ ...pages[0]!, title: '' }] })
 

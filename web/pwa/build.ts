@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import type { Plugin, ResolvedConfig } from 'vite'
 import en from '../src/locales/en.json'
 import nl from '../src/locales/nl.json'
+import { isCompressedCopy } from './compressAssets'
 
 /** What a notification says, in one language: the push.* keys of the app's translations (run 2.6). */
 export interface PushTexts {
@@ -60,7 +61,8 @@ export function offlineShell(): Plugin {
       const assets = (
         await readdir(join(output, 'assets'), { recursive: true, withFileTypes: true })
       )
-        .filter((entry) => entry.isFile())
+        // The copies are the server's: the worker asks for the file itself and gets the one its browser takes.
+        .filter((entry) => entry.isFile() && !isCompressedCopy(entry.name))
         .map(
           (entry) =>
             `/${join('assets', entry.parentPath.slice(join(output, 'assets').length), entry.name).replaceAll('\\', '/')}`,

@@ -163,3 +163,26 @@ test('built assets are cached for good, the shell never', async ({ request }) =>
   expect(asset.status()).toBe(200)
   expect(asset.headers()['cache-control']).toContain('immutable')
 })
+
+test('built assets are sent compressed, with Brotli where the browser takes it', async ({
+  request,
+}) => {
+  const script = /src="(\/assets\/[^"]+\.js)"/.exec(await (await request.get('/')).text())![1]!
+  const plain = await request.get(script, { headers: { 'Accept-Encoding': 'identity' } })
+  expect(plain.headers()['content-encoding']).toBeUndefined()
+
+  for (const [accepted, encoding] of [
+    ['gzip, deflate, br', 'br'],
+    ['gzip, deflate', 'gzip'],
+  ] as const) {
+    const asset = await request.get(script, { headers: { 'Accept-Encoding': accepted } })
+    expect(asset.headers()['content-encoding']).toBe(encoding)
+    expect(asset.headers()['content-type']).toBe(plain.headers()['content-type'])
+    expect(asset.headers()['vary']).toBe('Accept-Encoding')
+    expect(Number(asset.headers()['content-length'])).toBeLessThan(
+      Number(plain.headers()['content-length']) / 2,
+    )
+    // Unpacked again it is the same script.
+    expect(await asset.text()).toBe(await plain.text())
+  }
+})
