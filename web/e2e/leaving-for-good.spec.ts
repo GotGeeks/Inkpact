@@ -103,6 +103,8 @@ test('what someone typed offline in a workspace that went stays on their device,
   await expect(shared.page.getByTestId('sync-status')).toHaveAttribute('data-local', 'saved')
 
   await admin.goto(`/p/${shared.pageId}`)
+  // The settings are those of the workspace that is open, which is the page's once the server has answered for it.
+  await expect(admin.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
   await openSettings(admin, 'Workspace')
   await deleteWorkspace(admin, shared.name)
   await expectHome(admin)
@@ -121,6 +123,8 @@ test('a workspace that is handed over is the other person’s, who can delete it
 }, testInfo) => {
   const shared = await sharedWithSomeone(browser, admin, testInfo)
   await admin.goto(`/p/${shared.pageId}`)
+  // The settings are those of the workspace that is open, which is the page's once the server has answered for it.
+  await expect(admin.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
   await openSettings(admin, 'Workspace')
   const row = admin.getByTestId('member').filter({ hasText: shared.person })
   await row.getByRole('button', { name: `Hand over to ${shared.person}` }).click()

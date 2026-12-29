@@ -24,6 +24,7 @@ using Inkpact.Api.Health;
 using Inkpact.Api.History;
 using Inkpact.Api.Tags;
 using Inkpact.Api.Versions;
+using Inkpact.Api.Web;
 using Inkpact.Data;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
@@ -83,6 +84,7 @@ builder.Services.AddReminders(builder.Configuration);
 builder.Services.AddMail(builder.Configuration);
 builder.Services.AddInkpactMetrics(builder.Configuration);
 builder.Services.AddSingleton<PasswordResets>();
+builder.Services.AddCompressedAnswers();
 
 var app = builder.Build();
 
@@ -119,8 +121,17 @@ if (!app.Environment.IsDevelopment())
 }
 
 // The web bundle: the Vite build, served from the web root (wwwroot, or ASPNETCORE_WEBROOT).
-// File names under /assets carry a content hash, so they can be cached for good.
-app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SetCacheHeaders });
+// File names under /assets carry a content hash, so they can be cached for good. The build has compressed them.
+app.UseCompressedAssets();
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = new CompressedAssets.ContentTypes(),
+    OnPrepareResponse = context =>
+    {
+        SetCacheHeaders(context);
+        CompressedAssets.SetHeaders(context);
+    },
+});
 
 // A request that no endpoint claims, and no file answered, such as a missing file under /assets, is a plain
 // 404. Without this the fallback authorisation policy would answer 401, a misleading answer for a missing file.
@@ -145,6 +156,7 @@ app.UseMiddleware<AccountGoneMiddleware>();
 app.UseRateLimiter();
 app.UseCsrfProtection();
 app.UseAuthorization();
+app.UseCompressedAnswers();
 
 // Every endpoint declares an authorisation policy; one that does not is denied by the fallback policy.
 // The health endpoints are anonymous, and say so explicitly.

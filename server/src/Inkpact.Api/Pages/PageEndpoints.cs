@@ -8,6 +8,7 @@ using Inkpact.Api.Crdt;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Tags;
+using Inkpact.Api.Web;
 using Inkpact.Data.Entities;
 using Microsoft.AspNetCore.Mvc;
 
@@ -57,7 +58,7 @@ public static class PageEndpoints
 {
     public static IEndpointRouteBuilder MapPageEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/workspaces/{workspaceId}/pages", GetTree).RequireWorkspaceAccess();
+        app.MapGet("/api/workspaces/{workspaceId}/pages", GetTree).RequireWorkspaceAccess().SendCompressed();
         app.MapGet("/api/workspaces/{workspaceId}/trash", GetTrash).RequireWorkspaceAccess();
         // Deleting for good (run 2.9b) is the owner's alone: it is the one step that nothing undoes.
         app.MapDelete("/api/workspaces/{workspaceId}/trash", EmptyTrash).RequireWorkspaceRole(WorkspaceRole.Owner);

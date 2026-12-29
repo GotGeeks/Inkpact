@@ -285,12 +285,16 @@ defineExpose({ newPage })
       </button>
     </div>
 
-    <p v-if="rows.length === 0" class="px-space-md text-body-sm text-on-surface-variant">
+    <!-- Only once the tree is read: until then nobody knows that there are none. -->
+    <p
+      v-if="rows.length === 0 && tree.treeRead"
+      class="px-space-md text-body-sm text-on-surface-variant"
+    >
       {{ t('tree.empty') }}
     </p>
 
     <ul
-      v-else
+      v-else-if="rows.length > 0"
       ref="list"
       role="tree"
       aria-labelledby="pages-label"

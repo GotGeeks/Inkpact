@@ -134,6 +134,7 @@ What Inkpact does not protect against. Some of it cannot be solved in an app tha
 - **What someone could read, they can keep.** Taking a share away does not take back what they saw, copied or saved.
 - **A page is shared with its older versions,** also those from before you shared it. What you took out first can still be read in them. A share link shows no versions.
 - **Photos keep what the camera put in them,** often also the place where they were taken. Anyone who can open the page can download the photo with it.
+- **Someone who can add pages to your list could guess the title of a page they may not open,** if they can also watch your connection. The list is sent compressed, and its size changes a little when a title they make up looks like another one in it. It takes many tries, and only for titles: the list holds no text of notes, passwords or keys.
 - **A reminder by mail has the title of the page,** which every mail server on the way can read. It is off until you turn it on.
 
 **On your devices**

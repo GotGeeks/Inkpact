@@ -1,6 +1,7 @@
 import {
   createRouter,
   createWebHistory,
+  type RouteLocationNormalized,
   type RouteLocationRaw,
   type Router,
   type RouterHistory,
@@ -26,6 +27,28 @@ export function loginRoute(fullPath?: string): RouteLocationRaw {
   return { name: 'login', query: fullPath && fullPath !== '/' ? { redirect: fullPath } : {} }
 }
 
+/**
+ * Starts loading the views of an address. The router itself only does that once the guard below is done, and as the app
+ * starts that one waits for the server's answer first. A failure is left to the router, which asks for the same views again.
+ */
+function preloadViews(to: RouteLocationNormalized) {
+  for (const { components } of to.matched) {
+    const view = components?.default
+    // Every view of this router is lazy: a function that imports it, until it is there.
+    if (typeof view === 'function') void (view as () => Promise<unknown>)().catch(() => undefined)
+  }
+}
+
+/**
+ * The page view, and after it the editor, which the view shows once the server has answered for the page. The editor is
+ * the largest part of the app, so it is fetched while those answers are on their way, but not before the view itself.
+ */
+function pageView() {
+  const view = import('./pages/PageView.vue')
+  view.then(() => import('./editor/PageEditor.vue')).catch(() => undefined)
+  return view
+}
+
 export function createAppRouter(history: RouterHistory = createWebHistory()): Router {
   const router = createRouter({
     history,
@@ -36,7 +59,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
         component: () => import('./layout/AppShell.vue'),
         children: [
           { path: '', name: 'home', component: () => import('./pages/StartPage.vue') },
-          { path: 'p/:pageId', name: 'page', component: () => import('./pages/PageView.vue') },
+          { path: 'p/:pageId', name: 'page', component: pageView },
           { path: 'trash', name: 'trash', component: () => import('./pages/TrashView.vue') },
           { path: 'tags', name: 'tags', component: () => import('./tags/TagsView.vue') },
           { path: 'tags/:tagId', name: 'tag', component: () => import('./tags/TagView.vue') },
@@ -170,6 +193,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
   router.beforeEach(async (to): Promise<boolean | RouteLocationRaw> => {
     const auth = useAuthStore()
     if (!auth.loaded) {
+      preloadViews(to)
       try {
         await auth.load()
       } catch (error) {
