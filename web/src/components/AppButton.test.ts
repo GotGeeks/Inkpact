@@ -23,6 +23,14 @@ describe('AppButton', () => {
     },
   )
 
+  it('puts an icon beside the text, not above it', () => {
+    const classes = mount(AppButton).classes()
+
+    expect(classes).toEqual(
+      expect.arrayContaining(['inline-flex', 'items-center', 'justify-center', 'gap-space-xs']),
+    )
+  })
+
   it('passes a click on, and none while disabled', async () => {
     const onClick = vi.fn()
     const wrapper = mount(AppButton, { attrs: { onClick } })
