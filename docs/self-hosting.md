@@ -61,7 +61,7 @@ Browser storage (the offline copies) is not a backup.
   | --- | --- |
   | `the disk has ... bytes free` | Make room, or keep fewer (`Backup__Keep`): the ones too many go at the next look |
   | `the folder of the dumps cannot be used` | The folder must belong to UID 1654: `chown -R 1654:1654` on it |
-  | `dump_failed` | The database was away, the disk filled up meanwhile, or the database is newer than PostgreSQL 18. To see what `pg_dump` says itself: `docker compose exec app pg_dump -h postgres -U inkpact -d inkpact -f /dev/null` (it asks for the password) |
+  | `dump_failed` | The database was away, the disk filled up meanwhile, or the database is newer than PostgreSQL 19. To see what `pg_dump` says itself: `docker compose exec app pg_dump -h postgres -U inkpact -d inkpact -f /dev/null` (it asks for the password) |
   | `tool_missing` | The app does not run from its image, and there is no `pg_dump` |
 
 - **The administrator's page** (Administration → Backups, in the account menu) lists the dumps, says why the last one failed, and has **Back up now**. Those you make there are a kind of their own: they do not push out the daily ones. There is no download and no restore on the page, on purpose: a dump holds everyone's notes, and whoever steals a session should not get those.
@@ -600,7 +600,7 @@ networks:
     external: true
 ```
 
-**PostgreSQL:** Inkpact makes its own tables and one extension that ships with PostgreSQL (`unaccent`, for search; see "Search"). It is tested on PostgreSQL 18. An older server should work but is not tested; a newer one cannot be backed up by the image's `pg_dump` 18 before a migration, and the app then does not start. If the app cannot connect, check that the server accepts connections from the container's address (`pg_hba.conf`), or put both containers on one network with `INKPACT_NETWORK`. A password with a `;` in it does not fit the connection string: choose another.
+**PostgreSQL:** Inkpact makes its own tables and one extension that ships with PostgreSQL (`unaccent`, for search; see "Search"). It is tested on PostgreSQL 18. An older server and PostgreSQL 19 should work, but the tests do not run on them; one newer than 19 cannot be backed up by the image's `pg_dump` 19 before a migration, and the app then does not start. If the app cannot connect, check that the server accepts connections from the container's address (`pg_hba.conf`), or put both containers on one network with `INKPACT_NETWORK`. A password with a `;` in it does not fit the connection string: choose another.
 
 ## Building the image yourself
 

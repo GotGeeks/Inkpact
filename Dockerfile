@@ -55,8 +55,9 @@ RUN case "$INKPACT_VERSION" in *[!0-9A-Za-z.+-]*|'') echo "INKPACT_VERSION is no
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute@sha256:7307feb1b08419ff3d001b9f0280fbc090f5ec31f8de3caddac5b460e9e284a9 AS final
 
-# pg_dump 18: a migration backs the database up first and refuses to run without it, and a dump of a Postgres 18
-# server needs a client of the same major version, which the distribution does not have. curl is for the health check, libatomic1 for the Node binary.
+# pg_dump 19: a migration backs the database up first and refuses to run without it. pg_dump refuses a server that is newer
+# than itself and takes older ones, so this is the newest major, also while the compose file has Postgres 18: the tools of 18
+# restore its dumps. Not from the distribution, which has an older one. curl is for the health check, libatomic1 for the Node binary.
 # The upgrade takes Ubuntu's security fixes that the base image does not have yet (Microsoft rebuilds it later).
 # APT_REFRESH (the day, from image.yml) makes the layer cache run it again: with the same base digest a cached layer
 # would otherwise keep the packages of the first build for good.
@@ -70,7 +71,7 @@ RUN echo "Packages as of ${APT_REFRESH}" \
  && . /etc/os-release \
  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends postgresql-client-18 \
+ && apt-get install -y --no-install-recommends postgresql-client-19 \
  && apt-get purge -y gnupg \
  && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
