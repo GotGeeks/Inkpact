@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/GotGeeks/Inkpact/compare/v0.19.0...v0.19.1) (2026-12-29)
+
+
+### Fixes
+
+* **docker:** back up a postgresql 19 database before a migration ([#378](https://github.com/GotGeeks/Inkpact/issues/378)) ([5eb6b18](https://github.com/GotGeeks/Inkpact/commit/5eb6b1848927d82e1bcba50c2f8757883ffb574e))
+
 ## [0.19.0](https://github.com/GotGeeks/Inkpact/compare/v0.18.1...v0.19.0) (2026-12-26)
 
 
