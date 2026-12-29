@@ -126,6 +126,7 @@ An Android phone with the app installed.
 
 - [ ] review · On an Android phone, look at the installed app's icon: without a maskable icon Android crops the plain one into a circle. Note whether it looks cut off.
 - [ ] 2.1 · **Workspaces on a phone:** open the drawer, make a workspace from the switcher at its top, and switch back and forth. Each shows its own pages; the phone opens the last one chosen after a reload, and the laptop keeps its own choice.
+- [ ] menu · **The menu that fills the screen:** open it over a long page with pictures, on Android and on an iPhone. The page behind it is a blur, the list scrolls smoothly, and the close button, New page and the bar at the bottom are easy to reach with one hand. (The iPhone half goes with sitting 6.)
 - [ ] B.3 · On the phone, switch the system between light and dark: Inkpact follows, also in the browser's bar; on the laptop, choose Light under Settings → Display with a dark system, reload: still light.
 - [ ] B.3 · Read a long note in the light theme in daylight on the phone, and in the dark theme at night: both comfortable; the editor's toolbar, menus, notices and the import report readable in both.
 - [ ] 1.19 · With the phone's text size at its largest: the drawer, a page, search and the import report still fit without scrolling sideways.

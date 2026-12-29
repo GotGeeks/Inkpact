@@ -13,6 +13,8 @@ If you have a proxy already, add Inkpact to it like any other app. This page has
 
 Inkpact sets its own security headers. The only one to add in the proxy is HSTS.
 
+It also compresses its own scripts and stylesheets, so the proxy does not have to. Leave compression off for `/api`: the size of a compressed answer can give away a little of what is in it to someone who watches the connection. Inkpact itself compresses only the list of pages there, which is one of the [accepted risks](../threat-model.md#accepted-risks).
+
 ## Caddy
 
 Caddy gets a certificate by itself and does all of the above without further settings. In its `Caddyfile`:

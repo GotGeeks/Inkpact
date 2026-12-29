@@ -6,7 +6,7 @@ From an empty Inkpact to your first notes, on your computer and on your phone.
 
 ## Make a page
 
-Everything in Inkpact is a **page**. Choose **New page** in the sidebar, type a title and press Enter. Then click below the title and write.
+Everything in Inkpact is a **page**. Choose **New page** in the sidebar, type a title and press Enter. Then click below the title and write. On a phone, the button at the top left opens the list of pages, and the **+** at the bottom of it makes a new one.
 
 A page can hold other pages. That is how you make a notebook: a page called "House", with the pages "Kitchen" and "Boiler" in it. Choose **Add subpage** in the menu (**⋯**) of a page in the sidebar.
 

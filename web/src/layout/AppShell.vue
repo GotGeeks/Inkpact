@@ -35,6 +35,7 @@ import { useSyncStore } from '../stores/sync'
 import { useTagsStore } from '../stores/tags'
 import { useTreeStore } from '../stores/tree'
 import { isOfflineIdentityEvent, readOfflineIdentity } from '../offline/identity'
+import MobileMenu from './MobileMenu.vue'
 import SidebarContent from './SidebarContent.vue'
 import NoticeToaster from './NoticeToaster.vue'
 import { useKeepLostEdits } from '../sync/useKeepLostEdits'
@@ -57,7 +58,8 @@ useKeepLostEdits()
 const accountMail = useAccountMailStore()
 watch(locale, (language) => void accountMail.followLanguage(language))
 
-// From the md breakpoint (48 rem) the sidebar stays beside the page; below it, a drawer opens from a button.
+// From the md breakpoint (48 rem) the sidebar stays beside the page; below it, a menu that fills the screen opens from a
+// button.
 const wide = useMediaQuery('(min-width: 48rem)', true)
 const drawerOpen = ref(false)
 const failed = ref(false)
@@ -240,11 +242,13 @@ watch([selectedId, () => tree.loaded], ([id, loaded]) => {
   if (id && loaded) tree.reveal(id)
 })
 
-// The Undo notice for a trashed page cannot be reached behind the open drawer, so the drawer makes way for it.
+// The Undo notice for a trashed page cannot be reached behind the open drawer, so the drawer makes way for it. Only for a
+// new notice, which has the highest id: when another one goes away, an older one of a trashed page can be the last again.
 watch(
-  () => notifications.notices.length,
-  () => {
-    if (notifications.notices.at(-1)?.type === 'trashed') drawerOpen.value = false
+  () => notifications.notices.at(-1)?.id ?? 0,
+  (newest, before) => {
+    if (newest > before && notifications.notices.at(-1)?.type === 'trashed')
+      drawerOpen.value = false
   },
 )
 
@@ -417,6 +421,12 @@ function open(id: string) {
   show(id)
 }
 
+/** The focus starts on the menu itself, which says what it is, and not on its first button, which would show a ring. */
+function focusMenu(event: Event) {
+  event.preventDefault()
+  ;(event.target as HTMLElement).focus()
+}
+
 function reloadAfterAccountChange() {
   if (!sync.unsafeToLeave) window.location.reload()
 }
@@ -524,13 +534,16 @@ function retryOfflineStorage() {
 
     <DialogRoot v-if="!wide && !localOnly" v-model:open="drawerOpen">
       <DialogPortal>
-        <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/70" />
+        <!-- The page stays there as a blur, or not at all in a browser without one. contrast.test.ts keeps what is on these two
+             readable over any page. -->
+        <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/50 backdrop-blur-md" />
         <DialogContent
-          class="fixed inset-y-0 start-0 z-50 w-[min(20rem,85vw)] border-e border-border-subtle bg-surface-panel text-on-surface shadow-lg outline-none"
+          class="fixed inset-0 z-50 bg-surface-panel text-on-surface outline-none supports-backdrop-filter:bg-surface-panel/80 motion-safe:animate-menu-in"
+          @open-auto-focus="focusMenu"
         >
           <DialogTitle class="sr-only">{{ t('shell.sidebar') }}</DialogTitle>
           <DialogDescription class="sr-only">{{ t('shell.sidebarDescription') }}</DialogDescription>
-          <SidebarContent
+          <MobileMenu
             :selected-id="selectedId"
             @open="open"
             @created="show"

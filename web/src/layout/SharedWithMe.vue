@@ -40,7 +40,7 @@ async function left(item: SharedPage) {
     <h2 class="px-space-md pb-space-xs text-label-xs text-on-surface-variant uppercase">
       {{ t('shared.label') }}
     </h2>
-    <ul class="max-h-48 overflow-y-auto px-space-xs">
+    <ul class="px-space-xs md:max-h-48 md:overflow-y-auto">
       <li v-for="item in shared.items" :key="item.shareId" class="group flex items-center">
         <RouterLink
           :to="{ name: 'page', params: { pageId: item.pageId } }"

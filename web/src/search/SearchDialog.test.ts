@@ -1112,7 +1112,7 @@ describe('choosing a page', () => {
 })
 
 describe('on a phone', () => {
-  it('opens from the button in the header, and from the row in the drawer, which closes first', async () => {
+  it('opens from the button in the header, and from the one in the menu, which closes first', async () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: false,
       addEventListener: () => undefined,
@@ -1135,7 +1135,7 @@ describe('on a phone', () => {
     await wrapper.get('button[aria-label="Open the page list"]').trigger('click')
     await flushPromises()
     expect(drawer()).not.toBeNull()
-    document.body.querySelector<HTMLButtonElement>('[data-testid="search-row"]')!.click()
+    document.body.querySelector<HTMLButtonElement>('[data-testid="menu-search"]')!.click()
     await flushPromises()
 
     expect(dialog()).not.toBeNull()

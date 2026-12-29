@@ -104,6 +104,14 @@
   --spacing-space-md: 0.75rem;
   --spacing-space-lg: 1rem;
   --spacing-space-xl: 1.5rem;
+
+  /* The menu of a narrow screen comes in from the side. It never fades: half-visible text would fail the contrast. */
+  --animate-menu-in: menu-in 180ms ease-out;
+  @keyframes menu-in {
+    from {
+      transform: translateX(-100%);
+    }
+  }
 }
 
 /* The system decides, unless the person chose a theme in the app (theme.ts sets data-theme). */
