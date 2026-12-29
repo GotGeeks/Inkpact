@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/GotGeeks/Inkpact/compare/v0.20.0...v0.21.0) (2026-12-29)
+
+
+### Features
+
+* **site:** search the guides on the website ([#387](https://github.com/GotGeeks/Inkpact/issues/387)) ([061e46c](https://github.com/GotGeeks/Inkpact/commit/061e46c6191d64efec2b90f731497197921d2dba))
+
 ## [0.20.0](https://github.com/GotGeeks/Inkpact/compare/v0.19.1...v0.20.0) (2026-12-29)
 
 
