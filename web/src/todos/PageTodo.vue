@@ -114,7 +114,7 @@ function clearDue() {
         type="checkbox"
         :checked="done"
         :disabled="readOnly"
-        class="size-11 accent-primary md:size-5"
+        class="size-5 shrink-0 accent-primary"
         data-testid="page-todo-done"
         @change="toggleDone"
       />

@@ -163,7 +163,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
             type="radio"
             name="invite-role"
             value="editor"
-            class="size-11 accent-primary md:size-5"
+            class="size-5 shrink-0 accent-primary"
           />
           {{ t('settings.invites.editorChoice') }}
         </label>
@@ -173,7 +173,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
             type="radio"
             name="invite-role"
             value="viewer"
-            class="size-11 accent-primary md:size-5"
+            class="size-5 shrink-0 accent-primary"
           />
           {{ t('settings.invites.viewerChoice') }}
         </label>

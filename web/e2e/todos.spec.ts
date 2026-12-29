@@ -79,6 +79,36 @@ test('a page is made a to-do with a due date, ticked in its notebook’s list, a
     .toEqual(expect.not.objectContaining({ isTodo: true }))
 })
 
+test('a to-do’s box is drawn small in a list, and a finger beside it still ticks it', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(!isMobile, 'The larger target is for phones')
+  await page.goto('/')
+  const notebook = await makePage(page, `Shopping-${suffix(testInfo)}`)
+  const title = `Milk-${suffix(testInfo)}`
+  const id = await makePage(page, title, notebook)
+  const made = await page.request.patch(`/api/pages/${id}/todo`, {
+    headers: await csrf(page),
+    data: { isTodo: true },
+  })
+  expect(made.ok()).toBe(true)
+
+  await page.goto(`/p/${notebook}`)
+  const box = page.getByTestId('child-pages').getByRole('checkbox', { name: `Done: ${title}` })
+  const drawn = (await box.boundingBox())!
+  expect(drawn.width).toBeLessThanOrEqual(24)
+  expect(drawn.height).toBeLessThanOrEqual(24)
+
+  const target = (await box.locator('xpath=ancestor::label').boundingBox())!
+  expect(target.width).toBeGreaterThanOrEqual(44)
+  expect(target.height).toBeGreaterThanOrEqual(44)
+  // The corner of the target, well outside the drawn box.
+  await page.touchscreen.tap(target.x + 4, target.y + 4)
+  await expect(box).toBeChecked()
+  await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeDefined()
+})
+
 test('the overview lists a notebook’s to-dos by when they are due, ticks one and makes a new one there', async ({
   page,
 }, testInfo) => {

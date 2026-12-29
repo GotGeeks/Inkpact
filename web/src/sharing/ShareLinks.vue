@@ -232,7 +232,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
             type="radio"
             name="link-role"
             value="viewer"
-            class="size-11 accent-primary md:size-5"
+            class="size-5 shrink-0 accent-primary"
           />
           {{ t('sharing.viewerChoice') }}
         </label>
@@ -242,7 +242,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
             type="radio"
             name="link-role"
             value="editor"
-            class="size-11 accent-primary md:size-5"
+            class="size-5 shrink-0 accent-primary"
           />
           {{ t('sharing.editorChoice') }}
         </label>
