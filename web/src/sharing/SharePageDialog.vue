@@ -316,7 +316,7 @@ const menuItem =
               <p class="text-body-sm text-on-surface-variant">{{ roleName(share.role) }}</p>
               <p v-if="!share.counts" class="text-body-sm text-on-surface-variant">
                 <span
-                  class="me-space-xs rounded bg-surface-container-high px-space-xs text-label-xs"
+                  class="me-space-xs rounded-sm bg-surface-container-high px-space-xs text-label-xs"
                   data-testid="share-inactive"
                   >{{ t('sharing.inactive') }}</span
                 >

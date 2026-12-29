@@ -140,7 +140,7 @@ async function afterChange() {
 }
 
 const badge =
-  'rounded bg-surface-container-high px-space-xs text-label-xs text-on-surface-variant whitespace-nowrap'
+  'rounded-sm bg-surface-container-high px-space-xs text-label-xs text-on-surface-variant whitespace-nowrap'
 </script>
 
 <template>

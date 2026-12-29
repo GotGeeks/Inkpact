@@ -199,7 +199,7 @@ const menuItem =
             {{ member.displayName }}
             <span
               v-if="member.you"
-              class="ms-space-xs rounded bg-surface-container-high px-space-xs text-label-xs text-on-surface-variant"
+              class="ms-space-xs rounded-sm bg-surface-container-high px-space-xs text-label-xs text-on-surface-variant"
               >{{ t('settings.members.you') }}</span
             >
           </p>

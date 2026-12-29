@@ -249,7 +249,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
             </p>
             <p v-if="!invite.counts" class="text-body-sm text-on-surface-variant">
               <span
-                class="me-space-xs rounded bg-surface-container-high px-space-xs text-label-xs"
+                class="me-space-xs rounded-sm bg-surface-container-high px-space-xs text-label-xs"
                 data-testid="invite-inactive"
                 >{{ t('sharing.inactive') }}</span
               >

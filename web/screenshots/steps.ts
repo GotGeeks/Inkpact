@@ -244,7 +244,13 @@ export const STEPS: Record<string, Steps> = {
       await expect(body(page)).toContainText('The plan')
     },
   },
-  account: { prepare: (stage) => settings(stage, 'account', 'account') },
+  account: {
+    // Already at the top, and longer than the picture: scrolling to it would hide the tabs.
+    prepare: async ({ page }) => {
+      await page.goto('/settings/account')
+      await expect(page.getByTestId('account')).toBeVisible()
+    },
+  },
   'admin-people': {
     prepare: async ({ page }) => {
       await asReleased(page)
