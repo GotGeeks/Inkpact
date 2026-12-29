@@ -84,6 +84,7 @@ builder.Services.AddReminders(builder.Configuration);
 builder.Services.AddMail(builder.Configuration);
 builder.Services.AddInkpactMetrics(builder.Configuration);
 builder.Services.AddSingleton<PasswordResets>();
+builder.Services.AddCompressedAnswers();
 
 var app = builder.Build();
 
@@ -155,6 +156,7 @@ app.UseMiddleware<AccountGoneMiddleware>();
 app.UseRateLimiter();
 app.UseCsrfProtection();
 app.UseAuthorization();
+app.UseCompressedAnswers();
 
 // Every endpoint declares an authorisation policy; one that does not is denied by the fallback policy.
 // The health endpoints are anonymous, and say so explicitly.

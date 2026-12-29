@@ -9,8 +9,7 @@ namespace Inkpact.Api.Web;
 /// Browsers only take Brotli over HTTPS (and from localhost), so an install over plain HTTP on a LAN gets gzip.
 /// <para>
 /// Made at build time, not per request: the best level costs seconds, once. And only the bundle, which is the same for
-/// everyone. The API's answers stay uncompressed on purpose: they mix what one person wrote with what another may not
-/// see, and the size of a compressed answer gives away whether the two are alike (BREACH).
+/// everyone. The API's answers are another matter, see <see cref="CompressedAnswers"/>.
 /// </para>
 /// </summary>
 public static class CompressedAssets

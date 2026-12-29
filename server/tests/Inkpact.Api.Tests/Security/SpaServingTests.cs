@@ -129,8 +129,8 @@ public class SpaServingTests(PostgresFixture postgres) : IClassFixture<PostgresF
     }
 
     /// <summary>
-    /// On purpose: an answer of the API holds what several people wrote, and the size of a compressed one gives away
-    /// whether two parts of it are alike (BREACH).
+    /// On purpose: the size of a compressed answer gives away whether two parts of it are alike (BREACH). The page list is
+    /// the one exception, see <c>CompressedAnswersTests</c>.
     /// </summary>
     [Fact]
     public async Task An_answer_of_the_api_and_the_shell_are_not_compressed()

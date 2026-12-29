@@ -524,7 +524,7 @@ The proxy must terminate HTTPS and send `X-Forwarded-Proto`, (Traefik sends `wss
 
 The app sets its own security headers, including a strict Content-Security-Policy. Add only HSTS in the proxy.
 
-The app also sends its scripts and stylesheets compressed (Brotli, or gzip over plain HTTP), so the proxy does not have to. Leave compression off for `/api` in the proxy: the answers hold what several people wrote, and the size of a compressed answer can give some of that away to someone who watches the connection.
+The app also sends its scripts and stylesheets compressed (Brotli, or gzip over plain HTTP), so the proxy does not have to. It compresses the list of pages as well, and no other answer. Leave compression off for `/api` in the proxy: the answers hold what several people wrote, and the size of a compressed answer can give some of that away to someone who watches the connection. For the list of pages that is an [accepted risk](threat-model.md#accepted-risks).
 
 ### Traefik example
 
