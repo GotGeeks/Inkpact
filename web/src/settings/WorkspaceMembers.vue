@@ -218,11 +218,7 @@ const menuItem =
           >
             <DropdownMenuRoot>
               <DropdownMenuTrigger as-child>
-                <AppButton
-                  :disabled="busy"
-                  data-testid="member-role"
-                  class="inline-flex items-center gap-space-xs"
-                >
+                <AppButton :disabled="busy" data-testid="member-role">
                   <!-- Named by what it shows too: "Role of Anna Editor". -->
                   <span class="sr-only">{{
                     t('settings.members.roleFor', { name: member.displayName })

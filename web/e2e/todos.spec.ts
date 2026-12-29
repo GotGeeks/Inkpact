@@ -102,6 +102,17 @@ test('the overview lists a notebook’s to-dos by when they are due, ticks one a
   await page.goto(`/todos?notebook=${notebook}`)
   await expect(page.getByRole('heading', { name: 'To-dos', level: 1 })).toBeVisible()
   await expect(page.getByTestId('todos-notebook')).toContainText(notebookTitle)
+  // The icon of a button is beside its text: halfway its height, not on a line of its own.
+  for (const button of ['todos-notebook', 'todos-new']) {
+    const offCentre = await page.getByTestId(button).evaluate((element) => {
+      const middle = (box: DOMRect) => box.top + box.height / 2
+      const icon = element.querySelector('svg')!
+      return Math.abs(
+        middle(icon.getBoundingClientRect()) - middle(element.getBoundingClientRect()),
+      )
+    })
+    expect(offCentre, button).toBeLessThan(2)
+  }
   const overdue = page.getByTestId('todos-overdue')
   await expect(overdue.getByRole('link')).toHaveText([new RegExp(`^Late-`)])
   await expect(page.getByTestId('todos-noDate').getByRole('link')).toHaveText([/^Someday-/])

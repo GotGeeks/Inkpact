@@ -22,7 +22,7 @@ const chosen = computed(() => props.options.find((option) => option.value === mo
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger as-child>
-      <AppButton v-bind="$attrs" class="flex max-w-full items-center gap-space-sm">
+      <AppButton v-bind="$attrs" class="max-w-full">
         <span class="sr-only">{{ label }}</span>
         <span class="min-w-0 truncate">{{ chosen }}</span>
         <AppIcon name="chevron" class="shrink-0 rotate-90 text-on-surface-variant" />

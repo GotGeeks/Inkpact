@@ -139,7 +139,6 @@ function clearDue() {
     <AppButton
       v-if="remindable && page.dueAt"
       :aria-pressed="reminder"
-      class="flex items-center gap-space-xs"
       data-testid="page-todo-reminder"
       @click="toggleReminder"
     >
