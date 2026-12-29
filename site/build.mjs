@@ -1,6 +1,6 @@
 // Builds the website into _site/ (or the folder that is given): the pages of site/pages, the guides of docs/guides, and the
 // gallery of docs/screenshots. `pnpm site:build`; .github/workflows/pages.yml publishes the result.
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { problems } from './check.mjs'
 import { isGuide, readIndex } from './index.mjs'
