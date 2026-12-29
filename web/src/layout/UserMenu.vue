@@ -18,6 +18,8 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useVersionStore } from '../stores/version'
 import { useSignOut } from './signOut'
 
+/** `barItem`: the classes of an entry in the bar of the phone's menu, where the button is one: an icon over the name. */
+defineProps<{ barItem?: string }>()
 const emit = defineEmits<{ navigate: [] }>()
 
 const { t } = useI18n()
@@ -65,21 +67,28 @@ const item =
       <button
         type="button"
         :aria-label="t('user.menu', { name: auth.user?.displayName })"
-        class="flex min-h-11 w-full items-center gap-space-sm rounded px-space-md text-start text-body-sm text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:min-h-9"
+        :class="
+          barItem ??
+          'flex min-h-11 w-full items-center gap-space-sm rounded px-space-md text-start text-body-sm text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:min-h-9'
+        "
       >
-        <AppIcon name="user" />
-        <span class="min-w-0 flex-1 truncate" data-testid="user-name">{{
-          auth.user?.displayName
-        }}</span>
-        <AppIcon name="dots" />
+        <AppIcon name="user" :class="barItem ? 'size-5' : ''" />
+        <span
+          class="truncate"
+          :class="barItem ? 'max-w-full' : 'min-w-0 flex-1'"
+          data-testid="user-name"
+          >{{ auth.user?.displayName }}</span
+        >
+        <AppIcon v-if="!barItem" name="dots" />
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent
         side="top"
-        align="start"
+        :align="barItem ? 'end' : 'start'"
         :side-offset="4"
-        class="z-50 max-h-[calc(100dvh-5rem)] min-w-56 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-on-surface shadow-lg"
+        :collision-padding="barItem ? 8 : 0"
+        class="z-50 max-h-[calc(100dvh-5rem)] max-w-(--reka-dropdown-menu-content-available-width) min-w-56 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-on-surface shadow-lg"
       >
         <DropdownMenuLabel class="px-space-md py-space-xs text-label-xs text-on-surface-variant">
           {{ t('user.signedInAs', { email: auth.user?.email }) }}

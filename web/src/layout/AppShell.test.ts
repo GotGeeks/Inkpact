@@ -320,6 +320,75 @@ describe('AppShell while the workspace is still loading', () => {
 })
 
 describe('AppShell on a narrow screen', () => {
+  const menu = () => document.body.querySelector<HTMLElement>('[role="dialog"]')
+  const inMenu = <T extends HTMLElement>(selector: string) => menu()!.querySelector<T>(selector)
+  async function openMenu(options?: Parameters<typeof shell>[1]) {
+    screen(false)
+    const mounted = await shell('/', options)
+    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
+    await flushPromises()
+    return mounted
+  }
+
+  it('closes the menu with its close button', async () => {
+    const { router } = await openMenu()
+
+    inMenu('button[aria-label="Close the page list"]')!.click()
+    await flushPromises()
+
+    expect(menu()).toBeNull()
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it('starts on the menu itself, so that no button shows a focus ring', async () => {
+    await openMenu()
+
+    expect(document.activeElement).toBe(menu())
+  })
+
+  it('makes a page from the bar at the bottom, and lets it be named in the open menu', async () => {
+    const { server } = await openMenu()
+    server.setPages([
+      ...pages,
+      { id: 'new', parentId: null, title: '', sortKey: 'z', version: 1, updatedAt: '' },
+    ])
+
+    inMenu('nav button[aria-label="New page"]')!.click()
+    await vi.waitFor(() => expect(inMenu('[data-page-id="new"] input')).not.toBeNull())
+
+    expect(server.writes()).toContainEqual({
+      method: 'POST',
+      path: '/api/workspaces/w1/pages',
+      body: { title: '', parentId: null, afterId: null, beforeId: null },
+    })
+  })
+
+  it('does not offer to create pages to a viewer', async () => {
+    await openMenu({ pages, role: 'viewer' })
+
+    expect(inMenu('[aria-label="New page"]')).toBeNull()
+    expect(menu()!.textContent).not.toContain('New page')
+  })
+
+  it('has the lists and the person in the bar, with how many to-dos are overdue and pages in the trash', async () => {
+    const [first, ...rest] = pages
+    await openMenu({
+      pages: [{ ...first!, isTodo: true, dueAt: '2020-01-06T09:30:00Z' }, ...rest],
+      trash: outline(['Old', 'Older']),
+    })
+
+    const bar = inMenu('nav[aria-label="Tags, to-dos, trash and account"]')!
+    expect([...bar.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/tags',
+      '/todos',
+      '/trash',
+    ])
+    expect(bar.querySelector('[data-testid="todos-overdue-count"]')!.textContent).toBe('1')
+    expect(bar.querySelector('a[href="/todos"] .sr-only')!.textContent).toContain('1')
+    expect(bar.querySelector('[data-testid="trash-count"]')!.textContent).toBe('2')
+    expect(bar.querySelector('[data-testid="user-name"]')!.textContent).toBe('Jos')
+  })
+
   it('has a menu button instead of the sidebar, and opens the page list in a drawer', async () => {
     screen(false)
     await shell()

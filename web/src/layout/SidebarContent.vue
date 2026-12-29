@@ -1,42 +1,32 @@
 <script setup lang="ts">
-import { computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
-import { todoSections } from '../todos/overview'
-import { useNow } from '../todos/useNow'
+import { useOverdueCount } from '../todos/useOverdueCount'
 import SidebarTree from '../tree/SidebarTree.vue'
 import FavoritesList from './FavoritesList.vue'
 import SharedWithMe from './SharedWithMe.vue'
 import UserMenu from './UserMenu.vue'
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
 
+/** The sidebar beside the page on a wide screen. A narrow one has MobileMenu. */
 defineProps<{ selectedId: string | null }>()
-const emit = defineEmits<{ open: [id: string]; created: [id: string]; navigate: [] }>()
+const emit = defineEmits<{ open: [id: string]; created: [id: string] }>()
 
 const { t, n } = useI18n()
 const tree = useTreeStore()
 const search = useSearchStore()
-const now = useNow()
-/** The open workspace's to-dos that are overdue (run 2.5), for the count beside the overview's entry. */
-const overdue = computed(() => todoSections(tree.pages, now.value).overdue.length)
+const overdue = useOverdueCount()
 
 // The shortcut is written as the person's keyboard has it.
 const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
-
-async function openSearch() {
-  // A drawer closes first: two dialogs do not share the focus.
-  emit('navigate')
-  await nextTick()
-  search.show()
-}
 </script>
 
 <template>
-  <!-- The tree scrolls by itself and takes the room that is left. Where there is too little of it (a phone on its side, a
-       page at 400% zoom, long lists of favourites and shared pages), the tree keeps its minimum and all of this scrolls.
+  <!-- The tree scrolls by itself and takes the room that is left. Where there is too little of it (a low window, a page
+       that is zoomed in, long lists of favourites and shared pages), the tree keeps its minimum and all of this scrolls.
        `relative` keeps the texts for screen readers inside it: they would make the whole window scroll. -->
   <div
     class="relative flex h-full min-h-0 flex-col gap-space-md overflow-y-auto bg-surface-panel py-space-md"
@@ -44,7 +34,7 @@ async function openSearch() {
   >
     <div class="px-space-xs">
       <p class="px-space-md text-label-xs text-on-surface-variant">{{ t('app.name') }}</p>
-      <WorkspaceSwitcher @navigate="emit('navigate')" />
+      <WorkspaceSwitcher />
     </div>
 
     <div class="px-space-xs">
@@ -53,7 +43,7 @@ async function openSearch() {
         class="flex min-h-11 w-full items-center gap-space-sm rounded border border-border-subtle px-space-md text-body-sm text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-50 md:min-h-9"
         data-testid="search-row"
         :disabled="!search.available"
-        @click="openSearch"
+        @click="search.show()"
       >
         <AppIcon name="search" />
         <span class="flex-1 text-start">{{ t('search.link') }}</span>
@@ -63,7 +53,7 @@ async function openSearch() {
       </button>
     </div>
 
-    <FavoritesList :selected-id="selectedId" @navigate="emit('navigate')" />
+    <FavoritesList :selected-id="selectedId" />
 
     <SidebarTree
       :selected-id="selectedId"
@@ -71,13 +61,12 @@ async function openSearch() {
       @created="emit('created', $event)"
     />
 
-    <SharedWithMe :selected-id="selectedId" @navigate="emit('navigate')" />
+    <SharedWithMe :selected-id="selectedId" />
 
     <nav class="px-space-xs" :aria-label="t('tags.navLabel')">
       <RouterLink
         :to="{ name: 'tags' }"
         class="flex min-h-11 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface-variant hover:bg-surface-elevated aria-[current=page]:bg-surface-elevated aria-[current=page]:text-on-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
-        @click="emit('navigate')"
       >
         <AppIcon name="tag" />
         <span class="flex-1">{{ t('tags.link') }}</span>
@@ -88,7 +77,6 @@ async function openSearch() {
       <RouterLink
         :to="{ name: 'todos' }"
         class="flex min-h-11 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface-variant hover:bg-surface-elevated aria-[current=page]:bg-surface-elevated aria-[current=page]:text-on-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
-        @click="emit('navigate')"
       >
         <AppIcon name="todoDone" />
         <span class="flex-1">{{ t('todos.link') }}</span>
@@ -107,7 +95,6 @@ async function openSearch() {
       <RouterLink
         :to="{ name: 'trash' }"
         class="flex min-h-11 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface-variant hover:bg-surface-elevated aria-[current=page]:bg-surface-elevated aria-[current=page]:text-on-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
-        @click="emit('navigate')"
       >
         <AppIcon name="trash" />
         <span class="flex-1">{{ t('trash.link') }}</span>
@@ -122,7 +109,7 @@ async function openSearch() {
     </nav>
 
     <div class="border-t border-border-subtle px-space-xs pt-space-sm">
-      <UserMenu @navigate="emit('navigate')" />
+      <UserMenu />
     </div>
   </div>
 </template>

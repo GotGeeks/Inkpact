@@ -29,7 +29,8 @@ const pages = computed(() =>
     <h2 class="px-space-md pb-space-xs text-label-xs text-on-surface-variant uppercase">
       {{ t('favorites.title') }}
     </h2>
-    <ul class="max-h-40 overflow-y-auto px-space-xs md:max-h-48">
+    <!-- In the phone's menu it is part of the one list that scrolls. -->
+    <ul class="px-space-xs md:max-h-48 md:overflow-y-auto">
       <li v-for="page in pages" :key="page.id">
         <RouterLink
           :to="{ name: 'page', params: { pageId: page.id } }"

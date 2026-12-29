@@ -19,6 +19,9 @@ const suffix = (testInfo: TestInfo) => `${testInfo.project.name}-${Date.now().to
 async function chooseAction(page: Page, row: Locator, action: string) {
   await row.getByRole('button', { name: /^Actions for / }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).click()
+  // On a phone the menu makes way for the Undo notice by itself. Waited for: a menu that is still closing looks open to
+  // `openSidebar`, and what is clicked next is then gone.
+  if (action === 'Move to trash') await expect(page.getByRole('dialog')).toBeHidden()
 }
 
 /** Where the lines for these titles are in the sidebar, top to bottom. */
@@ -486,6 +489,25 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 
+  test('the menu fills the screen, and its close button is where the menu button was', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    const opener = page.getByRole('button', { name: 'Open the page list' })
+    await expect(opener).toBeVisible()
+    const before = await opener.boundingBox()
+
+    await opener.click()
+    const close = page.getByRole('button', { name: 'Close the page list' })
+    // The menu slides in; it is in its place when this holds.
+    await expect.poll(() => close.boundingBox()).toEqual(before)
+    const { width, height } = page.viewportSize()!
+    expect(await page.getByRole('dialog').boundingBox()).toEqual({ x: 0, y: 0, width, height })
+
+    await close.click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+  })
+
   test('every control in the sidebar is large enough to touch', async ({ page }, testInfo) => {
     await page.goto('/')
     await createPageNamed(page, `Touch-${suffix(testInfo)}`)
@@ -528,11 +550,16 @@ test.describe('on a low screen', () => {
   // A workspace of its own: how long its lists are decides what fits.
   test.use({ storageState: SOLO_STATE_FILE })
 
+  /** The sidebar beside the page, or the menu of a narrow window. */
+  const sidebar = (page: Page) =>
+    page.getByTestId('sidebar-content').or(page.getByTestId('mobile-menu'))
   /** The parts of the sidebar that lie over the one above them, from top to bottom. */
   const overlapping = (page: Page) =>
-    page.getByTestId('sidebar-content').evaluate((sidebar) => {
+    sidebar(page).evaluate((sidebar) => {
+      // The phone's menu has the tree in a list that scrolls: what is in there cannot lie over the bar below it.
+      const clips = (part: Element) => getComputedStyle(part).overflowY !== 'visible'
       const parts = [...sidebar.children].flatMap((part) =>
-        part.querySelector('[role="tree"]') ? [...part.children] : [part],
+        part.querySelector('[role="tree"]') && !clips(part) ? [...part.children] : [part],
       )
       return parts
         .filter((part, index) => {
@@ -545,7 +572,7 @@ test.describe('on a low screen', () => {
   const scrolls = (element: Locator) =>
     element.evaluate(({ scrollHeight, clientHeight }) => scrollHeight - clientHeight)
 
-  // The drawer, and the sidebar beside the page.
+  // The menu that fills the window, and the sidebar beside the page.
   for (const width of [740, 1000])
     test(`everything in a sidebar of a window ${width} wide can be reached`, async ({
       page,
@@ -605,11 +632,12 @@ test.describe('on a low screen', () => {
         .click()
       await pressEnds()
 
-      // With room enough only the tree scrolls, and the rest stays where it is.
+      // With room enough only the tree scrolls (in the menu: the one list it is in), and the rest stays where it is.
       await page.setViewportSize({ width, height: 1000 })
       expect(await overlapping(page)).toEqual([])
-      expect(await scrolls(page.getByTestId('sidebar-content'))).toBe(0)
-      expect(await scrolls(page.getByRole('tree'))).toBeGreaterThan(0)
+      expect(await scrolls(sidebar(page))).toBe(0)
+      const list = width < 768 ? page.getByTestId('mobile-menu-list') : page.getByRole('tree')
+      expect(await scrolls(list)).toBeGreaterThan(0)
       await expect(page.getByTestId('user-name')).toBeInViewport({ ratio: 1 })
     })
 })

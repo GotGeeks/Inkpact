@@ -269,15 +269,19 @@ defineExpose({ newPage })
 </script>
 
 <template>
-  <div class="flex min-h-26 flex-1 flex-col gap-space-sm [@media(max-height:32rem)]:min-h-48">
-    <div class="flex items-center justify-between gap-space-sm px-space-sm">
+  <!-- In the sidebar the tree takes the room that is left and scrolls by itself. In the phone's menu it is part of the one
+       list that scrolls, and New page is in the bar below that list. -->
+  <div
+    class="flex flex-col gap-space-xs md:min-h-26 md:flex-1 md:gap-space-sm md:[@media(max-height:32rem)]:min-h-48"
+  >
+    <div class="flex items-center justify-between gap-space-sm px-space-md md:px-space-sm">
       <h2 id="pages-label" class="text-label-xs font-semibold text-on-surface-variant uppercase">
         {{ t('tree.label') }}
       </h2>
       <button
         v-if="tree.canEdit"
         type="button"
-        class="flex min-h-11 items-center gap-space-xs rounded border border-border-subtle px-space-md text-label-md text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:min-h-8"
+        class="hidden min-h-8 items-center gap-space-xs rounded border border-border-subtle px-space-md text-label-md text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:flex"
         @click="newPage(null)"
       >
         <AppIcon name="plus" />
@@ -295,7 +299,7 @@ defineExpose({ newPage })
       role="tree"
       aria-labelledby="pages-label"
       aria-multiselectable="false"
-      class="min-h-0 flex-1 overflow-y-auto px-space-xs"
+      class="px-space-xs md:min-h-0 md:flex-1 md:overflow-y-auto"
       @dragend="clearDrag"
     >
       <TreeRow
