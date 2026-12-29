@@ -79,7 +79,25 @@ function replay(updates: readonly Uint8Array[]): Y.Doc {
     doc.destroy()
     throw new BadUpdateError(bad, firstCause)
   }
+  settle(doc)
   return doc
+}
+
+/**
+ * Places what waits in the document and no longer has to. An edit waits when it refers to one that is not there yet, and Yjs
+ * tries again once the update it noted has come. It notes one place for each person, for all that waits together: when an edit
+ * needs the start of what someone typed, and the end of that waits too, it can note a later place than that edit needs. Then
+ * the edit goes on waiting although all it needs is there, while a replay of the encoded state does place it: the two were not
+ * the same document, so the page could not be compacted, kept as a version or restored.
+ *
+ * One more try is enough: what one try places can never be what another edit of the same try still lacked, as Yjs follows each
+ * edit to what it needs first. This is what Yjs does itself when it tries again.
+ */
+function settle(doc: Y.Doc): void {
+  const waiting = doc.store.pendingStructs
+  if (waiting === null) return
+  doc.store.pendingStructs = null
+  Y.applyUpdateV2(doc, waiting.update)
 }
 
 /**
@@ -233,6 +251,8 @@ function effects([count, ...inputs]: Uint8Array[]): Uint8Array[] {
     updates.forEach((update, index) => {
       added = deleted = false
       Y.applyUpdate(doc, update)
+      // Only something new in the document can end the waiting of something else.
+      if (added) settle(doc)
       const before = pending
       pending = pendingOf(doc)
       work += pending.length

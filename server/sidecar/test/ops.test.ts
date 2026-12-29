@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 import {
   BadUpdateError,
+  EFFECT_NOTHING,
   OP_COMPACT,
   OP_DIFF,
   OP_EFFECTS,
@@ -303,6 +304,141 @@ describe('the one-transaction finding of run 0.5', () => {
 
     expect(base64(fingerprintOf(doc))).toBe(repro.oneTransactionFingerprint)
     expect(repro.oneTransactionFingerprint).not.toBe(repro.fingerprint)
+  })
+})
+
+/**
+ * An edit that waited, and could be placed once what it needs was there. Yjs notes for all that waits together which update to
+ * wait for. When an edit waits for the start of what someone typed, and the end of that waits too, it only notes the part
+ * between them, and does not try again when the start arrives. It took a page of the history's property test to find this.
+ */
+describe('an edit that no longer has to wait', () => {
+  /** What Ann and Ben type in the text of a page. Ben's second edit is inside Ann's first. */
+  function annAndBen() {
+    const page = client(1)
+    page.getText('t').insert(0, 'page')
+    const start = Y.encodeStateAsUpdate(page)
+    const ann = client(10, start)
+    const ben = client(20, start)
+    const [anns, bens] = [recorded(ann), recorded(ben)]
+    ben.getText('t').insert(4, '!')
+    ann.getText('t').insert(0, 'abc')
+    Y.applyUpdate(ben, anns[0]!, 'remote')
+    ben.getText('t').insert(1, 'BEN')
+    ann.getText('t').insert(3, 'def')
+    ann.getText('t').insert(6, 'ghi')
+    return { start, ann: anns, ben: bens }
+  }
+
+  function client(id: number, start?: Uint8Array): Y.Doc {
+    const doc = new Y.Doc()
+    doc.clientID = id
+    if (start !== undefined) Y.applyUpdate(doc, start, 'remote')
+    return doc
+  }
+
+  function recorded(doc: Y.Doc): Uint8Array[] {
+    const updates: Uint8Array[] = []
+    doc.on('update', (update: Uint8Array, origin: unknown) => {
+      if (origin !== 'remote') updates.push(update)
+    })
+    return updates
+  }
+
+  /** The same numbers for the same seed on every machine (mulberry32, as in `scripts/edit-stream.ts`). */
+  function randomOf(seed: number): () => number {
+    let state = seed
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0
+      let t = state
+      t = Math.imul(t ^ (t >>> 15), t | 1)
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
+  const { start, ann, ben } = annAndBen()
+  /** Ann's second edit never comes, so her third goes on waiting. Ben's second needs only her first, which comes last. */
+  const inputs = [ben[0]!, ben[1]!, ann[2]!, start, ann[0]!]
+
+  it('pins the Yjs behaviour that makes this necessary: it goes on waiting', () => {
+    expect(replayed(inputs).getText('t').toString()).toBe('abcpage!')
+    expect(
+      replayed([Y.encodeStateAsUpdate(replayed(inputs))])
+        .getText('t')
+        .toString(),
+    ).toBe('aBENbcpage!')
+  })
+
+  it('is in the state and in both fingerprints of a compaction', () => {
+    const [state, stateVector, replayFingerprint, stateFingerprint] = handle(OP_COMPACT, inputs)
+
+    expect(replayFingerprint).toEqual(stateFingerprint)
+    expect(handle(OP_FINGERPRINT, inputs)[0]).toEqual(stateFingerprint)
+    expect(stateVector).toEqual(Y.encodeStateVector(replayed([state!])))
+    expect(replayed([state!]).getText('t').toString()).toBe('aBENbcpage!')
+  })
+
+  it('goes to a client that has everything but that edit', () => {
+    const browser = replayed(inputs)
+
+    const [update] = handle(OP_DIFF, [Y.encodeStateVector(browser), ...inputs])
+    Y.applyUpdate(browser, update!)
+
+    expect(browser.getText('t').toString()).toBe('aBENbcpage!')
+  })
+
+  it('leaves what still waits waiting, until the missing edit comes', () => {
+    const [state] = handle(OP_COMPACT, inputs)
+
+    expect(replayed([state!]).store.pendingStructs).not.toBeNull()
+    expect(replayed([state!, ann[1]!]).getText('t').toString()).toBe('aBENbcdefghipage!')
+  })
+
+  it('is no news when it is sent again', () => {
+    const [each, waiting] = handle(OP_EFFECTS, [Buffer.from('0'), ...inputs, ben[1]!])
+
+    expect([...each!].at(-1)).toBe(EFFECT_NOTHING)
+    expect(text(waiting)).toBe('01')
+  })
+
+  it('makes the order no matter: any order, with any edits missing, compacts to one that reads back', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const random = randomOf(seed)
+      const people = [0, 1, 2].map((i) => client(100 + i, start))
+      const outboxes = people.map(recorded)
+      const all: Uint8Array[] = [start]
+      for (let step = 0; step < 24; step++) {
+        const at = Math.floor(random() * people.length)
+        const typing = people[at]!.getText('t')
+        const where = Math.floor(random() * (typing.length + 1))
+        if (random() < 0.25 && typing.length - where > 2) typing.delete(where, 2)
+        else typing.insert(where, 'abcdef'.slice(0, 1 + Math.floor(random() * 5)))
+        for (const update of outboxes[at]!.splice(0)) {
+          all.push(update)
+          for (const other of people)
+            if (other !== people[at] && random() < 0.6) Y.applyUpdate(other, update, 'remote')
+        }
+      }
+      const kept = all.filter(() => random() < 0.85)
+      const shuffled = (items: Uint8Array[]) =>
+        items
+          .map((item) => ({ item, key: random() }))
+          .sort((a, b) => a.key - b.key)
+          .map(({ item }) => item)
+
+      const [state, , replayFingerprint, stateFingerprint] = handle(OP_COMPACT, shuffled(kept))
+      expect(replayFingerprint, `seed ${seed}`).toEqual(stateFingerprint)
+      expect(handle(OP_FINGERPRINT, shuffled(kept))[0], `seed ${seed}`).toEqual(stateFingerprint)
+      // Compacted in the middle, as a page is, it ends the same.
+      const [first] = handle(OP_COMPACT, kept.slice(0, 10))
+      expect(handle(OP_FINGERPRINT, [first!, ...kept.slice(10)])[0], `seed ${seed}`).toEqual(
+        stateFingerprint,
+      )
+      expect(handle(OP_FINGERPRINT, [state!, ...shuffled(all)])[0], `seed ${seed}`).toEqual(
+        handle(OP_FINGERPRINT, all)[0],
+      )
+    }
   })
 })
 

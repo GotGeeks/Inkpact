@@ -76,6 +76,26 @@ public class HistoryRestorePropertyTests(PostgresFixture postgres, ITestOutputHe
         _outcomes.GetValueOrDefault("capture Captured").ShouldBeGreaterThan(Runs / 2);
     }
 
+    /// <summary>
+    /// A schedule the property above once found: an edit went on waiting for another after that one had come, so the page's state
+    /// was not its replay, and the page could not be restored or compacted. The sidecar's own test
+    /// (<c>an edit that no longer has to wait</c>) has the four updates that matter; this is the page they came from.
+    /// </summary>
+    [Fact]
+    public async Task A_page_with_an_edit_that_no_longer_has_to_wait_is_restored()
+    {
+        int[] numbers =
+        [
+            3023, 8398, 7875, 7270, 1843, 8723, 4334, 4445, 8337, 4309, 8682, 2969, 7731, 5656, 5484, 6822, 4282,
+            7045, 7648, 6200, 1654, 9085, 2748, 7840, 1032, 5770, 8714, 4218, 6872, 9057, 4062, 1325, 2570, 7676,
+            9761, 5401, 717, 2579, 4066, 5998, 8105, 7063, 6965, 3353, 1240, 5282, 2139, 6242, 8952, 9179, 4750,
+        ];
+
+        await RunScheduleAsync(numbers);
+
+        _outcomes.GetValueOrDefault("restore").ShouldBe(4);
+    }
+
     /// <summary>Schedules as numbers, three to a step: the kind, and two arguments. Shrinks by dropping whole steps.</summary>
     private static Arbitrary<int[]> Schedules()
     {
