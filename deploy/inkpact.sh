@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Inkpact from this checkout and runs it against a PostgreSQL server you already run. Settings: deploy/.env (copy
-# deploy/external-db.env.example). See docs/self-hosting.md, "With a PostgreSQL you already run".
+# deploy/external-db.env.example). See docs/guides/own-postgresql.md.
 #
 #   deploy/inkpact.sh init         make the data folder, and the database user and database when PG_CONTAINER is set
 #   deploy/inkpact.sh build        build the image from this checkout, without starting it

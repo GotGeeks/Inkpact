@@ -13,12 +13,13 @@ import { OIDC_CLIENT } from './e2e/oidcProvider'
  * :5036 can keep running. Needs Postgres:
  *   docker compose -f deploy/docker-compose.dev.yml up -d --wait
  */
-const port = 5090
+// E2E_PORT moves all four, so that the screenshots (playwright.screenshots.config.ts) can be taken next to a run.
+const port = Number(process.env.E2E_PORT ?? 5090)
 /** The identity provider people sign in through in oidc.spec.ts, next to the server. */
-const providerPort = 5091
+const providerPort = port + 1
 /** The mail server of mail.spec.ts, and where the specs read what it got. */
-const mailPort = 5092
-const mailboxPort = 5093
+const mailPort = port + 2
+const mailboxPort = port + 3
 // E2E_BASE_URL points the suite at a server that is already running, such as the container image (CI starts it
 // with the setup code from e2e/credentials.ts). Nothing is built or started then.
 const externalURL = process.env.E2E_BASE_URL

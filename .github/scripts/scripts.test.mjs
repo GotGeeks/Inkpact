@@ -448,6 +448,9 @@ function changedAreas(change) {
 test('changed areas: each kind of file runs the jobs that test it, and no more', () => {
   const only = (file) => changedAreas(({ write }) => write(file, 'x\n'));
   assert.equal(only('docs/other.md'), 'server=false web=false e2e=false');
+  assert.equal(only('docs/guides/install.md'), 'server=false web=false e2e=false');
+  assert.equal(only('site/build.mjs'), 'server=false web=false e2e=false');
+  assert.equal(only('web/screenshots/steps.ts'), 'server=false web=true e2e=false');
   assert.equal(only('web/src/other.ts'), 'server=false web=true e2e=true');
   assert.equal(only('server/src/A.cs'), 'server=true web=false e2e=true');
   assert.equal(only('pnpm-lock.yaml'), 'server=true web=true e2e=true');

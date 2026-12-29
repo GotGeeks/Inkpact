@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: The guides
+    url: https://github.com/GotGeeks/Inkpact/blob/main/docs/README.md
+    about: How to use Inkpact and run it yourself, with a page on what to do when something does not work.
   - name: Security vulnerability
-    url: https://github.com/joszz/Inkpact/security/advisories/new
+    url: https://github.com/GotGeeks/Inkpact/security/advisories/new
     about: Report security problems privately, not in a public issue.

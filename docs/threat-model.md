@@ -112,8 +112,8 @@ What Inkpact does not protect against. Some of it cannot be solved in an app tha
 **On the server**
 
 - **Whoever runs the server can read everything.** So can anyone with access to the database, the `/data` folder or a backup. Inkpact encrypts none of them: use an encrypted disk, and encrypt your backups.
-- **What you delete for good is still in the dumps from before that.** The daily ones are gone after a week. The newest seven that you made yourself stay however old they are, and those the app makes before a migration stay until you delete them. [The guide](self-hosting.md#what-you-delete-for-good-is-in-the-dumps-a-little-longer) says more.
-- **A dump from before the migration `HashSessionKeys` can still open a session** that was open then and has not ended since, for whoever also has `/data/keys`. The dump made just before that migration is one of them. [The guide](self-hosting.md#backup-and-restore) says what to do with it.
+- **What you delete for good is still in the dumps from before that.** The daily ones are gone after a week. The newest seven that you made yourself stay however old they are, and those the app makes before a migration stay until you delete them. [The guide](guides/backup.md#good-to-know) says more.
+- **A dump from before the migration `HashSessionKeys` can still open a session** that was open then and has not ended since, for whoever also has `/data/keys`. The dump made just before that migration is one of them. [The guide](guides/backup.md#good-to-know) says what to do with it.
 - **A PostgreSQL of your own can be open to your network,** as on Unraid when the app reaches it at the server's address. Then its password is all that protects the notes: take a long one, or put both on a network of their own.
 - **There is no protection against a flood of requests.** If you expect one, put something in front that can handle it.
 - **Someone with an account can fill the disk.** You can limit their files (`Storage__QuotaPerPerson`, off by default), but not text and versions.

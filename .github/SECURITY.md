@@ -10,7 +10,7 @@ Include what you found, how to reproduce it, and the version or commit you teste
 
 Inkpact has no stable release yet. Until 1.0, only the latest release and the latest commit on `main` (the `edge` image) are supported: a fix comes in a new release, not in an older one.
 
-Every published image is signed and carries its SBOM and build provenance; "Verifying the image" in `docs/self-hosting.md` says how to check them.
+Every published image is signed and carries its SBOM and build provenance; [Check where an image comes from](../docs/guides/updating.md#check-where-an-image-comes-from) says how.
 
 ## Scope
 

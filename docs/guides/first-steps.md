@@ -1,0 +1,43 @@
+# First steps
+
+From an empty Inkpact to your first notes, on your computer and on your phone.
+
+![A page in Inkpact, with the page list on the left, tags under the title, a photo and a table](../screenshots/desktop-page.webp)
+
+## Make a page
+
+Everything in Inkpact is a **page**. Choose **New page** in the sidebar, type a title and press Enter. Then click below the title and write. On a phone, the button at the top left opens the list of pages, and the **+** at the bottom of it makes a new one.
+
+A page can hold other pages. That is how you make a notebook: a page called "House", with the pages "Kitchen" and "Boiler" in it. Choose **Add subpage** in the menu (**⋯**) of a page in the sidebar.
+
+You never have to save. The label at the top right says whether your text has reached the server.
+
+## Add more than text
+
+Type `/` on an empty line. A menu opens with everything you can add: headings, checklists, tables, pictures, files and links to other pages.
+
+![The menu that opens after typing a slash, with text, headings and lists](../screenshots/desktop-slash-menu.webp)
+
+[Writing a page](editor.md) shows the rest, such as moving a paragraph and using Markdown.
+
+## Find it again
+
+- Press **Ctrl+K** (**⌘K** on a Mac), or tap the magnifying glass on a phone, and type a word. See [Search and shortcuts](search.md).
+- Choose the star at the top of a page to keep it under **Favorites**.
+- Add tags under the title. **Tags** in the sidebar lists them.
+
+## Bring your notes from Joplin
+
+Inkpact reads an export of Joplin with its notebooks, tags, to-dos, pictures and files. See [Moving from Joplin](joplin.md).
+
+## Put it on your phone
+
+Open the address of your server in the phone's browser, sign in, and add Inkpact to the home screen. It then opens like an app, and pages you opened before can be read and changed without a connection. This needs HTTPS. See [On your phone and offline](offline.md).
+
+## Let someone in
+
+Go to **Settings → Workspace → Invite someone** and make a link for them. They get an account of their own, and see this workspace next to a private one. To share only a single page, use **Share** at the top of it. See [Working together](sharing.md).
+
+## Choose the language and colours
+
+Go to **Settings → Display**. Settings are in the account menu: your name, at the bottom of the sidebar. Inkpact speaks English and Dutch, and follows the light or dark theme of your device until you choose one.

@@ -39,7 +39,7 @@
     Before the first start, two things, once:
     1. A PostgreSQL 18 server with a user and a database for Inkpact. With the official PostgreSQL container, in its console (psql -U postgres): CREATE ROLE inkpact LOGIN PASSWORD 'a long password'; CREATE DATABASE inkpact OWNER inkpact;
     2. The data folder, writable by the user Inkpact runs as, in the Unraid terminal: mkdir -p /mnt/user/appdata/inkpact &amp;&amp; chown -R 1654:1654 /mnt/user/appdata/inkpact
-    The full guide: https://github.com/GotGeeks/Inkpact/blob/main/docs/self-hosting.md#unraid
+    The full guide: https://github.com/GotGeeks/Inkpact/blob/main/docs/guides/unraid.md
   </Requires>
 
   <!-- ── Ports and folders ─────────────────────────────────────────────────── -->
@@ -130,7 +130,7 @@
     Target="Oidc__Authority"
     Default=""
     Mode=""
-    Description="To sign in with your own Authentik, Authelia or Keycloak: its address, such as https://auth.example.org/application/o/inkpact/. Fill in the client ID and secret too; all three empty means off. The redirect address to give the provider is https://your-inkpact-address/api/auth/oidc/callback. The guide: https://github.com/GotGeeks/Inkpact/blob/main/docs/self-hosting.md#signing-in-with-authentik-authelia-or-keycloak"
+    Description="To sign in with your own Authentik, Authelia or Keycloak: its address, such as https://auth.example.org/application/o/inkpact/. Fill in the client ID and secret too; all three empty means off. The redirect address to give the provider is https://your-inkpact-address/api/auth/oidc/callback. The guide: https://github.com/GotGeeks/Inkpact/blob/main/docs/guides/single-sign-on.md"
     Type="Variable"
     Display="advanced"
     Required="false"
@@ -185,7 +185,7 @@
     Target="App__PublicUrl"
     Default=""
     Mode=""
-    Description="The address people open Inkpact at, such as https://notes.example.org: the links in a mail lead there. Only for mail, together with the mail server and the sender below; all three empty means that no mail is sent. The guide: https://github.com/GotGeeks/Inkpact/blob/main/docs/self-hosting.md#mail"
+    Description="The address people open Inkpact at, such as https://notes.example.org: the links in a mail lead there. Only for mail, together with the mail server and the sender below; all three empty means that no mail is sent. The guide: https://github.com/GotGeeks/Inkpact/blob/main/docs/guides/mail.md"
     Type="Variable"
     Display="advanced"
     Required="false"

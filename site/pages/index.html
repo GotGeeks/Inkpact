@@ -1,0 +1,90 @@
+<!--
+title: Inkpact: your notes, on your own server
+description: A self-hosted notes app where you write together in real time, on your computer and your phone, also offline. Free software, with an import from Joplin.
+-->
+<div class="wide hero">
+<div class="hero-text">
+<h1>Your notes, on your own server</h1>
+<p class="lead">Inkpact is a notes app that you run yourself. Write together in real time, on your computer and your phone, with or without a connection.</p>
+<div class="actions">
+<a class="button button-main" href="guides/install.html">Install Inkpact</a>
+<a class="button" href="features.html">See what it does</a>
+</div>
+<p class="hero-note">Free software, with everything in it for everyone. No paid version, no account with anyone else.</p>
+</div>
+<div class="hero-shots">
+{{hero desktop-page | A page about a trip, with tags, a photo and a table, and the page list beside it}}
+{{hero phone-page | The same page on a phone}}
+</div>
+</div>
+
+<section class="band band-tint">
+<div class="wide">
+<div class="band-head">
+<h2>All your notes in one place</h2>
+<p>For the shopping list and the trip to Norway, for the manual of the boiler and the plan for the kitchen.</p>
+</div>
+<ul class="cards">
+<li class="card">{{icon page}}<strong>Pages in pages</strong><span>Notebooks as deep as you like, with icons, favorites, tags and links between pages.</span></li>
+<li class="card">{{icon user}}<strong>Write together</strong><span>See each other type. Share a workspace, one page, or a link for someone without an account.</span></li>
+<li class="card">{{icon bell}}<strong>To-dos that remind you</strong><span>Give any page a due date, and get a notification or a mail on time.</span></li>
+<li class="card">{{icon search}}<strong>Find it in a second</strong><span>Titles, tags and every word in your pages, from half a word and without a mouse.</span></li>
+<li class="card">{{icon history}}<strong>Go back</strong><span>Every page keeps its earlier versions, with what changed and who did it.</span></li>
+<li class="card">{{icon file}}<strong>Yours to take along</strong><span>One click gives you everything as Markdown files that you can read without Inkpact.</span></li>
+</ul>
+<p class="more"><a href="features.html">More about what it does</a></p>
+</div>
+</section>
+
+<section class="band">
+<div class="wide start">
+<div>
+<div class="band-head">
+<h2>Running in ten minutes</h2>
+<p>All you need is a computer with Docker that stays on.</p>
+</div>
+<ol>
+<li>Get the two files, and let it make up the passwords.</li>
+<li>Start it.</li>
+<li>Open <code>http://localhost:8080</code>, or the address of your server, and create your account with the setup code.</li>
+</ol>
+<p class="more"><a href="guides/install.html">The guide, step by step</a>, or the one for <a href="guides/unraid.html">Unraid</a></p>
+</div>
+{{code bash}}
+mkdir inkpact && cd inkpact
+curl -fLO {{repository-raw}}/deploy/docker-compose.yml
+curl -fL {{repository-raw}}/deploy/.env.example -o .env
+
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
+sed -i "s|^AUTH_SETUP_CODE=.*|AUTH_SETUP_CODE=$(openssl rand -hex 8)|" .env
+
+docker compose up -d
+grep AUTH_SETUP_CODE= .env   # the setup code
+{{/code}}
+</div>
+</section>
+
+<section class="band band-tint">
+<div class="wide">
+<div class="band-head">
+<h2>Coming from Joplin?</h2>
+<p>Inkpact reads its export with notebooks, pictures, files, tags, to-dos and links. Use both for as long as you like, and import again: nothing comes in twice, and what you changed here stays.</p>
+</div>
+{{shot desktop-import-report | The report of an import, with the number of notebooks, notes, to-dos, tags, images and files}}
+<p class="more"><a href="guides/joplin.html">How to move from Joplin</a></p>
+</div>
+</section>
+
+<section class="band">
+<div class="wide">
+<div class="band-head">
+<h2>Good to know before you start</h2>
+<p>Inkpact is young. Its maker uses it every day, but it is at 0.x: read what is new before you update, and make backups.</p>
+</div>
+<ul class="cards">
+<li class="card"><strong>Who can read along</strong><span>Whoever runs the server can: there is no end-to-end encryption. <a href="{{repository}}/blob/main/docs/threat-model.md">The threat model</a> says what is protected and what is not.</span></li>
+<li class="card"><strong>Phones</strong><span>It runs in the browser and installs from there as an app. It is not in the app stores.</span></li>
+<li class="card"><strong>Languages</strong><span>English and Dutch.</span></li>
+</ul>
+</div>
+</section>
