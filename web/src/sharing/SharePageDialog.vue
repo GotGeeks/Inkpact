@@ -2,7 +2,6 @@
 import {
   DialogContent,
   DialogDescription,
-  DialogOverlay,
   DialogPortal,
   DialogRoot,
   DialogTitle,
@@ -18,6 +17,7 @@ import { useI18n } from 'vue-i18n'
 import { api, ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
+import DialogBackdrop from '../components/DialogBackdrop.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
@@ -225,7 +225,7 @@ const menuItem =
 <template>
   <DialogRoot :open="pageId !== null" @update:open="(open: boolean) => !open && emit('close')">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/70" />
+      <DialogBackdrop />
       <DialogContent
         class="fixed start-1/2 top-1/2 z-50 flex max-h-[85dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md overflow-y-auto rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
         data-testid="share-dialog"

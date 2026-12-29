@@ -9,6 +9,7 @@ import {
   openUserMenu,
   pageIdOf,
   rowFor,
+  trashFromMenu,
 } from './helpers'
 
 // Every project runs these at the same moment in the same workspace, so each test works with pages of its own, found
@@ -19,9 +20,6 @@ const suffix = (testInfo: TestInfo) => `${testInfo.project.name}-${Date.now().to
 async function chooseAction(page: Page, row: Locator, action: string) {
   await row.getByRole('button', { name: /^Actions for / }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).click()
-  // On a phone the menu makes way for the Undo notice by itself. Waited for: a menu that is still closing looks open to
-  // `openSidebar`, and what is clicked next is then gone.
-  if (action === 'Move to trash') await expect(page.getByRole('dialog')).toBeHidden()
 }
 
 /** Where the lines for these titles are in the sidebar, top to bottom. */
@@ -32,7 +30,7 @@ async function positionsOf(page: Page, titles: string[]) {
   return titles.map((title) => lines.findIndex((line) => line.includes(title)))
 }
 
-/** Opens the trash page from the sidebar (on a phone the drawer closes after a page is trashed). */
+/** Opens the trash page from the sidebar (on a phone it may still be open). */
 async function openTrash(page: Page) {
   await openSidebar(page)
   await page.getByRole('link', { name: /Trash/ }).click()
@@ -262,6 +260,13 @@ test.describe('with the keyboard', () => {
 
     await row.focus()
     await page.keyboard.press('Delete')
+    const question = page.getByRole('dialog', { name: `Move “Doomed-${id}” to the trash?` })
+    await question.getByRole('button', { name: 'Cancel' }).click()
+    await expect(question).toBeHidden()
+    await expect(row).toBeFocused()
+
+    await page.keyboard.press('Delete')
+    await question.getByRole('button', { name: 'Move to trash' }).click()
 
     await expect(rowFor(page, `Doomed-${id}`)).toHaveCount(0)
     await expect(notice(page, `“Doomed-${id}” was moved to the trash.`)).toBeVisible()
@@ -354,7 +359,7 @@ test.describe('the trash', () => {
     await page.goto('/')
     const row = await createPageNamed(page, `Trashed-${id}`)
 
-    await chooseAction(page, row, 'Move to trash')
+    await trashFromMenu(page, row)
     await expect(rowFor(page, `Trashed-${id}`)).toHaveCount(0)
     await expect(notice(page, `“Trashed-${id}” was moved to the trash.`)).toBeVisible()
 
@@ -376,7 +381,7 @@ test.describe('the trash', () => {
     await page.goto('/')
     const row = await createPageNamed(page, `Undone-${id}`)
 
-    await chooseAction(page, row, 'Move to trash')
+    await trashFromMenu(page, row)
     await page.getByRole('button', { name: 'Undo', exact: true }).click()
 
     await expect(notice(page, `“Undone-${id}” was restored.`)).toBeVisible()
@@ -395,7 +400,7 @@ test.describe('the trash', () => {
     await page.keyboard.press('Enter')
     await expect(rowFor(page, `Inside-${id}`)).toBeVisible()
 
-    await chooseAction(page, rowFor(page, `Folder-${id}`), 'Move to trash')
+    await trashFromMenu(page, rowFor(page, `Folder-${id}`))
     await expect(notice(page, `“Folder-${id}” was moved to the trash.`)).toBeVisible()
     await openSidebar(page)
     await expect(rowFor(page, `Folder-${id}`)).toHaveCount(0)
@@ -423,11 +428,11 @@ test.describe('the trash', () => {
     await chooseAction(page, parent, 'Add subpage')
     await page.getByRole('textbox', { name: 'Page title' }).fill(`Kid-${id}`)
     await page.keyboard.press('Enter')
-    await chooseAction(page, rowFor(page, `Kid-${id}`), 'Move to trash')
+    await trashFromMenu(page, rowFor(page, `Kid-${id}`))
     await expect(notice(page, `“Kid-${id}” was moved to the trash.`)).toBeVisible()
     await openSidebar(page)
     await expect(rowFor(page, `Kid-${id}`)).toHaveCount(0)
-    await chooseAction(page, rowFor(page, `Home-${id}`), 'Move to trash')
+    await trashFromMenu(page, rowFor(page, `Home-${id}`))
     await expect(notice(page, `“Home-${id}” was moved to the trash.`)).toBeVisible()
 
     // Only the top of what was trashed is listed; the child is under it.
@@ -448,7 +453,7 @@ test.describe('the trash', () => {
     await page.goto('/')
     const row = await createPageNamed(page, `Opened-${id}`)
     const pageId = await pageIdOf(row)
-    await chooseAction(page, row, 'Move to trash')
+    await trashFromMenu(page, row)
     await expect(notice(page, `“Opened-${id}” was moved to the trash.`)).toBeVisible()
 
     await page.goto(`/p/${pageId}`)
@@ -463,6 +468,23 @@ test.describe('the trash', () => {
 
 test.describe('on a phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'The drawer exists only on a narrow screen')
+
+  test('the menu stays open when a page is trashed from it, and Undo works in it', async ({
+    page,
+  }, testInfo) => {
+    const title = `Stays-${suffix(testInfo)}`
+    await page.goto('/')
+    const row = await createPageNamed(page, title)
+
+    await trashFromMenu(page, row)
+
+    const menu = page.getByRole('dialog').filter({ has: page.getByTestId('mobile-menu') })
+    await expect(menu).toBeVisible()
+    await expect(rowFor(page, title)).toHaveCount(0)
+    await menu.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(rowFor(page, title)).toBeVisible()
+    await expect(menu).toBeVisible()
+  })
 
   test('the pages are in a drawer behind a button, which closes when a page is chosen', async ({
     page,

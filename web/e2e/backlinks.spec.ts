@@ -1,18 +1,12 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, openSidebar, rowFor } from './helpers'
+import { closeDrawer, openSidebar, rowFor, trashFromMenu } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateLinkedJex } from './jex'
 
 const editorBody = (page: Page) => page.getByTestId('editor').locator('.ProseMirror')
 
 const unique = (project: string) => `${project}-${Date.now().toString(36)}`
-
-/** Picks an action from the menu of a row. */
-async function chooseAction(page: Page, row: Locator, action: string) {
-  await row.getByRole('button', { name: /^Actions for / }).click()
-  await page.getByRole('menuitem', { name: action, exact: true }).click()
-}
 
 /**
  * Reads the page again until the list of pages that link to it says `expected`: the server indexes a link when the page
@@ -55,9 +49,8 @@ test('the pages that link to a page are listed under it, and a link to a page in
 
   // The page it links to goes to the trash: the link stays, struck through, and the page no longer lists it as a backlink.
   await openSidebar(page)
-  await chooseAction(page, rowFor(page, jex.titles.first), 'Move to trash')
-  // On a phone the drawer makes way for the Undo notice by itself; the spec waits for that rather than closing it.
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await trashFromMenu(page, rowFor(page, jex.titles.first))
+  await closeDrawer(page)
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   const broken = editorBody(page).locator('[data-broken-link="trash"]')
   await expect(broken).toContainText('Back to the start')

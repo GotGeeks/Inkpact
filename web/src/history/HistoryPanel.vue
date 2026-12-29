@@ -3,7 +3,6 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
-  DialogOverlay,
   DialogPortal,
   DialogRoot,
   DialogTitle,
@@ -13,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppNotice from '../components/AppNotice.vue'
+import DialogBackdrop from '../components/DialogBackdrop.vue'
 import { useMediaQuery } from '../composables/useMediaQuery'
 import { useTreeStore } from '../stores/tree'
 import type { ActivityPlace, ActivitySummary, RestoreAnswer, VersionSummary } from './types'
@@ -393,7 +393,7 @@ const row =
 <template>
   <DialogRoot :open="true" @update:open="(open: boolean) => !open && emit('close')">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/70" />
+      <DialogBackdrop />
       <DialogContent
         data-testid="history-panel"
         class="fixed inset-0 z-50 flex flex-col bg-surface-panel text-on-surface md:start-auto md:w-full md:max-w-4xl md:border-s md:border-border-subtle md:shadow-lg"

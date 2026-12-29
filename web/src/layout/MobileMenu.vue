@@ -25,6 +25,9 @@ const tree = useTreeStore()
 const search = useSearchStore()
 const overdue = useOverdueCount()
 const pages = useTemplateRef('pages')
+/** Where the notices are shown while the menu is open: just above the bar. */
+const notices = useTemplateRef<HTMLElement>('notices')
+defineExpose({ notices })
 
 async function openSearch() {
   // The menu closes first: two dialogs do not share the focus.
@@ -85,6 +88,8 @@ const badge =
       />
       <SharedWithMe :selected-id="selectedId" @navigate="emit('navigate')" />
     </div>
+
+    <div ref="notices" class="relative" data-testid="menu-notices" />
 
     <nav
       class="flex shrink-0 items-center border-t border-border-subtle p-space-xs"

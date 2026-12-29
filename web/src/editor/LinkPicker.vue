@@ -2,7 +2,6 @@
 import {
   DialogContent,
   DialogDescription,
-  DialogOverlay,
   DialogPortal,
   DialogRoot,
   DialogTitle,
@@ -14,6 +13,7 @@ import {
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import DialogBackdrop from '../components/DialogBackdrop.vue'
 import PageIcon from '../components/PageIcon.vue'
 import { useTreeStore } from '../stores/tree'
 import { isAllowedLink, normalizeLinkHref, pageHref } from './links'
@@ -160,7 +160,7 @@ function keepFocusForEditor(event: Event) {
 <template>
   <DialogRoot :open="open" @update:open="update">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/70" />
+      <DialogBackdrop />
       <DialogContent
         class="fixed inset-0 z-50 flex flex-col bg-surface-panel text-on-surface outline-none md:inset-auto md:start-1/2 md:top-[10dvh] md:max-h-[70dvh] md:w-[min(32rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-subtle md:shadow-lg"
         data-testid="link-picker"

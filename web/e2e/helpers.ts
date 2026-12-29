@@ -135,6 +135,15 @@ export async function createPageNamed(page: Page, title: string): Promise<Locato
   return row
 }
 
+/** Picks "Move to trash" in the menu of a row and says yes. The menu of a phone stays open, with the notice in it. */
+export async function trashFromMenu(page: Page, row: Locator) {
+  await row.getByRole('button', { name: /^Actions for / }).click()
+  await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).click()
+  const question = page.getByTestId('trash-page-dialog')
+  await question.getByRole('button', { name: 'Move to trash', exact: true }).click()
+  await expect(question).toBeHidden()
+}
+
 /** The id of a page in the sidebar, for talking to it later without relying on its title. */
 export async function pageIdOf(row: Locator): Promise<string> {
   return (await row.getAttribute('data-page-id'))!

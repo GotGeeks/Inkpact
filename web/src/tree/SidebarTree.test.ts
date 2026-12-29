@@ -359,12 +359,72 @@ describe('SidebarTree: creating', () => {
   })
 })
 
+/** The question before a page goes to the trash, and its answer. */
+const question = () => document.body.querySelector('[data-testid="trash-page-dialog"]')
+async function answer(text: 'Move to trash' | 'Cancel') {
+  const button = [...question()!.querySelectorAll('button')].find(
+    (el) => el.textContent?.trim() === text,
+  )!
+  button.click()
+  await flushPromises()
+}
+
 describe('SidebarTree: trashing', () => {
+  it('asks first, and leaves the page where it is when the answer is no', async () => {
+    const { key, server } = await mountTree()
+
+    await key('B', 'Delete')
+
+    expect(question()!.textContent).toContain('Move “B” to the trash?')
+    expect(question()!.textContent).toContain('You can restore it from the trash.')
+    expect(server.writes()).toEqual([])
+
+    await answer('Cancel')
+
+    expect(question()).toBeNull()
+    expect(server.writes()).toEqual([])
+    expect(document.activeElement?.getAttribute('data-page-id')).toBe('B')
+  })
+
+  it.each([
+    ['A1', 'The page inside it goes along.'],
+    ['A', 'The 3 pages inside it go along.'],
+  ])('says how many pages go along with %s', async (id, text) => {
+    const { key } = await mountTree({ open: ['A'] })
+
+    await key(id, 'Delete')
+
+    expect(question()!.textContent).toContain(text)
+  })
+
+  it('passes over what goes along when it puts the focus on the next row', async () => {
+    const { key, server } = await mountTree({ open: ['A'] })
+    await key('A', 'Delete')
+    server.setPages(outline(['B', 'C']))
+
+    await answer('Move to trash')
+
+    expect(document.activeElement?.getAttribute('data-page-id')).toBe('B')
+  })
+
+  it('takes the question away when someone else trashed the page', async () => {
+    const { key, server, tree } = await mountTree()
+    await key('B', 'Delete')
+
+    server.setPages(outline(['A', 'C']))
+    await tree.load()
+    await flushPromises()
+
+    expect(question()).toBeNull()
+    expect(server.writes()).toEqual([])
+  })
+
   it('moves the page to the trash with Delete and puts the focus on the next row', async () => {
     const { key, server, notices } = await mountTree()
     server.setPages(outline(['A', 'C']))
 
     await key('B', 'Delete')
+    await answer('Move to trash')
 
     expect(server.writes()).toEqual([
       { method: 'POST', path: '/api/pages/B/trash', body: { expectedVersion: 1 } },
@@ -378,6 +438,7 @@ describe('SidebarTree: trashing', () => {
     server.setPages(outline(['A', 'B']))
 
     await key('C', 'Delete')
+    await answer('Move to trash')
 
     expect(document.activeElement?.getAttribute('data-page-id')).toBe('B')
   })
@@ -387,7 +448,9 @@ describe('SidebarTree: trashing', () => {
     server.failNext(409, 'page_in_trash')
 
     await key('B', 'Delete')
+    await answer('Move to trash')
 
+    expect(question()).toBeNull()
     expect(notices.notices).toMatchObject([{ type: 'error', code: 'page_in_trash' }])
   })
 })
@@ -689,6 +752,8 @@ describe('SidebarTree: the menu of a row', () => {
 
     item('Move to trash').click()
     await flushPromises()
+    expect(server.writes()).toEqual([])
+    await answer('Move to trash')
 
     expect(server.writes()).toEqual([
       { method: 'POST', path: '/api/pages/B/trash', body: { expectedVersion: 1 } },
@@ -752,8 +817,9 @@ describe('SidebarTree: with a share (run 2.3)', () => {
     const { key, server } = await mountTree({ ...shared, open: ['A'] })
 
     await key('A', 'Delete')
-    expect(server.writes()).toEqual([])
+    expect(question()).toBeNull()
     await key('A2', 'Delete')
+    await answer('Move to trash')
 
     expect(server.writes().map((w) => w.path)).toEqual(['/api/pages/A2/trash'])
   })

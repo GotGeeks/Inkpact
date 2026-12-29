@@ -2,7 +2,6 @@
 import {
   DialogContent,
   DialogDescription,
-  DialogOverlay,
   DialogPortal,
   DialogRoot,
   DialogTitle,
@@ -22,6 +21,7 @@ import { isNavigationFailure, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
+import DialogBackdrop from '../components/DialogBackdrop.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
@@ -192,7 +192,7 @@ const item =
 
   <DialogRoot v-model:open="creating">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/70" />
+      <DialogBackdrop />
       <DialogContent
         class="fixed start-1/2 top-1/2 z-50 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
         data-testid="workspace-new-dialog"

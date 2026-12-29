@@ -436,41 +436,48 @@ describe('AppShell on a narrow screen', () => {
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   })
 
-  it('closes the drawer when a page is trashed, so that the Undo notice can be reached', async () => {
+  it('stays open when a page is trashed, and shows the notice with Undo inside it', async () => {
     screen(false)
-    await shell()
+    const { server } = await shell()
+    const notices = useNotificationsStore()
+    const noticed = () => [...document.body.querySelectorAll('[data-notice-id]')]
     await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
     await flushPromises()
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull()
 
-    useNotificationsStore().post({ type: 'trashed', pageId: 'Work', title: 'Work' })
+    notices.post({ type: 'trashed', pageId: 'Work', title: 'Work' })
     await flushPromises()
 
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(menu()).not.toBeNull()
+    expect(noticed()).toHaveLength(1)
+    // Outside the dialog it could not be pressed, and a screen reader would not find it.
+    expect(menu()!.contains(noticed()[0]!)).toBe(true)
+    const undo = [...menu()!.querySelectorAll('button')].find(
+      (el) => el.textContent?.trim() === 'Undo',
+    )!
+    undo.click()
+    await flushPromises()
+    expect(server.writes()).toEqual([{ method: 'POST', path: '/api/pages/Work/restore', body: {} }])
+    expect(menu()).not.toBeNull()
   })
 
-  it('stays open when an older notice of a trashed page goes away', async () => {
+  it('keeps the notices when it closes, and takes over those that were there when it opens', async () => {
     screen(false)
     await shell()
-    const notices = useNotificationsStore()
-    notices.post({ type: 'trashed', pageId: 'Notes', title: 'Notes' })
-    notices.post({ type: 'trashed', pageId: 'Work', title: 'Work' })
-    notices.post({ type: 'error', code: 'server_error' })
+    // The shell is not in the document here; the menu is.
+    const inShell = () => wrapper!.element.querySelectorAll('[data-notice-id]').length
+    const inMenu = () => menu()?.querySelectorAll('[data-notice-id]').length
+    useNotificationsStore().post({ type: 'trashed', pageId: 'Work', title: 'Work' })
     await flushPromises()
+    expect(inShell()).toBe(1)
+
     await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
     await flushPromises()
+    expect([inShell(), inMenu()]).toEqual([0, 1])
 
-    // The oldest first, as they time out; and the newest, which leaves one of a trashed page as the last.
-    for (const { id } of [notices.notices[0]!, notices.notices[2]!]) {
-      notices.dismiss(id)
-      await flushPromises()
-      expect(menu()).not.toBeNull()
-    }
-
-    // The next page that is trashed closes it again.
-    notices.post({ type: 'trashed', pageId: 'Ideas', title: 'Ideas' })
+    document.body.querySelector<HTMLElement>('[data-testid="menu-close"]')!.click()
     await flushPromises()
     expect(menu()).toBeNull()
+    expect(inShell()).toBe(1)
   })
 
   it('names the dialog for assistive technology', async () => {
