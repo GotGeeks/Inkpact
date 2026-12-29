@@ -50,7 +50,7 @@ async function open(
   ])
   const page = await mountAt(
     AccountSection,
-    `/settings${options.query ?? ''}`,
+    `/settings/account${options.query ?? ''}`,
     options.locale ?? 'en',
     { attach: true },
   )
@@ -197,7 +197,7 @@ describe('SignInSection', () => {
     const outcome = section().get(`[data-testid="${testId}"]`)
     expect(outcome.text()).toContain(text)
     expect(document.activeElement).toBe(outcome.element.parentElement)
-    expect(router.currentRoute.value.fullPath).toBe('/settings')
+    expect(router.currentRoute.value.fullPath).toBe('/settings/account')
   })
 
   it('can be read again when it could not be loaded, and leaves the password form', async () => {

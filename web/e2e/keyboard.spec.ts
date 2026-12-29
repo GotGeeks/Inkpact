@@ -149,13 +149,26 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   await page.keyboard.type('Written without a mouse')
   await expect(body).toContainText('Written without a mouse')
 
-  // 7. The export from the account menu starts a download. No other spec exports as the administrator: one at a time.
+  // 7. The export in the workspace's settings, by way of the account menu, starts a download. No other spec exports as the administrator: one at a time.
   const account = page.getByRole('button', { name: /account menu$/ })
   await tabTo(page, account)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menu')).toBeVisible()
-  await page.keyboard.type('Export')
-  await expect(page.getByTestId('export-item')).toBeFocused()
+  await page.keyboard.type('Settings')
+  await expect(page.getByTestId('settings-item')).toBeFocused()
+  await page.keyboard.press('Enter')
+  const tab = page
+    .getByRole('navigation', { name: 'Parts of the settings' })
+    .getByRole('link', { name: 'Workspace' })
+  await tabTo(page, tab)
+  await expectFocusShown(tab)
+  await page.keyboard.press('Enter')
+  const exporting = page.getByRole('button', { name: 'Export everything', exact: true })
+  await expect(exporting).toBeVisible()
+  // The tab bar stays, and the focus on it.
+  await expect(tab).toBeFocused()
+  await tabTo(page, exporting)
+  await expectFocusShown(exporting)
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.keyboard.press('Enter'),

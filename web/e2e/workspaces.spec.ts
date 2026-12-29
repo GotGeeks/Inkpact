@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { ADMIN } from './credentials'
 import { expect, test } from './fixtures'
-import { closeDrawer, openSidebar, openUserMenu, rowFor, sharedWorkspaceId } from './helpers'
+import { closeDrawer, openSidebar, openSettings, rowFor, sharedWorkspaceId } from './helpers'
 
 /**
  * Several workspaces for one person (run 2.1, PR 1): made from the switcher at the top of the sidebar, switched between,
@@ -99,9 +99,7 @@ test('the owner renames a workspace in the settings', async ({ page }, testInfo)
   await makeWorkspace(page, before)
   await expectOpen(page, before)
 
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
+  await openSettings(page, 'Workspace')
   const section = page.getByTestId('workspace-settings')
   await expect(section.getByLabel('Name')).toHaveValue(before)
   await section.getByLabel('Name').fill(after)

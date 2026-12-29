@@ -8,7 +8,7 @@ import {
   inviteThroughApi,
   keyOf,
   openSidebar,
-  openUserMenu,
+  openSettings,
   recordAddresses,
   removeFromShared,
   rowFor,
@@ -28,13 +28,6 @@ const stamp = (testInfo: TestInfo) =>
 const unique = (testInfo: TestInfo, name: string) => `${name} ${stamp(testInfo)}`
 const address = (testInfo: TestInfo, who: string) => `${who}-${stamp(testInfo)}@example.com`
 const PASSWORD = 'a long passphrase for the invitee'
-
-async function openSettings(page: Page) {
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
-  await expect(page.getByTestId('workspace-settings')).toBeVisible()
-}
 
 async function expectOpen(page: Page, name: string) {
   await openSidebar(page)
@@ -65,7 +58,7 @@ test('the administrator invites someone new, who makes an account through the li
   // The page link opens that workspace, so the settings are the workspace's.
   await page.goto(`/p/${pageId}`)
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
-  await openSettings(page)
+  await openSettings(page, 'Workspace')
 
   const invites = page.getByTestId('workspace-invites')
   await invites.getByLabel('Email').fill(email)
@@ -89,7 +82,7 @@ test('the administrator invites someone new, who makes an account through the li
   // The administrator sees it: the invitee is in the workspace, and the invite is no longer open.
   await page.goto(`/p/${pageId}`)
   await expect(page.getByTestId('editor').locator('.ProseMirror')).toContainText('Milk from Anna')
-  await openSettings(page)
+  await openSettings(page, 'Workspace')
   await expect(page.getByTestId('open-invite').filter({ hasText: email })).toHaveCount(0)
 
   // The link works once.
@@ -139,7 +132,7 @@ test('the owner removes an editor, whose open page stops syncing and whose switc
   await page.goto(`/p/${pageId}`)
   await expect(page.getByTestId('editor').locator('.ProseMirror')).toContainText('Tulips')
 
-  await openSettings(page)
+  await openSettings(page, 'Workspace')
   const row = page.getByTestId('member').filter({ hasText: 'Eddie' })
   await row.getByRole('button', { name: 'Remove Eddie' }).click()
   await expect(row.getByRole('group')).toContainText('Remove Eddie from this workspace?')
@@ -212,7 +205,7 @@ test('an owner who is not the administrator cannot invite someone without an acc
   await switcher.click()
   await invitee.page.getByRole('menuitemradio', { name: 'Private Owner', exact: true }).click()
   await expectOpen(invitee.page, 'Private')
-  await openSettings(invitee.page)
+  await openSettings(invitee.page, 'Workspace')
 
   const invites = invitee.page.getByTestId('workspace-invites')
   await expect(invites).toContainText('needs an invite from the administrator')

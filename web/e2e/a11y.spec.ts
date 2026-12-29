@@ -3,15 +3,18 @@ import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { SIGNED_OUT } from './credentials'
 import {
+  chooseLanguage,
   closeDrawer,
   csrf,
   createPageNamed,
   inviteThroughApi,
+  openSettings,
   openSidebar,
   openUserMenu,
   pageIdOf,
   secondPerson,
   rowFor,
+  settingsTab,
   sharedWorkspaceId,
   workspaceWithPage,
 } from './helpers'
@@ -232,8 +235,7 @@ test('the settings for mail: another address, and reminders in another language'
     }),
   )
   await page.route('**/api/account/email/change', (route) => route.fulfill({ status: 204 }))
-  await page.goto('/settings')
-  await expect(page.getByTestId('mail-reminders-here')).toBeVisible()
+  await page.goto('/settings/account')
   const form = page.getByTestId('email-form')
   await form
     .getByLabel('New address')
@@ -241,7 +243,12 @@ test('the settings for mail: another address, and reminders in another language'
   await form.getByLabel('Your password').fill('a password')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('email-sent')).toBeVisible()
-  await scan(page, testInfo, 'settings with mail')
+  await scan(page, testInfo, 'settings with another address on its way')
+
+  await settingsTab(page, 'Reminders')
+  await expect(page.getByTestId('mail-reminders-here')).toBeVisible()
+  await expect(page.getByTestId('reminder-settings')).toBeVisible()
+  await scan(page, testInfo, 'settings with reminders by mail')
 })
 
 test('a cached page remains accessible while offline', async ({ page }, testInfo) => {
@@ -997,9 +1004,7 @@ test('the history panel: its versions, one version, and every state it can be in
 
 test('the settings screen, a number it cannot save and its warning', async ({ page }, testInfo) => {
   await page.goto('/')
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
+  await openSettings(page, 'History')
   const daily = page.getByLabel('Then the newest of each day, until (days)')
   await expect(daily).not.toHaveValue('')
   await scan(page, testInfo, 'settings')
@@ -1132,6 +1137,9 @@ test('the account menu and the settings screen while a newer release is out', as
 
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await closeDrawer(page)
+  await expect(page.getByTestId('account')).toBeVisible()
+  await scan(page, testInfo, 'settings with a dot at About')
+  await settingsTab(page, 'About')
   await expect(page.getByTestId('update')).toBeVisible()
   await scan(page, testInfo, 'settings with a newer release')
 })
@@ -1288,14 +1296,20 @@ test('the administrator’s page: its link with a dot, and its four parts', asyn
   await scan(page, testInfo, 'administration, the filter of the log')
 })
 
-test('the account menu and the import page', async ({ page }, testInfo) => {
+test('the account menu, the language and the theme, and the import page', async ({
+  page,
+}, testInfo) => {
   await page.goto('/')
   await openUserMenu(page)
   await expect(page.getByRole('menu')).toBeVisible()
   await scan(page, testInfo, 'account menu')
+  await page.keyboard.press('Escape')
 
-  await page.getByRole('menuitem', { name: 'Import from Joplin', exact: true }).click()
-  await expect(page.getByTestId('import-choose')).toBeVisible()
+  await page.goto('/settings/display')
+  await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
+  await scan(page, testInfo, 'settings with the language and the theme')
+
+  await openImportPage(page)
   await scan(page, testInfo, 'import page')
 })
 
@@ -1332,9 +1346,7 @@ test('the invite section of the settings, with a new link and the open invites',
   )
   await page.goto(`/p/${pageId}`)
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
+  await openSettings(page, 'Workspace')
   const invites = page.getByTestId('workspace-invites')
   await expect(invites.getByText('No open invites.')).toBeVisible()
   await scan(page, testInfo, 'invite section, empty')
@@ -1375,9 +1387,7 @@ test('the members of a workspace, the question before a removal and the one befo
 
   await page.goto(`/p/${pageId}`)
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
+  await openSettings(page, 'Workspace')
   const row = page.getByTestId('member').filter({ hasText: 'Mira' })
   const role = row.getByRole('button', { name: 'Role of Mira Editor' })
   await expect(role).toBeVisible()
@@ -1405,18 +1415,16 @@ test('the members of a workspace, the question before a removal and the one befo
   await expect(ending.getByText('That is not the name of this workspace.')).toBeVisible()
   await scan(page, testInfo, 'a workspace asked to be deleted, with a wrong name')
 
-  await openUserMenu(member)
-  await member.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(member)
-  await expect(member.getByTestId('member')).toHaveCount(2)
-  await scan(member, testInfo, 'members, as an editor')
-
+  await openSettings(member, 'Account')
   const account = member.getByTestId('delete-account')
   await account.getByRole('button', { name: 'Delete my account' }).press('Enter')
   await expect(account.getByLabel('Your password')).toBeVisible()
   await scan(member, testInfo, 'an account asked to be deleted')
   await account.getByRole('button', { name: 'Cancel' }).press('Enter')
 
+  await settingsTab(member, 'Workspace')
+  await expect(member.getByTestId('member')).toHaveCount(2)
+  await scan(member, testInfo, 'members, as an editor')
   await member.getByRole('button', { name: 'Leave this workspace' }).press('Enter')
   await expect(member.locator('#confirm-leave')).toBeFocused()
   await scan(member, testInfo, 'members, leaving asked to be confirmed')
@@ -1546,17 +1554,15 @@ test('tags: the row with the add field open, the Tags view and a tag’s own pag
 
 test('the same screens in Dutch have names too', async ({ page }, testInfo) => {
   await page.goto('/')
-  await openUserMenu(page)
-  await page.getByRole('menuitemradio', { name: 'Nederlands' }).click()
-  await closeDrawer(page)
+  await chooseLanguage(page, 'Nederlands')
   await expect(page.getByRole('heading', { level: 1, name: 'Welkom', exact: true })).toBeVisible()
   await scan(page, testInfo, 'start page in Dutch')
   await openSidebar(page)
   await scan(page, testInfo, 'sidebar in Dutch')
-
-  // Back to English, for whoever runs next on this account.
-  await openUserMenu(page)
-  await page.getByRole('menuitemradio', { name: 'English' }).click()
+  // The widest names the tabs have.
+  await page.goto('/settings/display')
+  await expect(page.getByRole('radio', { name: 'Nederlands' })).toBeChecked()
+  await scan(page, testInfo, 'settings in Dutch')
 })
 
 test('a share link: its password, the guest view with the pages in it, and the page when it no longer works', async ({

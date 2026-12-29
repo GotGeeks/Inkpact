@@ -28,6 +28,18 @@ export function useDocumentTitle() {
         return current.missing ? t('guest.endedTitle') : current.title || t('tree.untitled')
       case 'trash':
         return t('trash.title')
+      case 'settingsAccount':
+        return t('settings.account.title')
+      case 'settingsDisplay':
+        return t('settings.display.title')
+      case 'settingsReminders':
+        return t('settings.tabs.reminders')
+      case 'settingsWorkspace':
+        return t('settings.workspace.title')
+      case 'settingsHistory':
+        return t('settings.history.title')
+      case 'settingsAbout':
+        return t('settings.about.title')
       case 'adminPeople':
         return t('admin.people.title')
       case 'adminStorage':

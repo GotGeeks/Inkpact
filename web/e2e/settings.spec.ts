@@ -1,19 +1,18 @@
 import { expect, test } from './fixtures'
-import { closeDrawer, openUserMenu, sharedWorkspaceId } from './helpers'
+import { closeDrawer, openSettings, openUserMenu, settingsTab, sharedWorkspaceId } from './helpers'
 
 /**
- * The settings screen (run B.5b): reached from the account menu, it shows the workspace's history policy as the server
- * has it, says what is wrong with numbers it cannot save, and warns before a change that removes versions. Nothing is
- * saved here: every device project shares the workspace, and history-policy.spec.ts already saves and puts back.
+ * The settings screen (run B.5b), in tabs that each have an address. Reached from the account menu, it shows the workspace's
+ * history policy as the server has it, says what is wrong with numbers it cannot save, and warns before a change that removes
+ * versions. Nothing is saved here: every device project shares the workspace, and history-policy.spec.ts already saves and
+ * puts back.
  */
 
 test('the settings are reached from the account menu and show the history policy the server has', async ({
   page,
 }) => {
   await page.goto('/')
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
+  await openSettings(page, 'History')
 
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   const workspaceId = await sharedWorkspaceId(page.request)
@@ -29,11 +28,30 @@ test('the settings are reached from the account menu and show the history policy
   await expect(page.getByTestId('history-usage')).toContainText('Versions take')
 })
 
+test('every tab has an address: it is kept by a reload, and Back goes to the tab before', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await openSettings(page)
+  await expect(page).toHaveURL(/\/settings\/account$/)
+  await expect(page.getByTestId('account')).toBeVisible()
+
+  await settingsTab(page, 'Reminders')
+  await expect(page.getByTestId('reminder-settings')).toBeVisible()
+  await expect(page.getByTestId('account')).toHaveCount(0)
+  await settingsTab(page, 'Workspace')
+  await expect(page).toHaveURL(/\/settings\/workspace$/)
+  await expect(page).toHaveTitle('This workspace – Inkpact')
+
+  await page.reload()
+  await expect(page.getByTestId('workspace-settings')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByTestId('reminder-settings')).toBeVisible()
+})
+
 test('the settings say which Inkpact runs', async ({ page }) => {
   await page.goto('/')
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
+  await openSettings(page, 'About')
 
   // The e2e server is built without a version, as a developer's build is, and never asks GitHub.
   await expect(page.getByTestId('app-version')).toHaveText(
@@ -57,6 +75,13 @@ test('the administrator is told of a newer release, in the menu and in the setti
   await expect(page.getByText('Inkpact 0.2.0 is out')).toBeVisible()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await closeDrawer(page)
+  // The tab to look at says so too.
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Parts of the settings' })
+      .getByRole('link', { name: 'About' }),
+  ).toHaveAccessibleDescription('Inkpact 0.2.0 is out')
+  await settingsTab(page, 'About')
 
   await expect(page.getByTestId('app-version')).toHaveText('Version 0.1.0')
   const update = page.getByTestId('update')
@@ -76,9 +101,7 @@ test('numbers that cannot be saved are named, and a change that removes versions
     await route.fallback()
   })
   await page.goto('/')
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
+  await openSettings(page, 'History')
   const daily = page.getByLabel('Then the newest of each day, until (days)')
   await expect(daily).not.toHaveValue('')
   const before = await daily.inputValue()

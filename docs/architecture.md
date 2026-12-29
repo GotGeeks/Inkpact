@@ -528,12 +528,12 @@ Every feature ships with unit tests, every user-facing string goes through i18n,
 - Client: vue-i18n with one JSON file per language; no hard-coded strings, enforced by the vue-i18n ESLint plugin (missing or unused keys fail the build)
 - Server: API errors return codes that the client translates. The server has no texts of its own: the few it writes (the export's README, `export.readme.*`, and the mails, `mail.*`) come from the client's `en.json` and `nl.json`, built into the server (`ServerTexts`). A mail is in the person's own language where the server knows it (`users.locale`), and otherwise in that of the browser that asked for it (run 2.10)
 - Dates, numbers and file sizes formatted with `Intl` in the user's locale
-- Language follows the browser, with a per-device override in the user menu (kept in the browser, as built)
+- Language follows the browser, with a per-device override in the settings (kept in the browser, as built)
 
 **Styling**
 
 - Tailwind CSS v4 with design tokens (colours, spacing, typography) defined once in the theme
-- Mobile-first breakpoints; light and dark themes through the tokens themselves: each colour token is `light-dark(<light>, <dark>)` with `color-scheme: light dark` on the root, so the system setting applies with no script and no flash, and no component uses a `dark:` variant. A choice in the user menu (System, Light, Dark; per device, `localStorage`) sets `data-theme` on the root element before the app mounts. The contrast test checks both palettes
+- Mobile-first breakpoints; light and dark themes through the tokens themselves: each colour token is `light-dark(<light>, <dark>)` with `color-scheme: light dark` on the root, so the system setting applies with no script and no flash, and no component uses a `dark:` variant. A choice in the settings (System, Light, Dark; per device, `localStorage`) sets `data-theme` on the root element before the app mounts. The contrast test checks both palettes
 - Headless, accessible components (Reka UI) styled with Tailwind; no separate component-library CSS
 
 **Security from day one**

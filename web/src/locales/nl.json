@@ -1006,6 +1006,15 @@
   },
   "settings": {
     "title": "Instellingen",
+    "parts": "Onderdelen van de instellingen",
+    "tabs": {
+      "account": "Account",
+      "display": "Weergave",
+      "reminders": "Herinneringen",
+      "workspace": "Werkruimte",
+      "history": "Geschiedenis",
+      "about": "Over"
+    },
     "loading": "Instellingen laden…",
     "retry": "Opnieuw proberen",
     "save": "Opslaan",
@@ -1067,6 +1076,15 @@
         "submit": "Adres wijzigen",
         "sent": "Er is een link onderweg naar {email}. Open die binnen een uur, in een browser waarin je bent ingelogd. Tot dan blijft je adres zoals het is."
       }
+    },
+    "display": {
+      "title": "Taal en thema",
+      "description": "Alleen voor deze browser. Op een ander apparaat kies je opnieuw."
+    },
+    "importExport": {
+      "title": "Importeren en exporteren",
+      "titleExportOnly": "Exporteren",
+      "importHint": "Je notities uit een Joplin-export, in deze werkruimte. Met een nieuwere export werk je ze later bij."
     },
     "history": {
       "title": "Geschiedenis van deze werkruimte",

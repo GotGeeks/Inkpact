@@ -83,6 +83,12 @@ describe('the tab title', () => {
     expect(document.title).toBe('Importeren uit Joplin – Inkpact')
 
     for (const [path, title] of [
+      ['/settings', 'Je account'],
+      ['/settings/display', 'Taal en thema'],
+      ['/settings/reminders', 'Herinneringen'],
+      ['/settings/workspace', 'Deze werkruimte'],
+      ['/settings/history', 'Geschiedenis van deze werkruimte'],
+      ['/settings/about', 'Over Inkpact'],
       ['/admin', 'Mensen'],
       ['/admin/storage', 'Opslag'],
       ['/admin/backups', 'Back-ups'],

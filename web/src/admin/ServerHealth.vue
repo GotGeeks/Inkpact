@@ -147,7 +147,7 @@ const link =
       <p v-else class="text-body-sm" data-testid="all-well">{{ t('admin.health.well') }}</p>
       <p class="text-body-sm text-on-surface-variant">
         {{ versionText }}
-        <RouterLink v-if="status.info.update" :to="{ name: 'settings' }" :class="link">{{
+        <RouterLink v-if="status.info.update" :to="{ name: 'settingsAbout' }" :class="link">{{
           t('user.updateAvailable', { version: status.info.update.version })
         }}</RouterLink>
       </p>

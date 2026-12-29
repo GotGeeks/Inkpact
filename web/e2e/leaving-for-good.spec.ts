@@ -3,13 +3,12 @@ import type { Browser, Page, TestInfo } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test, watchPage } from './fixtures'
 import {
-  closeDrawer,
   csrf,
   expectHome,
   expectLoginPage,
   inviteThroughApi,
   openOwnWorkspace,
-  openUserMenu,
+  openSettings,
   secondPerson,
   sharedWorkspaceId,
   signInThroughTheForm,
@@ -32,13 +31,6 @@ const editor = (page: Page) => page.getByTestId('editor').locator('.ProseMirror'
 /** A notice in the toast area. The screen-reader copy of it is left out. */
 const notice = (page: Page, text: string | RegExp) =>
   page.getByRole('region', { name: /Notifications/ }).getByText(text)
-
-async function openSettings(page: Page) {
-  await openUserMenu(page)
-  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-}
 
 /** A workspace of the administrator's with one page, and somebody new who is an editor in it and has that page open. */
 async function sharedWithSomeone(browser: Browser, admin: Page, testInfo: TestInfo) {
@@ -74,7 +66,7 @@ test('a workspace that its owner deletes goes for whoever has a page of it open'
 
   await admin.goto(`/p/${shared.pageId}`)
   await expect(admin.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
-  await openSettings(admin)
+  await openSettings(admin, 'Workspace')
   const part = admin.getByTestId('delete-workspace')
   await deleteWorkspace(admin, 'Another name')
   await expect(part.getByText('That is not the name of this workspace.')).toBeVisible()
@@ -111,7 +103,7 @@ test('what someone typed offline in a workspace that went stays on their device,
   await expect(shared.page.getByTestId('sync-status')).toHaveAttribute('data-local', 'saved')
 
   await admin.goto(`/p/${shared.pageId}`)
-  await openSettings(admin)
+  await openSettings(admin, 'Workspace')
   await deleteWorkspace(admin, shared.name)
   await expectHome(admin)
 
@@ -129,7 +121,7 @@ test('a workspace that is handed over is the other person’s, who can delete it
 }, testInfo) => {
   const shared = await sharedWithSomeone(browser, admin, testInfo)
   await admin.goto(`/p/${shared.pageId}`)
-  await openSettings(admin)
+  await openSettings(admin, 'Workspace')
   const row = admin.getByTestId('member').filter({ hasText: shared.person })
   await row.getByRole('button', { name: `Hand over to ${shared.person}` }).click()
   await row.getByRole('group').getByRole('button', { name: 'Hand over' }).click()
@@ -139,7 +131,7 @@ test('a workspace that is handed over is the other person’s, who can delete it
 
   await shared.page.reload()
   await expect(shared.page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
-  await openSettings(shared.page)
+  await openSettings(shared.page, 'Workspace')
   await deleteWorkspace(shared.page, shared.name)
   await expectHome(shared.page)
   expect((await admin.request.get(`/api/pages/${shared.pageId}`)).status()).toBe(404)
