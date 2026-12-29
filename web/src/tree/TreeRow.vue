@@ -29,6 +29,8 @@ const props = defineProps<{
   dropZone: DropZone | null
   dragging: boolean
   draggable: boolean
+  /** On a touch screen: the rows of this tree have a column for the handle they are dragged by. */
+  handles?: boolean
   /** Whether the person starred this page, for the menu item. */
   favorite?: boolean
 }>()
@@ -36,6 +38,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   open: []
   toggle: []
+  /** A finger is on the handle: the drag begins. */
+  'handle-press': [event: PointerEvent]
   'update:menuOpen': [open: boolean]
   'rename-commit': [title: string]
   'rename-cancel': []
@@ -66,7 +70,21 @@ const indent = [
   'ps-34 pointer-coarse:ps-26',
   'ps-38 pointer-coarse:ps-29',
 ] as const
-const indentClass = () => indent[Math.min(props.row.level - 1, indent.length - 1)]
+// The same steps past the column of the handles, which stays at the edge at every level.
+const indentPastHandle = [
+  'ps-10',
+  'ps-13',
+  'ps-16',
+  'ps-19',
+  'ps-22',
+  'ps-25',
+  'ps-28',
+  'ps-31',
+  'ps-34',
+  'ps-37',
+] as const
+const indentClass = () =>
+  (props.handles ? indentPastHandle : indent)[Math.min(props.row.level - 1, indent.length - 1)]
 
 const menuItem =
   'flex min-h-11 cursor-pointer items-center rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
@@ -125,6 +143,8 @@ function cancel() {
         : 'text-on-surface hover:bg-surface-elevated',
       'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
       dragging ? 'opacity-40' : '',
+      // A long press opens the menu, and would select the title as well.
+      'pointer-coarse:select-none',
       dropZone === 'inside'
         ? 'bg-primary-container/30 outline-2 -outline-offset-2 outline-primary'
         : '',
@@ -134,6 +154,19 @@ function cancel() {
     @click="emit('open')"
     @dblclick.prevent="canEdit && $emit('menu-rename')"
   >
+    <!-- For a finger only, and so hidden for a screen reader: "Move to…" in the menu does the same. -->
+    <span
+      v-if="handles && canMove && !renaming"
+      aria-hidden="true"
+      data-testid="drag-handle"
+      class="absolute inset-y-0 start-0 flex w-10 touch-none items-center justify-center"
+      :class="selected ? '' : 'text-outline'"
+      @pointerdown.stop="emit('handle-press', $event)"
+      @click.stop
+      @contextmenu.prevent.stop
+    >
+      <AppIcon name="grip" />
+    </span>
     <button
       v-if="row.hasChildren"
       type="button"

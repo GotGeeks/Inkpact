@@ -295,7 +295,7 @@ test.describe('with the keyboard', () => {
 })
 
 test.describe('with a mouse', () => {
-  test.skip(({ isMobile }) => isMobile, 'A finger scrolls; on a phone pages move with Move to…')
+  test.skip(({ isMobile }) => isMobile, 'A finger scrolls; it drags a page by its handle')
   // A tree nobody else changes: when the list moves between the press and the drag, the browser drags the row that is
   // then under the pointer.
   test.use({ storageState: SOLO_STATE_FILE })
@@ -343,6 +343,97 @@ test.describe('with a mouse', () => {
     const row = rowFor(page, title)
 
     await expect(row).toHaveAttribute('draggable', 'true')
+  })
+})
+
+test.describe('with a finger', () => {
+  test.skip(
+    ({ isMobile, browserName }) => !isMobile || browserName !== 'chromium',
+    'Real touches, which only Chromium can be sent',
+  )
+  test.use({ storageState: SOLO_STATE_FILE })
+
+  /** One finger on the screen, as the browser gets it from the system: it may still decide to scroll. */
+  async function finger(page: Page) {
+    const devtools = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) =>
+      devtools.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: x === undefined ? [] : [{ x, y: y! }],
+      })
+    let at = { x: 0, y: 0 }
+    return {
+      async down(x: number, y: number) {
+        at = { x, y }
+        await touch('touchStart', x, y)
+      },
+      async moveTo(x: number, y: number) {
+        const from = at
+        for (let step = 1; step <= 8; step++)
+          await touch(
+            'touchMove',
+            from.x + ((x - from.x) * step) / 8,
+            from.y + ((y - from.y) * step) / 8,
+          )
+        at = { x, y }
+      },
+      up: () => touch('touchEnd'),
+    }
+  }
+
+  const boxOf = async (locator: Locator) => (await locator.boundingBox())!
+
+  test('a page is dragged by its handle onto another, and back out above one', async ({
+    page,
+  }, testInfo) => {
+    const id = suffix(testInfo)
+    await openOwnWorkspace(page, `Finger-${id}`, `Anchor-${id}`)
+    await createPageNamed(page, `Dragged-${id}`)
+    await createPageNamed(page, `Other-${id}`)
+    const dragged = () => rowFor(page, `Dragged-${id}`)
+    const touch = await finger(page)
+    const dragTo = async (title: string, part: number) => {
+      const handle = await boxOf(dragged().getByTestId('drag-handle'))
+      const row = await boxOf(rowFor(page, title))
+      await touch.down(handle.x + handle.width / 2, handle.y + handle.height / 2)
+      await touch.moveTo(handle.x + handle.width / 2, row.y + row.height * part)
+      await touch.up()
+    }
+
+    await dragTo(`Anchor-${id}`, 0.5)
+    await expect(dragged()).toHaveAttribute('aria-level', '2')
+    await expect(rowFor(page, `Anchor-${id}`)).toHaveAttribute('aria-expanded', 'true')
+
+    await dragTo(`Other-${id}`, 0.1)
+    await expect(dragged()).toHaveAttribute('aria-level', '1')
+    const [moved, other] = await positionsOf(page, [`Dragged-${id}`, `Other-${id}`])
+    expect(other! - moved!).toBe(1)
+    // The menu is still there, and no page was opened by the finger that lifted.
+    await expect(page.getByTestId('mobile-menu')).toBeVisible()
+  })
+
+  test('a long press opens the menu of the page, which stays open when the finger lifts', async ({
+    page,
+  }, testInfo) => {
+    const title = `Held-${suffix(testInfo)}`
+    await openOwnWorkspace(page, title, title)
+    await openSidebar(page)
+    // A trial click waits until the menu has slid in and the row stands still.
+    await rowFor(page, title).click({ trial: true })
+    const row = await boxOf(rowFor(page, title))
+    const touch = await finger(page)
+
+    await touch.down(row.x + row.width / 2, row.y + row.height / 2)
+    const rename = page.getByRole('menuitem', { name: 'Rename' })
+    await expect(rename).toBeVisible()
+    await touch.up()
+    // Longer than the click of the press may take to come.
+    await page.waitForTimeout(600)
+
+    await expect(rename).toBeVisible()
+    await expect(page.getByTestId('mobile-menu')).toBeAttached()
+    await rename.tap()
+    await expect(page.getByRole('textbox', { name: 'Page title' })).toBeFocused()
   })
 })
 

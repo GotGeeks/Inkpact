@@ -523,6 +523,143 @@ describe('SidebarTree: dragging with a mouse', () => {
   })
 })
 
+describe('SidebarTree: with a finger', () => {
+  /** A touch screen, where the finger is over the row that `under` names: jsdom has no layout. */
+  let under: string | null = null
+  beforeEach(() => {
+    under = null
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    document.elementFromPoint = () =>
+      under ? document.querySelector(`[data-page-id="${under}"]`) : null
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    Reflect.deleteProperty(document, 'elementFromPoint')
+  })
+
+  const handle = (id: string) => `[data-page-id="${id}"] [data-testid="drag-handle"]`
+  function send(target: EventTarget, type: string, init: PointerEventInit = {}) {
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerType: 'touch',
+        isPrimary: true,
+        pointerId: 1,
+        ...init,
+      }),
+    )
+  }
+  async function drag(id: string, over: string | null) {
+    send(wrapper!.get(handle(id)).element, 'pointerdown')
+    under = over
+    send(window, 'pointermove', { clientY: 10 })
+    await flushPromises()
+  }
+  async function lift() {
+    send(window, 'pointerup')
+    await flushPromises()
+  }
+
+  it('opens the menu of the row that a finger rests on, and does not open the page', async () => {
+    const { row } = await mountTree()
+    vi.useFakeTimers()
+
+    send(row('B').get('span.truncate').element, 'pointerdown')
+    vi.advanceTimersByTime(500)
+    vi.useRealTimers()
+    await flushPromises()
+    send(row('B').element, 'pointerup')
+    await row('B').trigger('click')
+
+    const menu = document.body.querySelector('[role="menu"]')
+    expect(menu?.textContent).toContain('Move to trash')
+    expect(wrapper!.emitted('open')).toBeUndefined()
+  })
+
+  it('has no menu to open for a viewer, and no handles', async () => {
+    const { row } = await mountTree({ role: 'viewer' })
+    vi.useFakeTimers()
+
+    send(row('B').element, 'pointerdown')
+    vi.advanceTimersByTime(500)
+    vi.useRealTimers()
+    await flushPromises()
+
+    expect(document.body.querySelector('[role="menu"]')).toBeNull()
+    expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
+  })
+
+  it('has a handle only on the pages that the person may move', async () => {
+    await mountTree({
+      role: 'viewer',
+      shares: [{ pageId: 'A', role: 'editor' }],
+      open: ['A'],
+    })
+
+    expect(wrapper!.find(handle('A')).exists()).toBe(false)
+    expect(wrapper!.find(handle('A2')).exists()).toBe(true)
+    expect(wrapper!.find(handle('B')).exists()).toBe(false)
+  })
+
+  it('has no handles for a mouse, which drags the row', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: fine)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    await mountTree()
+
+    expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
+  })
+
+  it('moves a page into the one it is let go on', async () => {
+    const { row, server } = await mountTree()
+
+    await drag('C', 'B')
+    expect(row('B').classes()).toContain('outline-primary')
+    expect(row('C').classes()).toContain('opacity-40')
+    await lift()
+
+    expect(server.writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/api/pages/C/move',
+        body: { parentId: 'B', afterId: null, beforeId: null, expectedVersion: 1 },
+      },
+    ])
+    expect(row('C').classes()).not.toContain('opacity-40')
+  })
+
+  it('moves nothing when it is let go outside the list, on itself or below itself', async () => {
+    const { server } = await mountTree({ open: ['A'] })
+
+    for (const over of [null, 'A', 'A1']) {
+      await drag('A', 'B')
+      under = over
+      send(window, 'pointermove', { clientY: 10 })
+      await lift()
+    }
+
+    expect(server.writes()).toEqual([])
+  })
+
+  it('moves nothing when the browser takes the touch over', async () => {
+    const { row, server } = await mountTree()
+
+    await drag('C', 'B')
+    send(window, 'pointercancel')
+    await lift()
+
+    expect(server.writes()).toEqual([])
+    expect(row('B').classes()).not.toContain('outline-primary')
+  })
+})
+
 describe('SidebarTree: without the right to edit', () => {
   it('has no New page button, no row menus and no editing keys', async () => {
     const { key, row, server } = await mountTree({ role: 'viewer' })
