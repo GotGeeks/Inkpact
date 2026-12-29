@@ -7,7 +7,7 @@ How to keep your notes in order: pages in pages, icons, favorites, tags and the 
 There is one kind of thing in Inkpact: a page. A page with other pages in it works as a notebook, and it can have text of its own too. You can go as deep as you like.
 
 - **A new page:** choose **New page** in the sidebar, type a title and press Enter.
-- **A page inside another one:** open the menu (**⋯**) beside a page and choose **Add subpage**.
+- **A page inside another one:** open the menu (**⋯**) beside a page and choose **Add subpage**. On a phone you can also hold your finger on the page to open its menu.
 - **Another title:** change it at the top of the page, or choose **Rename** in the menu.
 
 The page that holds other pages lists them under **Pages in here**.
@@ -15,7 +15,8 @@ The page that holds other pages lists them under **Pages in here**.
 ## Moving pages
 
 - **With a mouse,** drag a page in the sidebar. Drop it between two pages, or on a page to put it inside.
-- **On a phone,** or when it has to go far, open its menu and choose **Move to…**.
+- **On a phone,** drag it by the six dots in front of it. Hold it at the top or the bottom of the list to scroll.
+- **When it has to go far,** open its menu and choose **Move to…**.
 - **With the keyboard,** see [the shortcuts](search.md#keyboard-shortcuts).
 
 Everything inside a page moves along with it. Links to it keep working.

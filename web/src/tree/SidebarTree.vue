@@ -2,7 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import { useLongPress } from '../composables/useLongPress'
 import { useMediaQuery } from '../composables/useMediaQuery'
+import { useTouchDrag } from '../composables/useTouchDrag'
 import SharePageDialog from '../sharing/SharePageDialog.vue'
 import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
@@ -34,8 +36,13 @@ const favorites = useFavoritesStore()
 
 const rows = computed(() => visibleRows(tree.pages, tree.expanded))
 
-// Only a mouse or a pen drags. A finger would scroll, and phones have "Move to…", which is easier to use anyway.
+// A mouse or a pen drags the row itself. A finger would scroll, so on a touch screen a row has a handle to drag it by.
 const canDrag = useMediaQuery('(pointer: fine)')
+const touch = useMediaQuery('(pointer: coarse)')
+/** The column of the handles is there for the whole tree or not at all, so that the titles stay in line. */
+const handles = computed(
+  () => touch.value && (tree.canEdit || rows.value.some((row) => canMovePage(row.page.id))),
+)
 
 // ---- focus: one row at a time can be reached with Tab; the arrow keys move between them -----------------------------
 
@@ -150,6 +157,20 @@ watch(
 
 const menuOpenId = ref<string | null>(null)
 
+const pageIdAt = (element: Element | null) =>
+  element?.closest<HTMLElement>('[data-page-id]')?.dataset.pageId ?? null
+
+/** A finger that rests on a row opens its menu. In the title field it selects text. */
+const longPress = useLongPress(
+  (pressed) => {
+    menuOpenId.value = pageIdAt(pressed)
+  },
+  (pressed) => {
+    const id = pageIdAt(pressed)
+    return id !== null && tree.canEditPage(id) && !pressed.closest('input')
+  },
+)
+
 // ---- keyboard ----------------------------------------------------------------------------------------------------------
 
 function onKeydown(event: KeyboardEvent, row: Row, index: number) {
@@ -229,7 +250,7 @@ function onKeydown(event: KeyboardEvent, row: Row, index: number) {
   }
 }
 
-// ---- dragging with a mouse ---------------------------------------------------------------------------------------------
+// ---- dragging ----------------------------------------------------------------------------------------------------------
 
 const draggingId = ref<string | null>(null)
 const hint = ref<{ id: string; zone: DropZone } | null>(null)
@@ -252,22 +273,23 @@ function onDragStart(event: DragEvent, row: Row) {
   }
 }
 
-function onDragOver(event: DragEvent, row: Row) {
+function noTarget() {
+  hint.value = null
+  clearTimeout(openTimer)
+}
+
+/** Shows where the page goes when it is let go at this height of a row. Returns whether it can go there. */
+function dragOver(element: Element, clientY: number, row: Row): boolean {
   const dragged = draggingId.value
-  if (!dragged) return
-  const element = event.currentTarget as HTMLElement
-  const zone = zoneAt(
-    event.clientY - element.getBoundingClientRect().top,
-    element.getBoundingClientRect().height,
-  )
+  if (!dragged) return false
+  const box = element.getBoundingClientRect()
+  const zone = zoneAt(clientY - box.top, box.height)
   const target = dropPosition(tree.pages, dragged, row.page.id, zone)
   if (!target || !tree.canChangePlace(target.parentId)) {
-    hint.value = null
-    return
+    noTarget()
+    return false
   }
 
-  event.preventDefault() // allows the drop
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
   if (hint.value?.id !== row.page.id || hint.value.zone !== zone) {
     hint.value = { id: row.page.id, zone }
     clearTimeout(openTimer)
@@ -276,17 +298,51 @@ function onDragOver(event: DragEvent, row: Row) {
       openTimer = setTimeout(() => tree.setExpanded(row.page.id, true), 700)
     }
   }
+  return true
 }
 
-async function onDrop(event: DragEvent, row: Row) {
+/** Lets the dragged page go where the hint says. */
+async function drop() {
   const dragged = draggingId.value
-  const zone = hint.value?.id === row.page.id ? hint.value.zone : null
+  const target = hint.value
   clearDrag()
-  if (!dragged || !zone) return
-  const position = dropPosition(tree.pages, dragged, row.page.id, zone)
-  if (!position || !tree.canChangePlace(position.parentId)) return
-  event.preventDefault()
+  if (!dragged || !target) return
+  const position = dropPosition(tree.pages, dragged, target.id, target.zone)
+  if (!position || !canMovePage(dragged) || !tree.canChangePlace(position.parentId)) return
   if (await tree.move(dragged, position)) focusRow(dragged)
+}
+
+function onDragOver(event: DragEvent, row: Row) {
+  if (!dragOver(event.currentTarget as Element, event.clientY, row)) return
+  event.preventDefault() // allows the drop
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+}
+
+function onDrop(event: DragEvent, row: Row) {
+  if (hint.value?.id !== row.page.id) {
+    clearDrag()
+    return
+  }
+  event.preventDefault()
+  void drop()
+}
+
+// By its handle, with a finger. The row under the finger is looked up, as the events of a touch all go to the handle.
+const touchDrag = useTouchDrag({
+  onMove(x, y) {
+    const element = document.elementFromPoint(x, y)?.closest('[data-page-id]') ?? null
+    const row = rows.value.find((item) => item.page.id === pageIdAt(element))
+    if (element && row && list.value?.contains(element)) dragOver(element, y, row)
+    else noTarget()
+  },
+  onDrop: () => void drop(),
+  onCancel: clearDrag,
+})
+
+function onHandlePress(event: PointerEvent, row: Row) {
+  if (draggingId.value) return
+  draggingId.value = row.page.id
+  touchDrag.start(event)
 }
 
 defineExpose({ newPage })
@@ -328,6 +384,7 @@ defineExpose({ newPage })
       aria-labelledby="pages-label"
       aria-multiselectable="false"
       class="px-space-xs md:min-h-0 md:flex-1 md:overflow-y-auto"
+      v-bind="longPress"
       @dragend="clearDrag"
     >
       <TreeRow
@@ -348,6 +405,8 @@ defineExpose({ newPage })
         :dragging="draggingId === row.page.id"
         :draggable="canDrag && canMovePage(row.page.id)"
         :favorite="favorites.has(row.page.id)"
+        :handles="handles"
+        @handle-press="onHandlePress($event, row)"
         @focusin="focusedId = row.page.id"
         @keydown="onKeydown($event, row, index)"
         @dragstart="onDragStart($event, row)"
