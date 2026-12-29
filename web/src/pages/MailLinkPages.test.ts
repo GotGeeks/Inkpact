@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Router } from 'vue-router'
 import type { Locale } from '../i18n'
 import { useAccountMailStore } from '../stores/accountMail'
 import { useAuthStore } from '../stores/auth'
@@ -56,6 +57,13 @@ async function open(
   }
   return { wrapper, router, i18n, bodies, press, submit }
 }
+
+/** The router only changes the address once the code of the login page has loaded, which takes longer than a flush. */
+const atLogin = (router: Router) =>
+  vi.waitFor(
+    () => expect(router.currentRoute.value.fullPath).toBe('/login?redirect=/confirm-email'),
+    { timeout: 5_000 },
+  )
 
 describe('ForgotPasswordPage', () => {
   const path = '/api/auth/password-reset'
@@ -218,7 +226,7 @@ describe('ConfirmEmailPage', () => {
 
     await press('Sign in')
 
-    expect(router.currentRoute.value.fullPath).toBe('/login?redirect=/confirm-email')
+    await atLogin(router)
     // Back from there, in the same tab.
     expect(useAccountMailStore().confirmToken).toBe(token)
   })
@@ -247,7 +255,7 @@ describe('ConfirmEmailPage', () => {
     )
 
     await press('Sign in with another account')
-    expect(router.currentRoute.value.fullPath).toBe('/login?redirect=/confirm-email')
+    await atLogin(router)
     expect(useAccountMailStore().confirmToken).toBe(token)
   })
 

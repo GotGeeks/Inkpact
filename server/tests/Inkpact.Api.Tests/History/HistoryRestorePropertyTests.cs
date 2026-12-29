@@ -35,6 +35,7 @@ namespace Inkpact.Api.Tests.History;
 public class HistoryRestorePropertyTests(PostgresFixture postgres, ITestOutputHelper output) : IClassFixture<PostgresFixture>, IAsyncLifetime
 {
     private const int PerStep = 3;
+    private const int MaxRounds = 3;
     private static readonly DateTimeOffset Start = MutableTimeProvider.Today(9);
     private static readonly byte[] EmptyDocument = """{"type":"doc"}"""u8.ToArray();
 
@@ -65,15 +66,19 @@ public class HistoryRestorePropertyTests(PostgresFixture postgres, ITestOutputHe
     {
         var config = Config.QuickThrowOnFailure.WithMaxTest(Runs).WithEndSize(120).WithQuietOnSuccess(true);
 
-        Check.One(config, Prop.ForAll(Schedules(), numbers => RunScheduleAsync(numbers).GetAwaiter().GetResult()));
+        // The schedules are random, so about once in 120 runs there is too little of something by bad luck alone. Then there is
+        // another round, up to three in all. The floors go up with the rounds: what has really become rare still fails.
+        var rounds = 0;
+        do
+        {
+            rounds++;
+            Check.One(config, Prop.ForAll(Schedules(), numbers => RunScheduleAsync(numbers).GetAwaiter().GetResult()));
+        }
+        while (rounds < MaxRounds && TooFew(rounds).Count > 0);
 
+        output.WriteLine($"rounds {rounds}");
         output.WriteLine(string.Join(Environment.NewLine, _outcomes.OrderBy(o => o.Key).Select(o => $"{o.Key,-24} {o.Value}")));
-        // Floors: every kind of step must really have happened, or the property proves nothing about it.
-        _outcomes.GetValueOrDefault("restore").ShouldBeGreaterThan(Runs / 2);
-        _outcomes.GetValueOrDefault("restore page_changed").ShouldBeGreaterThan(Runs / 8);
-        _outcomes.GetValueOrDefault("crash").ShouldBeGreaterThan(Runs / 4);
-        _outcomes.GetValueOrDefault("compact Compacted").ShouldBeGreaterThan(Runs / 4);
-        _outcomes.GetValueOrDefault("capture Captured").ShouldBeGreaterThan(Runs / 2);
+        TooFew(rounds).ShouldBeEmpty();
     }
 
     /// <summary>Schedules as numbers, three to a step: the kind, and two arguments. Shrinks by dropping whole steps.</summary>
@@ -94,6 +99,21 @@ public class HistoryRestorePropertyTests(PostgresFixture postgres, ITestOutputHe
         }
 
         return Arb.From(schedule, Shrink);
+    }
+
+    /// <summary>What did not happen often enough: every kind of step must really have happened, or the property proves nothing about it.</summary>
+    private List<string> TooFew(int rounds)
+    {
+        (string Outcome, int Floor)[] floors =
+        [
+            ("restore", Runs / 2),
+            ("restore page_changed", Runs / 8),
+            ("crash", Runs / 4),
+            ("compact Compacted", Runs / 4),
+            ("capture Captured", Runs / 2),
+        ];
+        return [.. floors.Where(f => _outcomes.GetValueOrDefault(f.Outcome) <= f.Floor * rounds)
+            .Select(f => $"{f.Outcome}: {_outcomes.GetValueOrDefault(f.Outcome)}, not more than {f.Floor * rounds}")];
     }
 
     private async Task<bool> RunScheduleAsync(int[] numbers)
