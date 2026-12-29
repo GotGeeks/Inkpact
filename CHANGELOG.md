@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.20.0](https://github.com/GotGeeks/Inkpact/compare/v0.19.1...v0.20.0) (2026-12-29)
+
+
+### Features
+
+* **settings:** settings in tabs, with language, theme, import and export ([#380](https://github.com/GotGeeks/Inkpact/issues/380)) ([7a92e6f](https://github.com/GotGeeks/Inkpact/commit/7a92e6fc6be59928bc42c28d6c3b1942ea8502f5))
+* **shell:** a phone menu that fills the screen and shows more pages ([#384](https://github.com/GotGeeks/Inkpact/issues/384)) ([78f8337](https://github.com/GotGeeks/Inkpact/commit/78f8337576ca88a6c47a2a9abb8f6e1c8e61fd62))
+
+
+### Fixes
+
+* **sync:** compact and restore a page with an edit that waited too long ([#385](https://github.com/GotGeeks/Inkpact/issues/385)) ([fec20f0](https://github.com/GotGeeks/Inkpact/commit/fec20f065c814b65fc3a111b75cc5d580cea8964))
+
+
+### Performance
+
+* send the bundle compressed and load a page's views in parallel ([#382](https://github.com/GotGeeks/Inkpact/issues/382)) ([e7d71a9](https://github.com/GotGeeks/Inkpact/commit/e7d71a99609ea23533bf49a22f22b46eae37c457))
+
 ## [0.19.1](https://github.com/GotGeeks/Inkpact/compare/v0.19.0...v0.19.1) (2026-12-29)
 
 
