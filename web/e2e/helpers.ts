@@ -121,10 +121,23 @@ export function rowFor(page: Page, title: string): Locator {
   return page.locator('[role="treeitem"]').filter({ hasText: title }).first()
 }
 
-/** Makes a page through the New page button, names it, and returns the line for it. The sidebar stays open. */
-export async function createPageNamed(page: Page, title: string): Promise<Locator> {
+/** What makes a page in the sidebar: the New page button, or on a phone the + in the bar, which asks what to add. */
+export function addButton(page: Page): Locator {
+  return page
+    .getByTestId('add-menu-button')
+    .or(page.getByRole('complementary').getByRole('button', { name: 'New page' }))
+}
+
+/** Makes a page through the sidebar, names it, and returns the line for it. The sidebar stays open. */
+export async function createPageNamed(
+  page: Page,
+  title: string,
+  kind: 'page' | 'todo' | 'folder' = 'page',
+): Promise<Locator> {
   await openSidebar(page)
-  await page.getByRole('button', { name: 'New page' }).first().click()
+  await addButton(page).click()
+  const item = page.getByTestId(`add-${kind}`)
+  if (await page.getByTestId('mobile-menu').count()) await item.click()
   const field = page.getByRole('textbox', { name: 'Page title' })
   // As in openSidebar: with hundreds of pages in the drawer the new row takes a slow phone longer than five seconds.
   await expect(field).toBeFocused({ timeout: 15_000 })

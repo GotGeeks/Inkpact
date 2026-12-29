@@ -391,6 +391,15 @@
     },
     "share": "Share…"
   },
+  "add": {
+    "button": "Add",
+    "page": "Page",
+    "pageHint": "Text, lists and pictures",
+    "todo": "To-do",
+    "todoHint": "With a due date and a reminder",
+    "folder": "Folder",
+    "folderHint": "To put other pages in"
+  },
   "icon": {
     "menu": "Icon…",
     "add": "Add icon",

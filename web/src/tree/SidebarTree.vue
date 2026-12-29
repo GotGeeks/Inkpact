@@ -10,6 +10,7 @@ import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
 import MovePageDialog from './MovePageDialog.vue'
 import PageIconDialog from './PageIconDialog.vue'
+import { FOLDER_ICON } from './pageIcon'
 import TrashPageDialog from './TrashPageDialog.vue'
 import TreeRow from './TreeRow.vue'
 import {
@@ -22,6 +23,7 @@ import {
   type MoveDirection,
   type Row,
 } from './treeModel'
+import type { NewPageKind } from './types'
 
 const props = defineProps<{ selectedId: string | null }>()
 const emit = defineEmits<{
@@ -93,9 +95,11 @@ function cancelRename(id: string) {
 
 // ---- creating, moving, trashing ----------------------------------------------------------------------------------------
 
-async function newPage(parentId: string | null = null) {
-  const change = await tree.create('', { parentId })
+async function newPage(parentId: string | null = null, kind: NewPageKind = 'page') {
+  const change = await tree.create('', { parentId }, { isTodo: kind === 'todo' })
   if (!change) return
+  // Without its icon (the server did not take it, which the person is told) it is still the page they asked for.
+  if (kind === 'folder') await tree.setIcon(change.page.id, FOLDER_ICON)
   emit('created', change.page.id)
   await nextTick()
   startRename(change.page.id)

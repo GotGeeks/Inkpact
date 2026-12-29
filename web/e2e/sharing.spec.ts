@@ -137,6 +137,7 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   await expect(rowFor(anna, home.notebook)).toBeVisible()
   await expect(anna.locator('[role="treeitem"]').filter({ hasText: home.unshared })).toHaveCount(0)
   await expect(anna.getByRole('button', { name: 'New page' })).toHaveCount(0)
+  await expect(anna.getByTestId('add-menu-button')).toHaveCount(0)
   await closeDrawer(anna)
 
   // The owner makes them editor while the page is open: they can type at once, without a reload.

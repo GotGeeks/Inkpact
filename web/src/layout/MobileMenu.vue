@@ -7,6 +7,7 @@ import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import { useOverdueCount } from '../todos/useOverdueCount'
 import SidebarTree from '../tree/SidebarTree.vue'
+import AddMenu from './AddMenu.vue'
 import FavoritesList from './FavoritesList.vue'
 import SharedWithMe from './SharedWithMe.vue'
 import UserMenu from './UserMenu.vue'
@@ -115,15 +116,7 @@ const badge =
           t('todos.overdueCount', { count: n(overdue) }, overdue)
         }}</span>
       </RouterLink>
-      <button
-        v-if="tree.canEdit"
-        type="button"
-        :aria-label="t('tree.newPage')"
-        class="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        @click="pages?.newPage()"
-      >
-        <AppIcon name="plus" class="size-6" />
-      </button>
+      <AddMenu v-if="tree.canEdit" @add="pages?.newPage(null, $event)" />
       <RouterLink :to="{ name: 'trash' }" :class="barItem" @click="emit('navigate')">
         <span class="relative">
           <AppIcon name="trash" class="size-5" />

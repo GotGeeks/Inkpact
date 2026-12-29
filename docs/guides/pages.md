@@ -6,7 +6,8 @@ How to keep your notes in order: pages in pages, icons, favorites, tags and the 
 
 There is one kind of thing in Inkpact: a page. A page with other pages in it works as a notebook, and it can have text of its own too. You can go as deep as you like.
 
-- **A new page:** choose **New page** in the sidebar, type a title and press Enter.
+- **A new page:** choose **New page** in the sidebar, type a title and press Enter. On a phone, use the **+** at the bottom of the menu.
+- **A folder:** on a phone, choose the **+** and then **Folder**. That is a page with 📁 as its icon. On a computer, make a page and give it that icon, or any other.
 - **A page inside another one:** open the menu (**⋯**) beside a page and choose **Add subpage**. On a phone you can also hold your finger on the page to open its menu.
 - **Another title:** change it at the top of the page, or choose **Rename** in the menu.
 
