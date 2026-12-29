@@ -99,8 +99,10 @@ cmd_init() {
   local su="${PG_SUPERUSER:-postgres}"
   local version
   version="$(docker exec "$PG_CONTAINER" psql -U "$su" -tAc 'show server_version_num')"
-  if ((version / 10000 != 18)); then
-    echo "inkpact: this is PostgreSQL $((version / 10000)); Inkpact is tested on 18. Older should work; newer than 18 cannot be backed up before a migration, and the app then does not start." >&2
+  if ((version / 10000 > 19)); then
+    echo "inkpact: this is PostgreSQL $((version / 10000)); the image's pg_dump is 19 and cannot back up a newer server before a migration, and the app then does not start." >&2
+  elif ((version / 10000 != 18)); then
+    echo "inkpact: this is PostgreSQL $((version / 10000)); Inkpact is tested on 18. 19 and older ones should work." >&2
   fi
 
   # The values go in as psql variables, so a password with quotes in it needs no escaping here.
