@@ -17,11 +17,12 @@ else
   while IFS= read -r file; do
     case "$file" in
       docs/threat-model.md) server=true ;;    # The server tests check that what it names exists.
-      docs/* | *.md) ;;                       # Other documentation changes nothing that is tested.
+      docs/* | *.md | site/*) ;;              # The guides and the website: the docs job checks them, on every change.
       # The image is built, checked and scanned by its own workflow (image.yml). The server tests read these too: every
       # image and action is named by its content, and the compose file and the Unraid template match.
       Dockerfile | deploy/* | .github/workflows/image.yml) server=true ;;
       .dockerignore | .trivyignore) ;;
+      web/screenshots/* | web/playwright.screenshots.config.ts) web=true ;; # Takes the screenshots; no test runs it.
       web/*) web=true e2e=true ;;
       server/sidecar/*) server=true web=true e2e=true ;; # The web job also checks the sidecar.
       server/*) server=true e2e=true ;;

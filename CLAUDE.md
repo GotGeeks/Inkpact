@@ -15,7 +15,8 @@ server/    ASP.NET Core (.NET 11): REST API, WebSocket sync hub, compaction work
 web/       Vue 3 + TypeScript client (Vite, Pinia, TipTap, Tailwind v4, Reka UI)
 desktop/   Electron shell around web/ (phase 3, not yet)
 deploy/    docker-compose.yml, Unraid template
-docs/      architecture, design, self-hosting guide
+docs/      architecture, design; guides/ (for users and self-hosters, also the pages of the website), screenshots/ (taken by a script)
+site/      builds the website (GitHub Pages) from docs/guides and the screenshots; plain Node, no framework
 ```
 
 ## Commands
@@ -50,8 +51,13 @@ docker compose -f deploy/docker-compose.dev.yml up -d --wait
 # Everything
 docker compose -f deploy/docker-compose.yml up
 
+# Guides, screenshots and the website
+pnpm docs:check                 # seconds: links, pictures, names of menus and settings in the guides, and the site's tests
+pnpm site:dev                   # the website on http://localhost:4173
+pnpm screenshots [name...]      # takes docs/screenshots again (needs Postgres); without a name all of them, ~2 min
+
 # Checks, from quick to complete
-pnpm check:fast                 # ~1 min: lint, types and unit tests of web and sidecar
+pnpm check:fast                 # ~1 min: docs:check, lint, types and unit tests of web and sidecar
 pnpm check:push                 # ~4 min: check:fast, dotnet format and the server tests without the timing tests
 pnpm check                      # ~8 min, Postgres up: everything, with the timing tests and Playwright
 ```
@@ -122,6 +128,7 @@ Version history, to-dos, presence avatars and sharing appear in the designs but 
 
 - One GitHub issue per session. Read the issue and the relevant section of `docs/architecture.md`, then propose a short plan before writing code.
 - Keep PRs small and vertical: one testable slice, with its tests and i18n strings.
+- A change that people notice while using or running Inkpact changes its guide in `docs/guides/` in the same PR, and retakes the screenshots it shows in (`pnpm screenshots <name>`; how: `docs/screenshots/README.md`).
 - If the plan turns out to be wrong or ambiguous, say so and propose an update to `docs/architecture.md` instead of silently deviating.
 - Don't refactor unrelated code in the same PR.
 - Phase 0 code is throwaway: keep it simple, but its sync scenarios become the first integration tests in phase 1A.

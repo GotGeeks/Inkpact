@@ -255,7 +255,8 @@ The smallest version you can use daily instead of Joplin. Build login, tree, edi
 | 2.10 | Before the first release: metrics endpoint, password reset by email, reminders by email (on the same mail settings as the reset, run 2.6), changing one's address, threat model document. The card is [`docs/runs/2.10.md`](runs/2.10.md) | O·high (threat model), S·med (rest) |
 | 2.10a | The key of an invite leaves the web address (found by the threat model of 2.10): it stands after the `#`, as in a share link, so no proxy's log holds it. The card is [`docs/runs/2.10a.md`](runs/2.10a.md) | S·med |
 | 2.10b | Manual test pass: every check in `docs/test-pass.md` and the gates of phases 1A, 1B and 2, on the Unraid box behind Traefik, a phone and the laptop; what it finds becomes bug-fix runs before 2.11. Then Joplin is retired. The checks that need no person are rehearsed on a PC first. The card is [`docs/runs/2.10b.md`](runs/2.10b.md) | S·low to plan the pass; the fixes as 1.21+ |
-| 2.11 | First public release (v0.x): self-hosting docs, demo mode with screenshots, performance targets checked against the seeded data set | S·med |
+| 2.11a | The guides (`docs/guides`), a script that takes the screenshots, and the website on GitHub Pages. The card is [`docs/runs/2.11a.md`](runs/2.11a.md) | S·med |
+| 2.11 | First public release (v0.x): performance targets checked against the seeded data set, the Unraid template in Community Apps | S·med |
 
 **Gate** (tested in the test pass, run 2.10b): a second person in your household uses a shared workspace without help.
 
@@ -449,7 +450,8 @@ The whole repository is licensed AGPL-3.0, so anyone running a modified version,
 - `web/` — TypeScript client (Vue 3 + Vite + Pinia), TipTap + Yjs editor, shared by web and desktop
 - `desktop/` — Electron shell around `web/` (phase 3)
 - `deploy/` — `docker-compose.yml` (app, Postgres; Redis joins when something needs it), Unraid template XML
-- `docs/` — architecture notes, sync protocol (`docs/sync-protocol.md`), self-hosting guide, run cards in `docs/runs/`
+- `docs/` — architecture notes, sync protocol (`docs/sync-protocol.md`), guides for users and self-hosters (`docs/guides/`), their screenshots, run cards in `docs/runs/`
+- `site/` — builds the website from the guides and the screenshots (run 2.11a)
 - `CLAUDE.md` — build and test commands, conventions and the run rules, kept short so every run loads it cheaply
 
 **Tooling**
@@ -493,7 +495,7 @@ To keep waiting short on the free plan, the slow suites do not run on a pull req
 **Main and releases**
 
 - Every merge to main publishes an `edge` image to GHCR (amd64 and arm64, each built on its own runner, tied into one index), handy for your own Unraid test instance. It goes through the same checks, signing and attestations as a release (`image.yml`, one path for both)
-- Docs and screenshots are rebuilt: Playwright captures screenshots from a demo mode with sample data, as in GarageStack
+- A change to the guides, the screenshots or `site/` publishes the website to GitHub Pages (`pages.yml`). The screenshots are taken by a script (`pnpm screenshots`: Playwright, the real server and made-up notes) and committed with the change that alters them, so someone has looked at each of them; CI only checks that they are all there
 - Merging the release PR tags the version and creates the GitHub Release with its changelog. release-please opens that PR with a GitHub App's token, because a PR opened with `GITHUB_TOKEN` runs no checks (`release.yml`, run B.8)
 - Release images are tagged `x.y.z`, `x.y` and `latest` on GHCR, signed with cosign (keyless), with SBOM and build provenance attestations. They are published after the GitHub Release, once their checks pass
 - When the weekly rescan finds fixed vulnerabilities in `latest` (Ubuntu packages fixed after the release), a manual run of `image.yml` with "rebuild release" builds the newest release again from its tag. It goes through the same checks, gets today's packages, and moves `x.y.z`, `x.y` and `latest` to the new digest: same version and code, a different digest. Without it, `latest` would keep the fixed vulnerabilities until the next release

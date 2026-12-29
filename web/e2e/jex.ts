@@ -29,7 +29,7 @@ function tarEntry(name: string, data: Buffer): Buffer {
 }
 
 /** Node has no tar writer; this is all a JEX needs: the files, and two empty blocks at the end. */
-function tar(files: { name: string; data: Buffer }[]): Buffer {
+export function tar(files: { name: string; data: Buffer }[]): Buffer {
   return Buffer.concat([...files.map((f) => tarEntry(f.name, f.data)), Buffer.alloc(1024)])
 }
 

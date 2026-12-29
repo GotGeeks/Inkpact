@@ -148,6 +148,18 @@ jobs:
       - name: Yjs sidecar, tests
         run: pnpm --filter sidecar test
 
+  # The guides, their screenshots and the website (site/). On every change, as a guide also goes wrong when the app changes: a
+  # button with another name, a setting that is gone. It takes seconds.
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-web
+      - name: Check the guides and build the website
+        run: pnpm docs:check
+
   # The Playwright suite in six parallel shards, each with its own server and database: in one job it took 15 to 18
   # minutes on a runner's two workers, in four shards the slowest took 6. More workers per shard barely helped (a runner
   # has four cores, and the server, Postgres and the browsers share them), and the extra load makes timing races in the

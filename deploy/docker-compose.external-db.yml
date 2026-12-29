@@ -1,7 +1,7 @@
 # Inkpact on its own, for a PostgreSQL server you already run (on Unraid, a NAS, another host), with the image built from
 # the source on every `up`. Either deploy/inkpact.sh runs it from a checkout (settings in deploy/.env), or it is pasted
 # into a stack of its own (Unraid's Docker Compose Manager) with the settings in that stack's env file and INKPACT_SOURCE
-# set. See external-db.env.example and docs/self-hosting.md.
+# set. See external-db.env.example and docs/guides/own-postgresql.md.
 name: inkpact
 
 services:

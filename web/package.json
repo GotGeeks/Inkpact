@@ -9,6 +9,7 @@
     "lint": "eslint . && prettier --check .",
     "typecheck": "vue-tsc --noEmit",
     "e2e": "playwright test",
+    "screenshots": "node screenshots/run.mjs",
     "e2e:install": "playwright install --with-deps chromium webkit"
   },
   "dependencies": {

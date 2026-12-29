@@ -11,7 +11,7 @@ services:
         condition: service_healthy
     environment:
       ConnectionStrings__Inkpact: Host=postgres;Database=inkpact;Username=inkpact;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      # The code that lets the first visitor create the administrator. Remove it from .env once you have signed in.
+      # The code that lets the first visitor create the administrator. It does nothing once that account exists.
       Auth__SetupCode: ${AUTH_SETUP_CODE:?Set AUTH_SETUP_CODE in .env}
       # Behind a reverse proxy outside the private ranges (10/8, 172.16/12, 192.168/16), list its address here.
       # Network__TrustedProxies__0: 203.0.113.10
@@ -42,7 +42,7 @@ services:
       # Push__Subject: mailto:you@example.org
       # Signing in with your own identity provider (Authentik, Authelia, Keycloak): its address, and the client you made
       # there with the redirect address https://<your address>/api/auth/oidc/callback. The first three belong together; the
-      # name is what the button says. See "Signing in with Authentik, Authelia or Keycloak" in docs/self-hosting.md.
+      # name is what the button says. See docs/guides/single-sign-on.md.
       # Oidc__Authority: https://auth.example.org/application/o/inkpact/
       # Oidc__ClientId: inkpact
       # Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:?Set OIDC_CLIENT_SECRET in .env}
@@ -52,7 +52,7 @@ services:
       # Mail, so that someone who forgot their password gets a link for a new one: your provider's mail server, who the mails are
       # from, and the address people open Inkpact at (the links lead there). Those three belong together; the user name and the
       # password too. Security is starttls (port 587), tls (port 465), or none for a relay on your own network without a password.
-      # See "Mail" in docs/self-hosting.md.
+      # See docs/guides/mail.md.
       # App__PublicUrl: https://notes.example.org
       # Mail__Host: smtp.example.org
       # Mail__Port: 587
@@ -61,7 +61,7 @@ services:
       # Mail__Password: ${MAIL_PASSWORD:?Set MAIL_PASSWORD in .env}
       # Mail__From: Inkpact <inkpact@example.org>
       # Numbers for your own Prometheus at /metrics, for whoever sends this token. Without it that address does not exist.
-      # Make one with: openssl rand -hex 32. See "Metrics" in docs/self-hosting.md.
+      # Make one with: openssl rand -hex 32. See docs/guides/monitoring.md.
       # Metrics__Token: ${METRICS_TOKEN:?Set METRICS_TOKEN in .env}
     ports:
       - '${INKPACT_PORT:-8080}:8080'

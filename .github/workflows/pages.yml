@@ -1,0 +1,78 @@
+name: Website
+
+# Publishes the website to GitHub Pages: https://gotgeeks.github.io/Inkpact/
+# `pnpm site:build` makes it from site/, the guides (docs/guides), the screenshots and the app's own colours and icons, so a
+# change to a guide is on the website a minute after its merge. The docs job of ci.yml builds it on every pull request.
+#
+# Needed once: Settings → Pages → Build and deployment → Source: GitHub Actions. Until then this builds and publishes nothing.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - docs/README.md
+      - docs/guides/**
+      - docs/screenshots/**
+      - web/src/style.css
+      - web/src/components/AppIcon.vue
+      - web/public/icons/**
+      - pnpm-lock.yaml
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time, and a running one is never cut off halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    # A fork has no website of this project to publish.
+    if: github.repository == 'GotGeeks/Inkpact'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-web
+      - name: Build the website
+        run: pnpm site:build
+      - name: Is GitHub Pages on?
+        id: pages
+        run: |
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" == workflow ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Nothing is published: choose GitHub Actions under Settings → Pages → Source, and run this again."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.pages.outputs.enabled == 'true'
+        with:
+          path: _site
+
+  deploy:
+    name: Publish
+    needs: build
+    if: needs.build.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

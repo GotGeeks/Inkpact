@@ -28,6 +28,7 @@ Dependabot keeps dependencies current in small grouped pull requests (Mondays, w
 ## Before you open a pull request
 
 ```bash
+pnpm docs:check
 pnpm --filter web lint
 pnpm --filter web typecheck
 pnpm --filter web test
@@ -39,11 +40,30 @@ dotnet test server
 pnpm --filter web e2e   # needs Postgres: docker compose -f deploy/docker-compose.dev.yml up -d --wait
 ```
 
-`pnpm check` runs all of it (about 8 minutes), `pnpm check:push` all but the timing tests and Playwright (about 4), and `pnpm check:fast` the quick part (no server tests, no end-to-end). **Run `pnpm check:push` before every push, and `pnpm check` once before the last push of a pull request**: a pull request's CI only runs the quick checks (lint, types, unit tests, format and build, commit messages), and the server tests and the end-to-end suite run on your machine, then in the merge queue before the merge. Main does not repeat them for a commit that passed in the queue. A pull request is merged through the merge queue, which tests it on top of main, so it never has to be brought up to date by hand. A red main is fixed or reverted at once.
+`pnpm check` runs all of it (about 8 minutes), `pnpm check:push` all but the timing tests and Playwright (about 4), and `pnpm check:fast` the quick part (no server tests, no end-to-end). **Run `pnpm check:push` before every push, and `pnpm check` once before the last push of a pull request**: a pull request's CI only runs the quick checks (the guides, lint, types, unit tests, format and build, commit messages), and the server tests and the end-to-end suite run on your machine, then in the merge queue before the merge. Main does not repeat them for a commit that passed in the queue. A pull request is merged through the merge queue, which tests it on top of main, so it never has to be brought up to date by hand. A red main is fixed or reverted at once.
 
  Changing the `Dockerfile`, `deploy/` or the image workflow? Build it (`docker build -t inkpact .`) and run the Playwright suite against it: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d --wait` with `INKPACT_IMAGE=inkpact`, `POSTGRES_PASSWORD` and `AUTH_SETUP_CODE=E2ESETUP` set, then `E2E_BASE_URL=http://127.0.0.1:8080 pnpm --filter web exec playwright test`. CI does not: it is too slow there.
 
  Keep a pull request to one testable slice, with its tests and its translations.
+
+## Guides, screenshots and the website
+
+The guides are Markdown files in [`docs/guides/`](../docs/README.md). You can read them on GitHub, and the same files become the pages of the [website](https://gotgeeks.github.io/Inkpact/). A change that someone notices while using or running Inkpact changes the guide too, in the same pull request.
+
+```bash
+pnpm site:dev      # the website at http://localhost:4173, built again on every change
+pnpm docs:check    # what CI checks, in a few seconds
+pnpm screenshots   # takes the pictures again
+```
+
+- **Write for someone who sees Inkpact for the first time.** Say what to do and what they will see, in short steps. How it works inside belongs in `docs/architecture.md`.
+- **Name buttons and menus as the app does.** Put a way through the menus in bold with arrows, such as **Settings → About**. The check compares every part of it with `en.json`, and what follows **Settings** with its tabs.
+- **A new guide** needs a line in a table of [`docs/README.md`](../docs/README.md). The menu of the website comes from there.
+- **Pictures** are taken by a script, with made-up notes. [How to take and add them](../docs/screenshots/README.md#taking-new-ones).
+
+`pnpm docs:check` finds links that lead nowhere, pictures that are missing or have no description, and menus and settings that the app does not have. The website is published after a merge to main (`.github/workflows/pages.yml`).
+
+**Set up once:** in the repository's Settings → Pages, choose *GitHub Actions* under *Source*. Without it, `pages.yml` builds the website, publishes nothing and says so in its run.
 
 ## Rules that are not negotiable
 
@@ -73,7 +93,7 @@ A release is one merge. On every push to `main`, release-please keeps a pull req
 **Set up once:** release-please needs a GitHub App, because a pull request opened with the workflow's own token runs no checks.
 
 1. Create a GitHub App (Settings → Developer settings → GitHub Apps) with no webhook. Give it repository permissions *Contents*, *Pull requests* and *Issues*, read and write, and let it be installed on any account.
-2. Install it on `GotGeeks/Inkpact`, and on `joszz/unraid-community-apps` for the Unraid template's copy (see `docs/self-hosting.md`, "Unraid").
+2. Install it on `GotGeeks/Inkpact`, and on `joszz/unraid-community-apps` for the Unraid template's copy (see [the guide for Unraid](../docs/guides/unraid.md)).
 3. In this repository's Actions secrets, set `RELEASE_APP_CLIENT_ID` (the App's client id) and `RELEASE_APP_KEY` (a private key made on the App's page).
 
 Without them, `release.yml` makes no release pull request and says so in its run.

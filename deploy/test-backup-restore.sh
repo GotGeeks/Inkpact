@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Follows the backup and restore commands of docs/self-hosting.md against a real stack, and checks that what was there
+# Follows the backup and restore commands of docs/guides/backup.md against a real stack, and checks that what was there
 # is there again: an account, a page, a tag and a file. It does so twice: from only a copy of /data, with the dump the app
 # makes by itself in it, and from the two commands that make a dump and a copy. Then it resets the password with the guide's
 # command. Run by .github/workflows/image.yml on the image it built, and by hand: INKPACT_IMAGE=inkpact:local deploy/test-backup-restore.sh
 #
-# When a command here changes, the guide's "Backup and restore" section changes with it: they are the same commands.
+# When a command here changes, the guide changes with it: they are the same commands.
 # Needs Docker with Compose, curl and node.
 set -euo pipefail
 
@@ -105,7 +105,7 @@ done
 [[ "$(compose exec -T app sh -c 'stat -c %a /data/backups/*.dump | sort -u' | tr -d '\r')" == 600 ]] || { echo "others can read a dump" >&2; exit 1; }
 
 echo "== Copy /data and nothing else, and lose everything"
-compose exec -T app tar -C /data -cf - . >"$work/copy-of-data.tar"
+compose exec -T app tar -C /data --exclude=./imports -cf - . >"$work/copy-of-data.tar"
 compose down -v
 
 echo "== Restore from that copy, as the guide says"

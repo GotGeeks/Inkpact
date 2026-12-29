@@ -16,7 +16,7 @@ import type { Mail } from './mailServer'
  * What goes by mail (run 2.10), from the screen through the server to a mailbox and back with the link in it. The mailbox is a small
  * one that runs next to the server (`mailServer.ts`). Every test makes somebody of its own.
  */
-const MAILBOX = 'http://127.0.0.1:5093'
+const MAILBOX = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 5090) + 3}`
 
 const unique = (testInfo: TestInfo, name: string) =>
   `${name}-${testInfo.project.name}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}@example.com`
