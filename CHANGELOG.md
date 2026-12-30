@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.22.0](https://github.com/GotGeeks/Inkpact/compare/v0.21.1...v0.22.0) (2026-12-30)
+
+
+### Features
+
+* **web:** ask before a page goes to the trash, and keep the phone's menu open ([#394](https://github.com/GotGeeks/Inkpact/issues/394)) ([c80c9fb](https://github.com/GotGeeks/Inkpact/commit/c80c9fb7636b184d889773c6c6a12037e691c2fc))
+* **web:** choose a page, a to-do or a folder at the + on a phone ([#396](https://github.com/GotGeeks/Inkpact/issues/396)) ([9ef58b7](https://github.com/GotGeeks/Inkpact/commit/9ef58b762c87f2131debdac28abfe4523ccea5a7))
+* **web:** fold the done to-dos in a page's list away under completed ([#398](https://github.com/GotGeeks/Inkpact/issues/398)) ([de21d80](https://github.com/GotGeeks/Inkpact/commit/de21d80ac247a391738663204db2932c4b6e2f04))
+* **web:** long press and a drag handle for pages on a touch screen ([#395](https://github.com/GotGeeks/Inkpact/issues/395)) ([65ec974](https://github.com/GotGeeks/Inkpact/commit/65ec974b042bf3f50bb555e6d7c2a8af939198b4))
+
+
+### Fixes
+
+* **web:** draw tick boxes and radio buttons at their normal size on a phone ([#393](https://github.com/GotGeeks/Inkpact/issues/393)) ([6104601](https://github.com/GotGeeks/Inkpact/commit/6104601141ae5dd92f98346f3a10b37ee6951c13))
+
 ## [0.21.1](https://github.com/GotGeeks/Inkpact/compare/v0.21.0...v0.21.1) (2026-12-29)
 
 
