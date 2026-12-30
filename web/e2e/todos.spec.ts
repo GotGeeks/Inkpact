@@ -56,17 +56,32 @@ test('a page is made a to-do with a due date, ticked in its notebook’s list, a
   const box = list.getByRole('checkbox', { name: `Done: ${title}` })
   await expect(box).not.toBeChecked()
   await expect(list.getByTestId('todo-due')).toContainText('Overdue:')
-  await box.check()
+  // Ticked, it goes to the done ones, which are folded away until they are asked for.
+  const completed = list.getByRole('button', { name: 'Completed' })
+  await expect(completed).toHaveCount(0)
+  // With the keyboard: the focus goes along to the done ones, as no box is left here.
+  await box.press('Space')
+  await expect(box).toHaveCount(0)
+  await expect(completed).toBeFocused()
+  await completed.click()
   await expect(box).toBeChecked()
   await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeDefined()
   await expect(list.getByTestId('todo-due')).toHaveCount(1)
   await expect(list.getByTestId('todo-due')).not.toContainText('Overdue:')
 
-  // The server has it: ticked after a reload, and crossed out on its page.
+  // The server has it: ticked after a reload, with the done ones still open on this device, and crossed out on its page.
   await page.reload()
-  await expect(
-    page.getByTestId('child-pages').getByRole('checkbox', { name: `Done: ${title}` }),
-  ).toBeChecked()
+  await expect(completed).toHaveAttribute('aria-expanded', 'true')
+  await expect(box).toBeChecked()
+
+  // Unticked it is back in the list, and there is nothing done any more.
+  await box.click()
+  await expect(completed).toHaveCount(0)
+  await expect(box).not.toBeChecked()
+  await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeUndefined()
+  await box.click()
+  await expect(box).toBeChecked()
+  await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeDefined()
   await page.goto(`/p/${id}`)
   await expect(page.getByTestId('page-todo-done')).toBeChecked()
   await expect(page.getByTestId('page-title')).toHaveClass(/line-through/)
@@ -100,12 +115,14 @@ test('a to-do’s box is drawn small in a list, and a finger beside it still tic
   expect(drawn.width).toBeLessThanOrEqual(24)
   expect(drawn.height).toBeLessThanOrEqual(24)
 
-  const target = (await box.locator('xpath=ancestor::label').boundingBox())!
+  const label = box.locator('xpath=ancestor::label')
+  const target = (await label.boundingBox())!
   expect(target.width).toBeGreaterThanOrEqual(44)
   expect(target.height).toBeGreaterThanOrEqual(44)
-  // The corner of the target, well outside the drawn box.
-  await page.touchscreen.tap(target.x + 4, target.y + 4)
-  await expect(box).toBeChecked()
+  // The corner of the target, well outside the drawn box and close to the heading, which must not take the tap. The tap
+  // waits until the list stands still: the tags above it come in later.
+  await label.tap({ position: { x: 4, y: 4 } })
+  await expect(page.getByTestId('child-pages-completed-toggle')).toBeVisible()
   await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeDefined()
 })
 

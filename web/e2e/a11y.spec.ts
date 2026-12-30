@@ -1646,6 +1646,8 @@ test('a notebook’s list with to-dos, a to-do’s page with its line under the 
   await make('A note', notebook)
 
   await page.goto(`/p/${notebook}`)
+  await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(2)
+  await page.getByTestId('child-pages-completed-toggle').click()
   await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(3)
   await scan(page, testInfo, 'a notebook’s list with to-dos')
 
