@@ -346,6 +346,51 @@ describe('AppShell on a narrow screen', () => {
     expect(document.activeElement).toBe(menu())
   })
 
+  /** Presses + in the bar and picks one of what it offers. */
+  async function add(kind: 'page' | 'todo' | 'folder') {
+    inMenu('nav [data-testid="add-menu-button"]')!.click()
+    await flushPromises()
+    document.body.querySelector<HTMLElement>(`[data-testid="add-${kind}"]`)!.click()
+  }
+
+  it('offers a page, a to-do and a folder at the + in the bar', async () => {
+    await openMenu()
+
+    inMenu('nav [aria-label="Add"]')!.click()
+    await flushPromises()
+
+    const items = [...document.body.querySelectorAll('[role="menuitem"]')]
+    expect(items.map((el) => el.textContent?.trim())).toEqual([
+      'PageText, lists and pictures',
+      'To-doWith a due date and a reminder',
+      'FolderTo put other pages in',
+    ])
+  })
+
+  it.each([
+    ['todo', { isTodo: true }, []],
+    ['folder', {}, [{ method: 'PATCH', path: '/api/pages/new/icon', body: { icon: '📁' } }]],
+  ] as const)('makes a %s, and lets it be named in the open menu', async (kind, extra, then) => {
+    const { server } = await openMenu()
+    server.setPages([
+      ...pages,
+      { id: 'new', parentId: null, title: '', sortKey: 'z', version: 1, updatedAt: '' },
+    ])
+
+    await add(kind)
+    await vi.waitFor(() => expect(inMenu('[data-page-id="new"] input')).not.toBeNull())
+
+    // Without the visit that the page view records once the page is open.
+    const [created, ...rest] = server.writes().filter((w) => !w.path.endsWith('/visit'))
+    expect(created).toEqual({
+      method: 'POST',
+      path: '/api/workspaces/w1/pages',
+      body: { title: '', parentId: null, afterId: null, beforeId: null, ...extra },
+    })
+    expect(rest).toMatchObject(then)
+    expect(rest).toHaveLength(then.length)
+  })
+
   it('makes a page from the bar at the bottom, and lets it be named in the open menu', async () => {
     const { server } = await openMenu()
     server.setPages([
@@ -353,7 +398,7 @@ describe('AppShell on a narrow screen', () => {
       { id: 'new', parentId: null, title: '', sortKey: 'z', version: 1, updatedAt: '' },
     ])
 
-    inMenu('nav button[aria-label="New page"]')!.click()
+    await add('page')
     await vi.waitFor(() => expect(inMenu('[data-page-id="new"] input')).not.toBeNull())
 
     expect(server.writes()).toContainEqual({
@@ -366,7 +411,7 @@ describe('AppShell on a narrow screen', () => {
   it('does not offer to create pages to a viewer', async () => {
     await openMenu({ pages, role: 'viewer' })
 
-    expect(inMenu('[aria-label="New page"]')).toBeNull()
+    expect(inMenu('[data-testid="add-menu-button"]')).toBeNull()
     expect(menu()!.textContent).not.toContain('New page')
   })
 

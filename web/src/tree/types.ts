@@ -29,6 +29,9 @@ export interface PageNode {
   reminder?: boolean
 }
 
+/** What a person can add to the tree. A folder is a page with a folder as its icon: every page can hold other pages. */
+export type NewPageKind = 'page' | 'todo' | 'folder'
+
 /** A change to a page's to-do fields: only the fields named change, and `dueAt: null` clears the due date. */
 export interface TodoFields {
   isTodo?: boolean

@@ -391,6 +391,15 @@
     },
     "share": "Delen…"
   },
+  "add": {
+    "button": "Toevoegen",
+    "page": "Pagina",
+    "pageHint": "Tekst, lijsten en afbeeldingen",
+    "todo": "Taak",
+    "todoHint": "Met een deadline en een herinnering",
+    "folder": "Map",
+    "folderHint": "Om andere pagina’s in te zetten"
+  },
   "icon": {
     "menu": "Pictogram…",
     "add": "Pictogram toevoegen",

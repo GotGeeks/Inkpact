@@ -2,6 +2,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
 import {
+  addButton,
   createPageNamed,
   csrf,
   openOwnWorkspace,
@@ -648,6 +649,31 @@ test.describe('on a phone', () => {
     expect(lowLines).toEqual([])
   })
 
+  test('the + asks what to add, and makes a to-do and a folder that pages go into', async ({
+    page,
+  }, testInfo) => {
+    const id = suffix(testInfo)
+    await page.goto('/')
+    const todo = await createPageNamed(page, `Task-${id}`, 'todo')
+    await expect(todo.getByTestId('todo-state')).toBeVisible()
+
+    const folder = await createPageNamed(page, `Map-${id}`, 'folder')
+    await expect(folder).toContainText('📁')
+    await chooseAction(page, folder, 'Add subpage')
+    const field = page.getByRole('textbox', { name: 'Page title' })
+    await field.fill(`Filed-${id}`)
+    await field.press('Enter')
+    await expect(rowFor(page, `Filed-${id}`)).toHaveAttribute('aria-level', '2')
+
+    // Escape closes only the question, and the focus is back on the button.
+    await addButton(page).click()
+    await expect(page.getByTestId('add-menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('add-menu')).toBeHidden()
+    await expect(page.getByTestId('mobile-menu')).toBeVisible()
+    await expect(addButton(page)).toBeFocused()
+  })
+
   test('the new page can be named in the open drawer', async ({ page }, testInfo) => {
     const title = `Named-${suffix(testInfo)}`
     await page.goto('/')
@@ -727,7 +753,7 @@ test.describe('on a low screen', () => {
       expect(await scrolls(page.locator('html'))).toBe(0)
       // A trial click scrolls to the control, and fails when something else lies over it.
       const press = (control: Locator) => control.click({ trial: true, timeout: 5_000 })
-      await press(page.getByRole('button', { name: 'New page' }))
+      await press(addButton(page))
       await press(rowFor(page, 'Page 15'))
       for (const name of ['Tags', 'To-dos', 'Trash']) await press(page.getByRole('link', { name }))
       // The first and the last line of both menus.

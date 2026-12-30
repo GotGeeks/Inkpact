@@ -311,6 +311,16 @@ test('the sidebar: on a phone the drawer, the tree and a row menu', async ({ pag
   await openSidebar(page)
   await scan(page, testInfo, 'sidebar')
 
+  // On a phone, what the + in the bar offers.
+  const add = page.getByTestId('add-menu-button')
+  if (await add.isVisible()) {
+    await add.click()
+    await expect(page.getByTestId('add-menu')).toBeVisible()
+    await scan(page, testInfo, 'add menu')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('add-menu')).toBeHidden()
+  }
+
   await row.getByRole('button', { name: /^Actions for / }).click()
   await expect(page.getByRole('menu')).toBeVisible()
   await scan(page, testInfo, 'row menu')

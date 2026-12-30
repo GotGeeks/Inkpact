@@ -13,9 +13,12 @@ export function isOneEmoji(text: string): boolean {
   return text.length <= MAX_LENGTH && emoji.test(text)
 }
 
+/** The icon a new folder starts with. */
+export const FOLDER_ICON = '📁'
+
 /** What the picker offers, for a keyboard without emoji: a few for the notebooks people make. Any other can be typed. */
 export const SUGGESTED_ICONS = [
-  '📁',
+  FOLDER_ICON,
   '📓',
   '📅',
   '📌',

@@ -6,7 +6,7 @@ Any page can be a to-do, with a day and a time. Inkpact lists them by when they 
 
 ## Make a to-do
 
-- **A new one:** open **To-dos** in the sidebar and choose **New to-do**.
+- **A new one:** open **To-dos** in the sidebar and choose **New to-do**. On a phone, the **+** at the bottom of the menu makes one too.
 - **From a page you have:** choose the square beside its star, at the top of the page.
 
 A to-do is a page like any other. It can have text, pictures and tags, and it stays in its notebook.
