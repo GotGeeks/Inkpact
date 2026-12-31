@@ -434,6 +434,150 @@ describe('AppShell on a narrow screen', () => {
     expect(bar.querySelector('[data-testid="user-name"]')!.textContent).toBe('Jos')
   })
 
+  it('has the app’s name in the menu, and not in the bar above the page', async () => {
+    await openMenu()
+
+    expect(inMenu('[data-testid="mobile-menu"] p')!.textContent).toBe('Inkpact')
+    expect(wrapper!.get('header').text()).not.toContain('Inkpact')
+  })
+
+  describe('the open page’s buttons', () => {
+    const bar = () => wrapper!.find('[data-testid="page-bar"]')
+    const inBar = (testId: string) => bar().find(`[data-testid="${testId}"]`)
+    const inPage = (testId: string) => wrapper!.find(`main [data-testid="${testId}"]`)
+    const buttons = ['favorite-toggle', 'page-todo-toggle', 'history-open', 'page-share']
+
+    async function openPage() {
+      await shell('/p/Notes')
+      await vi.waitFor(() =>
+        expect(wrapper!.find('[data-testid="history-open"]').exists()).toBe(true),
+      )
+    }
+
+    it('are in the bar, with the share button as an icon that keeps its name', async () => {
+      screen(false)
+      await openPage()
+
+      for (const button of [...buttons, 'sync-status']) {
+        expect(inBar(button).exists(), button).toBe(true)
+        expect(inPage(button).exists(), button).toBe(false)
+      }
+      expect(inBar('page-share').text()).toBe('')
+      expect(inBar('page-share').attributes('aria-label')).toBe('Share “Notes”')
+    })
+
+    it('stay above the title on a wide screen', async () => {
+      screen(true)
+      await openPage()
+
+      expect(bar().exists()).toBe(false)
+      for (const button of [...buttons, 'sync-status'])
+        expect(inPage(button).exists(), button).toBe(true)
+      expect(inPage('page-share').text()).toBe('Share')
+    })
+
+    it('leave the bar with the page', async () => {
+      screen(false)
+      const { router } = await shell('/p/Notes')
+      await vi.waitFor(() => expect(inBar('history-open').exists()).toBe(true))
+
+      await router.push('/')
+      await vi.waitFor(() => expect(bar().element.children).toHaveLength(0))
+    })
+
+    it('come back in the new bar after the app was offline, which has none', async () => {
+      screen(false)
+      await openPage()
+      const online = vi.spyOn(navigator, 'onLine', 'get')
+
+      // Twice: the bar is another element each time.
+      for (let round = 0; round < 2; round++) {
+        online.mockReturnValue(false)
+        window.dispatchEvent(new Event('offline'))
+        await flushPromises()
+        expect(bar().exists()).toBe(false)
+        // The words are back on the page, where there is room for them.
+        expect(inPage('sync-status').exists()).toBe(true)
+
+        online.mockReturnValue(true)
+        window.dispatchEvent(new Event('online'))
+        await vi.waitFor(() => expect(inBar('history-open').exists()).toBe(true))
+        expect(inBar('sync-status').exists()).toBe(true)
+        expect(inPage('sync-status').exists()).toBe(false)
+      }
+      vi.restoreAllMocks()
+    })
+  })
+
+  describe('the workspace', () => {
+    const club = {
+      summary: {
+        id: 'w2',
+        name: 'Club',
+        role: 'viewer' as const,
+        createdAt: '2026-03-01T00:00:00Z',
+      },
+      pages: outline(['Agenda']),
+    }
+    const dialog = () =>
+      document.body.querySelector<HTMLElement>('[data-testid="workspace-dialog"]')
+    const choices = () => [
+      ...dialog()!.querySelectorAll<HTMLElement>('[data-testid="workspace-choice"]'),
+    ]
+    async function openPicker() {
+      const mounted = await openMenu({ pages, otherWorkspaces: [club] })
+      inMenu('[data-testid="workspace-switcher"]')!.click()
+      await flushPromises()
+      return mounted
+    }
+
+    it('is a button in the menu, which opens a dialog with all of them', async () => {
+      await openPicker()
+
+      expect(choices().map((el) => el.textContent?.replace(/\s+/g, ''))).toEqual([
+        'ClubViewer',
+        'PrivateOwner',
+      ])
+      expect(choices().map((el) => el.getAttribute('aria-current'))).toEqual([null, 'true'])
+    })
+
+    it('opens another one, and closes the menu', async () => {
+      await openPicker()
+
+      choices()[0]!.click()
+
+      await vi.waitFor(() => expect(useTreeStore().workspace?.id).toBe('w2'))
+      await flushPromises()
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    })
+
+    it('leaves the menu open when the open one is chosen again', async () => {
+      await openPicker()
+
+      choices()[1]!.click()
+      await flushPromises()
+
+      expect(dialog()).toBeNull()
+      expect(document.body.querySelector('[data-testid="mobile-menu"]')).not.toBeNull()
+      expect(useTreeStore().workspace?.id).toBe('w1')
+    })
+
+    it('makes a new one and opens it', async () => {
+      await openPicker()
+
+      dialog()!.querySelector<HTMLElement>('[data-testid="workspace-new"]')!.click()
+      await flushPromises()
+      const field = document.getElementById('new-workspace-name') as HTMLInputElement
+      field.value = 'Household'
+      field.dispatchEvent(new Event('input'))
+      field.form!.dispatchEvent(new Event('submit'))
+
+      await vi.waitFor(() => expect(useTreeStore().workspace?.name).toBe('Household'))
+      await flushPromises()
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    })
+  })
+
   it('has a menu button instead of the sidebar, and opens the page list in a drawer', async () => {
     screen(false)
     await shell()

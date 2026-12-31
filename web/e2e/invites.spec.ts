@@ -147,7 +147,7 @@ test('the owner removes an editor, whose open page stops syncing and whose switc
   await expectOpen(invitee.page, 'Private')
   await invitee.page.getByTestId('workspace-switcher').click()
   await expect(
-    invitee.page.getByRole('menuitemradio', { name: new RegExp(workspace) }),
+    invitee.page.getByTestId('workspace-choice').filter({ hasText: workspace }),
   ).toHaveCount(0)
   await invitee.context.close()
 })
@@ -203,7 +203,7 @@ test('an owner who is not the administrator cannot invite someone without an acc
   const switcher = invitee.page.getByTestId('workspace-switcher')
   await openSidebar(invitee.page)
   await switcher.click()
-  await invitee.page.getByRole('menuitemradio', { name: 'Private Owner', exact: true }).click()
+  await invitee.page.getByTestId('workspace-choice').filter({ hasText: 'Private' }).click()
   await expectOpen(invitee.page, 'Private')
   await openSettings(invitee.page, 'Workspace')
 

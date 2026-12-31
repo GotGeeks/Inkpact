@@ -41,6 +41,7 @@ import RefusedChangeNotice from './RefusedChangeNotice.vue'
 import { shownPageIsCurrent } from './pageFreshness'
 import TitleField from './TitleField.vue'
 import LeaveShareDialog from '../layout/LeaveShareDialog.vue'
+import { usePageBar } from '../layout/pageBar'
 import SharePageDialog from '../sharing/SharePageDialog.vue'
 import PageTodo from '../todos/PageTodo.vue'
 import PageIconDialog from '../tree/PageIconDialog.vue'
@@ -70,6 +71,8 @@ const offline = useOfflineStore()
 const recent = useRecentStore()
 const current = useCurrentPageStore()
 const notifications = useNotificationsStore()
+// On a narrow screen the page's buttons are in the bar at the top, which the shell has.
+const pageBar = usePageBar()
 const titleField = useTemplateRef<InstanceType<typeof TitleField>>('titleField')
 
 const pageId = computed(() => String(route.params.pageId))
@@ -689,59 +692,72 @@ watch(
       </button>
     </div>
 
-    <!-- One line: the buttons keep their size, and on the narrowest phones the status shortens its words and the gaps
-         go, so that the initials of who else is here fit too. Wrapping would move the page down and up again each time the
-         status changes while someone types. -->
-    <div class="flex items-center justify-end gap-0 min-[360px]:gap-space-sm">
-      <PagePresence v-if="!localOnly" :people="alsoHere" />
-      <FavoriteButton
-        v-if="!localOnly && detail"
-        :page-id="detail.page.id"
-        :in-trash="detail.inTrash"
-      />
-      <TodoButton
-        v-if="!localOnly && todoPage && canEdit && !detail?.inTrash"
-        :page-id="todoPage.id"
-        :is-todo="todoPage.isTodo === true"
-        @changed="todoChanged"
-      />
-      <!-- Every member can look at a page's history, also of a page in the trash; it needs the server. -->
-      <button
-        v-if="!localOnly && detail"
-        ref="historyButton"
-        type="button"
-        :aria-label="t('history.open')"
-        aria-haspopup="dialog"
-        :aria-busy="historyLoading || undefined"
-        data-testid="history-open"
-        class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:size-9"
-        @click="showHistory"
+    <!-- One line above the title, or in the bar of a narrow screen, where it takes nothing from the page. The buttons keep
+         their size and the row never wraps: it would move the page down and up again each time the status changes while
+         someone types. -->
+    <Teleport :to="pageBar" :disabled="!pageBar">
+      <div
+        class="flex items-center justify-end"
+        :class="pageBar ? '' : 'gap-0 min-[360px]:gap-space-sm'"
+        data-testid="page-buttons"
       >
-        <AppIcon name="history" class="size-5" />
-      </button>
-      <button
-        v-if="!localOnly && maySharePage"
-        type="button"
-        aria-haspopup="dialog"
-        :aria-label="t('sharing.shareLabel', { title: shownTitle || t('tree.untitled') })"
-        data-testid="page-share"
-        class="min-h-11 shrink-0 rounded px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
-        @click="sharing = true"
-      >
-        {{ t('sharing.share') }}
-      </button>
-      <!-- A page that was shared with the person can be given up from here (run 2.3). -->
-      <button
-        v-if="!localOnly && detail && sharedRoot"
-        type="button"
-        class="min-h-11 shrink-0 rounded px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
-        data-testid="page-leave"
-        @click="leaving = sharedRoot"
-      >
-        {{ t('shared.leave') }}
-      </button>
-      <SyncStatus :page-id="shownId" />
-    </div>
+        <PagePresence v-if="!localOnly" :people="alsoHere" />
+        <FavoriteButton
+          v-if="!localOnly && detail"
+          :page-id="detail.page.id"
+          :in-trash="detail.inTrash"
+        />
+        <TodoButton
+          v-if="!localOnly && todoPage && canEdit && !detail?.inTrash"
+          :page-id="todoPage.id"
+          :is-todo="todoPage.isTodo === true"
+          @changed="todoChanged"
+        />
+        <!-- Every member can look at a page's history, also of a page in the trash; it needs the server. -->
+        <button
+          v-if="!localOnly && detail"
+          ref="historyButton"
+          type="button"
+          :aria-label="t('history.open')"
+          aria-haspopup="dialog"
+          :aria-busy="historyLoading || undefined"
+          data-testid="history-open"
+          class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:size-9"
+          @click="showHistory"
+        >
+          <AppIcon name="history" class="size-5" />
+        </button>
+        <button
+          v-if="!localOnly && maySharePage"
+          type="button"
+          aria-haspopup="dialog"
+          :aria-label="t('sharing.shareLabel', { title: shownTitle || t('tree.untitled') })"
+          data-testid="page-share"
+          class="flex min-h-11 shrink-0 items-center justify-center rounded text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
+          :class="pageBar ? 'min-w-11' : 'px-space-md'"
+          @click="sharing = true"
+        >
+          <AppIcon v-if="pageBar" name="share" class="size-5" />
+          <template v-else>{{ t('sharing.share') }}</template>
+        </button>
+        <!-- A page that was shared with the person can be given up from here (run 2.3); on a narrow screen beside the tags,
+             as the bar has no room for one more. -->
+        <button
+          v-if="!localOnly && detail && sharedRoot && !pageBar"
+          type="button"
+          class="min-h-11 shrink-0 rounded px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
+          data-testid="page-leave"
+          @click="leaving = sharedRoot"
+        >
+          {{ t('shared.leave') }}
+        </button>
+        <SyncStatus
+          :page-id="shownId"
+          :dot-only="!!pageBar"
+          :class="pageBar ? 'order-first me-auto' : ''"
+        />
+      </div>
+    </Teleport>
     <LeaveShareDialog :item="leaving" @close="leaving = null" @left="leftShare" />
     <SharePageDialog
       v-if="maySharePage && detail"
@@ -839,6 +855,15 @@ watch(
       >
         <AppIcon name="plus" class="size-3" />
         {{ t('icon.add') }}
+      </button>
+      <button
+        v-if="pageBar && !localOnly && sharedRoot"
+        type="button"
+        class="flex min-h-8 items-center rounded-full border border-border-subtle px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
+        data-testid="page-leave"
+        @click="leaving = sharedRoot"
+      >
+        {{ t('shared.leave') }}
       </button>
     </div>
     <PageIconDialog

@@ -10,7 +10,7 @@ Everything in Inkpact is a **page**. Choose **New page** in the sidebar, type a 
 
 A page can hold other pages. That is how you make a notebook: a page called "House", with the pages "Kitchen" and "Boiler" in it. Choose **Add subpage** in the menu (**⋯**) of a page in the sidebar.
 
-You never have to save. The label at the top right says whether your text has reached the server.
+You never have to save. The label at the top right says whether your text has reached the server. On a phone it is a green dot in the bar at the top: filled when everything is saved, open while something is still on its way. When something is wrong, it says so in words.
 
 ## Add more than text
 

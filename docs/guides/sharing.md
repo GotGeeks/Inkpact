@@ -16,7 +16,7 @@ Whatever you choose, you see each other's changes as they are typed. Who else is
 
 ## A workspace together
 
-A workspace is a set of pages with its own members. You start with one of your own. Make another with **New workspace** in the menu at the top of the sidebar, for a household, a club or a project. You go from one to the other in that menu too.
+A workspace is a set of pages with its own members. You start with one of your own. Make another with **New workspace** in the menu at the top of the sidebar, for a household, a club or a project. You go from one to the other in that menu too. On a phone, open the list of pages and choose the name of the workspace, at the top.
 
 ### Invite someone
 
@@ -45,7 +45,7 @@ The owner changes roles under **Settings → Workspace → Members**. **Hand ove
 
 ## Share a page with someone
 
-1. Open the page and choose **Share**.
+1. Open the page and choose **Share**. On a phone this is the icon with three joined dots, in the bar at the top.
 2. Fill in the address of their account on this server.
 3. Choose **View only** or **Edit**, and then **Share**.
 

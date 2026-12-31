@@ -94,6 +94,40 @@ test('a page is made a to-do with a due date, ticked in its notebook’s list, a
     .toEqual(expect.not.objectContaining({ isTodo: true }))
 })
 
+test('a done to-do in a long list is found by searching the list, and unticked to be bought again', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/')
+  const notebook = await makePage(page, `Groceries-${suffix(testInfo)}`)
+  for (const name of ['Milk', 'Bread', 'Rice', 'Tea', 'Salt', 'Oats', 'Figs', 'Eggs', 'Jam'])
+    await makePage(page, name, notebook)
+  const id = await makePage(page, 'Crème fraîche', notebook)
+  const made = await page.request.patch(`/api/pages/${id}/todo`, {
+    headers: await csrf(page),
+    data: { isTodo: true, completed: true },
+  })
+  expect(made.ok()).toBe(true)
+
+  await page.goto(`/p/${notebook}`)
+  const list = page.getByTestId('child-pages')
+  await expect(list.getByRole('listitem')).toHaveCount(9)
+  await list.getByRole('button', { name: 'Search in this list' }).click()
+  const field = list.getByRole('textbox', { name: 'Search in this list' })
+  await expect(field).toBeFocused()
+  await page.keyboard.type('creme')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+
+  const box = list.getByRole('checkbox', { name: 'Done: Crème fraîche' })
+  await expect(box).toBeChecked()
+  await box.click()
+  await expect(list.getByTestId('child-pages-open')).toContainText('Crème fraîche')
+  await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeUndefined()
+
+  await list.getByRole('button', { name: 'Stop searching' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(10)
+  await expect(list.getByRole('button', { name: 'Search in this list' })).toBeFocused()
+})
+
 test('a to-do’s box is drawn small in a list, and a finger beside it still ticks it', async ({
   page,
   isMobile,

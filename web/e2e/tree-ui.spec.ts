@@ -616,23 +616,61 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 
-  test('the menu fills the screen, and its close button is where the menu button was', async ({
+  test('the menu fills the screen, with the name of the app, and its close button at the right', async ({
     page,
   }) => {
     await page.goto('/')
     const opener = page.getByRole('button', { name: 'Open the page list' })
     await expect(opener).toBeVisible()
-    const before = await opener.boundingBox()
+    // The bar has no name: that room is for the buttons of a page.
+    await expect(page.getByRole('banner')).not.toContainText('Inkpact')
 
     await opener.click()
     const close = page.getByRole('button', { name: 'Close the page list' })
-    // The menu slides in; it is in its place when this holds.
-    await expect.poll(() => close.boundingBox()).toEqual(before)
     const { width, height } = page.viewportSize()!
-    expect(await page.getByRole('dialog').boundingBox()).toEqual({ x: 0, y: 0, width, height })
+    // The menu slides in; it is in its place when this holds.
+    await expect
+      .poll(() => page.getByRole('dialog').boundingBox())
+      .toEqual({ x: 0, y: 0, width, height })
+    await expect(
+      page.getByTestId('mobile-menu').getByText('Inkpact', { exact: true }),
+    ).toBeVisible()
+    const box = (await close.boundingBox())!
+    expect(box.x + box.width).toBeGreaterThanOrEqual(width - 8)
 
     await close.click()
     await expect(page.getByRole('dialog')).toBeHidden()
+  })
+
+  test('the buttons of a page are in the bar at the top, and the title starts right under it', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/')
+    const title = `Bar-${suffix(testInfo)}`
+    const row = await createPageNamed(page, title)
+    await row.click()
+    const bar = page.getByTestId('page-bar')
+    await expect(page.getByTestId('page-title')).toHaveValue(title)
+
+    const { width } = page.viewportSize()!
+    let edge = 0
+    for (const name of ['Favorite', 'To-do', 'Page history', `Share “${title}”`]) {
+      const button = bar.getByRole('button', { name, exact: true })
+      await expect(button).toBeVisible()
+      const box = (await button.boundingBox())!
+      // Side by side, none over another or off the screen.
+      expect(box.x).toBeGreaterThanOrEqual(edge)
+      edge = box.x + box.width
+    }
+    expect(edge).toBeLessThanOrEqual((await page.getByTestId('search-open').boundingBox())!.x)
+    expect(edge).toBeLessThan(width)
+    const header = (await page.getByRole('banner').boundingBox())!
+    const heading = (await page.getByTestId('page-title').boundingBox())!
+    expect(heading.y - (header.y + header.height)).toBeLessThan(24)
+
+    // The dialog opens from the bar as it does elsewhere.
+    await bar.getByTestId('page-share').click()
+    await expect(page.getByRole('dialog')).toBeVisible()
   })
 
   test('every control in the sidebar is large enough to touch', async ({ page }, testInfo) => {

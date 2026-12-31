@@ -7,7 +7,16 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api'
@@ -38,6 +47,7 @@ import { isOfflineIdentityEvent, readOfflineIdentity } from '../offline/identity
 import MobileMenu from './MobileMenu.vue'
 import SidebarContent from './SidebarContent.vue'
 import NoticeToaster from './NoticeToaster.vue'
+import { pageBarKey } from './pageBar'
 import { useKeepLostEdits } from '../sync/useKeepLostEdits'
 
 const { t, locale } = useI18n()
@@ -75,6 +85,8 @@ let starting: Promise<void> | null = null
 const selectedId = computed(() => (route.name === 'page' ? String(route.params.pageId) : null))
 
 const main = useTemplateRef<HTMLElement>('main')
+// The open page puts its buttons in the bar of a narrow screen.
+provide(pageBarKey, useTemplateRef<HTMLElement>('pageBar'))
 // Said once when a page opens, with the focus left where it was: a keyboard user walking the tree keeps their place. The
 // page is the one the view fetched, so a page in the trash is said too. The text is cleared first, so that opening a
 // second page with the same title ("Untitled") changes the region and is said again.
@@ -470,23 +482,25 @@ function retryOfflineStorage() {
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
+      <!-- No name of the app here: that is in the menu, and the room is the page's. On the narrowest phones the buttons
+           go to the edges, so that they all fit. -->
       <header
         v-if="!wide && !localOnly"
-        class="flex min-h-14 items-center gap-space-sm border-b border-border-subtle bg-surface-panel px-space-sm"
+        class="relative flex min-h-14 items-center border-b border-border-subtle bg-surface-panel min-[360px]:px-space-sm"
       >
         <button
           type="button"
           :aria-label="t('shell.openMenu')"
-          class="flex size-11 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary"
+          class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary"
           @click="drawerOpen = true"
         >
           <AppIcon name="menu" class="size-6" />
         </button>
-        <p class="min-w-0 flex-1 truncate text-headline-sm">{{ t('app.name') }}</p>
+        <div ref="pageBar" class="min-w-0 flex-1" data-testid="page-bar" />
         <button
           type="button"
           :aria-label="t('search.open')"
-          class="flex size-11 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+          class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
           data-testid="search-open"
           :disabled="!search.available"
           @click="search.show()"

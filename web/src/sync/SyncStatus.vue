@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSyncStore } from '../stores/sync'
 
 const { t } = useI18n()
 const sync = useSyncStore()
-const props = defineProps<{ pageId?: string }>()
+const props = defineProps<{
+  pageId?: string
+  /**
+   * In the bar of a narrow screen, which has no room for words: a dot, filled when all is saved and open while something is
+   * on its way. When something is wrong the words show below the bar, over the page, so that nothing moves.
+   */
+  dotOnly?: boolean
+}>()
 const local = computed(() => (props.pageId ? sync.localStatus(props.pageId) : null))
 /** Kept on this device, as a page: a page that never came from the server has nothing here yet. */
 const saved = computed(
@@ -32,7 +39,34 @@ const label = computed(() => {
       return t('sync.status.connecting')
   }
 })
-const dot = computed(() => (sync.display === 'live' ? 'bg-sync-active' : 'bg-sync-offline'))
+/** What this device has of the page, after the words for the connection; offline, those say it already. */
+const kept = computed(() => {
+  if (sync.display === 'offline') return ''
+  if (local.value?.pending) return t('offline.saving')
+  if (local.value?.error) return t('offline.notSaved')
+  return saved.value ? t('offline.savedHere') : ''
+})
+const words = computed(() => [label.value, kept.value].filter(Boolean).join(' '))
+const dot = computed(() => {
+  if (sync.display !== 'live') return 'bg-sync-offline'
+  return props.dotOnly && pageUnsent.value ? 'border-2 border-sync-active' : 'bg-sync-active'
+})
+
+/** Not at once: opening the app connects in a moment, and words that come and go say nothing. */
+const TROUBLE_MS = 1000
+const trouble = computed(() => sync.display !== 'live' || !!local.value?.error)
+const troubleLasts = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(
+  trouble,
+  (isTrouble) => {
+    clearTimeout(timer)
+    if (isTrouble) timer = setTimeout(() => (troubleLasts.value = true), TROUBLE_MS)
+    else troubleLasts.value = false
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
@@ -44,18 +78,29 @@ const dot = computed(() => (sync.display === 'live' ? 'bg-sync-active' : 'bg-syn
     :data-local="
       local?.error ? 'error' : local?.pending ? 'saving' : saved ? 'saved' : 'unavailable'
     "
-    class="inline-flex min-w-0 items-center gap-space-sm rounded-full border border-border-subtle bg-surface-subtle px-space-md py-space-xs text-label-xs text-on-surface-variant"
+    :title="dotOnly ? words : undefined"
+    :class="
+      dotOnly
+        ? 'flex h-11 w-3 shrink-0 items-center justify-center min-[360px]:w-6'
+        : 'inline-flex min-w-0 items-center gap-space-sm rounded-full border border-border-subtle bg-surface-subtle px-space-md py-space-xs text-label-xs text-on-surface-variant'
+    "
   >
-    <span class="size-1.5 shrink-0 rounded-full" :class="dot" aria-hidden="true" />
-    <!-- Cut short with an ellipsis where there is no room (a narrow phone, beside the page's buttons); the whole text is
-         still what a screen reader hears. -->
-    <span class="truncate"
-      >{{ label }}
-      <span v-if="sync.display !== 'offline' && local?.pending">{{ t('offline.saving') }}</span>
-      <span v-else-if="sync.display !== 'offline' && local?.error">{{
-        t('offline.notSaved')
-      }}</span>
-      <span v-else-if="sync.display !== 'offline' && saved">{{ t('offline.savedHere') }}</span>
-    </span>
+    <span
+      class="shrink-0 rounded-full"
+      :class="[dot, dotOnly ? 'size-2.5' : 'size-1.5']"
+      aria-hidden="true"
+    />
+    <!-- Cut short with an ellipsis where there is no room; the whole text is still what a screen reader hears. In the bar it
+         hangs below it (the bar is what it is placed by), and lets a finger through to the page. -->
+    <span
+      v-if="dotOnly"
+      :class="
+        troubleLasts
+          ? 'pointer-events-none absolute end-space-sm top-full z-10 mt-space-xs max-w-[calc(100%-1rem)] truncate rounded-full border border-border-subtle bg-surface-elevated px-space-md py-space-xs text-label-xs text-on-surface shadow-lg'
+          : 'sr-only'
+      "
+      >{{ words }}</span
+    >
+    <span v-else class="truncate">{{ words }}</span>
   </span>
 </template>
