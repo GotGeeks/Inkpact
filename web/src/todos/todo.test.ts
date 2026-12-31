@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PageNode } from '../tree/types'
 import {
+  dueDay,
   daysFrom,
   dueText,
   fromLocalInput,
@@ -172,5 +173,22 @@ describe('dueText', () => {
     expect(near).toEqual({ day: 'date', text: 'Tue, Dec 22, 9:30 AM' })
     const later = dueText(new Date(2027, 2, 1, 9, 30).toISOString(), now, 'en')
     expect(later).toEqual({ day: 'date', text: 'Mar 1, 2027, 9:30 AM' })
+  })
+})
+
+describe('dueDay', () => {
+  const now = new Date(2027, 2, 10, 12)
+  const day = (date: Date, locale = 'en') => dueDay(date.toISOString(), now, locale)
+
+  it('is a word for today and the days beside it, whatever the time', () => {
+    expect(day(new Date(2027, 2, 10, 0, 5))).toBe('today')
+    expect(day(new Date(2027, 2, 11, 23, 55))).toBe('tomorrow')
+    expect(day(new Date(2027, 2, 9))).toBe('yesterday')
+    expect(day(new Date(2027, 2, 11), 'nl')).toBe('morgen')
+  })
+
+  it('is a date otherwise, with the year only when it is another one', () => {
+    expect(day(new Date(2027, 3, 2), 'en-GB')).toBe('2 Apr')
+    expect(day(new Date(2028, 3, 2), 'en-GB')).toBe('2 Apr 2028')
   })
 })

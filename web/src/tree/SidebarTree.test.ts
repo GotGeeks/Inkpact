@@ -243,6 +243,43 @@ describe('SidebarTree: with the keyboard', () => {
   })
 })
 
+describe('SidebarTree: letters and a focus that is not lost', () => {
+  const focused = () => document.activeElement?.getAttribute('data-page-id')
+
+  it('goes to the next row that starts with the letters that are typed', async () => {
+    const { key } = await mountTree({
+      pages: outline(['Bread', 'Apples', 'Butter', 'Élan']),
+    })
+    await key('Bread', 'b')
+    expect(focused()).toBe('Butter')
+    await key('Butter', 'b')
+    expect(focused()).toBe('Bread')
+  })
+
+  it('leaves a letter with Ctrl to its shortcut', async () => {
+    const { key } = await mountTree({ pages: outline(['Bread', 'Kale']) })
+    await key('Bread', 'k', { ctrlKey: true })
+    expect(focused()).toBe('Bread')
+  })
+
+  it('goes to the branch when that is closed with the mouse around the row that has the focus', async () => {
+    const { row } = await mountTree({ open: ['A', 'A1'] })
+    ;(row('A1a').element as HTMLElement).focus()
+    await row('A').get('button').trigger('click')
+    await flushPromises()
+    expect(focused()).toBe('A')
+  })
+
+  it('goes to the next row when someone else takes the page away', async () => {
+    const { row, server, tree } = await mountTree()
+    ;(row('B').element as HTMLElement).focus()
+    server.setPages(pages.filter((page) => page.id !== 'B'))
+    await tree.refresh()
+    await flushPromises()
+    expect(focused()).toBe('C')
+  })
+})
+
 describe('SidebarTree: renaming', () => {
   it('turns the title into a field with F2, and Enter saves it', async () => {
     const { key, row, server } = await mountTree()
@@ -1038,16 +1075,165 @@ describe('SidebarTree: to-dos (run 2.5)', () => {
         : page,
   )
 
-  it("shows a to-do's state as an icon, not a control, and says it to a screen reader", async () => {
-    const { row } = await mountTree({ pages: withTodos })
+  const DONE = 'completed:'
+  const line = (id: string) => wrapper!.get(`[data-line-id="${id}"]`)
+  const lineIds = () =>
+    wrapper!.findAll('[role="treeitem"]').map((el) => el.attributes('data-line-id'))
+  const focused = () => document.activeElement?.getAttribute('data-line-id')
+  const box = (id: string) => line(id).get<HTMLInputElement>('[data-testid="todo-checkbox"]')
+  const press = async (id: string, key: string) => {
+    ;(line(id).element as HTMLElement).focus()
+    await line(id).trigger('keydown', { key })
+    await flushPromises()
+  }
 
-    expect(row('A').find('[data-testid="todo-state"]').exists()).toBe(false)
-    expect(row('B').find('[data-testid="todo-state"]').exists()).toBe(true)
-    expect(row('B').find('input').exists()).toBe(false)
-    expect(row('B').text()).toBe('B, to-do')
-    expect(row('C').text()).toBe('C, to-do, done')
+  it('has a box for a to-do and none for a page, and says what it is in the name of the row', async () => {
+    const { row } = await mountTree({ pages: withTodos, open: [DONE] })
+
+    expect(row('A').find('[data-testid="todo-checkbox"]').exists()).toBe(false)
+    expect(row('A').attributes('aria-checked')).toBeUndefined()
+    expect(box('B').element.checked).toBe(false)
+    expect(box('B').attributes('aria-label')).toBe('Done: B')
+    // The rows are walked with the arrows and ticked with the space bar: the box is no stop for the Tab key.
+    expect(box('B').attributes('tabindex')).toBe('-1')
+    expect(row('B').attributes()).toMatchObject({
+      'aria-label': 'B, to-do',
+      'aria-checked': 'false',
+    })
+    expect(row('C').attributes('aria-checked')).toBe('true')
     expect(row('C').find('.line-through').exists()).toBe(true)
     expect(row('B').find('.line-through').exists()).toBe(false)
+  })
+
+  it('folds the done ones away under one line, which opens and closes', async () => {
+    const { titles } = await mountTree({ pages: withTodos })
+    expect(lineIds()).toEqual(['A', 'B', DONE])
+    expect(line(DONE).text()).toBe('Completed1')
+    expect(line(DONE).attributes()).toMatchObject({
+      'aria-expanded': 'false',
+      'aria-level': '1',
+      'aria-posinset': '3',
+      'aria-setsize': '3',
+    })
+
+    await line(DONE).trigger('click')
+    expect(titles()).toEqual(['A', 'B', undefined, 'C'])
+    expect(line('C').attributes('aria-level')).toBe('2')
+
+    await line(DONE).trigger('click')
+    expect(lineIds()).toEqual(['A', 'B', DONE])
+  })
+
+  it('ticks with the box without opening the page, and opens the page without ticking', async () => {
+    const { server, row } = await mountTree({ pages: withTodos })
+
+    await box('B').setValue(true)
+    await flushPromises()
+    expect(wrapper!.emitted('open')).toBeUndefined()
+    expect(server.writes()).toEqual([
+      { method: 'PATCH', path: '/api/pages/B/todo', body: { completed: true } },
+    ])
+
+    await line(DONE).trigger('click')
+    await row('B').trigger('click')
+    expect(wrapper!.emitted('open')).toEqual([['B']])
+    expect(server.writes()).toHaveLength(1)
+  })
+
+  it('ticks with the space bar and stays at its place, so that a list is ticked off from top to bottom', async () => {
+    const list = outline(['List', '  1', '  2', '  3']).map((page) =>
+      page.parentId ? { ...page, isTodo: true } : page,
+    )
+    const { server } = await mountTree({ pages: list, open: ['List'] })
+
+    await press('1', ' ')
+    expect(lineIds()).toEqual(['List', '2', '3', 'completed:List'])
+    expect(focused()).toBe('2')
+    await press('2', ' ')
+    expect(focused()).toBe('3')
+    await press('3', ' ')
+    // Nothing is left to do: the line that they are under.
+    expect(lineIds()).toEqual(['List', 'completed:List'])
+    expect(focused()).toBe('completed:List')
+    expect(server.writes().map((write) => write.path)).toEqual([
+      '/api/pages/1/todo',
+      '/api/pages/2/todo',
+      '/api/pages/3/todo',
+    ])
+    expect(wrapper!.emitted('open')).toBeUndefined()
+  })
+
+  it('puts one back in its old place when it is unticked, and keeps the focus in the list', async () => {
+    const list = outline(['1', '2', '3']).map((page) => ({
+      ...page,
+      isTodo: true,
+      ...(page.id === '2' ? { completedAt: '2026-12-01T10:00:00Z' } : {}),
+    }))
+    await mountTree({ pages: list, open: [DONE] })
+    expect(lineIds()).toEqual(['1', '3', DONE, '2'])
+
+    await press('2', ' ')
+
+    expect(lineIds()).toEqual(['1', '2', '3'])
+    expect(focused()).toBe('3')
+  })
+
+  it('walks over Completed with the arrows, and opens and closes it with them, Enter and the space bar', async () => {
+    await mountTree({ pages: withTodos })
+    await press('B', 'ArrowDown')
+    expect(focused()).toBe(DONE)
+    await press(DONE, 'ArrowRight')
+    expect(line(DONE).attributes('aria-expanded')).toBe('true')
+    await press(DONE, 'ArrowRight')
+    expect(focused()).toBe('C')
+    await press('C', 'ArrowLeft')
+    expect(focused()).toBe(DONE)
+    await press(DONE, 'ArrowLeft')
+    expect(line(DONE).attributes('aria-expanded')).toBe('false')
+    await press(DONE, 'Enter')
+    expect(line(DONE).attributes('aria-expanded')).toBe('true')
+    await press(DONE, ' ')
+    expect(line(DONE).attributes('aria-expanded')).toBe('false')
+    // It is no page: nothing to rename or to trash.
+    await press(DONE, 'F2')
+    await press(DONE, 'Delete')
+    expect(wrapper!.find('input[type="text"]').exists()).toBe(false)
+    expect(document.body.querySelector('[data-testid="trash-page-dialog"]')).toBeNull()
+  })
+
+  it('opens Completed for a done to-do that is the open page', async () => {
+    const { tree } = await mountTree({ pages: withTodos, selectedId: 'C' })
+    tree.reveal('C')
+    await flushPromises()
+    expect(line('C').attributes('aria-selected')).toBe('true')
+  })
+
+  it('shows the box to someone who may only read, and does not let them change it', async () => {
+    const { server } = await mountTree({ pages: withTodos, role: 'viewer' })
+    expect(box('B').attributes('disabled')).toBeDefined()
+    await press('B', ' ')
+    expect(server.writes()).toEqual([])
+    expect(wrapper!.emitted('open')).toBeUndefined()
+  })
+
+  it('shows the day that an open to-do is due, in words that say it when it is late', async () => {
+    const due = pages.map((page) =>
+      page.id === 'B'
+        ? { ...page, isTodo: true, dueAt: '2020-01-06T09:30:00Z' }
+        : page.id === 'C'
+          ? {
+              ...page,
+              isTodo: true,
+              completedAt: '2026-12-01T10:00:00Z',
+              dueAt: '2020-01-06T09:30:00Z',
+            }
+          : page,
+    )
+    await mountTree({ pages: due, open: [DONE] })
+    expect(line('B').get('[data-testid="tree-due"]').text()).toContain('2020')
+    expect(line('B').get('[data-testid="tree-due"]').classes()).toContain('text-error')
+    expect(line('B').attributes('aria-label')).toMatch(/^B Jan \d, 2020, to-do, Overdue$/)
+    expect(line('C').find('[data-testid="tree-due"]').exists()).toBe(false)
   })
 
   it('makes a page a to-do from its menu', async () => {
@@ -1068,7 +1254,7 @@ describe('SidebarTree: to-dos (run 2.5)', () => {
   })
 
   it('makes a to-do a normal page from its menu', async () => {
-    const { key, server } = await mountTree({ pages: withTodos })
+    const { key, server } = await mountTree({ pages: withTodos, open: [DONE] })
     await key('C', 'ContextMenu')
     await flushPromises()
     const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(

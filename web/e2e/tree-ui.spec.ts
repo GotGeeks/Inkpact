@@ -706,7 +706,7 @@ test.describe('on a phone', () => {
     const id = suffix(testInfo)
     await page.goto('/')
     const todo = await createPageNamed(page, `Task-${id}`, 'todo')
-    await expect(todo.getByTestId('todo-state')).toBeVisible()
+    await expect(todo.getByRole('checkbox', { name: `Done: Task-${id}` })).not.toBeChecked()
 
     const folder = await createPageNamed(page, `Map-${id}`, 'folder')
     await expect(folder).toContainText('📁')

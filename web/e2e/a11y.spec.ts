@@ -4,8 +4,8 @@ import { expect, test } from './fixtures'
 import { SIGNED_OUT } from './credentials'
 import {
   chooseLanguage,
-  closeDrawer,
   csrf,
+  closeDrawer,
   createPageNamed,
   inviteThroughApi,
   openSettings,
@@ -1667,6 +1667,11 @@ test('a notebook’s list with to-dos, a to-do’s page with its line under the 
   await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(2)
   await page.getByTestId('child-pages-completed-toggle').click()
   await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(3)
+  await openSidebar(page)
+  await page.locator(`[data-page-id="${notebook}"]`).getByRole('button').first().click()
+  await page.locator(`[data-line-id="completed:${notebook}"]`).click()
+  await scan(page, testInfo, 'the sidebar with to-dos, one of them done')
+  await closeDrawer(page)
   await scan(page, testInfo, 'a notebook’s list with to-dos')
 
   await page.getByTestId('child-pages-search-open').click()

@@ -416,6 +416,20 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
               >
             </li>
             <li class="flex items-center justify-between gap-space-md">
+              <span>{{ t('palette.shortcutTreeType') }}</span>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.treeType') }}</kbd
+              >
+            </li>
+            <li class="flex items-center justify-between gap-space-md">
+              <span>{{ t('palette.shortcutTreeTick') }}</span>
+              <kbd
+                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
+                >{{ t('palette.keys.treeTick') }}</kbd
+              >
+            </li>
+            <li class="flex items-center justify-between gap-space-md">
               <span>{{ t('palette.shortcutTreeRename') }}</span>
               <kbd
                 class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"

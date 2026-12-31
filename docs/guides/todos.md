@@ -13,9 +13,9 @@ A to-do is a page like any other. It can have text, pictures and tags, and it st
 
 ![A to-do with its due date, and the button for a reminder](../screenshots/desktop-todo-page.webp)
 
-Fill in the due date and time if it has one. Tick **Done** when it is done, on the page or in the list.
+Fill in the due date and time if it has one. Tick it when it is done: with the box in front of it in the sidebar, or with **Done** on its page. Its title opens the page. The sidebar shows the day it is due as well, in red when that has passed.
 
-In the list of its notebook, a done to-do moves to **Completed**. Choose **Completed** to see them, and untick one to put it back in its old place, for example something that you need to buy again. A list of ten pages or more has a magnifying glass beside **Pages in here**: type a part of the title, and it finds the ones under **Completed** too.
+In the sidebar and in the list of its notebook, a done to-do moves to **Completed**. Choose **Completed** to see them, and untick one to put it back in its old place, for example something that you need to buy again. A list of ten pages or more has a magnifying glass beside **Pages in here**: type a part of the title, and it finds the ones under **Completed** too.
 
 > [!TIP]
 > For the small steps inside a page, such as a shopping list, use a checklist: type `[ ] ` and a space. Those lines are not in the list of to-dos.

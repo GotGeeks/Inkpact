@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { csrf, openOwnWorkspace, sharedWorkspaceId } from './helpers'
+import { csrf, openOwnWorkspace, openSidebar, rowFor, sharedWorkspaceId } from './helpers'
 
 // Every project runs these at the same moment in the same workspace, so each test works with pages of its own, found by a
 // title no other test uses.
@@ -342,4 +342,91 @@ test.describe('with a long list', () => {
     await expect(page.getByTestId('editor')).toBeAttached()
     expect.soft(await windowScrolls(), 'a to-do').toBe(0)
   })
+})
+
+test('a to-do is ticked in the sidebar without opening it, and its title opens it without ticking', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  const id = suffix(testInfo)
+  await page.goto('/')
+  const list = await makePage(page, `Shop-${id}`)
+  const todos: string[] = []
+  for (const name of ['Milk', 'Rice', 'Salt']) {
+    const todo = await makePage(page, `${name}-${id}`, list)
+    const made = await page.request.patch(`/api/pages/${todo}/todo`, {
+      headers: await csrf(page),
+      data: { isTodo: true },
+    })
+    expect(made.ok()).toBe(true)
+    todos.push(todo)
+  }
+  await page.reload()
+  await openSidebar(page)
+  await rowFor(page, `Shop-${id}`)
+    .getByRole('button', { name: `Expand Shop-${id}` })
+    .click()
+  const address = page.url()
+
+  const milk = rowFor(page, `Milk-${id}`)
+  const box = milk.getByRole('checkbox')
+  const target = (await box.locator('xpath=ancestor::label').boundingBox())!
+  expect(target.width).toBeGreaterThanOrEqual(isMobile ? 44 : 24)
+  // At the edge of its target, close to the title: that is still the box.
+  const edge = { position: { x: target.width - 2, y: target.height / 2 } }
+  if (isMobile) await box.locator('xpath=ancestor::label').tap(edge)
+  else await box.locator('xpath=ancestor::label').click(edge)
+  await expect.poll(async () => (await todoOf(page, todos[0]!)).completedAt).toBeDefined()
+  await expect(milk).toHaveCount(0)
+  expect(page.url()).toBe(address)
+
+  // It is under Completed of its own list, and comes back from there.
+  const inList = page.locator(`[data-line-id="completed:${list}"]`)
+  await inList.click()
+  await expect(milk.getByRole('checkbox')).toBeChecked()
+  await milk.getByRole('checkbox').click()
+  await expect(inList).toHaveCount(0)
+  await expect.poll(async () => (await todoOf(page, todos[0]!)).completedAt).toBeUndefined()
+
+  // The title opens it, and it is still to do.
+  await rowFor(page, `Rice-${id}`).getByText(`Rice-${id}`).click()
+  await expect(page).toHaveURL(new RegExp(`/p/${todos[1]}$`))
+  expect((await todoOf(page, todos[1]!)).completedAt).toBeUndefined()
+})
+
+test('a list is ticked off in the sidebar with the keyboard alone', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, 'A keyboard is for a computer')
+  const id = suffix(testInfo)
+  await page.goto('/')
+  const list = await makePage(page, `Keys-${id}`)
+  const todos: string[] = []
+  for (const name of ['One', 'Two']) {
+    const todo = await makePage(page, `${name}-${id}`, list)
+    await page.request.patch(`/api/pages/${todo}/todo`, {
+      headers: await csrf(page),
+      data: { isTodo: true },
+    })
+    todos.push(todo)
+  }
+  await page.reload()
+  await rowFor(page, `Keys-${id}`).focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(rowFor(page, `One-${id}`)).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(rowFor(page, `Two-${id}`)).toBeFocused()
+  await page.keyboard.press('Space')
+  const completed = page.locator(`[data-line-id="completed:${list}"]`)
+  await expect(completed).toBeFocused()
+  for (const todo of todos)
+    await expect.poll(async () => (await todoOf(page, todo)).completedAt).toBeDefined()
+
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ArrowDown')
+  await expect(rowFor(page, `One-${id}`)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/p/${todos[0]}$`))
 })

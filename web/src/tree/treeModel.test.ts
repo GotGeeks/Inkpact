@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   ancestorIds,
+  branchesTo,
   descendantIds,
   dropPosition,
   insertIndex,
   isNoMove,
   keyboardMove,
+  lineId,
   mayEdit,
   moveTargets,
   pageRole,
+  parentLine,
+  treeLines,
   visibleRows,
   zoneAt,
 } from './treeModel'
@@ -347,5 +351,67 @@ describe('mayEdit', () => {
   it('is for an editor or an owner, and not for a viewer or no role', () => {
     expect([mayEdit('owner'), mayEdit('editor')]).toEqual([true, true])
     expect([mayEdit('viewer'), mayEdit(null), mayEdit(undefined)]).toEqual([false, false, false])
+  })
+})
+
+describe('the done to-dos (run 2.10c)', () => {
+  const done = (ids: string[], all: PageNode[]) =>
+    all.map((page) =>
+      ids.includes(page.id)
+        ? { ...page, isTodo: true, completedAt: '2026-12-01T10:00:00Z' }
+        : { ...page, isTodo: true },
+    )
+  const list = done(['1', '3', '3a'], outline(['L', '  1', '  2', '  3', '    3a', '  4', 'M']))
+  const shown = (...open: string[]) => treeLines(list, new Set(open)).map(lineId)
+
+  it('stand in one line below the rest of their place, which opens as a branch', () => {
+    expect(shown('L')).toEqual(['L', '2', '4', 'completed:L', 'M'])
+    expect(shown('L', 'completed:L')).toEqual(['L', '2', '4', 'completed:L', '1', '3', 'M'])
+    expect(shown('L', 'completed:L', '3', 'completed:3')).toEqual([
+      'L',
+      '2',
+      '4',
+      'completed:L',
+      '1',
+      '3',
+      'completed:3',
+      '3a',
+      'M',
+    ])
+  })
+
+  it('are the same lines as before when nothing is done', () => {
+    const open = new Set(['A', 'A1'])
+    expect(treeLines(sample, open)).toEqual(visibleRows(sample, open))
+  })
+
+  it('are inside the line, one level down', () => {
+    const lines = treeLines(list, new Set(['L', 'completed:L']))
+    const parentOf = (id: string) => {
+      const parent = parentLine(
+        lines,
+        lines.findIndex((line) => lineId(line) === id),
+      )
+      return parent && lineId(parent)
+    }
+    expect(['L', '2', 'completed:L', '1'].map(parentOf)).toEqual([null, 'L', 'L', 'completed:L'])
+  })
+
+  it('are brought on the screen with every branch around them', () => {
+    expect(branchesTo(list, '3a').sort()).toEqual(['3', 'L', 'completed:3', 'completed:L'])
+    expect(branchesTo(list, '2')).toEqual(['L'])
+  })
+
+  it('are passed over when one that is not done moves with the keyboard', () => {
+    expect(keyboardMove(list, '4', 'up')).toEqual({ parentId: 'L', beforeId: '2' })
+    expect(keyboardMove(list, '2', 'up')).toBeNull()
+    expect(keyboardMove(list, '4', 'indent')).toEqual({ parentId: '2' })
+    expect(keyboardMove(list, '3', 'up')).toEqual({ parentId: 'L', beforeId: '1' })
+  })
+
+  it('do not take one that is not done beside them in the same place, where nothing would move', () => {
+    expect(dropPosition(list, '2', '3', 'before')).toBeNull()
+    expect(dropPosition(list, 'M', '3', 'before')).toEqual({ parentId: 'L', beforeId: '3' })
+    expect(dropPosition(list, '2', '3', 'inside')).toEqual({ parentId: '3' })
   })
 })

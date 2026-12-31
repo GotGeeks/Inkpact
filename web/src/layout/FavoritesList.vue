@@ -35,7 +35,7 @@ const pages = computed(() =>
         <RouterLink
           :to="{ name: 'page', params: { pageId: page.id } }"
           :aria-current="page.id === selectedId ? 'page' : undefined"
-          class="flex min-h-11 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface hover:bg-surface-elevated aria-[current=page]:bg-primary-container aria-[current=page]:text-on-primary-container focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
+          class="flex min-h-11 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface hover:bg-surface-elevated aria-[current=page]:bg-surface-container-high aria-[current=page]:font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
           @click="emit('navigate')"
         >
           <AppIcon name="star" />
