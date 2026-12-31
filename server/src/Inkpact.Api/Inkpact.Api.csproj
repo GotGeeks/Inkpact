@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <!-- The build writes the endpoints' handlers. Otherwise ASP.NET compiles all of them again for every app that starts,
+         and a test run starts thousands: in one process the threads then spent most of their time waiting for the JIT. -->
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Inkpact.Data\Inkpact.Data.csproj" />
   </ItemGroup>
