@@ -16,6 +16,7 @@ import { useNotificationsStore } from '../stores/notifications'
 import { isGuestId, linkBase, type GuestTree } from './guest'
 import { createGuestSync, type GuestEditorContext } from './guestSync'
 import GuestTreeList from './GuestTreeList.vue'
+import { isFolder } from '../tree/treeModel'
 
 /**
  * A share link once it is open (run 2.4, decision 7), `/s/{linkId}/{pageId}`, for someone who may have no account: the
@@ -46,6 +47,11 @@ const pageId = computed(() => {
   return typeof asked === 'string' && asked ? asked.toLowerCase() : (root.value?.id ?? null)
 })
 const page = computed(() => tree.value?.pages.find((p) => p.id === pageId.value) ?? null)
+/** A folder (run 2.10c) has no text: the list beside it is what there is. */
+const folder = computed(() => isFolder(page.value))
+const folderIsEmpty = computed(
+  () => !tree.value?.pages.some((each) => each.parentId === page.value?.id),
+)
 const pageIds = computed(() => tree.value?.pages.map((p) => p.id) ?? [])
 const editable = computed(() => tree.value?.role === 'editor')
 
@@ -231,16 +237,21 @@ onBeforeUnmount(() => {
           class="text-headline-xl-mobile focus-visible:outline-2 focus-visible:outline-primary md:text-headline-xl"
           data-testid="guest-title"
         >
-          <PageIcon :icon="page.icon" class="me-space-xs" />{{ page.title || t('tree.untitled') }}
+          <PageIcon :icon="page.icon" :kind="page.kind" open class="me-space-xs" />{{
+            page.title || t('tree.untitled')
+          }}
         </h1>
-        <div class="flex min-h-11 items-center justify-between gap-space-md md:min-h-9">
+        <p v-if="folder" class="text-body-lg text-on-surface-variant" data-testid="guest-folder">
+          {{ folderIsEmpty ? t('guest.folderEmpty') : t('guest.folder') }}
+        </p>
+        <div v-else class="flex min-h-11 items-center justify-between gap-space-md md:min-h-9">
           <p class="text-body-sm text-on-surface-variant" data-testid="guest-role">
             {{ editable ? t('guest.canEdit') : t('guest.canView') }}
           </p>
           <PagePresence :people="alsoHere" seen-by-guest />
         </div>
         <p
-          v-if="!connected && (editable || connectTrouble)"
+          v-if="!folder && !connected && (editable || connectTrouble)"
           role="status"
           class="text-body-sm text-on-surface-variant"
           data-testid="guest-offline"
@@ -248,6 +259,7 @@ onBeforeUnmount(() => {
           {{ connectTrouble ? t('guest.connectTrouble') : t('guest.notConnected') }}
         </p>
         <PageEditor
+          v-if="!folder"
           :key="page.id"
           :page-id="page.id"
           :read-only="!editable"

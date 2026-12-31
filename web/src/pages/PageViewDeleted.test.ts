@@ -438,3 +438,48 @@ describe('a page that the person can no longer see', () => {
     expect(deleted().exists()).toBe(false)
   })
 })
+
+describe('a page that has become a folder (run 2.10c)', () => {
+  const folder = () => ({ ...page(), kind: 'folder' as const })
+  const copies = (server: ReturnType<typeof fakeTree>) =>
+    server.writes().filter((write) => write.path === '/api/workspaces/w1/pages')
+
+  it('keeps what this device had not sent as a page beside it, and then lets go of the old copy', async () => {
+    savedBefore('Typed on the train', 1)
+    const { server, router } = await open({ pages: [folder()] })
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    await vi.waitFor(() => expect(copies(server)).toHaveLength(1))
+
+    const { body } = copies(server)[0]!
+    expect(body).toMatchObject({ parentId: null, afterId: WORK })
+    const doc = new Y.Doc()
+    Y.applyUpdate(
+      doc,
+      Uint8Array.from(atob(String(body.content)), (c) => c.charCodeAt(0)),
+    )
+    expect(doc.getXmlFragment(FIELD).toString()).toContain('Typed on the train')
+    await vi.waitFor(() => expect(device.removed).toEqual([WORK]))
+  })
+
+  it('makes no copy when the server had everything', async () => {
+    savedBefore('All saved', 0)
+    const { server, router } = await open({ pages: [folder()] })
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    await vi.waitFor(() => expect(device.removed).toEqual([WORK]))
+    expect(copies(server)).toEqual([])
+  })
+
+  it('leaves a page that is open when it happens, with what was typed without a connection', async () => {
+    const { server, router } = await openInStep()
+    await typeWithoutConnection('Typed offline ')
+
+    server.setPages([folder()])
+    await useTreeStore().load()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    await vi.waitFor(() => expect(copies(server)).toHaveLength(1))
+    expect(copies(server)[0]!.body).toMatchObject({ afterId: WORK })
+  })
+})

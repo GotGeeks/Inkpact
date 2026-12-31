@@ -709,8 +709,8 @@ test.describe('on a phone', () => {
     await expect(todo.getByRole('checkbox', { name: `Done: Task-${id}` })).not.toBeChecked()
 
     const folder = await createPageNamed(page, `Map-${id}`, 'folder')
-    await expect(folder).toContainText('📁')
-    await chooseAction(page, folder, 'Add subpage')
+    await expect(folder.getByTestId('folder-sign')).toBeVisible()
+    await chooseAction(page, folder, 'New page')
     const field = page.getByRole('textbox', { name: 'Page title' })
     await field.fill(`Filed-${id}`)
     await field.press('Enter')

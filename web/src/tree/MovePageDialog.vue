@@ -78,7 +78,7 @@ const option =
               :class="[option, 'gap-space-sm', indentClass(row.level)]"
               @click="moveTo(row.page.id)"
             >
-              <PageIcon :icon="row.page.icon" />
+              <PageIcon :icon="row.page.icon" :kind="row.page.kind" />
               <span
                 class="truncate"
                 :class="row.page.title ? '' : 'text-on-surface-variant italic'"

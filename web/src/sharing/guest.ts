@@ -16,6 +16,8 @@ export interface OpenedLink {
 export interface GuestPage {
   id: string
   parentId: string | null
+  /** A folder (run 2.10c), which has no text of its own; absent for a page. */
+  kind?: 'folder'
   title: string
   /** One emoji, shown before the title; absent for a page without one. */
   icon?: string

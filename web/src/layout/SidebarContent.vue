@@ -56,6 +56,7 @@ const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
     <FavoritesList :selected-id="selectedId" />
 
     <SidebarTree
+      with-add
       :selected-id="selectedId"
       @open="emit('open', $event)"
       @created="emit('created', $event)"

@@ -27,7 +27,7 @@ const hasChildren = (id: string) => props.pages.some((page) => page.parentId ===
         class="flex min-h-11 items-center gap-space-sm rounded px-space-sm text-body-sm text-on-surface hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:bg-surface-container-high aria-[current=page]:font-semibold md:min-h-8"
         data-testid="guest-tree-page"
       >
-        <PageIcon :icon="page.icon" />
+        <PageIcon :icon="page.icon" :kind="page.kind" :open="hasChildren(page.id)" />
         <span class="min-w-0">{{ page.title || t('tree.untitled') }}</span>
       </RouterLink>
       <GuestTreeList

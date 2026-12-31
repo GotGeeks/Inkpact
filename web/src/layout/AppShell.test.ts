@@ -215,8 +215,79 @@ describe('AppShell on a wide screen', () => {
     await shell('/', { pages }, 'nl')
 
     expect(wrapper!.get('main h1').text()).toBe('Welkom')
-    expect(wrapper!.get('aside').text()).toContain('Nieuwe pagina')
+    expect(wrapper!.get('aside [data-testid="add-menu-button"]').attributes('aria-label')).toBe(
+      'Toevoegen',
+    )
     expect(wrapper!.get('aside').text()).toContain('Prullenbak')
+  })
+})
+
+describe('AppShell and the address of a folder (run 2.10c)', () => {
+  const list = pages.map((page) =>
+    page.id === 'Notes' ? { ...page, kind: 'folder' as const } : page,
+  )
+  // The sidebar is in the app, the menu of a narrow screen beside it.
+  const row = (id: string) =>
+    [wrapper!.element.parentElement, document.body]
+      .map((host) => host?.querySelector(`[data-page-id="${id}"]`))
+      .find(Boolean) ?? null
+
+  it('shows it in the list, and leaves what is open', async () => {
+    screen(true)
+    const { router } = await shell('/trash', { pages: list })
+
+    await router.push('/p/Notes')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('trash')
+    expect(row('Notes')!.getAttribute('aria-selected')).toBe('true')
+    expect(row('Ideas')).not.toBeNull()
+  })
+
+  it('opens the menu for it on a narrow screen', async () => {
+    screen(false)
+    const { router } = await shell('/', { pages: list })
+    expect(row('Notes')).toBeNull()
+
+    await router.push('/p/Notes')
+    await vi.waitFor(() => expect(row('Ideas')).not.toBeNull())
+
+    expect(useTreeStore().selectedFolder?.id).toBe('Notes')
+  })
+
+  it('goes to the start page when the app begins with it', async () => {
+    screen(true)
+    const { router } = await shell('/p/Notes', { pages: list })
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+
+    expect(row('Notes')!.getAttribute('aria-selected')).toBe('true')
+    expect(row('Ideas')).not.toBeNull()
+  })
+
+  it('makes a new page in it with the shortcut, and keeps it selected; another page lets go of it', async () => {
+    screen(true)
+    const { router, server } = await shell('/', { pages: list })
+    const tree = useTreeStore()
+    tree.selectFolder('Notes')
+    const made = {
+      id: 'new',
+      parentId: 'Notes',
+      title: '',
+      sortKey: 'z',
+      version: 1,
+      updatedAt: '',
+    }
+    server.setPages([...list, made])
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true, altKey: true }))
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/p/new'))
+
+    expect(server.writes()[0]!.body).toMatchObject({ parentId: 'Notes' })
+    expect(tree.selectedFolder?.id).toBe('Notes')
+
+    await router.push('/p/Work')
+    await flushPromises()
+    expect(tree.selectedFolder).toBeNull()
   })
 })
 
@@ -368,9 +439,9 @@ describe('AppShell on a narrow screen', () => {
   })
 
   it.each([
-    ['todo', { isTodo: true }, []],
-    ['folder', {}, [{ method: 'PATCH', path: '/api/pages/new/icon', body: { icon: '📁' } }]],
-  ] as const)('makes a %s, and lets it be named in the open menu', async (kind, extra, then) => {
+    ['todo', { isTodo: true }],
+    ['folder', { kind: 'folder' }],
+  ] as const)('makes a %s, and lets it be named in the open menu', async (kind, extra) => {
     const { server } = await openMenu()
     server.setPages([
       ...pages,
@@ -387,8 +458,7 @@ describe('AppShell on a narrow screen', () => {
       path: '/api/workspaces/w1/pages',
       body: { title: '', parentId: null, afterId: null, beforeId: null, ...extra },
     })
-    expect(rest).toMatchObject(then)
-    expect(rest).toHaveLength(then.length)
+    expect(rest).toEqual([])
   })
 
   it('makes a page from the bar at the bottom, and lets it be named in the open menu', async () => {

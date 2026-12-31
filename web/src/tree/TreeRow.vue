@@ -13,7 +13,8 @@ import PageIcon from '../components/PageIcon.vue'
 import TodoCheckbox from '../todos/TodoCheckbox.vue'
 import { dueDay, isDone, isOverdue } from '../todos/todo'
 import { indentClass } from './indent'
-import type { Row, DropZone } from './treeModel'
+import type { NewPageKind } from './types'
+import { isFolder, type Row, type DropZone } from './treeModel'
 
 const props = defineProps<{
   row: Row
@@ -35,6 +36,8 @@ const props = defineProps<{
   handles?: boolean
   /** Whether the person starred this page, for the menu item. */
   favorite?: boolean
+  /** The one row that the list has selected: the folder that was pressed, and else the page that is open. */
+  marked: boolean
   /** The time now, for what is overdue: the list has the clock, so that a hundred rows do not each have one. */
   now: Date
 }>()
@@ -48,7 +51,7 @@ const emit = defineEmits<{
   'rename-commit': [title: string]
   'rename-cancel': []
   'menu-rename': []
-  'menu-add-subpage': []
+  'menu-add': [kind: NewPageKind]
   'menu-move': []
   'menu-favorite': []
   'menu-todo': []
@@ -64,6 +67,7 @@ const menuItem =
 
 const label = () => props.row.page.title || t('tree.untitled')
 const done = () => isDone(props.row.page)
+const folder = computed(() => isFolder(props.row.page))
 
 /** The day that an open to-do is due, and whether its time has passed. */
 const due = computed(() => {
@@ -81,6 +85,8 @@ const due = computed(() => {
  */
 const name = computed(() => {
   const { page } = props.row
+  if (folder.value)
+    return label() + (props.row.empty ? t('tree.isEmptyFolder') : t('tree.isFolder'))
   if (!page.isTodo) return label()
   const day = due.value ? ` ${due.value.day}` : ''
   // Late is said in words too, not by its colour alone.
@@ -127,7 +133,8 @@ function cancel() {
     :aria-setsize="row.setSize"
     :aria-posinset="row.position"
     :aria-expanded="row.hasChildren ? row.expanded : undefined"
-    :aria-selected="selected"
+    :aria-selected="marked"
+    :aria-current="selected ? 'page' : undefined"
     :aria-label="name"
     :aria-checked="row.page.isTodo ? done() : undefined"
     :tabindex="tabbable ? 0 : -1"
@@ -140,7 +147,10 @@ function cancel() {
       // The page that is open: a bar at the edge of its row. The focus ring is there in the same colour, and takes its place.
       selected
         ? 'bg-surface-container-high font-semibold text-on-surface before:absolute before:inset-y-1 before:start-0 before:w-1 before:rounded-full before:bg-primary focus-visible:before:hidden'
-        : 'text-on-surface hover:bg-surface-elevated',
+        : // The folder that new pages go into. The two marks differ, as both can be there at once.
+          folder && marked
+          ? 'bg-primary-container/20 text-on-surface'
+          : 'text-on-surface hover:bg-surface-elevated',
       'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
       dragging ? 'opacity-40' : '',
       // A long press opens the menu, and would select the title as well.
@@ -212,7 +222,7 @@ function cancel() {
       @blur="commit"
     />
     <template v-else>
-      <PageIcon :icon="row.page.icon" />
+      <PageIcon :icon="row.page.icon" :kind="row.page.kind" :open="row.expanded" />
       <span
         class="min-w-0 flex-1 truncate"
         :class="[
@@ -269,13 +279,25 @@ function cancel() {
           class="z-50 max-h-(--reka-dropdown-menu-content-available-height) min-w-48 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-body-sm text-on-surface shadow-lg"
           @close-auto-focus.prevent
         >
+          <!-- First what it is for: putting things in it. -->
+          <template v-if="folder">
+            <DropdownMenuItem :class="menuItem" @select="emit('menu-add', 'page')">{{
+              t('tree.addPageIn')
+            }}</DropdownMenuItem>
+            <DropdownMenuItem :class="menuItem" @select="emit('menu-add', 'todo')">{{
+              t('tree.addTodoIn')
+            }}</DropdownMenuItem>
+            <DropdownMenuItem :class="menuItem" @select="emit('menu-add', 'folder')">{{
+              t('tree.addFolderIn')
+            }}</DropdownMenuItem>
+          </template>
           <DropdownMenuItem :class="menuItem" @select="emit('menu-rename')">{{
             t('tree.rename')
           }}</DropdownMenuItem>
           <DropdownMenuItem :class="menuItem" @select="emit('menu-icon')">{{
             t('icon.menu')
           }}</DropdownMenuItem>
-          <DropdownMenuItem :class="menuItem" @select="emit('menu-add-subpage')">{{
+          <DropdownMenuItem v-if="!folder" :class="menuItem" @select="emit('menu-add', 'page')">{{
             t('tree.addSubpage')
           }}</DropdownMenuItem>
           <DropdownMenuItem v-if="canMove" :class="menuItem" @select="emit('menu-move')">{{
@@ -284,7 +306,7 @@ function cancel() {
           <DropdownMenuItem :class="menuItem" @select="emit('menu-favorite')">{{
             favorite ? t('favorites.remove') : t('favorites.add')
           }}</DropdownMenuItem>
-          <DropdownMenuItem :class="menuItem" @select="emit('menu-todo')">{{
+          <DropdownMenuItem v-if="!folder" :class="menuItem" @select="emit('menu-todo')">{{
             row.page.isTodo ? t('todos.makeNormal') : t('todos.make')
           }}</DropdownMenuItem>
           <DropdownMenuItem v-if="canShare" :class="menuItem" @select="emit('menu-share')">{{

@@ -4,6 +4,7 @@ import {
   branchesTo,
   descendantIds,
   dropPosition,
+  filteredLines,
   insertIndex,
   isNoMove,
   keyboardMove,
@@ -413,5 +414,59 @@ describe('the done to-dos (run 2.10c)', () => {
     expect(dropPosition(list, '2', '3', 'before')).toBeNull()
     expect(dropPosition(list, 'M', '3', 'before')).toEqual({ parentId: 'L', beforeId: '3' })
     expect(dropPosition(list, '2', '3', 'inside')).toEqual({ parentId: '3' })
+  })
+})
+
+describe('folders', () => {
+  const list = outline(['F', '  a', 'E', 'P']).map((page) =>
+    page.id === 'F' || page.id === 'E' ? { ...page, kind: 'folder' as const } : page,
+  )
+
+  it('open when they are empty too, and say so', () => {
+    const lines = treeLines(list, new Set(['F', 'E', 'P']))
+    expect(
+      lines.map(
+        (line) => 'page' in line && [line.page.id, line.hasChildren, line.expanded, line.empty],
+      ),
+    ).toEqual([
+      ['F', true, true, undefined],
+      ['a', false, false, undefined],
+      ['E', true, true, true],
+      ['P', false, false, undefined],
+    ])
+  })
+})
+
+describe('the filter', () => {
+  const list = outline(['Home', '  Shopping', '    Mílk', '    Bread', '  Garden', 'Milk run']).map(
+    (page) =>
+      page.id === 'Mílk' ? { ...page, isTodo: true, completedAt: '2026-12-01T10:00:00Z' } : page,
+  )
+  const ids = (query: string) =>
+    filteredLines(list, query).lines.map((line) => [line.page.id, line.level])
+
+  it('keeps what has the text in its title, below what it is in, whatever the case and the accents', () => {
+    expect(ids(' milk ')).toEqual([
+      ['Home', 1],
+      ['Shopping', 2],
+      ['Mílk', 3],
+      ['Milk run', 1],
+    ])
+    expect(filteredLines(list, 'milk').found).toBe(2)
+  })
+
+  it('gives each line its place among those that are left', () => {
+    const [home, shopping, milk] = filteredLines(list, 'milk').lines
+    expect(home).toMatchObject({ position: 1, setSize: 2, expanded: true, hasChildren: true })
+    expect(shopping).toMatchObject({ position: 1, setSize: 1, expanded: true })
+    expect(milk).toMatchObject({ expanded: false, hasChildren: false })
+  })
+
+  it('does not add what is in a page that is found itself', () => {
+    expect(ids('shopping')).toEqual([
+      ['Home', 1],
+      ['Shopping', 2],
+    ])
+    expect(filteredLines(list, 'nothing')).toEqual({ lines: [], found: 0 })
   })
 })

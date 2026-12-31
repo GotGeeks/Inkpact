@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import AddMenu from '../layout/AddMenu.vue'
 import { useLongPress } from '../composables/useLongPress'
 import { useMediaQuery } from '../composables/useMediaQuery'
 import { useTouchDrag } from '../composables/useTouchDrag'
@@ -13,15 +14,18 @@ import PageIconDialog from './PageIconDialog.vue'
 import { isDone } from '../todos/todo'
 import { useNow } from '../todos/useNow'
 import CompletedLine from './CompletedLine.vue'
-import { FOLDER_ICON } from './pageIcon'
+import { indentClass } from './indent'
 import TrashPageDialog from './TrashPageDialog.vue'
+import TreeFilter from './TreeFilter.vue'
 import TreeRow from './TreeRow.vue'
 import { createTypeAhead, typesLetter } from './typeAhead'
 import {
   ancestorIds,
   descendantIds,
   dropPosition,
+  filteredLines,
   isCompletedRow,
+  isFolder,
   keyboardMove,
   lineId,
   parentLine,
@@ -34,30 +38,65 @@ import {
 } from './treeModel'
 import type { NewPageKind } from './types'
 
-const props = defineProps<{ selectedId: string | null }>()
+const props = defineProps<{
+  selectedId: string | null
+  /** The + is above the list; the phone's menu has it in its bar. */
+  withAdd?: boolean
+}>()
 const emit = defineEmits<{
   open: [id: string]
   /** A page was just made. The caller shows it, but keeps the sidebar open, because its title is about to be typed. */
   created: [id: string]
 }>()
 
-const { t } = useI18n()
+const { t, n } = useI18n()
 const tree = useTreeStore()
 const favorites = useFavoritesStore()
 
 const now = useNow()
 
+// ---- the filter (run 2.10c): only what has this in its title, with the folders around it -------------------------------
+
+const filterOpen = ref(false)
+const filterText = ref('')
+const filtered = computed(() =>
+  filterOpen.value && filterText.value.trim() ? filteredLines(tree.pages, filterText.value) : null,
+)
+const filterButton = useTemplateRef<HTMLButtonElement>('filterButton')
+
+function closeFilter() {
+  filterOpen.value = false
+  filterText.value = ''
+}
+
+/** With the key or the cross: the focus goes back to the button that opened it. */
+function leaveFilter() {
+  closeFilter()
+  void nextTick(() => filterButton.value?.focus())
+}
+
+function intoList() {
+  const first = lines.value[0]
+  if (first) focusRow(lineId(first))
+}
+
 /** What the list shows: the pages, and a line for the done to-dos of each place. */
-const lines = computed(() => treeLines(tree.pages, tree.expanded))
+const lines = computed<TreeLine[]>(
+  () => filtered.value?.lines ?? treeLines(tree.pages, tree.expanded),
+)
 /** The pages among them. */
 const rows = computed(() => lines.value.filter((line): line is Row => !isCompletedRow(line)))
 
 // A mouse or a pen drags the row itself. A finger would scroll, so on a touch screen a row has a handle to drag it by, once
 // the person has unlocked the list: a thumb that scrolls would otherwise move a page by accident.
-const canDrag = useMediaQuery('(pointer: fine)')
+// Not in a list that is filtered: what is between two rows there is not on the screen.
+const mouse = useMediaQuery('(pointer: fine)')
+const canDrag = computed(() => mouse.value && !filtered.value)
 const touch = useMediaQuery('(pointer: coarse)')
 /** Whether there is anything here to drag with a finger, and so a lock to open. */
-const canUnlock = computed(() => touch.value && rows.value.some((row) => canMovePage(row.page.id)))
+const canUnlock = computed(
+  () => touch.value && !filtered.value && rows.value.some((row) => canMovePage(row.page.id)),
+)
 /** Not kept anywhere: the phone's menu is locked again each time it opens. */
 const unlocked = ref(false)
 /** The column of the handles is there for the whole tree or not at all, so that the titles stay in line. */
@@ -69,6 +108,7 @@ const focusedId = ref<string | null>(null)
 const tabbableId = computed(() => {
   const ids = lines.value.map(lineId)
   if (focusedId.value && ids.includes(focusedId.value)) return focusedId.value
+  if (tree.selectedFolder && ids.includes(tree.selectedFolder.id)) return tree.selectedFolder.id
   if (props.selectedId && ids.includes(props.selectedId)) return props.selectedId
   return ids[0] ?? null
 })
@@ -157,20 +197,73 @@ function cancelRename(id: string) {
 
 // ---- creating, moving, trashing ----------------------------------------------------------------------------------------
 
-async function newPage(parentId: string | null = null, kind: NewPageKind = 'page') {
-  const change = await tree.create('', { parentId }, { isTodo: kind === 'todo' })
+/** Makes something in this place, by itself in the selected folder. That one stays selected, for the next one. */
+async function add(
+  kind: NewPageKind = 'page',
+  parentId: string | null = tree.selectedFolder?.id ?? null,
+) {
+  const change = await tree.create(
+    '',
+    { parentId },
+    { isTodo: kind === 'todo', folder: kind === 'folder' },
+  )
   if (!change) return
-  // Without its icon (the server did not take it, which the person is told) it is still the page they asked for.
-  if (kind === 'folder') await tree.setIcon(change.page.id, FOLDER_ICON)
-  emit('created', change.page.id)
+  const id = change.page.id
+  closeFilter()
+  tree.reveal(id)
+  // A folder has no page to open: the page that is open stays.
+  if (kind !== 'folder') emit('created', id)
   await nextTick()
-  startRename(change.page.id)
+  startRename(id)
 }
+
+// ---- folders (run 2.10c) -----------------------------------------------------------------------------------------------
+
+/** Pressing a folder: it is the one that things go into from now on, and it opens or closes. The open page stays. */
+function pressFolder(row: Row) {
+  const id = row.page.id
+  // Among what the filter found nothing can fold: there it leads to the folder in the whole list, with all that is in it.
+  if (filtered.value) {
+    closeFilter()
+    tree.showFolder(id)
+    return
+  }
+  tree.selectFolder(id)
+  tree.setExpanded(id, !row.expanded)
+}
+
+function openRow(row: Row) {
+  if (isFolder(row.page)) {
+    pressFolder(row)
+    return
+  }
+  tree.selectFolder(null)
+  emit('open', row.page.id)
+}
+
+function toggleRow(row: Row) {
+  if (isFolder(row.page)) pressFolder(row)
+  else if (!filtered.value) tree.setExpanded(row.page.id, !row.expanded)
+}
+
+// An address, a favourite or a search result of a folder leads here, as it has no page.
+watch(
+  () => tree.folderToShow,
+  (id) => {
+    if (!id) return
+    tree.folderToShow = null
+    closeFilter()
+    // The focus brings it into view, and says to a screen reader where one is.
+    focusRow(id)
+  },
+  { immediate: true, flush: 'post' },
+)
 
 async function moveWith(id: string, direction: MoveDirection) {
   const position = keyboardMove(tree.pages, id, direction)
   // The page and the place it goes to must both be the person's to change, as the server asks.
-  if (!position || !canMovePage(id) || !tree.canChangePlace(position.parentId)) return
+  if (!position || filtered.value || !canMovePage(id) || !tree.canChangePlace(position.parentId))
+    return
   if (await tree.move(id, position)) focusRow(id)
 }
 
@@ -274,11 +367,12 @@ function walk(event: KeyboardEvent, line: TreeLine, index: number): boolean {
       goTo(all.at(-1))
       break
     case 'ArrowRight':
-      if (canOpen && !line.expanded) tree.setExpanded(id, true)
-      else if (canOpen) goTo(all[index + 1])
+      if (canOpen && !line.expanded) {
+        if (!filtered.value) tree.setExpanded(id, true)
+      } else if (canOpen) goTo(all[index + 1])
       break
     case 'ArrowLeft':
-      if (line.expanded) tree.setExpanded(id, false)
+      if (line.expanded && !filtered.value) tree.setExpanded(id, false)
       else goTo(parentLine(all, index))
       break
     case 'Enter':
@@ -321,12 +415,19 @@ function onKeydown(event: KeyboardEvent, line: TreeLine, index: number) {
   switch (event.key) {
     case 'Enter':
       event.preventDefault()
-      emit('open', id)
+      openRow(row)
       break
     case ' ':
       event.preventDefault()
       if (row.page.isTodo) tick(id)
-      else emit('open', id)
+      else openRow(row)
+      break
+    case 'Escape':
+      // Not in the phone's menu, which closes with this key.
+      if (!tree.selectedFolder || !props.withAdd) break
+      event.preventDefault()
+      event.stopPropagation()
+      tree.selectFolder(null)
       break
     case 'F2':
       event.preventDefault()
@@ -446,7 +547,7 @@ function onHandlePress(event: PointerEvent, row: Row) {
   touchDrag.start(event)
 }
 
-defineExpose({ newPage })
+defineExpose({ add })
 </script>
 
 <template>
@@ -454,6 +555,7 @@ defineExpose({ newPage })
        list that scrolls, and New page is in the bar below that list. -->
   <div
     class="flex flex-col gap-space-xs md:min-h-26 md:flex-1 md:gap-space-sm md:[@media(max-height:32rem)]:min-h-48"
+    @click.self="tree.selectFolder(null)"
   >
     <div class="flex items-center justify-between gap-space-sm px-space-md md:px-space-sm">
       <h2
@@ -479,22 +581,39 @@ defineExpose({ newPage })
         <AppIcon :name="unlocked ? 'unlock' : 'lock'" />
       </button>
       <button
-        v-if="tree.canEdit"
+        v-if="tree.pages.length > 0"
+        ref="filterButton"
         type="button"
-        class="hidden min-h-8 items-center gap-space-xs rounded border border-border-subtle px-space-md text-label-md text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:flex"
-        @click="newPage(null)"
+        :aria-label="t('tree.filter')"
+        :aria-expanded="filterOpen"
+        data-testid="filter-toggle"
+        :class="[
+          'flex shrink-0 items-center justify-center rounded hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+          withAdd ? 'size-8' : '-my-space-sm -me-space-xs size-11',
+          filterOpen ? 'text-primary' : 'text-on-surface-variant',
+        ]"
+        @click="filterOpen ? leaveFilter() : (filterOpen = true)"
       >
-        <AppIcon name="plus" />
-        {{ t('tree.newPage') }}
+        <AppIcon name="filter" />
       </button>
+      <AddMenu v-if="withAdd && tree.canEdit" compact @add="add($event)" />
     </div>
+
+    <TreeFilter
+      v-if="filterOpen"
+      v-model="filterText"
+      :found="filtered && n(filtered.found)"
+      :count="filtered?.found ?? 0"
+      @close="leaveFilter"
+      @down="intoList"
+    />
 
     <!-- Only once the tree is read: until then nobody knows that there are none. -->
     <p
       v-if="rows.length === 0 && tree.treeRead"
       class="px-space-md text-body-sm text-on-surface-variant"
     >
-      {{ t('tree.empty') }}
+      {{ filtered ? t('tree.filterNone') : t('tree.empty') }}
     </p>
 
     <ul
@@ -505,6 +624,7 @@ defineExpose({ newPage })
       aria-multiselectable="false"
       class="px-space-xs md:min-h-0 md:flex-1 md:overflow-y-auto"
       v-bind="longPress"
+      @click.self="tree.selectFolder(null)"
       @dragend="clearDrag"
     >
       <template v-for="(row, index) in lines" :key="lineId(row)">
@@ -526,6 +646,7 @@ defineExpose({ newPage })
           :row="row"
           :now="now"
           :selected="row.page.id === selectedId"
+          :marked="row.page.id === (tree.selectedFolder?.id ?? selectedId)"
           :tabbable="row.page.id === tabbableId"
           :renaming="renamingId === row.page.id"
           :menu-open="menuOpenId === row.page.id"
@@ -543,13 +664,13 @@ defineExpose({ newPage })
           @dragstart="onDragStart($event, row)"
           @dragover="onDragOver($event, row)"
           @drop="onDrop($event, row)"
-          @open="emit('open', row.page.id)"
-          @toggle="tree.setExpanded(row.page.id, !row.expanded)"
+          @open="openRow(row)"
+          @toggle="toggleRow(row)"
           @update:menu-open="menuOpenId = $event ? row.page.id : null"
           @rename-commit="commitRename(row.page.id, $event)"
           @rename-cancel="cancelRename(row.page.id)"
           @menu-rename="startRename(row.page.id)"
-          @menu-add-subpage="newPage(row.page.id)"
+          @menu-add="add($event, row.page.id)"
           @menu-icon="iconId = row.page.id"
           @menu-move="movingId = row.page.id"
           @menu-share="sharingId = row.page.id"
@@ -557,6 +678,17 @@ defineExpose({ newPage })
           @menu-todo="tree.setTodo(row.page.id, { isTodo: !row.page.isTodo })"
           @menu-trash="askTrash(row.page.id)"
         />
+        <!-- Why nothing appears below a folder that opens. It is no line of the tree: the folder's own name says it too. -->
+        <li
+          v-if="!isCompletedRow(row) && row.empty && row.expanded"
+          role="none"
+          aria-hidden="true"
+          data-testid="folder-empty"
+          class="flex min-h-8 items-center text-body-sm text-on-surface-variant italic"
+          :class="indentClass(row.level + 1, handles)"
+        >
+          <span class="ps-7 pointer-coarse:ps-12">{{ t('tree.emptyFolder') }}</span>
+        </li>
       </template>
     </ul>
 

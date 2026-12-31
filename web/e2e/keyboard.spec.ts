@@ -86,11 +86,13 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   await page.keyboard.press('Enter')
   await expect(page.locator('main')).toBeFocused()
 
-  // 2. A new page: the button, the title field it gives the focus to, and Enter.
-  const newPage = page.getByRole('button', { name: 'New page' }).first()
+  // 2. A new page: the + and the first thing it offers, the title field it gives the focus to, and Enter.
+  const newPage = page.getByTestId('add-menu-button')
   await page.keyboard.press('Shift+Tab')
   await tabTo(page, newPage)
   await expectFocusShown(newPage)
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('add-page')).toBeFocused()
   await page.keyboard.press('Enter')
   const field = page.getByRole('textbox', { name: 'Page title' })
   await expect(field).toBeFocused()

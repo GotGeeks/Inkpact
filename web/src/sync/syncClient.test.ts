@@ -208,14 +208,18 @@ describe('SyncClient', () => {
       client.destroy()
     })
 
-    it('does not confirm a rejected update after the page becomes unavailable', async () => {
+    it.each([
+      'page_not_found',
+      // It became a folder (run 2.10c): what was typed is still there to be kept as a page.
+      'page_is_folder',
+    ])('does not confirm a rejected update after %s', async (code) => {
       const { hub, client } = start()
       hub.answerPings = false
       const handle = client.subscribe(page)
       await tick()
       textEdit(handle.doc, 'pending')
       await tick()
-      hub.current.deliver(errorFrame(page, 'page_not_found'))
+      hub.current.deliver(errorFrame(page, code))
       hub.current.deliver(new Uint8Array([MessageType.Pong]))
       expect(handle.state).toBe('missing')
       expect(handle.unconfirmed).toBe(true)

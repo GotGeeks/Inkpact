@@ -367,7 +367,7 @@
       "shortcuts": "Keyboard shortcuts"
     },
     "commandDescriptions": {
-      "newPage": "Create a blank page at the top level.",
+      "newPage": "Create a blank page in the selected folder, or else at the top level.",
       "favorite": "Save this page in your favorites.",
       "home": "Open the start page.",
       "tags": "Browse the workspace tags.",
@@ -396,7 +396,18 @@
       "topLevel": "Top level",
       "cancel": "Cancel"
     },
-    "share": "Share…"
+    "share": "Share…",
+    "addPageIn": "New page",
+    "addTodoIn": "New to-do",
+    "addFolderIn": "New folder",
+    "isFolder": ", folder",
+    "isEmptyFolder": ", empty folder",
+    "emptyFolder": "Empty",
+    "filter": "Filter the list",
+    "filterLabel": "Part of a title",
+    "filterClose": "Close the filter",
+    "filterNone": "Nothing in the list has this in its title.",
+    "filterFound": "{count} found | {count} found"
   },
   "add": {
     "button": "Add",
@@ -405,7 +416,8 @@
     "todo": "To-do",
     "todoHint": "With a due date and a reminder",
     "folder": "Folder",
-    "folderHint": "To put other pages in"
+    "folderHint": "To put other pages in",
+    "in": "In {title}"
   },
   "icon": {
     "menu": "Icon…",
@@ -1314,7 +1326,9 @@
     "connectTrouble": "The page cannot connect. If this link is open in several tabs, close a few and reload this one.",
     "notConnected": "Not connected. You can type again once the connection is back.",
     "notInLinkTitle": "This page is not part of the link",
-    "notInLink": "It may have been moved or deleted. Choose one of the pages in this link."
+    "notInLink": "It may have been moved or deleted. Choose one of the pages in this link.",
+    "folder": "This is a folder. Choose a page from the list.",
+    "folderEmpty": "This folder is empty."
   },
   "sharing": {
     "share": "Share",

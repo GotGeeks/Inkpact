@@ -50,7 +50,7 @@ onBeforeUnmount(() => {
 })
 
 async function create() {
-  const change = await tree.create('')
+  const change = await tree.create('', { parentId: tree.selectedFolder?.id ?? null })
   if (change) await router.push({ name: 'page', params: { pageId: change.page.id } })
 }
 </script>

@@ -311,19 +311,33 @@ test('the sidebar: on a phone the drawer, the tree and a row menu', async ({ pag
   await openSidebar(page)
   await scan(page, testInfo, 'sidebar')
 
-  // On a phone, what the + in the bar offers.
-  const add = page.getByTestId('add-menu-button')
-  if (await add.isVisible()) {
-    await add.click()
-    await expect(page.getByTestId('add-menu')).toBeVisible()
-    await scan(page, testInfo, 'add menu')
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('add-menu')).toBeHidden()
-  }
-
   await row.getByRole('button', { name: /^Actions for / }).click()
   await expect(page.getByRole('menu')).toBeVisible()
   await scan(page, testInfo, 'row menu')
+})
+
+test('a selected folder in the sidebar, what the + offers for it, and the filter', async ({
+  page,
+}, testInfo) => {
+  const title = unique(testInfo, 'Beside')
+  await page.goto('/')
+  await createPageNamed(page, title)
+  // A folder that is selected, open and empty, beside the page that is open; and what the + offers for it.
+  const folder = await createPageNamed(page, unique(testInfo, 'Folder'), 'folder')
+  await folder.click()
+  await expect(page.getByTestId('folder-empty').first()).toBeVisible()
+  await scan(page, testInfo, 'sidebar with a selected folder')
+  await page.getByTestId('add-menu-button').click()
+  await expect(page.getByTestId('add-where')).toBeVisible()
+  await scan(page, testInfo, 'add menu')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('add-menu')).toBeHidden()
+
+  await page.getByTestId('filter-toggle').click()
+  await page.getByTestId('tree-filter').fill(title)
+  await expect(folder).toBeHidden()
+  await scan(page, testInfo, 'sidebar with the filter')
+  await page.keyboard.press('Escape')
 })
 
 test('a deep branch of the tree keeps room for its titles, on every screen', async ({

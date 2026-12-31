@@ -2,6 +2,7 @@
 import {
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRoot,
   DropdownMenuTrigger,
@@ -9,12 +10,18 @@ import {
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import { useTreeStore } from '../stores/tree'
 import type { NewPageKind } from '../tree/types'
 
-/** The round button in the bar of the phone's menu: it asks what to add, and opens upwards, close to the thumb. */
+/**
+ * The button that asks what to add, and says into which folder when one is selected (run 2.10c). In the bar of the phone's menu
+ * it is round and opens upwards, close to the thumb; `compact` is the small one above the list in the sidebar.
+ */
+defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ add: [kind: NewPageKind] }>()
 
 const { t } = useI18n()
+const tree = useTreeStore()
 
 const kinds = computed(() => [
   { kind: 'page' as const, icon: 'page' as const, title: t('add.page'), hint: t('add.pageHint') },
@@ -52,25 +59,39 @@ function onCloseAutoFocus(event: Event) {
       <button
         type="button"
         :aria-label="t('add.button')"
-        class="group flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        class="group flex shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-primary"
+        :class="
+          compact
+            ? 'size-8 rounded border border-border-subtle text-on-surface hover:bg-surface-elevated focus-visible:-outline-offset-2'
+            : 'size-11 rounded-full bg-primary-container text-on-primary-container focus-visible:outline-offset-2'
+        "
         data-testid="add-menu-button"
       >
         <AppIcon
           name="plus"
-          class="size-6 group-data-[state=open]:rotate-45 motion-safe:transition-transform"
+          class="group-data-[state=open]:rotate-45 motion-safe:transition-transform"
+          :class="compact ? '' : 'size-6'"
         />
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent
-        side="top"
-        align="center"
-        :side-offset="12"
+        :side="compact ? 'bottom' : 'top'"
+        :align="compact ? 'end' : 'center'"
+        :side-offset="compact ? 4 : 12"
         :collision-padding="8"
         class="z-50 max-h-(--reka-dropdown-menu-content-available-height) w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border-subtle bg-surface-elevated p-space-sm text-on-surface shadow-lg"
         data-testid="add-menu"
         @close-auto-focus="onCloseAutoFocus"
       >
+        <DropdownMenuLabel
+          v-if="tree.selectedFolder"
+          class="truncate px-space-sm pb-space-xs text-label-md text-on-surface-variant"
+          data-testid="add-where"
+          >{{
+            t('add.in', { title: tree.selectedFolder.title || t('tree.untitled') })
+          }}</DropdownMenuLabel
+        >
         <DropdownMenuItem
           v-for="item in kinds"
           :key="item.kind"

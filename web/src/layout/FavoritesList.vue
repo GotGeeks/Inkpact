@@ -39,7 +39,7 @@ const pages = computed(() =>
           @click="emit('navigate')"
         >
           <AppIcon name="star" />
-          <PageIcon :icon="page.icon" />
+          <PageIcon :icon="page.icon" :kind="page.kind" />
           <span class="min-w-0 flex-1 truncate">{{ page.title || t('tree.untitled') }}</span>
         </RouterLink>
       </li>
