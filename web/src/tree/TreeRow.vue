@@ -29,7 +29,7 @@ const props = defineProps<{
   dropZone: DropZone | null
   dragging: boolean
   draggable: boolean
-  /** On a touch screen: the rows of this tree have a column for the handle they are dragged by. */
+  /** On a touch screen, while the list is unlocked: the rows have a column for the handle they are dragged by. */
   handles?: boolean
   /** Whether the person starred this page, for the menu item. */
   favorite?: boolean

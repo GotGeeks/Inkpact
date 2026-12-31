@@ -373,6 +373,7 @@
   "tree": {
     "label": "Pagina’s",
     "newPage": "Nieuwe pagina",
+    "reorder": "Pagina’s herschikken",
     "empty": "Er zijn nog geen pagina’s.",
     "untitled": "Zonder titel",
     "expand": "{title} uitklappen",

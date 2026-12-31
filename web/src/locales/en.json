@@ -373,6 +373,7 @@
   "tree": {
     "label": "Pages",
     "newPage": "New page",
+    "reorder": "Reorder pages",
     "empty": "There are no pages yet.",
     "untitled": "Untitled",
     "expand": "Expand {title}",

@@ -16,7 +16,7 @@ The page that holds other pages lists them under **Pages in here**. [To-dos](tod
 ## Moving pages
 
 - **With a mouse,** drag a page in the sidebar. Drop it between two pages, or on a page to put it inside.
-- **On a phone,** drag it by the six dots in front of it. Hold it at the top or the bottom of the list to scroll.
+- **On a phone,** tap the lock above the list of pages first. Then drag a page by the six dots in front of it. Hold it at the top or the bottom of the list to scroll. Tap the lock again when you are done; closing the menu locks the list too.
 - **When it has to go far,** open its menu and choose **Move to…**.
 - **With the keyboard,** see [the shortcuts](search.md#keyboard-shortcuts).
 
