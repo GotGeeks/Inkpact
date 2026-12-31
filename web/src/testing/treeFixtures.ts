@@ -535,6 +535,8 @@ export function fakeTree(
       conflict: false,
       ...(path.endsWith('/restore') ? { restoredTo: initial.restoredTo ?? 'original' } : {}),
     }
+    // The tree has a tick from then on, as the list goes by it.
+    if (todo) pages = pages.map((each) => (each.id === change.page.id ? change.page : each))
     return jsonResponse(path.endsWith('/pages') ? 201 : 200, change)
   })
 

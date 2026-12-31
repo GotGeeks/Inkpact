@@ -10,18 +10,27 @@ import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
 import MovePageDialog from './MovePageDialog.vue'
 import PageIconDialog from './PageIconDialog.vue'
+import { isDone } from '../todos/todo'
+import { useNow } from '../todos/useNow'
+import CompletedLine from './CompletedLine.vue'
 import { FOLDER_ICON } from './pageIcon'
 import TrashPageDialog from './TrashPageDialog.vue'
 import TreeRow from './TreeRow.vue'
+import { createTypeAhead, typesLetter } from './typeAhead'
 import {
+  ancestorIds,
   descendantIds,
   dropPosition,
+  isCompletedRow,
   keyboardMove,
-  visibleRows,
+  lineId,
+  parentLine,
+  treeLines,
   zoneAt,
   type DropZone,
   type MoveDirection,
   type Row,
+  type TreeLine,
 } from './treeModel'
 import type { NewPageKind } from './types'
 
@@ -36,7 +45,12 @@ const { t } = useI18n()
 const tree = useTreeStore()
 const favorites = useFavoritesStore()
 
-const rows = computed(() => visibleRows(tree.pages, tree.expanded))
+const now = useNow()
+
+/** What the list shows: the pages, and a line for the done to-dos of each place. */
+const lines = computed(() => treeLines(tree.pages, tree.expanded))
+/** The pages among them. */
+const rows = computed(() => lines.value.filter((line): line is Row => !isCompletedRow(line)))
 
 // A mouse or a pen drags the row itself. A finger would scroll, so on a touch screen a row has a handle to drag it by, once
 // the person has unlocked the list: a thumb that scrolls would otherwise move a page by accident.
@@ -53,7 +67,7 @@ const handles = computed(() => canUnlock.value && unlocked.value)
 
 const focusedId = ref<string | null>(null)
 const tabbableId = computed(() => {
-  const ids = rows.value.map((row) => row.page.id)
+  const ids = lines.value.map(lineId)
   if (focusedId.value && ids.includes(focusedId.value)) return focusedId.value
   if (props.selectedId && ids.includes(props.selectedId)) return props.selectedId
   return ids[0] ?? null
@@ -64,11 +78,56 @@ const list = useTemplateRef<HTMLElement>('list')
 function focusRow(id: string) {
   focusedId.value = id
   void nextTick(() =>
-    [...(list.value?.querySelectorAll<HTMLElement>('[data-page-id]') ?? [])]
-      .find((element) => element.dataset.pageId === id)
+    [...(list.value?.querySelectorAll<HTMLElement>('[data-line-id]') ?? [])]
+      .find((element) => element.dataset.lineId === id)
       ?.focus(),
   )
 }
+
+/** The line that has the focus, or that something in it has. */
+const focusedLine = () =>
+  list.value?.contains(document.activeElement)
+    ? (document.activeElement?.closest<HTMLElement>('[data-line-id]')?.dataset.lineId ?? null)
+    : null
+
+/** The lines that take over the focus from this one: those below it, then those above, nearest first, without `except`. */
+function successors(from: readonly TreeLine[], id: string, except: ReadonlySet<string>): string[] {
+  const ids = from.map(lineId)
+  const at = ids.indexOf(id)
+  return [...ids.slice(at + 1), ...ids.slice(0, Math.max(at, 0)).reverse()].filter(
+    (other) => !except.has(other),
+  )
+}
+
+/** The first of these that is on the screen now. */
+function firstShown(ids: readonly string[]): string | null {
+  const shown = new Set(lines.value.map(lineId))
+  return ids.find((id) => shown.has(id)) ?? null
+}
+
+// The line with the focus can go away or go to the other list, whoever did it: a to-do is ticked, its branch is closed with
+// the mouse, someone else moves the page. The focus is not lost and does not jump.
+watch(lines, (now, before) => {
+  const id = focusedLine()
+  const line = before.find((each) => lineId(each) === id)
+  if (!id || !line) return
+  const page = tree.byId.get(id)
+  const after = successors(before, id, descendantIds(tree.pages, id))
+
+  // Ticked or unticked: it stays at this place, on the next row, so that a list is ticked off from top to bottom.
+  if (page && !isCompletedRow(line) && isDone(page) !== isDone(line.page)) {
+    const next = firstShown([...after, ...now.map(lineId)])
+    if (next) focusRow(next)
+    return
+  }
+  if (now.some((each) => lineId(each) === id)) return
+  // Gone from the screen: to the nearest branch it was in, or else to the row that took its place.
+  const above = isCompletedRow(line) ? [] : ancestorIds(tree.pages, id)
+  const next = firstShown([...above, ...after])
+  void nextTick(() => {
+    if (next && document.activeElement === document.body) focusRow(next)
+  })
+})
 
 // ---- rename ------------------------------------------------------------------------------------------------------------
 
@@ -117,14 +176,11 @@ async function moveWith(id: string, direction: MoveDirection) {
 
 /** The page that the question is about: whether it may go to the trash. */
 const trashingId = ref<string | null>(null)
-let afterTrash: { asked: string; next: string | null } | null = null
+let afterTrash: { asked: string; next: string[] } | null = null
 
 function askTrash(id: string) {
   // What is inside the page goes along with it, so none of that can be the next row.
-  const gone = descendantIds(tree.pages, id)
-  const ids = rows.value.map((row) => row.page.id).filter((row) => !gone.has(row))
-  const index = ids.indexOf(id)
-  afterTrash = { asked: id, next: ids[index + 1] ?? ids[index - 1] ?? null }
+  afterTrash = { asked: id, next: successors(lines.value, id, descendantIds(tree.pages, id)) }
   trashingId.value = id
 }
 
@@ -136,7 +192,7 @@ function onTrashQuestionClosed() {
   if (!afterTrash) return
   const { asked, next } = afterTrash
   afterTrash = null
-  const id = tree.byId.has(asked) ? asked : next
+  const id = tree.byId.has(asked) ? asked : firstShown(next)
   if (id) focusRow(id)
 }
 
@@ -160,6 +216,15 @@ watch(
   },
 )
 
+// ---- ticking -----------------------------------------------------------------------------------------------------------
+
+/** By the space bar. The box in the row does it by itself. */
+function tick(id: string) {
+  const page = tree.byId.get(id)
+  if (!page?.isTodo || !tree.canEditPage(id)) return
+  void tree.setTodo(id, { completed: !isDone(page) })
+}
+
 // ---- the menu of a row -------------------------------------------------------------------------------------------------
 
 const menuOpenId = ref<string | null>(null)
@@ -180,11 +245,62 @@ const longPress = useLongPress(
 
 // ---- keyboard ----------------------------------------------------------------------------------------------------------
 
-function onKeydown(event: KeyboardEvent, row: Row, index: number) {
+const typeAhead = createTypeAhead()
+
+const titleOf = (line: TreeLine) =>
+  isCompletedRow(line) ? t('todos.sections.completed') : line.page.title || t('tree.untitled')
+
+/** The keys that every line has: going to another one, and opening and closing. Returns whether the key was one of them. */
+function walk(event: KeyboardEvent, line: TreeLine, index: number): boolean {
+  if (event.altKey || event.ctrlKey || event.metaKey) return false
+  const all = lines.value
+  const id = lineId(line)
+  const canOpen = isCompletedRow(line) || line.hasChildren
+  const goTo = (to: TreeLine | null | undefined) => {
+    if (to) focusRow(lineId(to))
+  }
+
+  switch (event.key) {
+    case 'ArrowDown':
+      goTo(all[index + 1])
+      break
+    case 'ArrowUp':
+      goTo(all[index - 1])
+      break
+    case 'Home':
+      goTo(all[0])
+      break
+    case 'End':
+      goTo(all.at(-1))
+      break
+    case 'ArrowRight':
+      if (canOpen && !line.expanded) tree.setExpanded(id, true)
+      else if (canOpen) goTo(all[index + 1])
+      break
+    case 'ArrowLeft':
+      if (line.expanded) tree.setExpanded(id, false)
+      else goTo(parentLine(all, index))
+      break
+    case 'Enter':
+    case ' ':
+      if (!isCompletedRow(line)) return false
+      tree.setExpanded(id, !line.expanded)
+      break
+    default: {
+      if (!typesLetter(event)) return false
+      goTo(all[typeAhead(event.key, all.map(titleOf), index)])
+    }
+  }
+  event.preventDefault()
+  return true
+}
+
+function onKeydown(event: KeyboardEvent, line: TreeLine, index: number) {
   // Keys typed in the title field or pressed on a button inside the row are theirs.
   if (event.target !== event.currentTarget) return
+  if (walk(event, line, index) || isCompletedRow(line)) return
+  const row = line
   const id = row.page.id
-  const all = rows.value
 
   if (event.altKey && !event.ctrlKey && !event.metaKey) {
     const direction: Partial<Record<string, MoveDirection>> = {
@@ -203,36 +319,14 @@ function onKeydown(event: KeyboardEvent, row: Row, index: number) {
   if (event.ctrlKey || event.metaKey) return
 
   switch (event.key) {
-    case 'ArrowDown':
-      event.preventDefault()
-      if (all[index + 1]) focusRow(all[index + 1]!.page.id)
-      break
-    case 'ArrowUp':
-      event.preventDefault()
-      if (all[index - 1]) focusRow(all[index - 1]!.page.id)
-      break
-    case 'Home':
-      event.preventDefault()
-      focusRow(all[0]!.page.id)
-      break
-    case 'End':
-      event.preventDefault()
-      focusRow(all.at(-1)!.page.id)
-      break
-    case 'ArrowRight':
-      event.preventDefault()
-      if (row.hasChildren && !row.expanded) tree.setExpanded(id, true)
-      else if (row.hasChildren) focusRow(all[index + 1]!.page.id)
-      break
-    case 'ArrowLeft':
-      event.preventDefault()
-      if (row.expanded) tree.setExpanded(id, false)
-      else if (row.page.parentId) focusRow(row.page.parentId)
-      break
     case 'Enter':
-    case ' ':
       event.preventDefault()
       emit('open', id)
+      break
+    case ' ':
+      event.preventDefault()
+      if (row.page.isTodo) tick(id)
+      else emit('open', id)
       break
     case 'F2':
       event.preventDefault()
@@ -413,45 +507,57 @@ defineExpose({ newPage })
       v-bind="longPress"
       @dragend="clearDrag"
     >
-      <TreeRow
-        v-for="(row, index) in rows"
-        :key="row.page.id"
-        :ref="
-          (component) => (rowRefs[row.page.id] = component as InstanceType<typeof TreeRow> | null)
-        "
-        :row="row"
-        :selected="row.page.id === selectedId"
-        :tabbable="row.page.id === tabbableId"
-        :renaming="renamingId === row.page.id"
-        :menu-open="menuOpenId === row.page.id"
-        :can-edit="tree.canEditPage(row.page.id)"
-        :can-move="canMovePage(row.page.id)"
-        :can-share="tree.canEdit"
-        :drop-zone="hint?.id === row.page.id ? hint.zone : null"
-        :dragging="draggingId === row.page.id"
-        :draggable="canDrag && canMovePage(row.page.id)"
-        :favorite="favorites.has(row.page.id)"
-        :handles="handles"
-        @handle-press="onHandlePress($event, row)"
-        @focusin="focusedId = row.page.id"
-        @keydown="onKeydown($event, row, index)"
-        @dragstart="onDragStart($event, row)"
-        @dragover="onDragOver($event, row)"
-        @drop="onDrop($event, row)"
-        @open="emit('open', row.page.id)"
-        @toggle="tree.setExpanded(row.page.id, !row.expanded)"
-        @update:menu-open="menuOpenId = $event ? row.page.id : null"
-        @rename-commit="commitRename(row.page.id, $event)"
-        @rename-cancel="cancelRename(row.page.id)"
-        @menu-rename="startRename(row.page.id)"
-        @menu-add-subpage="newPage(row.page.id)"
-        @menu-icon="iconId = row.page.id"
-        @menu-move="movingId = row.page.id"
-        @menu-share="sharingId = row.page.id"
-        @menu-favorite="favorites.toggle(row.page.id)"
-        @menu-todo="tree.setTodo(row.page.id, { isTodo: !row.page.isTodo })"
-        @menu-trash="askTrash(row.page.id)"
-      />
+      <template v-for="(row, index) in lines" :key="lineId(row)">
+        <CompletedLine
+          v-if="isCompletedRow(row)"
+          :row="row"
+          :tabbable="row.completed === tabbableId"
+          :handles="handles"
+          @focusin="focusedId = row.completed"
+          @keydown="onKeydown($event, row, index)"
+          @dragover="noTarget"
+          @toggle="tree.setExpanded(row.completed, !row.expanded)"
+        />
+        <TreeRow
+          v-else
+          :ref="
+            (component) => (rowRefs[row.page.id] = component as InstanceType<typeof TreeRow> | null)
+          "
+          :row="row"
+          :now="now"
+          :selected="row.page.id === selectedId"
+          :tabbable="row.page.id === tabbableId"
+          :renaming="renamingId === row.page.id"
+          :menu-open="menuOpenId === row.page.id"
+          :can-edit="tree.canEditPage(row.page.id)"
+          :can-move="canMovePage(row.page.id)"
+          :can-share="tree.canEdit"
+          :drop-zone="hint?.id === row.page.id ? hint.zone : null"
+          :dragging="draggingId === row.page.id"
+          :draggable="canDrag && canMovePage(row.page.id)"
+          :favorite="favorites.has(row.page.id)"
+          :handles="handles"
+          @handle-press="onHandlePress($event, row)"
+          @focusin="focusedId = row.page.id"
+          @keydown="onKeydown($event, row, index)"
+          @dragstart="onDragStart($event, row)"
+          @dragover="onDragOver($event, row)"
+          @drop="onDrop($event, row)"
+          @open="emit('open', row.page.id)"
+          @toggle="tree.setExpanded(row.page.id, !row.expanded)"
+          @update:menu-open="menuOpenId = $event ? row.page.id : null"
+          @rename-commit="commitRename(row.page.id, $event)"
+          @rename-cancel="cancelRename(row.page.id)"
+          @menu-rename="startRename(row.page.id)"
+          @menu-add-subpage="newPage(row.page.id)"
+          @menu-icon="iconId = row.page.id"
+          @menu-move="movingId = row.page.id"
+          @menu-share="sharingId = row.page.id"
+          @menu-favorite="favorites.toggle(row.page.id)"
+          @menu-todo="tree.setTodo(row.page.id, { isTodo: !row.page.isTodo })"
+          @menu-trash="askTrash(row.page.id)"
+        />
+      </template>
     </ul>
 
     <PageIconDialog :page="iconPage" @close="iconId = null" />

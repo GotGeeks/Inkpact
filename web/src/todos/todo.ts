@@ -72,6 +72,22 @@ export function isOverdue(
   )
 }
 
+/**
+ * A due date for a narrow row: the day alone, "today" and the days beside it in words. The browser has these words in every
+ * language.
+ */
+export function dueDay(iso: string, now: Date, locale: string): string {
+  const when = new Date(iso)
+  const days = daysFrom(now, when)
+  if (Math.abs(days) <= 1)
+    return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day')
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: when.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  }).format(when)
+}
+
 const pad = (value: number, length = 2) => String(value).padStart(length, '0')
 
 /** A time as a `datetime-local` field holds it: the browser's own date and time to the minute (`2027-03-01T10:30`). */

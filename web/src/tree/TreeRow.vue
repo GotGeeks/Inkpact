@@ -6,11 +6,13 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
 } from 'reka-ui'
-import { nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import PageIcon from '../components/PageIcon.vue'
-import { isDone } from '../todos/todo'
+import TodoCheckbox from '../todos/TodoCheckbox.vue'
+import { dueDay, isDone, isOverdue } from '../todos/todo'
+import { indentClass } from './indent'
 import type { Row, DropZone } from './treeModel'
 
 const props = defineProps<{
@@ -33,6 +35,8 @@ const props = defineProps<{
   handles?: boolean
   /** Whether the person starred this page, for the menu item. */
   favorite?: boolean
+  /** The time now, for what is overdue: the list has the clock, so that a hundred rows do not each have one. */
+  now: Date
 }>()
 
 const emit = defineEmits<{
@@ -53,44 +57,36 @@ const emit = defineEmits<{
   'menu-trash': []
 }>()
 
-const { t } = useI18n()
-
-// Deeper levels are indented with classes that exist in the stylesheet; no style attribute is set. On a touch screen
-// the steps are smaller (12 instead of 16 px), since the expand and actions buttons are 44 px wide there and a deep
-// row on a narrow phone would otherwise keep no room for its title.
-const indent = [
-  'ps-2',
-  'ps-6 pointer-coarse:ps-5',
-  'ps-10 pointer-coarse:ps-8',
-  'ps-14 pointer-coarse:ps-11',
-  'ps-18 pointer-coarse:ps-14',
-  'ps-22 pointer-coarse:ps-17',
-  'ps-26 pointer-coarse:ps-20',
-  'ps-30 pointer-coarse:ps-23',
-  'ps-34 pointer-coarse:ps-26',
-  'ps-38 pointer-coarse:ps-29',
-] as const
-// The same steps past the column of the handles, which stays at the edge at every level.
-const indentPastHandle = [
-  'ps-10',
-  'ps-13',
-  'ps-16',
-  'ps-19',
-  'ps-22',
-  'ps-25',
-  'ps-28',
-  'ps-31',
-  'ps-34',
-  'ps-37',
-] as const
-const indentClass = () =>
-  (props.handles ? indentPastHandle : indent)[Math.min(props.row.level - 1, indent.length - 1)]
+const { t, locale } = useI18n()
 
 const menuItem =
   'flex min-h-11 cursor-pointer items-center rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
 
 const label = () => props.row.page.title || t('tree.untitled')
 const done = () => isDone(props.row.page)
+
+/** The day that an open to-do is due, and whether its time has passed. */
+const due = computed(() => {
+  const { page } = props.row
+  if (!page.isTodo || !page.dueAt || isDone(page)) return null
+  return {
+    day: dueDay(page.dueAt, props.now, locale.value),
+    overdue: isOverdue(page, props.now),
+  }
+})
+
+/**
+ * The row's name, in one piece: its box and buttons have names of their own, which would be read as part of it. It begins with
+ * the text that is on the screen, as someone who speaks to their computer says what they see (WCAG 2.5.3).
+ */
+const name = computed(() => {
+  const { page } = props.row
+  if (!page.isTodo) return label()
+  const day = due.value ? ` ${due.value.day}` : ''
+  // Late is said in words too, not by its colour alone.
+  const late = due.value?.overdue ? `, ${t('todos.sections.overdue')}` : ''
+  return `${label()}${day}${t('todos.stateOpen')}${late}`
+})
 
 const input = useTemplateRef<HTMLInputElement>('input')
 const draft = ref(props.row.page.title)
@@ -132,14 +128,18 @@ function cancel() {
     :aria-posinset="row.position"
     :aria-expanded="row.hasChildren ? row.expanded : undefined"
     :aria-selected="selected"
+    :aria-label="name"
+    :aria-checked="row.page.isTodo ? done() : undefined"
     :tabindex="tabbable ? 0 : -1"
     :draggable="draggable && !renaming"
     :data-page-id="row.page.id"
+    :data-line-id="row.page.id"
     :class="[
       'group relative flex min-h-11 cursor-pointer items-center gap-space-xs rounded pe-space-xs text-body-sm md:min-h-8',
-      indentClass(),
+      indentClass(row.level, handles),
+      // The page that is open: a bar at the edge of its row. The focus ring is there in the same colour, and takes its place.
       selected
-        ? 'bg-primary-container text-on-primary-container'
+        ? 'bg-surface-container-high font-semibold text-on-surface before:absolute before:inset-y-1 before:start-0 before:w-1 before:rounded-full before:bg-primary focus-visible:before:hidden'
         : 'text-on-surface hover:bg-surface-elevated',
       'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
       dragging ? 'opacity-40' : '',
@@ -160,7 +160,7 @@ function cancel() {
       aria-hidden="true"
       data-testid="drag-handle"
       class="absolute inset-y-0 start-0 flex w-10 touch-none items-center justify-center"
-      :class="selected ? '' : 'text-outline'"
+      :class="selected ? 'text-on-surface' : 'text-outline'"
       @pointerdown.stop="emit('handle-press', $event)"
       @click.stop
       @contextmenu.prevent.stop
@@ -179,7 +179,21 @@ function cancel() {
     >
       <AppIcon name="chevron" :class="row.expanded ? 'rotate-90' : ''" />
     </button>
-    <span v-else class="size-6 pointer-coarse:size-11 shrink-0" aria-hidden="true" />
+    <span
+      v-else-if="!row.page.isTodo"
+      class="size-6 pointer-coarse:size-11 shrink-0"
+      aria-hidden="true"
+    />
+    <!-- In the place of the arrow, so that the titles stay in line. All of it is the box's: a finger beside the box ticks it
+         and does not open the page. -->
+    <TodoCheckbox
+      v-if="row.page.isTodo"
+      :page="row.page"
+      :read-only="!canEdit"
+      in-tree
+      @click.stop
+      @dblclick.stop
+    />
 
     <input
       v-if="renaming"
@@ -198,25 +212,30 @@ function cancel() {
       @blur="commit"
     />
     <template v-else>
-      <!-- A to-do's state, not a control (run 2.5): a row is a drag target walked with the arrow keys, and a tap meant to
-           open the page must not tick it. Ticking is in the list of pages, on the page and in the overview. -->
-      <AppIcon
-        v-if="row.page.isTodo"
-        :name="done() ? 'todoDone' : 'todo'"
-        :class="selected ? '' : 'text-on-surface-variant'"
-        data-testid="todo-state"
-      />
       <PageIcon :icon="row.page.icon" />
       <span
         class="min-w-0 flex-1 truncate"
         :class="[
           row.page.title ? '' : 'text-on-surface-variant italic',
-          done() && !selected ? 'text-outline line-through' : done() ? 'line-through' : '',
+          done() ? 'line-through' : '',
+          done() && !selected ? 'text-outline' : '',
         ]"
-        >{{ label()
-        }}<span v-if="row.page.isTodo" class="sr-only">{{
-          done() ? t('todos.stateDone') : t('todos.stateOpen')
-        }}</span></span
+        >{{ label() }}</span
+      >
+      <!-- With a mouse the menu's button comes over it when the row is pointed at, so that the title keeps the room.
+           The space parts it from the title in the text of the row, as in its name; it is not drawn. -->
+      <span
+        v-if="due"
+        aria-hidden="true"
+        data-testid="tree-due"
+        class="shrink-0 text-label-md"
+        :class="[
+          due.overdue ? 'text-error' : 'text-on-surface-variant',
+          canEdit && !selected && !menuOpen
+            ? 'pointer-fine:-me-7 pointer-fine:group-hover:invisible'
+            : '',
+        ]"
+        >{{ ` ${due.day}` }}</span
       >
     </template>
 
@@ -234,7 +253,9 @@ function cancel() {
             'flex size-6 pointer-coarse:size-11 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high focus-visible:opacity-100',
             menuOpen || selected
               ? 'opacity-100'
-              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100',
+              : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100',
+            // The due date is in its place: a row that the arrow keys come to keeps that.
+            due ? '' : 'group-focus-within:opacity-100',
           ]"
           @click.stop
         >

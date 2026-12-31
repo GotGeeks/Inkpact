@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, toRaw } from 'vue'
 import { ApiError, api } from '../api'
 import { onTabVisible } from '../composables/onTabVisible'
-import { ancestorIds, mayEdit, pageRole } from '../tree/treeModel'
+import { branchesTo, mayEdit, pageRole } from '../tree/treeModel'
 import type {
   PageChange,
   PageDetail,
@@ -366,7 +366,7 @@ export const useTreeStore = defineStore('tree', () => {
 
   /** Opens every branch above a page, so that it is on screen. */
   function reveal(id: string) {
-    const above = ancestorIds(pages.value, id).filter((parent) => !expanded.value.has(parent))
+    const above = branchesTo(pages.value, id).filter((branch) => !expanded.value.has(branch))
     if (above.length === 0) return
     expanded.value = new Set([...expanded.value, ...above])
     persistExpanded()

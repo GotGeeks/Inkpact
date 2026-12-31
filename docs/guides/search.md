@@ -36,6 +36,8 @@ The box has three tabs: **Pages**, **Tags** and **Commands**. Press **Ctrl+Alt+K
 | | Alt+↑, Alt+↓ | Move the block up or down |
 | | Tab, Shift+Tab | In a list: one level deeper, or back |
 | In the page list | ↑, ↓ | Go to another page |
+| | A letter | Go to the next page that starts with it. Type more of the title for a longer word |
+| | Space | Tick a to-do, or untick it |
 | | →, ← | Open or close a page with pages in it |
 | | Enter | Open the page |
 | | F2 | Rename |

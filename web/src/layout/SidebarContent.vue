@@ -33,7 +33,7 @@ const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
     data-testid="sidebar-content"
   >
     <div class="px-space-xs">
-      <p class="px-space-md text-label-xs text-on-surface-variant">{{ t('app.name') }}</p>
+      <p class="px-space-md pb-space-xs text-headline-sm text-on-surface">{{ t('app.name') }}</p>
       <WorkspaceSwitcher />
     </div>
 
