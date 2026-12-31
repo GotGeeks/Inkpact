@@ -21,8 +21,9 @@ auditConfig:
 # Versions with a fixed advisory, for dependencies whose own range still allows the vulnerable ones. Only the vulnerable
 # range is moved; drop an entry when `pnpm why` shows nothing needs it any more.
 overrides:
-  # GHSA-3g3m-2fjr-6pw4: js-beautify (through @vue/test-utils) and @intlify/eslint-plugin-vue-i18n.
-  'glob@>=9.0.0 <14.0.2': ^14.0.2
+  # GHSA-3g3m-2fjr-6pw4: js-beautify (through @vue/test-utils) and @intlify/eslint-plugin-vue-i18n. GHSA-ph72-6qx5-m2gq
+  # (fixed in 15.0.5) and GHSA-w4g8-mp59-hhc3 (fixed in 15.0.14) have no fix in version 14.
+  'glob@>=9.0.0 <15.0.14': ^15.0.14
   # GHSA-g3hv-75wg-m249: editorconfig (through js-beautify), and glob before the override above. GHSA-3924-r96c-gp9w
   # (fixed in 11.0.10): also ESLint's config-array and typescript-estree.
   'minimatch@>=7.0.0 <11.0.10': ^11.0.10
