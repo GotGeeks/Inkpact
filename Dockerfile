@@ -3,10 +3,12 @@
 # read-only root filesystem: only /data (Data Protection keys, pre-migration backups, attachments) and /tmp need to
 # be writable.
 #   docker build -t inkpact .
-# Tags are pinned with their digest; Dependabot's docker ecosystem moves them.
+# Tags are pinned with their digest; Dependabot's docker ecosystem moves them. Node's tag names its full version: Dependabot
+# never proposes a tag again after its pull request was closed, and a tag such as 26-bookworm-slim stays the same with
+# every release (closing one in October kept Node on 26.13.0, past two security releases).
 
 # The web bundle.
-FROM node:26-bookworm-slim@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68 AS web
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS web
 WORKDIR /src
 # Node 25 and later no longer ship Corepack: pnpm comes from npm, at the version packageManager names.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -23,7 +25,7 @@ RUN pnpm --filter web build
 
 # The sidecar with its production dependencies. `pnpm deploy` puts the store inside the folder, so the sidecar's
 # permission model needs no path outside it.
-FROM node:26-bookworm-slim@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68 AS sidecar
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS sidecar
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"

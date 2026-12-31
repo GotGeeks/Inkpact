@@ -39,6 +39,11 @@ if (typeof Range !== 'undefined') {
   Range.prototype.getBoundingClientRect ??= () => new DOMRect()
 }
 
+/** For the same reason nothing is at a point, which ProseMirror asks for at a click. */
+if (typeof document !== 'undefined') {
+  Document.prototype.elementFromPoint ??= () => null
+}
+
 /** jsdom does not lay anything out, so it has no scrollIntoView, which Reka's listbox calls on a keyboard move. */
 if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = function scrollIntoView() {}

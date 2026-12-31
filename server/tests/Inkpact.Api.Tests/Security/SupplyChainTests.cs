@@ -40,6 +40,19 @@ public partial class SupplyChainTests
         int.Parse(Regex.Match(workspace, @"(?m)^minimumReleaseAge: (\d+)$").Groups[1].Value).ShouldBeGreaterThanOrEqualTo(24 * 60);
     }
 
+    [Fact]
+    public void The_Dockerfile_names_the_full_version_of_node()
+    {
+        // Dependabot does not propose a tag again once its pull request was closed. One that stays the same with every
+        // release (26-bookworm-slim) then never moves any more, and the image misses Node's security releases.
+        var node = From().Matches(RepositoryFiles.Read("Dockerfile")).Select(match => match.Groups["image"].Value)
+            .Where(image => image.StartsWith("node:", StringComparison.Ordinal)).ToList();
+
+        node.ShouldNotBeEmpty();
+        node.ShouldAllBe(image => Regex.IsMatch(image, @"^node:\d+\.\d+\.\d+-"));
+        node.Distinct().ShouldHaveSingleItem();
+    }
+
     [GeneratedRegex(@"^\s*(?:- )?uses: (?<action>\S+)", RegexOptions.Multiline)]
     private static partial Regex Uses();
 

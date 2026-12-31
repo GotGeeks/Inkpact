@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
-  "packageManager": "pnpm@12.11.2",
+  "packageManager": "pnpm@12.31.0",
   "scripts": {
     "check:licenses": "node --test \".github/scripts/*.test.mjs\" && node .github/scripts/check-licenses.mjs",
     "screenshots": "pnpm --filter web screenshots",
