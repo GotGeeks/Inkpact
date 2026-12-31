@@ -1252,6 +1252,8 @@
   "workspaces": {
     "label": "Workspace",
     "heading": "Workspaces",
+    "choose": "Choose which workspace is open, or make a new one.",
+    "close": "Close",
     "new": "New workspace",
     "role": {
       "owner": "Owner",

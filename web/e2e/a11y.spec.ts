@@ -465,8 +465,13 @@ test('who else is on a page: the initials, their caret and selection, and the op
   await expect(caret).toBeAttached()
   await expect(page.getByTestId('page-presence')).toBeVisible()
   await scan(page, testInfo, 'a page with someone else on it')
-  // The row of buttons is aligned to the right: what does not fit sticks out on the left, where nothing scrolls to it.
-  const margin = (await page.getByTestId('editor').boundingBox())!.x
+  // The row of buttons is aligned to the right: what does not fit sticks out on the left, where nothing scrolls to it, or
+  // on a phone under the menu button and the dot of the sync state beside it.
+  const bar = page.getByTestId('page-bar')
+  const status = await page.getByTestId('sync-status').boundingBox()
+  const margin = (await bar.count())
+    ? status!.x + status!.width
+    : (await page.getByTestId('editor').boundingBox())!.x
   const left = async () => (await page.getByTestId('page-presence').boundingBox())!.x
   expect(await left()).toBeGreaterThanOrEqual(margin)
   const ahmed = await secondPerson(
@@ -1335,10 +1340,11 @@ test('the workspace switcher, its menu and the dialog for a new workspace', asyn
   await page.goto('/')
   await openSidebar(page)
   await page.getByTestId('workspace-switcher').click()
-  await expect(page.getByRole('menu')).toBeVisible()
+  // A menu beside the page, a dialog on a phone.
+  await expect(page.getByTestId('workspace-new')).toBeVisible()
   await scan(page, testInfo, 'workspace menu')
 
-  await page.getByRole('menuitem', { name: 'New workspace' }).click()
+  await page.getByTestId('workspace-new').click()
   const dialog = page.getByRole('dialog', { name: 'New workspace' })
   await expect(dialog).toBeVisible()
   await scan(page, testInfo, 'new workspace dialog')

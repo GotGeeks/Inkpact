@@ -40,7 +40,7 @@ const more =
       <button
         type="button"
         data-testid="page-presence"
-        class="flex min-h-11 min-w-11 shrink-0 items-center justify-center -space-x-space-xs rounded px-space-xs hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-9 md:min-w-9"
+        class="flex min-h-11 min-w-11 shrink-0 items-center justify-center -space-x-space-xs rounded hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary min-[360px]:px-space-xs md:min-h-9 md:min-w-9"
       >
         <span class="sr-only">{{ t('presence.alsoHere', { names }) }}</span>
         <span

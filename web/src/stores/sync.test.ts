@@ -349,6 +349,55 @@ describe('the sync pill', () => {
     sync.destroy()
   })
 
+  describe('as a dot, in the bar of a narrow screen', () => {
+    const words = () => wrapper!.get('[role="status"] > span:last-child')
+    const dot = () => wrapper!.get('[role="status"] > span[aria-hidden]')
+    const hidden = () => words().classes().includes('sr-only')
+
+    it('is filled when all is saved and open while a change is on its way, with the words for a screen reader', async () => {
+      const sync = useSyncStore()
+      sync.open(page)
+      wrapper = mount(SyncStatus, {
+        props: { pageId: page, dotOnly: true },
+        global: { plugins: [createAppI18n('en')] },
+      })
+      await flushPromises()
+      expect(dot().classes()).toContain('bg-sync-active')
+      expect(hidden()).toBe(true)
+      expect(words().text()).toContain('Live')
+
+      sync.pages[page] = { ...sync.pages[page]!, unsent: true }
+      await flushPromises()
+      expect(dot().classes()).toContain('border-sync-active')
+      expect(dot().classes()).not.toContain('bg-sync-active')
+      sync.destroy()
+    })
+
+    it('shows the words once the connection has been gone for a while, and hides them when it is back', async () => {
+      vi.useFakeTimers()
+      try {
+        const sync = useSyncStore()
+        wrapper = mount(SyncStatus, {
+          props: { dotOnly: true },
+          global: { plugins: [createAppI18n('en')] },
+        })
+        expect(hidden()).toBe(true)
+
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(hidden()).toBe(false)
+        expect(words().text()).toBe('Connecting…')
+
+        sync.open(page)
+        await vi.advanceTimersByTimeAsync(50)
+        expect(wrapper.get('[role="status"]').attributes('data-state')).toBe('live')
+        expect(hidden()).toBe(true)
+        sync.destroy()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   it('speaks Dutch', () => {
     wrapper = mount(SyncStatus, { global: { plugins: [createAppI18n('nl')] } })
     expect(wrapper.text()).toBe('Verbinden…')

@@ -40,6 +40,7 @@ defineProps<{
     | 'todo'
     | 'todoDone'
     | 'bell'
+    | 'share'
 }>()
 
 const paths = {
@@ -80,6 +81,8 @@ const paths = {
   todo: 'M5 5h14v14H5z',
   todoDone: 'M5 5h14v14H5zM8.5 12l2.5 2.5 4.5-5',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+  share:
+    'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6M8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
 } as const
 </script>
 

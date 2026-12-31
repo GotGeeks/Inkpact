@@ -32,7 +32,8 @@ async function pageIn(page: Page, workspaceId: string, title: string): Promise<s
 async function openSwitcher(page: Page) {
   await openSidebar(page)
   await page.getByTestId('workspace-switcher').click()
-  await expect(page.getByRole('menu')).toBeVisible()
+  // A menu beside the page, a dialog on a phone.
+  await expect(page.getByTestId('workspace-new')).toBeVisible()
 }
 
 async function expectOpen(page: Page, name: string) {
@@ -42,7 +43,7 @@ async function expectOpen(page: Page, name: string) {
 
 async function makeWorkspace(page: Page, name: string) {
   await openSwitcher(page)
-  await page.getByRole('menuitem', { name: 'New workspace' }).click()
+  await page.getByTestId('workspace-new').click()
   const dialog = page.getByRole('dialog', { name: 'New workspace' })
   await dialog.getByLabel('Name').fill(name)
   await dialog.getByRole('button', { name: 'Create workspace' }).click()
@@ -83,9 +84,7 @@ test('a new workspace opens empty, and each workspace keeps its own pages', asyn
   await closeDrawer(page)
 
   await openSwitcher(page)
-  await page
-    .getByRole('menuitemradio', { name: `${ADMIN.workspaceName} Owner`, exact: true })
-    .click()
+  await page.getByTestId('workspace-choice').filter({ hasText: ADMIN.workspaceName }).click()
 
   await expectOpen(page, ADMIN.workspaceName)
   await expect(rowFor(page, sharedTitle)).toBeVisible()

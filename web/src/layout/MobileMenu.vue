@@ -11,12 +11,12 @@ import AddMenu from './AddMenu.vue'
 import FavoritesList from './FavoritesList.vue'
 import SharedWithMe from './SharedWithMe.vue'
 import UserMenu from './UserMenu.vue'
-import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
+import WorkspacePicker from './WorkspacePicker.vue'
 
 /**
  * The menu of a narrow screen, which fills it: one bar at the top, one at the bottom, and all the room between them for
- * the pages. The wide screen's sidebar is SidebarContent. The close button is where the header has the menu button, and
- * the search is where the header has it, so opening the menu moves neither.
+ * the pages. The wide screen's sidebar is SidebarContent. The app's name is here and not in the bar above a page, which has
+ * the page's buttons in that room.
  */
 defineProps<{ selectedId: string | null }>()
 const emit = defineEmits<{ open: [id: string]; created: [id: string]; navigate: [] }>()
@@ -48,19 +48,11 @@ const badge =
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="mobile-menu">
     <div
-      class="flex min-h-14 shrink-0 items-center gap-space-xs border-b border-border-subtle px-space-sm"
+      class="flex min-h-14 shrink-0 items-center border-b border-border-subtle min-[360px]:px-space-sm"
     >
-      <button
-        type="button"
-        :aria-label="t('shell.closeMenu')"
-        :class="iconButton"
-        data-testid="menu-close"
-        @click="emit('navigate')"
-      >
-        <AppIcon name="close" class="size-6" />
-      </button>
-      <div class="min-w-0 flex-1">
-        <WorkspaceSwitcher @navigate="emit('navigate')" />
+      <p class="shrink-0 px-space-sm text-headline-sm">{{ t('app.name') }}</p>
+      <div class="flex min-w-0 flex-1 justify-end">
+        <WorkspacePicker @navigate="emit('navigate')" />
       </div>
       <button
         type="button"
@@ -71,6 +63,15 @@ const badge =
         @click="openSearch"
       >
         <AppIcon name="search" class="size-6" />
+      </button>
+      <button
+        type="button"
+        :aria-label="t('shell.closeMenu')"
+        :class="iconButton"
+        data-testid="menu-close"
+        @click="emit('navigate')"
+      >
+        <AppIcon name="close" class="size-6" />
       </button>
     </div>
 
