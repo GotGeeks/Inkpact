@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/GotGeeks/Inkpact/compare/v0.23.0...v0.24.0) (2026-12-31)
+
+
+### Features
+
+* **web:** tick to-dos in the sidebar, with the keyboard too ([#414](https://github.com/GotGeeks/Inkpact/issues/414)) ([9b62c84](https://github.com/GotGeeks/Inkpact/commit/9b62c8408ee6ac59e2bd4cd674d60be58337bc32))
+
 ## [0.23.0](https://github.com/GotGeeks/Inkpact/compare/v0.22.1...v0.23.0) (2026-12-31)
 
 
