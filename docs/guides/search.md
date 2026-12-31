@@ -13,6 +13,8 @@ Press **Ctrl+K** (**⌘K** on a Mac), choose **Search** in the sidebar, or tap t
 - **Capitals and accents do not matter:** `cafe` finds "Café".
 - **More words** find the pages that have all of them.
 
+On a computer, the page that you choose has the focus in the sidebar as well, so the keys of the page list work from there: Space ticks the to-do you just found.
+
 Before you type, the box shows your favorites and the pages you opened last, so it is a quick way back as well.
 
 > [!NOTE]

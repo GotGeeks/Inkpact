@@ -136,7 +136,9 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('search-dialog')).toBeHidden()
   await expect(page).toHaveURL(/\/p\//)
-  // A screen reader hears which page opened, and the focus stayed where it was.
+  // The focus is on its row in the sidebar, and a screen reader hears which page opened.
+  await expect(renamedRow).toBeFocused()
+  await expectFocusShown(renamedRow)
   await expect(page.getByTestId('announcer')).toHaveText(`Opened: ${renamed}`)
 
   // 6. Typing in the page: to the title field and, with Enter, into the text.

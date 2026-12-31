@@ -394,6 +394,50 @@ test('a to-do is ticked in the sidebar without opening it, and its title opens i
   expect((await todoOf(page, todos[1]!)).completedAt).toBeUndefined()
 })
 
+test('a done to-do that is found with the search has the focus in the sidebar', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(isMobile, 'The menu of a phone is closed while a page is open')
+  const id = suffix(testInfo)
+  await page.goto('/')
+  const list = await makePage(page, `Found-${id}`)
+  const todo = await makePage(page, `Lamp-${id}`, list)
+  const made = await page.request.patch(`/api/pages/${todo}/todo`, {
+    headers: await csrf(page),
+    data: { isTodo: true, completed: true },
+  })
+  expect(made.ok()).toBe(true)
+  await page.reload()
+  const row = rowFor(page, `Lamp-${id}`)
+  await expect(rowFor(page, `Found-${id}`)).toHaveCount(1)
+  await expect(row).toHaveCount(0)
+
+  const find = async () => {
+    await page.getByTestId('search-row').click()
+    await page.getByRole('combobox', { name: 'Search pages' }).fill(`Lamp-${id}`)
+    return page.locator(`[role="option"][data-page-id="${todo}"]`)
+  }
+  await (await find()).click()
+  await expect(page).toHaveURL(new RegExp(`/p/${todo}$`))
+  await expect(page.getByTestId('page-title')).toHaveValue(`Lamp-${id}`)
+  await expect(row).toBeFocused()
+  await expect(row).toBeInViewport()
+
+  // Again with the keyboard, while the page is open already and its list was closed.
+  await rowFor(page, `Found-${id}`)
+    .getByRole('button', { name: `Collapse Found-${id}` })
+    .click()
+  await expect(row).toHaveCount(0)
+  await expect(await find()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(row).toBeFocused()
+
+  // The keys of the list work from there.
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await todoOf(page, todo)).completedAt).toBeUndefined()
+})
+
 test('a list is ticked off in the sidebar with the keyboard alone', async ({
   page,
   isMobile,
