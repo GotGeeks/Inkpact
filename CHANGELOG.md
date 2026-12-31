@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/GotGeeks/Inkpact/compare/v0.22.0...v0.22.1) (2026-12-31)
+
+
+### Fixes
+
+* **deps:** node 26.15.1 in the image, pnpm 12.31.0 and other updates ([#405](https://github.com/GotGeeks/Inkpact/issues/405)) ([75fcca4](https://github.com/GotGeeks/Inkpact/commit/75fcca4356574e2967f3ed0dff6f4ab288008333))
+
 ## [0.22.0](https://github.com/GotGeeks/Inkpact/compare/v0.21.1...v0.22.0) (2026-12-30)
 
 
