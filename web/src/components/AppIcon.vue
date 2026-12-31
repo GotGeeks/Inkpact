@@ -43,6 +43,8 @@ defineProps<{
     | 'share'
     | 'lock'
     | 'unlock'
+    | 'calendar'
+    | 'smile'
 }>()
 
 const paths = {
@@ -87,6 +89,8 @@ const paths = {
     'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6M8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
   unlock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 7.7-1.5',
+  calendar: 'M5 6h14v14H5zM5 10.5h14M9 3.5V6M15 3.5V6',
+  smile: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01',
 } as const
 </script>
 

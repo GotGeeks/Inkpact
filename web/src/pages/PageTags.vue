@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ApiError, api } from '../api'
 import AppIcon from '../components/AppIcon.vue'
+import DetailButton from '../components/DetailButton.vue'
 import { useOnTabVisible } from '../composables/onTabVisible'
 import { useChosenInView } from '../editor/useMenuPlacement'
 import { useNotificationsStore } from '../stores/notifications'
@@ -31,7 +32,7 @@ const query = ref('')
 const highlighted = ref(0)
 const row = useTemplateRef<HTMLElement>('row')
 const input = useTemplateRef<HTMLInputElement>('input')
-const addButton = useTemplateRef<HTMLButtonElement>('addButton')
+const addButton = useTemplateRef<InstanceType<typeof DetailButton>>('addButton')
 const listbox = useTemplateRef<HTMLElement>('listbox')
 
 const excludeIds = computed(() => new Set(current.value.map((tag) => tag.id)))
@@ -161,27 +162,29 @@ useOnTabVisible(() => void inTurn(readAgain))
   <div
     v-if="current.length > 0 || !readOnly"
     ref="row"
-    class="flex flex-wrap items-center gap-space-sm"
+    class="flex flex-wrap items-center gap-x-space-md gap-y-space-sm pointer-coarse:gap-y-0"
     role="list"
     :aria-label="t('tags.label')"
   >
+    <!-- The pill is drawn 32 pixels high; for a finger its link and its button are 44, past its edge. -->
     <span
       v-for="(tag, index) in current"
       :key="tag.id"
       role="listitem"
       data-testid="tag-pill"
-      class="inline-flex min-h-8 items-center gap-space-xs rounded-full bg-surface-container-high px-space-md text-label-md text-on-surface pointer-coarse:min-h-11"
+      class="relative isolate inline-flex min-h-8 items-center text-label-md text-on-surface before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-surface-container-high pointer-coarse:min-h-11 pointer-coarse:before:inset-y-1.5"
     >
       <RouterLink
         :to="{ name: 'tag', params: { tagId: tag.id } }"
-        class="rounded focus-visible:outline-2 focus-visible:outline-primary"
+        class="flex min-h-8 items-center rounded-full ps-space-md focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
+        :class="readOnly ? 'pe-space-md' : 'pe-space-xs'"
       >
         <span class="before:content-['#']">{{ tag.name }}</span>
       </RouterLink>
       <button
         v-if="!readOnly"
         type="button"
-        class="flex size-5 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:size-11"
+        class="me-space-xs flex size-6 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:-ms-space-sm pointer-coarse:-me-space-sm pointer-coarse:size-11"
         :aria-label="t('tags.remove', { name: tag.name })"
         data-remove-tag
         @click="removeTag(tag, index)"
@@ -191,16 +194,9 @@ useOnTabVisible(() => void inTurn(readAgain))
     </span>
 
     <div v-if="!readOnly && !adding" role="listitem">
-      <button
-        ref="addButton"
-        type="button"
-        class="flex min-h-8 items-center gap-space-xs rounded-full border border-border-subtle px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
-        data-testid="add-tag-button"
-        @click="startAdding"
-      >
-        <AppIcon name="plus" class="size-3" />
+      <DetailButton ref="addButton" icon="tag" data-testid="add-tag-button" @click="startAdding">
         {{ t('tags.add') }}
-      </button>
+      </DetailButton>
     </div>
 
     <div v-else-if="!readOnly" role="listitem" class="relative">

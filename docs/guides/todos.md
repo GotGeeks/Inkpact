@@ -13,7 +13,7 @@ A to-do is a page like any other. It can have text, pictures and tags, and it st
 
 ![A to-do with its due date, and the button for a reminder](../screenshots/desktop-todo-page.webp)
 
-Fill in the due date and time if it has one. Tick it when it is done: with the box in front of it in the sidebar, or with **Done** on its page. Its title opens the page. The sidebar shows the day it is due as well, in red when that has passed.
+Choose **Add due date** under the title if it has one. Press the date to change it, or the cross in it to take it away. Tick the to-do when it is done: with the box in front of it in the sidebar, or the one in front of its title on its page. Its title opens the page. The sidebar shows the day it is due as well, in red when that has passed.
 
 In the sidebar and in the list of its notebook, a done to-do moves to **Completed**. Choose **Completed** to see them, and untick one to put it back in its old place, for example something that you need to buy again. A list of ten pages or more has a magnifying glass beside **Pages in here**: type a part of the title, and it finds the ones under **Completed** too.
 
@@ -26,7 +26,7 @@ In the sidebar and in the list of its notebook, a done to-do moves to **Complete
 
 ## Reminders
 
-A reminder comes at the due time. When you set a due date yourself, yours is on right away. For a to-do that someone else dated, choose **Remind me** on the page, or the bell in the list. Everyone turns their own on and off.
+A reminder comes at the due time. When you set a due date yourself, yours is on right away. For a to-do that someone else dated, choose the bell beside the date on its page. Everyone turns their own on and off.
 
 ### On your phone or computer
 

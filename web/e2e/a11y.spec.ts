@@ -1634,9 +1634,7 @@ test('a share link: its password, the guest view with the pages in it, and the p
   await context.close()
 })
 
-test('a notebook’s list with to-dos, a to-do’s page with its line under the title, and the overview', async ({
-  page,
-}, testInfo) => {
+test('a notebook’s list with to-dos, and the overview', async ({ page }, testInfo) => {
   const workspaceId = await sharedWorkspaceId(page.request)
   const make = async (title: string, parentId: string | null, todo?: Record<string, unknown>) => {
     const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
@@ -1658,7 +1656,7 @@ test('a notebook’s list with to-dos, a to-do’s page with its line under the 
   const notebook = await make(unique(testInfo, 'To-dos'), null)
   await make('Overdue errand', notebook, { dueAt: '2020-01-06T09:30:00Z' })
   await make('Done errand', notebook, { completed: true, dueAt: '2099-03-01T09:30:00Z' })
-  const open = await make('Open errand', notebook, { dueAt: '2099-03-01T09:30:00Z' })
+  await make('Open errand', notebook, { dueAt: '2099-03-01T09:30:00Z' })
   await make('A note', notebook)
   // Enough of them for the list to have its search.
   for (let number = 1; number <= 6; number++) await make(`Note ${number}`, notebook)
@@ -1682,17 +1680,6 @@ test('a notebook’s list with to-dos, a to-do’s page with its line under the 
   await expect(page.getByTestId('child-pages-found')).toContainText('Nothing in this list')
   await scan(page, testInfo, 'the search in a notebook’s list that finds nothing')
 
-  await page.goto(`/p/${open}`)
-  await expect(page.getByTestId('page-todo')).toBeVisible()
-  // The bell (run 2.6), turned off and on again, so the line that leads to Settings shows too.
-  const bell = page.getByTestId('page-todo-reminder')
-  await expect(bell).toHaveAttribute('aria-pressed', 'true')
-  await bell.click()
-  await expect(bell).toHaveAttribute('aria-pressed', 'false')
-  await bell.click()
-  await expect(page.getByTestId('page-todo-device-off')).toBeVisible()
-  await scan(page, testInfo, 'a to-do’s page, with its bell')
-
   await page.goto(`/todos?notebook=${notebook}`)
   await expect(page.getByTestId('todos-overdue')).toBeVisible()
   await page.getByTestId('todos-completed-toggle').click()
@@ -1702,4 +1689,43 @@ test('a notebook’s list with to-dos, a to-do’s page with its line under the 
   await page.getByTestId('todos-notebook').click()
   await expect(page.getByRole('menuitemradio', { name: 'All notebooks' })).toBeVisible()
   await scan(page, testInfo, 'the to-do overview’s notebook menu')
+})
+
+test('a to-do’s page, with its due date under the title, the field that changes it, and without one', async ({
+  page,
+}, testInfo) => {
+  const workspaceId = await sharedWorkspaceId(page.request)
+  await page.goto('/')
+  const headers = await csrf(page)
+  const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+    headers,
+    data: { title: unique(testInfo, 'Errand'), isTodo: true },
+  })
+  expect(made.status()).toBe(201)
+  const id = ((await made.json()) as { page: { id: string } }).page.id
+  const dated = await page.request.patch(`/api/pages/${id}/todo`, {
+    headers,
+    data: { dueAt: '2099-03-01T09:30:00Z' },
+  })
+  expect(dated.status()).toBe(200)
+
+  await page.goto(`/p/${id}`)
+  await expect(page.getByTestId('page-todo')).toBeVisible()
+  // The bell (run 2.6), turned off and on again, so the line that leads to Settings shows too.
+  const bell = page.getByTestId('page-todo-reminder')
+  await expect(bell).toHaveAttribute('aria-pressed', 'true')
+  await bell.click()
+  await expect(bell).toHaveAttribute('aria-pressed', 'false')
+  await bell.click()
+  await expect(page.getByTestId('page-todo-device-off')).toBeVisible()
+  await scan(page, testInfo, 'a to-do’s page, with its bell')
+  // With the keyboard, which opens the field without the browser's calendar.
+  await page.getByTestId('page-todo-due-change').press('Enter')
+  await expect(page.getByLabel('Due', { exact: true })).toBeFocused()
+  await scan(page, testInfo, 'a to-do’s page, with the field of its due date')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('page-todo-due-change')).toBeFocused()
+  await page.getByTestId('page-todo-clear').click()
+  await expect(page.getByTestId('page-todo-due-add')).toBeFocused()
+  await scan(page, testInfo, 'a to-do’s page without a due date')
 })
