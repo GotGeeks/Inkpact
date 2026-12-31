@@ -48,7 +48,7 @@ import PageIconDialog from '../tree/PageIconDialog.vue'
 import TodoButton from '../todos/TodoButton.vue'
 import { withTodoFieldsOf } from '../todos/todo'
 import { useSharedStore } from '../stores/shared'
-import { mayEdit } from '../tree/treeModel'
+import { isFolder, mayEdit } from '../tree/treeModel'
 import type { PageChange, PageDetail, SharedPage } from '../tree/types'
 
 type PageEditorComponent = typeof import('../editor/PageEditor.vue').default
@@ -206,12 +206,35 @@ async function prepareOnline(found: PageDetail, userId: string, mine: number) {
   loadedId = id
 }
 
+/**
+ * The address is a folder's (run 2.10c), or the page that was open has become one: the list shows it, and the start page is
+ * beside it. A folder in the trash is in the list of the trash.
+ */
+async function leaveForFolder(id: string, inTrash: boolean) {
+  loadGeneration++
+  // The editor first: it holds the document that the store may have to keep edits from.
+  editorReady.value = false
+  detail.value = null
+  cached.value = null
+  document.value = null
+  loadedId = ''
+  await nextTick()
+  void sync.keepEditsOfFolder(id)
+  if (id !== pageId.value) return
+  await router.replace({ name: inTrash ? 'trash' : 'home' })
+  if (!inTrash) tree.showFolder(id)
+}
+
 // Read again when the page changes and when anything in the tree does, so a rename or a trash shows here at once.
 watch(
   [pageId, () => tree.treeVersion, localOnly, canReachApi, retryCount],
   async ([id, version, isLocal, hasApi, retry], previous) => {
     // A change somewhere else in the tree (another page renamed, a new page) says nothing about this page: the tree
     // has it at the version on the screen, so it is not fetched again.
+    if (isFolder(tree.byId.get(id))) {
+      await leaveForFolder(id, false)
+      return
+    }
     const onlyTheTreeChanged =
       previous !== undefined &&
       version !== previous[1] &&
@@ -270,6 +293,10 @@ watch(
     if (found && loadedId !== id && found.workspaceId !== tree.workspace?.id)
       await tree.select(found.workspaceId)
     if (mine !== loadGeneration) return
+    if (found && isFolder(found.page)) {
+      await leaveForFolder(id, found.inTrash)
+      return
+    }
     missing.value = found === null
     if (!found || !userId) return
     storageFailed.value = false
@@ -361,7 +388,12 @@ async function findOutWhetherDeleted(id: string) {
   const { workspaceId, title } = known
   // The page itself is asked for again: the socket says the same when only the access to it changed for a moment.
   const [there] = await Promise.all([tree.fetchPage(id), tree.refreshWorkspaces()])
-  if (there || id !== pageId.value) return
+  if (id !== pageId.value) return
+  if (there && isFolder(there.page)) {
+    await leaveForFolder(id, there.inTrash)
+    return
+  }
+  if (there) return
   if (!tree.workspaces.some((item) => item.id === workspaceId && !item.shared)) return
 
   let session = document.value?.metadata.pageId === id ? document.value : null

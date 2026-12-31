@@ -54,8 +54,8 @@ test('the command and new-page shortcuts open their intended actions', async ({
   const name = unique(testInfo.project.name)
   await openOwnWorkspace(page, name, name)
   await page.goto('/')
-  // Until the workspace is there the shortcuts have nothing to act on; New page is shown once it is.
-  await expect(page.getByRole('button', { name: 'New page' }).first()).toBeVisible()
+  // Until the workspace is there the shortcuts have nothing to act on; the + is shown once it is.
+  await expect(page.getByTestId('add-menu-button')).toBeVisible()
 
   await page.keyboard.press('Control+Alt+k')
   await expect(page.getByTestId('search-dialog')).toBeVisible()

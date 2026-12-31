@@ -1,12 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import type * as Y from 'yjs'
+import * as Y from 'yjs'
 import { ApiError, api } from '../api'
 import { holdsContent } from '../editor/firstParagraph'
 import { isOfflineIdentityEvent, readOfflineIdentity } from '../offline/identity'
 import type { OfflineDocument } from '../offline/offlineDocument'
 import type { CachedRecovery } from '../offline/types'
-import { mayEdit } from '../tree/treeModel'
+import { isFolder, mayEdit } from '../tree/treeModel'
 import type { PageDetail, WorkspaceSummary } from '../tree/types'
 import { useAuthStore } from './auth'
 import { useNotificationsStore } from './notifications'
@@ -214,6 +214,12 @@ export const useSyncStore = defineStore('sync', () => {
       ])
       if (mine !== generation || accountChanged.value) return 'stop'
       tree.updateWorkspaces(workspaces, read.since)
+      if (isFolder(detail.page)) {
+        // The view that shows it finds out from the tree and leaves; a page that no view shows is only here.
+        void tree.load().catch(() => undefined)
+        if (!discardHandlers.has(pageId)) void keepEditsOfFolder(pageId)
+        return 'missing'
+      }
       const workspace = workspaces.find((item) => item.id === detail.workspaceId)
       if (!workspace) {
         void useSharedStore().load()
@@ -252,9 +258,12 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  function rememberLostEdits(pageId: string, before: Uint8Array) {
+  function rememberLostEdits(
+    pageId: string,
+    before: Uint8Array,
+    document = documents.value.get(pageId),
+  ) {
     const id = newPageId()
-    const document = documents.value.get(pageId)
     const userId = document?.metadata.userId ?? clientUserId ?? undefined
     const workspaceId = document?.metadata.workspaceId
     const lost: LostEdits = {
@@ -274,6 +283,42 @@ export const useSyncStore = defineStore('sync', () => {
         item.id === id ? { ...item, durable: true, ready: true } : item,
       )
     })
+  }
+
+  /** The folders whose edits are being kept now. */
+  const keepingEdits = new Set<string>()
+
+  /**
+   * A page became a folder (run 2.10c), which has no text, while this device had changes to it that the server did not have:
+   * they are kept as a page beside the folder, as edits that a Sync deleted are. What the device had of the page goes after
+   * that, and not before the copy is written. A view that shows the page has let go of its document first.
+   */
+  async function keepEditsOfFolder(pageId: string) {
+    const userId = auth.user?.id ?? auth.offlineUserId
+    if (!userId || keepingEdits.has(pageId)) return
+    keepingEdits.add(pageId)
+    try {
+      let session = documents.value.get(pageId)
+      const handle = client?.get(pageId)
+      if (!session) {
+        const saved = await (await offline.repository()).findPage(userId, pageId)
+        if (saved?.ready) session = await offline.prepare(saved, false)
+      }
+      const doc = session?.doc ?? handle?.doc
+      if (doc && (session?.unconfirmed || handle?.unconfirmed)) {
+        rememberLostEdits(pageId, Y.encodeStateAsUpdate(doc), session)
+        // The copy is made once there is a connection, and an app that begins with this address has not asked for one.
+        ensureClient()
+      }
+      client?.discard(pageId)
+      // Writes the copy before it removes the page, and removes nothing when it cannot be written.
+      if (session) await offline.discard(session)
+    } catch (error) {
+      // What was typed is still on the device, and the next time the folder is opened it is tried again.
+      console.error('The edits of a page that became a folder could not be kept', error)
+    } finally {
+      keepingEdits.delete(pageId)
+    }
   }
 
   /** Recovers copies left by a previous tab, but only from the currently verified account. */
@@ -511,6 +556,7 @@ export const useSyncStore = defineStore('sync', () => {
     open,
     close,
     discardUnsaved,
+    keepEditsOfFolder,
     onDiscardRequest,
     forgetLostEdits,
     destroy,

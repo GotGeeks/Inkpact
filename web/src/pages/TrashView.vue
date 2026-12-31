@@ -84,7 +84,12 @@ function focusAfter() {
         >
           <!-- The text keeps a readable width: on a phone the buttons go below it. -->
           <div class="flex min-w-48 flex-1 items-center gap-space-md">
-            <PageIcon :icon="page.icon" fallback class="text-on-surface-variant" />
+            <PageIcon
+              :icon="page.icon"
+              :kind="page.kind"
+              fallback
+              :class="page.kind ? '' : 'text-on-surface-variant'"
+            />
             <div class="min-w-0 flex-1">
               <p
                 class="truncate text-body-lg"

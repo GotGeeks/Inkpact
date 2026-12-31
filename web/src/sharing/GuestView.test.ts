@@ -111,6 +111,32 @@ describe('The guest view', () => {
     expect(root()?.getAttribute('contenteditable')).toBe('true')
   })
 
+  it('shows a folder by its name and the list of what is in it, without a text or an editor (run 2.10c)', async () => {
+    const asFolder = (tree: GuestTree): GuestTree => ({
+      ...tree,
+      pages: tree.pages.map((each) => (each.id === ROOT ? { ...each, kind: 'folder' } : each)),
+    })
+    await show(`/s/${LINK}`, [treeRoute(answer(200, asFolder(notebook)))])
+
+    expect(wrapper!.find('[data-testid="guest-title"]').text()).toBe('Groceries')
+    expect(wrapper!.find('[data-testid="guest-folder"]').text()).toBe(
+      'This is a folder. Choose a page from the list.',
+    )
+    expect(wrapper!.findAll('[data-testid="guest-tree-page"]')).toHaveLength(3)
+    expect(root()).toBeFalsy()
+    // It is not asked for on the socket, which would refuse it.
+    expect(wrapper!.find('[data-testid="guest-role"]').exists()).toBe(false)
+  })
+
+  it('says that a folder is empty (run 2.10c)', async () => {
+    const alone: GuestTree = {
+      role: 'viewer',
+      pages: [{ ...page(ROOT, null, 'Empty'), kind: 'folder' }],
+    }
+    await show(`/s/${LINK}`, [treeRoute(answer(200, alone))])
+    expect(wrapper!.find('[data-testid="guest-folder"]').text()).toBe('This folder is empty.')
+  })
+
   it('shows none of the app around it', async () => {
     await show(`/s/${LINK}/${ROOT}`, [treeRoute(answer(200, notebook))])
 

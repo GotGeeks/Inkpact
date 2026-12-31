@@ -4,6 +4,8 @@ import type { TagRef } from '../tags/types'
 export interface PageNode {
   id: string
   parentId: string | null
+  /** A folder (run 2.10c), which holds other pages and nothing else; absent for a page. It never changes. */
+  kind?: 'folder'
   title: string
   /** One emoji, shown before the title (issue 54); absent for a page without one. */
   icon?: string
@@ -29,7 +31,7 @@ export interface PageNode {
   reminder?: boolean
 }
 
-/** What a person can add to the tree. A folder is a page with a folder as its icon: every page can hold other pages. */
+/** What a person can add to the tree. */
 export type NewPageKind = 'page' | 'todo' | 'folder'
 
 /** A change to a page's to-do fields: only the fields named change, and `dueAt: null` clears the due date. */
@@ -96,6 +98,8 @@ export interface PageDetail {
 
 /** A page shared with the person, in a workspace they are not a member of (`GET /api/shared`). */
 export interface SharedPage {
+  /** A folder (run 2.10c); absent for a page. */
+  kind?: 'folder'
   /** The page's emoji: the tree of another workspace is not here to ask. */
   icon?: string
   /** What the person sends to leave: `DELETE /api/pages/{pageId}/shares/{shareId}`. */

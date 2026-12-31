@@ -580,7 +580,7 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
                           @select="choose(page.id)"
                         >
                           <span class="text-body-lg"
-                            ><PageIcon :icon="page.icon" class="me-space-xs" />{{
+                            ><PageIcon :icon="page.icon" :kind="page.kind" class="me-space-xs" />{{
                               page.title || t('tree.untitled')
                             }}</span
                           >
@@ -619,7 +619,7 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
                           @select="choose(page.id)"
                         >
                           <span class="text-body-lg"
-                            ><PageIcon :icon="page.icon" class="me-space-xs" />{{
+                            ><PageIcon :icon="page.icon" :kind="page.kind" class="me-space-xs" />{{
                               page.title || t('tree.untitled')
                             }}</span
                           >
@@ -648,7 +648,11 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
                       @select="choose(hit.id)"
                     >
                       <span class="text-body-lg">
-                        <PageIcon :icon="tree.byId.get(hit.id)?.icon" class="me-space-xs" />
+                        <PageIcon
+                          :icon="tree.byId.get(hit.id)?.icon"
+                          :kind="tree.byId.get(hit.id)?.kind"
+                          class="me-space-xs"
+                        />
                         <template v-if="hit.title.length > 0">
                           <template v-for="(segment, i) in hit.title" :key="i">
                             <mark v-if="segment.match" :class="markClass">{{ segment.text }}</mark>

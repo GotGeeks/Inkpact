@@ -770,6 +770,8 @@ export class SyncClient {
 
   private handleError(page: Page, code: string) {
     switch (code) {
+      // A folder has no document (run 2.10c). What was typed stays here, unsent, for the store to keep as a page.
+      case 'page_is_folder':
       case 'page_not_found': {
         const rejected = page.unconfirmed
         page.confirmAt = null

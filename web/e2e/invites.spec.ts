@@ -103,6 +103,7 @@ test('a viewer reads the pages and cannot change anything', async ({ page, brows
   await expectOpen(invitee.page, workspace)
   // No buttons to make or move pages in a workspace the person only reads.
   await expect(invitee.page.getByRole('button', { name: 'New page' })).toHaveCount(0)
+  await expect(invitee.page.getByTestId('add-menu-button')).toHaveCount(0)
   await rowFor(invitee.page, title).click()
   await closeDrawer(invitee.page)
 

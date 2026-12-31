@@ -12,6 +12,8 @@ defineProps<{
     | 'restore'
     | 'page'
     | 'folder'
+    | 'folderOpen'
+    | 'filter'
     | 'user'
     | 'check'
     | 'text'
@@ -55,6 +57,9 @@ const paths = {
   restore: 'M4 12a8 8 0 1 0 3-6.2M4 4v4h4',
   page: 'M7 3h7l5 5v13H7zM14 3v5h5',
   folder: 'M4 6a1 1 0 0 1 1-1h4.5l2 2.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z',
+  folderOpen:
+    'M4 18V6a1 1 0 0 1 1-1h4.5l2 2.5H18a1 1 0 0 1 1 1V11M4 18l2.6-6.3a1 1 0 0 1 .9-.7H21l-2.7 7.3a1 1 0 0 1-.9.7H5a1 1 0 0 1-1-1z',
+  filter: 'M4 6h16M7 12h10M10 18h4',
   check: 'm5 12 5 5 9-10',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0',
   text: 'M5 6V5h14v1M12 5v14M9 19h6',

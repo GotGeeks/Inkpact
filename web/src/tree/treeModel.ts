@@ -1,3 +1,4 @@
+import { fold } from '../editor/pageSearch'
 import { isDone } from '../todos/todo'
 import type { PageNode, Position, Role, TreeShare } from './types'
 
@@ -6,12 +7,25 @@ export interface Row {
   page: PageNode
   /** 1 for the top level, as aria-level counts. */
   level: number
+  /** Whether it opens: there are pages in it, or it is a folder, which opens when it is empty too. */
   hasChildren: boolean
+  /** Only for a folder with nothing in it. */
+  empty?: true
   expanded: boolean
   /** Place among its siblings, 1-based, and how many there are, for aria-posinset and aria-setsize. */
   position: number
   setSize: number
 }
+
+/** Whether this is a folder (run 2.10c): it holds other pages, and has no page of its own to open. */
+export const isFolder = (page: { kind?: 'folder' } | null | undefined): boolean =>
+  page?.kind === 'folder'
+
+/** Whether a page can be opened in the list, and whether it is a folder with nothing in it. */
+const branch = (page: PageNode, inside: number) => ({
+  hasChildren: inside > 0 || isFolder(page),
+  ...(isFolder(page) && inside === 0 ? { empty: true as const } : {}),
+})
 
 /** Pages grouped by parent. The server sends the tree in order, so each group is in sibling order. */
 export function groupByParent(pages: readonly PageNode[]): Map<string | null, PageNode[]> {
@@ -32,12 +46,12 @@ export function visibleRows(pages: readonly PageNode[], expanded: ReadonlySet<st
   const walk = (parentId: string | null, level: number) => {
     const siblings = groups.get(parentId) ?? []
     siblings.forEach((page, index) => {
-      const hasChildren = (groups.get(page.id)?.length ?? 0) > 0
-      const isExpanded = hasChildren && expanded.has(page.id)
+      const opens = branch(page, groups.get(page.id)?.length ?? 0)
+      const isExpanded = opens.hasChildren && expanded.has(page.id)
       rows.push({
         page,
         level,
-        hasChildren,
+        ...opens,
         expanded: isExpanded,
         position: index + 1,
         setSize: siblings.length,
@@ -84,9 +98,9 @@ export function treeLines(pages: readonly PageNode[], expanded: ReadonlySet<stri
 
   const add = (siblings: readonly PageNode[], level: number, setSize: number) => {
     siblings.forEach((page, index) => {
-      const hasChildren = (groups.get(page.id)?.length ?? 0) > 0
-      const isExpanded = hasChildren && expanded.has(page.id)
-      lines.push({ page, level, hasChildren, expanded: isExpanded, position: index + 1, setSize })
+      const opens = branch(page, groups.get(page.id)?.length ?? 0)
+      const isExpanded = opens.hasChildren && expanded.has(page.id)
+      lines.push({ page, level, ...opens, expanded: isExpanded, position: index + 1, setSize })
       if (isExpanded) walk(page.id, level + 1)
     })
   }
@@ -113,6 +127,47 @@ export function treeLines(pages: readonly PageNode[], expanded: ReadonlySet<stri
 
   walk(null, 1)
   return lines
+}
+
+/**
+ * The lines whose title has this text in it, each below the pages it is in, and how many were found. The done to-dos stand at
+ * their own place in the order and not under Completed, so that a tick in a list that is filtered moves nothing.
+ */
+export function filteredLines(
+  pages: readonly PageNode[],
+  query: string,
+): { lines: Row[]; found: number } {
+  const wanted = fold(query.trim())
+  const byId = new Map(pages.map((page) => [page.id, page]))
+  const shown = new Set<string>()
+  let found = 0
+  for (const page of pages) {
+    if (!fold(page.title).includes(wanted)) continue
+    found++
+    for (let at: PageNode | undefined = page; at && !shown.has(at.id);) {
+      shown.add(at.id)
+      at = at.parentId === null ? undefined : byId.get(at.parentId)
+    }
+  }
+  const groups = groupByParent(pages.filter((page) => shown.has(page.id)))
+  const lines: Row[] = []
+  const walk = (parentId: string | null, level: number) => {
+    const siblings = groups.get(parentId) ?? []
+    siblings.forEach((page, index) => {
+      const expanded = groups.has(page.id)
+      lines.push({
+        page,
+        level,
+        hasChildren: expanded || isFolder(page),
+        expanded,
+        position: index + 1,
+        setSize: siblings.length,
+      })
+      walk(page.id, level + 1)
+    })
+  }
+  walk(null, 1)
+  return { lines, found }
 }
 
 /** The line a line is inside of: the nearest one above it that is a level higher; null at the top level. */

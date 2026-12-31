@@ -35,6 +35,7 @@ async function mountTree(
     shares?: { pageId: string; role: 'editor' | 'viewer' }[]
     selectedId?: string | null
     open?: string[]
+    withAdd?: boolean
   } = {},
 ) {
   const server = fakeTree({
@@ -48,7 +49,7 @@ async function mountTree(
   await tree.init()
   for (const id of options.open ?? []) tree.setExpanded(id, true)
   wrapper = mount(SidebarTree, {
-    props: { selectedId: options.selectedId ?? null },
+    props: { selectedId: options.selectedId ?? null, withAdd: options.withAdd ?? true },
     global: { plugins: [pinia, createAppI18n('en')] },
     attachTo: document.body,
   })
@@ -366,6 +367,199 @@ describe('SidebarTree: renaming', () => {
   })
 })
 
+/** Presses + above the list and picks one of what it offers. */
+async function choose(kind: 'page' | 'todo' | 'folder') {
+  ;(wrapper!.get('[data-testid="add-menu-button"]').element as HTMLElement).click()
+  await flushPromises()
+  document.body.querySelector<HTMLElement>(`[data-testid="add-${kind}"]`)!.click()
+  await flushPromises()
+}
+
+describe('SidebarTree: folders', () => {
+  const asFolder = (...ids: string[]) =>
+    outline(['Home', '  Milk', '  Attic', 'Empty', 'Page', '  Below']).map((page) =>
+      ids.includes(page.id) ? { ...page, kind: 'folder' as const } : page,
+    )
+  const list = asFolder('Home', 'Attic', 'Empty')
+  const selected = () =>
+    wrapper!.findAll('[aria-selected="true"]').map((el) => el.attributes('data-page-id'))
+  const current = () =>
+    wrapper!.findAll('[aria-current="page"]').map((el) => el.attributes('data-page-id'))
+
+  it('selects a folder that is pressed and opens or closes it, and leaves the page that is open', async () => {
+    const { row, titles } = await mountTree({ pages: list, selectedId: 'Page' })
+    expect(selected()).toEqual(['Page'])
+
+    await row('Home').trigger('click')
+    expect(titles()).toEqual(['Home', 'Milk', 'Attic', 'Empty', 'Page'])
+    expect(selected()).toEqual(['Home'])
+    expect(current()).toEqual(['Page'])
+
+    await row('Home').trigger('click')
+    expect(titles()).toEqual(['Home', 'Empty', 'Page'])
+    expect(selected()).toEqual(['Home'])
+    expect(wrapper!.emitted('open')).toBeUndefined()
+  })
+
+  it.each(['Enter', ' '])('does the same for the key %j', async (press) => {
+    const { row, key } = await mountTree({ pages: list })
+    await key('Home', press)
+    expect(row('Home').attributes('aria-expanded')).toBe('true')
+    expect(selected()).toEqual(['Home'])
+    expect(wrapper!.emitted('open')).toBeUndefined()
+  })
+
+  it('is let go of when a page is opened, beside the list is pressed, or with Escape', async () => {
+    const { tree, row, key } = await mountTree({ pages: list })
+
+    await row('Home').trigger('click')
+    await row('Page').trigger('click')
+    expect(tree.selectedFolder).toBeNull()
+    expect(wrapper!.emitted('open')).toEqual([['Page']])
+
+    await row('Home').trigger('click')
+    await wrapper!.get('[role="tree"]').trigger('click')
+    expect(tree.selectedFolder).toBeNull()
+
+    await row('Home').trigger('click')
+    await key('Home', 'Escape')
+    expect(tree.selectedFolder).toBeNull()
+  })
+
+  it('leaves Escape to the phone’s menu, which closes with it', async () => {
+    const { tree, row, key } = await mountTree({ pages: list, withAdd: false })
+    await row('Home').trigger('click')
+    await key('Home', 'Escape')
+    expect(tree.selectedFolder?.id).toBe('Home')
+  })
+
+  it('says that it is a folder, and that it is empty', async () => {
+    const { row } = await mountTree({ pages: list })
+    expect(row('Home').attributes('aria-label')).toBe('Home, folder')
+    expect(row('Empty').attributes('aria-label')).toBe('Empty, empty folder')
+    expect(wrapper!.find('[data-testid="folder-empty"]').exists()).toBe(false)
+
+    await row('Empty').trigger('click')
+    expect(wrapper!.get('[data-testid="folder-empty"]').text()).toBe('Empty')
+  })
+
+  it.each([
+    ['page', {}],
+    ['todo', { isTodo: true }],
+    ['folder', { kind: 'folder' }],
+  ] as const)('puts a new %s in the selected folder, which stays selected', async (kind, extra) => {
+    const { server, tree, row } = await mountTree({ pages: list })
+    await row('Home').trigger('click')
+    const made = { id: 'new', parentId: 'Home', title: '', sortKey: 'z', version: 1, updatedAt: '' }
+    server.setPages([...list, { ...made, ...extra }])
+
+    await choose(kind)
+
+    expect(server.writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/api/workspaces/w1/pages',
+        body: { title: '', parentId: 'Home', afterId: null, beforeId: null, ...extra },
+      },
+    ])
+    expect(row('new').find('input').exists()).toBe(true)
+    expect(tree.selectedFolder?.id).toBe('Home')
+    // A folder has no page to show.
+    expect(wrapper!.emitted('created')).toEqual(kind === 'folder' ? undefined : [['new']])
+  })
+
+  it('says in the + where it goes', async () => {
+    const { row } = await mountTree({ pages: list })
+    const open = async () => {
+      ;(wrapper!.get('[data-testid="add-menu-button"]').element as HTMLElement).click()
+      await flushPromises()
+      return document.body.querySelector('[data-testid="add-where"]')?.textContent?.trim()
+    }
+    await row('Home').trigger('click')
+    expect(await open()).toBe('In Home')
+  })
+
+  it('offers what goes in it in its own menu, and nothing that a folder does not take', async () => {
+    const { row } = await mountTree({ pages: list })
+    await row('Home').trigger('keydown', { key: 'F10', shiftKey: true })
+    await flushPromises()
+    const items = [...document.body.querySelectorAll('[role="menuitem"]')].map((el) =>
+      el.textContent?.trim(),
+    )
+    expect(items).toEqual([
+      'New page',
+      'New to-do',
+      'New folder',
+      'Rename',
+      'Icon…',
+      'Move to…',
+      'Add to favorites',
+      'Share…',
+      'Move to trash',
+    ])
+  })
+
+  it('is brought into view when something else leads to it, with the focus on it', async () => {
+    const { tree } = await mountTree({ pages: list })
+    tree.showFolder('Attic')
+    await flushPromises()
+
+    expect(selected()).toEqual(['Attic'])
+    expect((document.activeElement as HTMLElement).dataset.pageId).toBe('Attic')
+    expect(tree.folderToShow).toBeNull()
+  })
+
+  // ---- the filter
+  async function filter(text: string) {
+    await wrapper!.get('[data-testid="filter-toggle"]').trigger('click')
+    await wrapper!.get('[data-testid="tree-filter"]').setValue(text)
+  }
+
+  it('filters the list, and says how many were found', async () => {
+    const { titles } = await mountTree({ pages: list })
+    await filter('milk')
+    expect(document.activeElement).toBe(wrapper!.get('[data-testid="tree-filter"]').element)
+    expect(titles()).toEqual(['Home', 'Milk'])
+    expect(wrapper!.get('[role="status"]').text()).toBe('1 found')
+
+    await wrapper!.get('[data-testid="tree-filter"]').setValue('zzz')
+    expect(wrapper!.text()).toContain('Nothing in the list has this in its title.')
+  })
+
+  it('goes from the field into the list with Down, and back out with Escape', async () => {
+    const { titles } = await mountTree({ pages: list })
+    await filter('milk')
+    const field = wrapper!.get('[data-testid="tree-filter"]')
+    await field.trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).dataset.pageId).toBe('Home')
+
+    await field.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(titles()).toEqual(['Home', 'Empty', 'Page'])
+    expect(document.activeElement).toBe(wrapper!.get('[data-testid="filter-toggle"]').element)
+  })
+
+  it('leads from a folder that was found to all that is in it', async () => {
+    const { tree, row, titles } = await mountTree({ pages: list })
+    await filter('milk')
+    await row('Home').trigger('click')
+    await flushPromises()
+
+    expect(wrapper!.find('[data-testid="tree-filter"]').exists()).toBe(false)
+    expect(titles()).toEqual(['Home', 'Milk', 'Attic', 'Empty', 'Page'])
+    expect(tree.selectedFolder?.id).toBe('Home')
+  })
+
+  it('moves nothing while it is filtered', async () => {
+    const { server, row, key } = await mountTree({ pages: list })
+    await filter('a')
+    expect(row('Attic').attributes('draggable')).toBe('false')
+    await key('Attic', 'ArrowLeft', { altKey: true })
+    expect(server.writes()).toEqual([])
+  })
+})
+
 describe('SidebarTree: creating', () => {
   it('creates a page at the end, opens it and starts renaming it', async () => {
     const { server, row } = await mountTree()
@@ -374,8 +568,7 @@ describe('SidebarTree: creating', () => {
       { id: 'new', parentId: null, title: '', sortKey: 'z', version: 1, updatedAt: '' },
     ])
 
-    await wrapper!.get('button').trigger('click') // "New page", the first button
-    await flushPromises()
+    await choose('page')
 
     expect(server.writes()).toEqual([
       {
@@ -389,10 +582,13 @@ describe('SidebarTree: creating', () => {
     expect(row('new').find('input').exists()).toBe(true)
   })
 
-  it('has a button with a name', async () => {
+  it('has a button with a name, unless the phone’s menu has it in its bar', async () => {
     await mountTree()
+    expect(wrapper!.get('[data-testid="add-menu-button"]').attributes('aria-label')).toBe('Add')
+    wrapper!.unmount()
 
-    expect(wrapper!.get('button').text()).toBe('New page')
+    await mountTree({ withAdd: false })
+    expect(wrapper!.find('[data-testid="add-menu-button"]').exists()).toBe(false)
   })
 })
 

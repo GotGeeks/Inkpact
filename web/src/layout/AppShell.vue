@@ -49,6 +49,7 @@ import SidebarContent from './SidebarContent.vue'
 import NoticeToaster from './NoticeToaster.vue'
 import { pageBarKey } from './pageBar'
 import { useKeepLostEdits } from '../sync/useKeepLostEdits'
+import { isFolder } from '../tree/treeModel'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -258,6 +259,30 @@ watch([selectedId, () => tree.loaded], ([id, loaded]) => {
 const menu = useTemplateRef('menu')
 const noticesHost = computed(() => menu.value?.notices ?? null)
 
+// ---- folders (run 2.10c) -----------------------------------------------------------------------------------------------
+
+// A folder has no page. A link, a favourite or a search result that leads to one shows it in the list, and the page that is
+// open stays. An address the app starts with, or a folder of another workspace, is the page view's to find out.
+const stopFolderGuard = router.beforeEach((to) => {
+  if (to.name !== 'page') return
+  const page = tree.byId.get(String(to.params.pageId))
+  if (!page || !isFolder(page)) return
+  void sync.keepEditsOfFolder(page.id)
+  tree.showFolder(page.id)
+  return false
+})
+onBeforeUnmount(stopFolderGuard)
+
+// On a narrow screen the list is in the menu.
+watch(
+  () => tree.folderToShow,
+  (id) => {
+    if (id && !wide.value) drawerOpen.value = true
+  },
+)
+
+watch(selectedId, (id) => id && tree.pageOpened(id))
+
 watch(wide, (isWide) => {
   if (isWide) drawerOpen.value = false
 })
@@ -305,7 +330,7 @@ async function onShortcut(event: KeyboardEvent) {
     }
     event.preventDefault()
     event.stopPropagation()
-    void createTopLevelPage()
+    void createPage()
   }
 }
 
@@ -333,9 +358,9 @@ function hasOpenDialogOrMenu(): boolean {
 
 let pageCreation: Promise<void> | null = null
 
-function createTopLevelPage(): Promise<void> {
+function createPage(): Promise<void> {
   if (pageCreation) return pageCreation
-  const request = createTopLevelPageOnce()
+  const request = createPageOnce()
   pageCreation = request
   void request.then(
     () => {
@@ -348,7 +373,8 @@ function createTopLevelPage(): Promise<void> {
   return request
 }
 
-async function createTopLevelPageOnce(): Promise<void> {
+/** In the selected folder, and else at the top level. */
+async function createPageOnce(): Promise<void> {
   if (!tree.workspace || !tree.canEdit) return
   const routeBefore = route.fullPath
   search.hide()
@@ -357,7 +383,7 @@ async function createTopLevelPageOnce(): Promise<void> {
   await nextTick()
   const focusBefore = document.activeElement
 
-  const result = await tree.create('', { parentId: null })
+  const result = await tree.create('', { parentId: tree.selectedFolder?.id ?? null })
   if (!result) return
 
   const pageId = result.page.id
@@ -397,7 +423,7 @@ async function dispatchCommand(id: PaletteCommandId) {
   await nextTick()
   switch (id) {
     case 'newPage':
-      await createTopLevelPage()
+      await createPage()
       break
     case 'toggleFavorite':
       if (current.id && !current.inTrash && !current.missing && tree.byId.has(current.id))

@@ -117,7 +117,7 @@ const badge =
           t('todos.overdueCount', { count: n(overdue) }, overdue)
         }}</span>
       </RouterLink>
-      <AddMenu v-if="tree.canEdit" @add="pages?.newPage(null, $event)" />
+      <AddMenu v-if="tree.canEdit" @add="pages?.add($event)" />
       <RouterLink :to="{ name: 'trash' }" :class="barItem" @click="emit('navigate')">
         <span class="relative">
           <AppIcon name="trash" class="size-5" />

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, toRaw } from 'vue'
 import { ApiError, api } from '../api'
 import { onTabVisible } from '../composables/onTabVisible'
-import { branchesTo, mayEdit, pageRole } from '../tree/treeModel'
+import { branchesTo, isFolder, mayEdit, pageRole } from '../tree/treeModel'
 import type {
   PageChange,
   PageDetail,
@@ -364,6 +364,34 @@ export const useTreeStore = defineStore('tree', () => {
     persistExpanded()
   }
 
+  // ---- the selected folder (run 2.10c) ----------------------------------------------------------------------------------
+
+  const folderId = ref<string | null>(null)
+  /** The folder that the person pressed last: what they add goes into it. Not kept, and none once it is gone from the tree. */
+  const selectedFolder = computed(() => {
+    const page = folderId.value ? byId.value.get(folderId.value) : undefined
+    return page && isFolder(page) ? page : null
+  })
+  function selectFolder(id: string | null) {
+    folderId.value = id
+  }
+
+  /** The page made last: opening that one is no reason to let go of the folder it was made in. */
+  let lastMade: string | null = null
+  /** A page is on the screen: the folder that was selected is not what the person is at any more. */
+  function pageOpened(id: string) {
+    if (id !== lastMade) selectFolder(null)
+  }
+
+  /** A folder that an address, a favourite or a search result led to: the list brings it into view, and takes it off here. */
+  const folderToShow = ref<string | null>(null)
+  function showFolder(id: string) {
+    reveal(id)
+    setExpanded(id, true)
+    selectFolder(id)
+    folderToShow.value = id
+  }
+
   /** Opens every branch above a page, so that it is on screen. */
   function reveal(id: string) {
     const above = branchesTo(pages.value, id).filter((branch) => !expanded.value.has(branch))
@@ -416,7 +444,7 @@ export const useTreeStore = defineStore('tree', () => {
   async function create(
     title: string,
     position: Position = { parentId: null },
-    options: { isTodo?: boolean } = {},
+    options: { isTodo?: boolean; folder?: boolean } = {},
   ) {
     const workspaceId = workspace.value?.id
     if (!workspaceId) return null
@@ -425,8 +453,10 @@ export const useTreeStore = defineStore('tree', () => {
         title,
         ...positionBody(position),
         ...(options.isTodo ? { isTodo: true } : {}),
+        ...(options.folder ? { kind: 'folder' } : {}),
       }),
     )
+    if (result) lastMade = result.page.id
     if (result && position.parentId) setExpanded(position.parentId, true)
     return result
   }
@@ -670,6 +700,9 @@ export const useTreeStore = defineStore('tree', () => {
     expanded.value = new Set()
     listedIds.value = null
     givenUp.clear()
+    folderId.value = null
+    folderToShow.value = null
+    lastMade = null
   }
 
   return {
@@ -703,6 +736,11 @@ export const useTreeStore = defineStore('tree', () => {
     createWorkspace,
     renameWorkspace,
     setExpanded,
+    selectedFolder,
+    selectFolder,
+    pageOpened,
+    folderToShow,
+    showFolder,
     reveal,
     create,
     rename,

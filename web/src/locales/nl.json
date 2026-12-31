@@ -367,7 +367,7 @@
       "shortcuts": "Sneltoetsen"
     },
     "commandDescriptions": {
-      "newPage": "Maak een lege pagina op het bovenste niveau.",
+      "newPage": "Maak een lege pagina in de gekozen map, en anders op het bovenste niveau.",
       "favorite": "Bewaar deze pagina bij je favorieten.",
       "home": "Open de startpagina.",
       "tags": "Blader door de labels van de werkruimte.",
@@ -396,7 +396,18 @@
       "topLevel": "Bovenste niveau",
       "cancel": "Annuleren"
     },
-    "share": "Delen…"
+    "share": "Delen…",
+    "addPageIn": "Nieuwe pagina",
+    "addTodoIn": "Nieuwe taak",
+    "addFolderIn": "Nieuwe map",
+    "isFolder": ", map",
+    "isEmptyFolder": ", lege map",
+    "emptyFolder": "Leeg",
+    "filter": "De lijst filteren",
+    "filterLabel": "Deel van een titel",
+    "filterClose": "Filter sluiten",
+    "filterNone": "Niets in de lijst heeft dit in de titel.",
+    "filterFound": "{count} gevonden | {count} gevonden"
   },
   "add": {
     "button": "Toevoegen",
@@ -405,7 +416,8 @@
     "todo": "Taak",
     "todoHint": "Met een deadline en een herinnering",
     "folder": "Map",
-    "folderHint": "Om andere pagina’s in te zetten"
+    "folderHint": "Om andere pagina’s in te zetten",
+    "in": "In {title}"
   },
   "icon": {
     "menu": "Pictogram…",
@@ -1314,7 +1326,9 @@
     "connectTrouble": "De pagina krijgt geen verbinding. Staat deze link in meerdere tabbladen open, sluit er dan een paar en laad dit tabblad opnieuw.",
     "notConnected": "Geen verbinding. Je kunt weer typen zodra de verbinding terug is.",
     "notInLinkTitle": "Deze pagina hoort niet bij de link",
-    "notInLink": "Misschien is ze verplaatst of verwijderd. Kies een van de pagina’s in deze link."
+    "notInLink": "Misschien is ze verplaatst of verwijderd. Kies een van de pagina’s in deze link.",
+    "folder": "Dit is een map. Kies een pagina uit de lijst.",
+    "folderEmpty": "Deze map is leeg."
   },
   "sharing": {
     "share": "Delen",
