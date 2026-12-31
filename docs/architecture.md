@@ -456,7 +456,7 @@ The whole repository is licensed AGPL-3.0, so anyone running a modified version,
 
 **Tooling**
 
-- pnpm as the only Node package manager from the first commit: pnpm workspaces for `web/` and `desktop/`, version pinned through the `packageManager` field and Corepack, lockfile committed, `pnpm install --frozen-lockfile` in CI
+- pnpm as the only Node package manager from the first commit: pnpm workspaces for `web/` and `desktop/`, version pinned through the `packageManager` field, which pnpm itself switches to (Node no longer ships Corepack), lockfile committed, `pnpm install --frozen-lockfile` in CI
 - pnpm supply-chain settings: dependency install scripts blocked except an explicit `onlyBuiltDependencies` allow-list, and a `minimumReleaseAge` so freshly published (possibly compromised) versions aren't installed straight away
 - GitHub Actions for everything; see CI/CD below
 - Integration tests with Testcontainers for Postgres; sync tests that run two headless clients against one server
@@ -475,7 +475,8 @@ Nothing reaches users unless every check is green, and a release is a single mer
 - Branch protection on main: pull requests only, required checks, linear history, merged through the merge queue (squash), which tests each pull request on top of main and the ones ahead of it instead of requiring branches to be up to date
 - Conventional commits enforced by commitlint; release-please turns them into versions and changelogs
 - Issue forms, Discussions, CODEOWNERS, CONTRIBUTING, SECURITY.md with private vulnerability reporting, and a DCO sign-off check on every commit
-- Dependabot (part of GitHub, no app to install, as in GarageStack) for npm, NuGet, GitHub Actions, the Docker images and the .NET SDK, grouped, with a 3-day cooldown so it never proposes a version pnpm's `minimumReleaseAge` refuses. Only patch and minor updates of web dev tooling (lint, types, unit-test tooling, commitlint) are merged automatically, since a pull request's checks test all of their effect; runtime dependencies (auth, database, crypto, security libraries), NuGet, Playwright and GitHub Actions always get a manual review
+- Dependabot (part of GitHub, no app to install, as in GarageStack) for npm, NuGet, GitHub Actions, the Docker images and the .NET SDK, grouped, with a 3-day cooldown so it never proposes a version pnpm's `minimumReleaseAge` refuses. Only patch and minor updates of web dev tooling (lint, types, unit-test tooling, commitlint) and of the server's test framework (xunit, the test SDK) are merged automatically, since a pull request's checks test all of their effect; runtime dependencies (auth, database, crypto, security libraries), the other NuGet packages, Playwright and GitHub Actions always get a manual review
+- pnpm's own version, which Dependabot does not update, moves by a weekly workflow (`pnpm.yml`): the newest release of the same major after the same 3 days, in a pull request opened with the release App's token
 
 **Every pull request**
 

@@ -1,0 +1,95 @@
+name: pnpm update
+
+# Keeps pnpm itself current. Its version is pinned in package.json (packageManager), the one place that developers' machines,
+# CI and the Dockerfile take it from, and Dependabot does not update that field. Every Monday, with Dependabot's updates,
+# this looks for a newer release of the same major that is at least 3 days old, and opens a pull request with it. The
+# maintainer merges it; a new major is moved by hand (the run warns about one).
+#
+# The pull request is opened with the release App's token, as in release.yml: one opened with GITHUB_TOKEN runs no
+# checks. Until the App's secrets are set this does nothing, and says so (CONTRIBUTING.md, "Releases").
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pnpm-update
+  cancel-in-progress: false
+
+jobs:
+  # Runs the new pnpm, so this job has no secret that it could take: it hands over a version and a lockfile.
+  look:
+    name: look
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+      old: ${{ steps.update.outputs.old }}
+      new: ${{ steps.update.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: package.json
+      - id: update
+        run: bash .github/scripts/update-pnpm.sh
+      - if: steps.update.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lockfile
+          path: pnpm-lock.yaml
+          retention-days: 1
+          if-no-files-found: error
+
+  propose:
+    name: propose
+    needs: look
+    if: needs.look.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: app
+        name: Is the release App set up?
+        run: |
+          if [[ -n "$CLIENT_ID" && "$KEY_SET" == true ]]; then
+            echo "ready=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::No release App yet (RELEASE_APP_CLIENT_ID and RELEASE_APP_KEY): no pull request is made."
+          fi
+        env:
+          CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          KEY_SET: ${{ secrets.RELEASE_APP_KEY != '' }}
+
+      - id: token
+        if: steps.app.outputs.ready == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write # the pull request's label
+
+      - if: steps.app.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.token.outputs.token }}
+
+      - if: steps.app.outputs.ready == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lockfile
+          path: ${{ runner.temp }}/update
+
+      - if: steps.app.outputs.ready == 'true'
+        run: bash .github/scripts/propose-pnpm.sh "$OLD" "$NEW" "$RUNNER_TEMP/update/pnpm-lock.yaml"
+        env:
+          OLD: ${{ needs.look.outputs.old }}
+          NEW: ${{ needs.look.outputs.new }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SLUG: ${{ steps.token.outputs.app-slug }}
