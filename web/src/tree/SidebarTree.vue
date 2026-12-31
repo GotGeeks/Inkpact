@@ -38,13 +38,16 @@ const favorites = useFavoritesStore()
 
 const rows = computed(() => visibleRows(tree.pages, tree.expanded))
 
-// A mouse or a pen drags the row itself. A finger would scroll, so on a touch screen a row has a handle to drag it by.
+// A mouse or a pen drags the row itself. A finger would scroll, so on a touch screen a row has a handle to drag it by, once
+// the person has unlocked the list: a thumb that scrolls would otherwise move a page by accident.
 const canDrag = useMediaQuery('(pointer: fine)')
 const touch = useMediaQuery('(pointer: coarse)')
+/** Whether there is anything here to drag with a finger, and so a lock to open. */
+const canUnlock = computed(() => touch.value && rows.value.some((row) => canMovePage(row.page.id)))
+/** Not kept anywhere: the phone's menu is locked again each time it opens. */
+const unlocked = ref(false)
 /** The column of the handles is there for the whole tree or not at all, so that the titles stay in line. */
-const handles = computed(
-  () => touch.value && (tree.canEdit || rows.value.some((row) => canMovePage(row.page.id))),
-)
+const handles = computed(() => canUnlock.value && unlocked.value)
 
 // ---- focus: one row at a time can be reached with Tab; the arrow keys move between them -----------------------------
 
@@ -359,9 +362,28 @@ defineExpose({ newPage })
     class="flex flex-col gap-space-xs md:min-h-26 md:flex-1 md:gap-space-sm md:[@media(max-height:32rem)]:min-h-48"
   >
     <div class="flex items-center justify-between gap-space-sm px-space-md md:px-space-sm">
-      <h2 id="pages-label" class="text-label-xs font-semibold text-on-surface-variant uppercase">
+      <h2
+        id="pages-label"
+        class="flex-1 text-label-xs font-semibold text-on-surface-variant uppercase"
+      >
         {{ t('tree.label') }}
       </h2>
+      <!-- The name stays the same; the state is said by aria-pressed. The margins keep most of the 44 px of the button out
+           of the height of the heading, and put it above the menus of the rows. -->
+      <button
+        v-if="canUnlock"
+        type="button"
+        :aria-label="t('tree.reorder')"
+        :aria-pressed="unlocked"
+        data-testid="reorder-toggle"
+        :class="[
+          '-my-space-sm -me-space-xs flex size-11 shrink-0 items-center justify-center rounded hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:me-0',
+          unlocked ? 'text-primary' : 'text-on-surface-variant',
+        ]"
+        @click="unlocked = !unlocked"
+      >
+        <AppIcon :name="unlocked ? 'unlock' : 'lock'" />
+      </button>
       <button
         v-if="tree.canEdit"
         type="button"
