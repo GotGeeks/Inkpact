@@ -157,7 +157,7 @@ describe('NoticeToaster', () => {
     notices.post({ type: 'error', code: 'too_many_requests', retryAfterSeconds: 120 })
     const texts = (await shown()).join(' ')
 
-    expect(texts).toContain('A page cannot be moved below itself.')
+    expect(texts).toContain('A folder cannot be moved into itself.')
     expect(texts).toContain('Too many attempts from this device. Try again in 2 minutes.')
   })
 

@@ -22,6 +22,12 @@ public class Workspace
     /// </summary>
     public long TreeVersion { get; set; }
 
+    /// <summary>
+    /// Only folders hold pages here (run 2.10c). True for every new workspace; false for one from before, until the conversion at
+    /// start-up has given it folders.
+    /// </summary>
+    public bool OnlyFoldersHold { get; set; } = true;
+
     public bool HistoryEnabled { get; set; } = true;
 
     public int HistoryGranularHours { get; set; } = DefaultHistoryGranularHours;

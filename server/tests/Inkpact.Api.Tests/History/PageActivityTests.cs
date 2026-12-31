@@ -94,9 +94,10 @@ public class PageActivityTests(PostgresFixture postgres, ITestOutputHelper outpu
     [Fact]
     public async Task A_move_the_trash_and_a_restore_are_recorded_on_the_page_itself_with_where_it_was_and_went()
     {
-        var from = await CreateAsync("From");
-        var to = await CreateAsync("To");
-        var page = await CreateAsync("Page", from);
+        var from = await CreateAsync("From", folder: true);
+        var to = await CreateAsync("To", folder: true);
+        // A folder, so that something can be in it.
+        var page = await CreateAsync("Page", from, folder: true);
         var child = await CreateAsync("Child", page);
         await Succeeded(MoveAsync(page, to));
         Clock.Advance(TimeSpan.FromMinutes(1));
@@ -121,7 +122,7 @@ public class PageActivityTests(PostgresFixture postgres, ITestOutputHelper outpu
     [Fact]
     public async Task A_restore_to_the_top_level_because_the_old_place_is_gone_says_where_it_was()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var page = await CreateAsync("Page", parent);
         await Succeeded(TrashAsync(page));
         await Succeeded(TrashAsync(parent));
@@ -156,7 +157,7 @@ public class PageActivityTests(PostgresFixture postgres, ITestOutputHelper outpu
     [Fact]
     public async Task What_changes_nothing_or_is_refused_leaves_nothing()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var page = await CreateAsync("Page", parent);
         var sibling = await CreateAsync("Sibling", parent);
         await Succeeded(TodoAsync(page, Change(IsTodo: true, Completed: true, DueGiven: true, Due: Due)));
@@ -166,7 +167,7 @@ public class PageActivityTests(PostgresFixture postgres, ITestOutputHelper outpu
         await Succeeded(TodoAsync(page, Change(IsTodo: true, Completed: true, DueGiven: true, Due: Due)));
         // A new order under the same parent.
         await Succeeded(WithTree(tree => tree.MoveAsync(page, new Position(parent, sibling, null), null, changedBy: UserId)));
-        (await Failed(MoveAsync(page, page))).Code.ShouldBe("move_cycle");
+        (await Failed(MoveAsync(page, page))).Code.ShouldBe("parent_not_folder");
         await Succeeded(RestoreAsync(page));
         // A tag that is there, one that is not, and one taken off and put back in one request.
         (await TagAsync(page, ["WORK"], [Guid.NewGuid()])).Error.ShouldBeNull();
@@ -231,7 +232,7 @@ public class PageActivityTests(PostgresFixture postgres, ITestOutputHelper outpu
     public async Task Replaying_the_rows_gives_the_page_as_it_is()
     {
         var (second, _) = await AddWorkspaceAsync("second@example.com");
-        Guid[] parents = [await CreateAsync("One"), await CreateAsync("Two")];
+        Guid[] parents = [await CreateAsync("One", folder: true), await CreateAsync("Two", folder: true)];
         Guid?[] places = [null, .. parents];
         Guid[] people = [UserId, second];
         var seen = new Dictionary<string, int>();

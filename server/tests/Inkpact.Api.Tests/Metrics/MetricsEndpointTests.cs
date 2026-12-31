@@ -174,15 +174,16 @@ public class MetricsEndpointTests(PostgresFixture postgres) : MailTestBase(postg
     [Fact]
     public async Task Sync_shows_who_is_there_what_is_open_and_how_long_a_change_takes()
     {
+        var second = await PageAsync(Notebook, "Chores");
         (await ReadAsync())["inkpact_sync_connections"].ShouldBe(0);
         var requests = await AllRequestsAsync();
         await using (var laptop = await Jos.ConnectAsync())
         await using (var phone = await Jos.ConnectAsync())
         {
-            await laptop.JoinAsync(Notebook);
-            await phone.JoinAsync(Notebook);
-            await phone.JoinAsync(Child);
-            await laptop.SendUpdateAsync(Notebook, [1, 2, 3]);
+            await laptop.JoinAsync(Grandchild);
+            await phone.JoinAsync(Grandchild);
+            await phone.JoinAsync(second);
+            await laptop.SendUpdateAsync(Grandchild, [1, 2, 3]);
             (await phone.ReceiveAsync()).Payload.ShouldBe([1, 2, 3]);
 
             var text = await ReadUntilAsync(t => t["inkpact_sync_update_duration_seconds_count"] == 1);
@@ -206,8 +207,8 @@ public class MetricsEndpointTests(PostgresFixture postgres) : MailTestBase(postg
     {
         var reader = await PersonAsync("Reader", WorkspaceRole.Viewer);
         await using var socket = await reader.User.ConnectAsync();
-        await socket.JoinAsync(Notebook);
-        await socket.SendUpdateAsync(Notebook, [1, 2, 3]);
+        await socket.JoinAsync(Grandchild);
+        await socket.SendUpdateAsync(Grandchild, [1, 2, 3]);
         (await socket.ReceiveAsync()).Code.ShouldBe("read_only");
 
         (await ReadAsync())["inkpact_sync_update_duration_seconds_count"].ShouldBe(0);
@@ -230,14 +231,15 @@ public class MetricsEndpointTests(PostgresFixture postgres) : MailTestBase(postg
     [Fact]
     public async Task Without_the_sidecar_it_says_so_and_a_compaction_that_waits_for_it_is_counted()
     {
+        var second = await PageAsync(Notebook, "Chores");
         await UseDbAsync(db =>
         {
-            db.PageUpdates.Add(new PageUpdate { PageId = Notebook, UserId = Jos.UserId, Data = [0, 0], CreatedAt = Time.GetUtcNow() });
+            db.PageUpdates.Add(new PageUpdate { PageId = Grandchild, UserId = Jos.UserId, Data = [0, 0], CreatedAt = Time.GetUtcNow() });
             return db.SaveChangesAsync();
         });
         var compactor = Factory.Services.GetRequiredService<Compactor>();
-        (await compactor.CompactAsync(Notebook, default)).ShouldBe(CompactionResult.Unavailable);
-        (await compactor.CompactAsync(Child, default)).ShouldBe(CompactionResult.NothingToDo);
+        (await compactor.CompactAsync(Grandchild, default)).ShouldBe(CompactionResult.Unavailable);
+        (await compactor.CompactAsync(second, default)).ShouldBe(CompactionResult.NothingToDo);
 
         var text = await ReadAsync();
         text["inkpact_sidecar_up"].ShouldBe(0);

@@ -136,11 +136,13 @@ public class TagServiceTests(PostgresFixture postgres) : TagTestBase(postgres)
     [Fact]
     public async Task A_page_in_the_trash_or_below_one_refuses_the_change()
     {
-        var parent = await CreatePageAsync("Parent");
+        var parent = await CreatePageAsync("Parent", folder: true);
         var below = await CreatePageAsync("Below", parent);
+        var trashed = await CreatePageAsync("Trashed");
         await TrashPageAsync(parent);
+        await TrashPageAsync(trashed);
 
-        var direct = await FailedAsync(WithTagsAsync(tags => tags.ChangeTagsAsync(parent, ["Work"], [])));
+        var direct = await FailedAsync(WithTagsAsync(tags => tags.ChangeTagsAsync(trashed, ["Work"], [])));
         var underTrash = await FailedAsync(WithTagsAsync(tags => tags.ChangeTagsAsync(below, ["Work"], [])));
 
         direct.Code.ShouldBe("page_in_trash");
@@ -248,7 +250,7 @@ public class TagServiceTests(PostgresFixture postgres) : TagTestBase(postgres)
     [Fact]
     public async Task The_pages_of_a_tag_are_the_live_ones_by_title_with_the_parents_title()
     {
-        var notebook = await CreatePageAsync("Notebook");
+        var notebook = await CreatePageAsync("Notebook", folder: true);
         var banana = await CreatePageAsync("banana", notebook);
         var apple = await CreatePageAsync("Apple");
         var trashed = await CreatePageAsync("Zed");
@@ -340,7 +342,7 @@ public class TagServiceTests(PostgresFixture postgres) : TagTestBase(postgres)
     [Fact]
     public async Task A_tags_pages_are_sorted_with_case_ignored()
     {
-        var notebook = await CreatePageAsync("Notebook");
+        var notebook = await CreatePageAsync("Notebook", folder: true);
         foreach (var title in new[] { "banana", "Apple", "cherry" })
         {
             var page = await CreatePageAsync(title, notebook);

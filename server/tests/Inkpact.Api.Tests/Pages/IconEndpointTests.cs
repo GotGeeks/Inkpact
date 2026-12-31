@@ -42,8 +42,8 @@ public sealed class IconEndpointTests(PostgresFixture postgres) : IClassFixture<
         return (await response.Content.ReadFromJsonAsync<T>())!;
     }
 
-    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null) =>
-        (await ReadAsync<PageChange>(await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId }))).Page;
+    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null, bool folder = false) =>
+        (await ReadAsync<PageChange>(await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" }))).Page;
 
     private Task<HttpResponseMessage> SetAsync(Guid pageId, string? icon, int? expectedVersion = null, HttpClient? client = null) =>
         (client ?? _owner).PatchJsonAsync($"/api/pages/{pageId}/icon", new { icon, expectedVersion });
@@ -123,7 +123,7 @@ public sealed class IconEndpointTests(PostgresFixture postgres) : IClassFixture<
     [Fact]
     public async Task A_rename_and_a_move_leave_the_icon_and_the_trash_shows_it()
     {
-        var notebook = await CreateAsync("Notebook");
+        var notebook = await CreateAsync("Notebook", folder: true);
         var page = await CreateAsync("Household");
         await ReadAsync<PageChange>(await SetAsync(page.Id, "📁"));
 

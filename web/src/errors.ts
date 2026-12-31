@@ -166,6 +166,8 @@ export function useErrorMessage() {
         return t('errors.title_invalid')
       case 'parent_invalid':
         return t('errors.parent_invalid')
+      case 'parent_not_folder':
+        return t('errors.parent_not_folder')
       case 'parent_in_trash':
         return t('errors.parent_in_trash')
       case 'position_invalid':

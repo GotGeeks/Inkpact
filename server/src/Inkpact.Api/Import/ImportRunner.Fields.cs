@@ -345,7 +345,7 @@ public sealed partial class ImportRunner
             page.Version++;
         }
 
-        if (retitled)
+        if (retitled && page.Kind != PageKind.Folder)
         {
             // As a person's rename does: the title is left for the history's capture worker. Without it a note whose
             // title alone changed in Joplin would have that title in no version until someone edits its body.

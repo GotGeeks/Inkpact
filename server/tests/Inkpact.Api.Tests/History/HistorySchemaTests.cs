@@ -127,8 +127,7 @@ public class HistoryUpgradeTests(PostgresFixture postgres) : IClassFixture<Postg
             """);
         var workspace = new Workspace { Name = "Old", OwnerId = userId, CreatedAt = now };
         var page = new Page { WorkspaceId = workspace.Id, Title = "Old", SortKey = "a0", CreatedAt = now, UpdatedAt = now };
-        db.Add(workspace);
-        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlAsync($"INSERT INTO workspaces (id, name, owner_id, created_at) VALUES ({workspace.Id}, {workspace.Name}, {userId}, {now})");
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO pages (id, workspace_id, title, sort_key, created_at, updated_at, is_todo, content_text, file_text, version)
             VALUES ({page.Id}, {workspace.Id}, 'Old', 'a0', {now}, {now}, false, '', '', 1)

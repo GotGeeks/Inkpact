@@ -23,7 +23,7 @@ const props = defineProps<{
   tabbable: boolean
   renaming: boolean
   menuOpen: boolean
-  /** The person may change this page: rename it, add a page inside it. Its menu is there for them. */
+  /** The person may change this page: rename it, and add something to a folder. Its menu is there for them. */
   canEdit: boolean
   /** The person may also take it out of its place: move it, put it in the trash (editor on its parent too). */
   canMove: boolean
@@ -296,9 +296,6 @@ function cancel() {
           }}</DropdownMenuItem>
           <DropdownMenuItem :class="menuItem" @select="emit('menu-icon')">{{
             t('icon.menu')
-          }}</DropdownMenuItem>
-          <DropdownMenuItem v-if="!folder" :class="menuItem" @select="emit('menu-add', 'page')">{{
-            t('tree.addSubpage')
           }}</DropdownMenuItem>
           <DropdownMenuItem v-if="canMove" :class="menuItem" @select="emit('menu-move')">{{
             t('tree.moveTo')

@@ -37,8 +37,9 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
     [Fact]
     public async Task The_tree_is_the_links_page_and_the_live_pages_below_it_in_order_and_nothing_else()
     {
+        var shelf = await PageAsync(Child, "Shelf", folder: true);
+        var firstUnder = await PageAsync(shelf, "Milk");
         var second = await PageAsync(Child, "Frozen");
-        var firstUnder = await PageAsync(Grandchild, "Milk");
         var trashed = await PageAsync(Child, "Old list");
         (await Jos.Http.PostJsonAsync($"/api/pages/{trashed}/trash", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
         var link = await MakeLinkAsync(Child, "editor");
@@ -53,7 +54,8 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
         [
             (Child, null, "Groceries"), // its parent, the notebook, is not theirs
             (Grandchild, Child, "Dairy"),
-            (firstUnder, Grandchild, "Milk"),
+            (shelf, Child, "Shelf"),
+            (firstUnder, shelf, "Milk"),
             (second, Child, "Frozen"),
         ]);
         // Nothing of the workspace, the pages above or beside it, or the trash.
@@ -91,7 +93,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
     [Fact]
     public async Task A_guest_finds_no_page_above_beside_or_outside_the_link_nor_one_in_the_trash()
     {
-        var below = await PageAsync(Grandchild, "Milk");
+        var below = await PageAsync(Child, "Milk");
         var link = await MakeLinkAsync(Child);
         using var guest = await GuestAsync(link);
         (await Jos.Http.PostJsonAsync($"/api/pages/{below}/trash", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -107,15 +109,16 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
     [Fact]
     public async Task A_page_moved_out_of_the_shared_page_is_gone_for_the_guest_and_one_moved_in_appears()
     {
+        var elsewhere = await PageAsync(null, "Elsewhere", folder: true);
         var link = await MakeLinkAsync(Child);
         using var guest = await GuestAsync(link);
 
-        (await Jos.Http.PostJsonAsync($"/api/pages/{Grandchild}/move", new { parentId = Sibling, version = 1 })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Jos.Http.PostJsonAsync($"/api/pages/{Grandchild}/move", new { parentId = elsewhere, version = 1 })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await GetAsync(guest, link, $"pages/{Grandchild}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await ReadAsync<GuestTree>(await GetAsync(guest, link, "tree"))).Pages.Select(p => p.Id).ShouldBe([Child]);
 
-        (await Jos.Http.PostJsonAsync($"/api/pages/{Sibling}/move", new { parentId = Child, version = 1 })).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await ReadAsync<GuestTree>(await GetAsync(guest, link, "tree"))).Pages.Select(p => p.Id).ShouldBe([Child, Sibling, Grandchild]);
+        (await Jos.Http.PostJsonAsync($"/api/pages/{elsewhere}/move", new { parentId = Child, version = 1 })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ReadAsync<GuestTree>(await GetAsync(guest, link, "tree"))).Pages.Select(p => p.Id).ShouldBe([Child, elsewhere, Grandchild]);
     }
 
     [Fact]
@@ -159,7 +162,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
             (await response.ReadErrorAsync()).Code.ShouldBe("link_session_invalid");
         }
 
-        (await UploadAsync(stranger, $"/api/links/{link.Id}/pages/{Child}/attachments", [1, 2, 3])).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await UploadAsync(stranger, $"/api/links/{link.Id}/pages/{Grandchild}/attachments", [1, 2, 3])).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         // A link that does not exist answers the same.
         (await stranger.GetAsync($"/api/links/{Guid.NewGuid()}/tree")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await stranger.GetAsync("/api/links/not-an-id/tree")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -304,7 +307,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
     public async Task A_guest_fetches_a_file_of_a_page_of_the_link_with_the_headers_of_any_download()
     {
         var picture = await AttachAsync(Grandchild, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3], "cow.png");
-        var notes = await AttachAsync(Child, "<script>alert(1)</script>"u8.ToArray(), "notes.html");
+        var notes = await AttachAsync(Grandchild, "<script>alert(1)</script>"u8.ToArray(), "notes.html");
         var link = await MakeLinkAsync(Child);
         using var guest = await GuestAsync(link);
 
@@ -326,7 +329,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
     [Fact]
     public async Task A_guest_finds_no_file_of_another_page_a_page_in_the_trash_or_that_does_not_exist()
     {
-        var onNotebook = await AttachAsync(Notebook, [1, 2, 3], "above.bin");
+        var above = await AttachAsync(await PageAsync(Notebook, "Above"), [1, 2, 3], "above.bin");
         var onSibling = await AttachAsync(Sibling, [4, 5, 6], "beside.bin");
         var onGrandchild = await AttachAsync(Grandchild, [7, 8, 9], "below.bin");
         var link = await MakeLinkAsync(Child);
@@ -335,7 +338,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
 
         (await Jos.Http.PostJsonAsync($"/api/pages/{Grandchild}/trash", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
 
-        foreach (var id in new[] { onNotebook, onSibling, onGrandchild, Guid.NewGuid() })
+        foreach (var id in new[] { above, onSibling, onGrandchild, Guid.NewGuid() })
         {
             (await GetAsync(guest, link, $"attachments/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
@@ -367,7 +370,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var anna = await PersonAsync("Anna");
         (await OpenAsync(anna.User.Http, link.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
-        var response = await UploadAsync(anna.User.Http, $"/api/links/{link.Id}/pages/{Child}/attachments", [1, 2, 3], "mine.bin");
+        var response = await UploadAsync(anna.User.Http, $"/api/links/{link.Id}/pages/{Grandchild}/attachments", [1, 2, 3], "mine.bin");
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         (await UseDbAsync(db => db.Attachments.Select(a => a.CreatedBy).SingleAsync())).ShouldBeNull();
@@ -381,7 +384,7 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
         using var viewer = await GuestAsync(view);
         using var editor = await GuestAsync(edit);
 
-        await ExpectAsync(UploadAsync(viewer, $"/api/links/{view.Id}/pages/{Child}/attachments", [1, 2, 3]), HttpStatusCode.Forbidden, "forbidden");
+        await ExpectAsync(UploadAsync(viewer, $"/api/links/{view.Id}/pages/{Grandchild}/attachments", [1, 2, 3]), HttpStatusCode.Forbidden, "forbidden");
         (await UploadAsync(editor, $"/api/links/{edit.Id}/pages/{Sibling}/attachments", [1, 2, 3])).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await UploadAsync(editor, $"/api/links/{edit.Id}/pages/{Notebook}/attachments", [1, 2, 3])).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await UseDbAsync(db => db.Attachments.CountAsync())).ShouldBe(0);
@@ -393,10 +396,10 @@ public class LinkGuestTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var link = await MakeLinkAsync(Child, "editor");
         using var guest = await GuestAsync(link);
 
-        await ExpectAsync(UploadAsync(guest, $"/api/links/{link.Id}/pages/{Child}/attachments", [1, 2, 3], withToken: false), HttpStatusCode.BadRequest, "csrf_invalid");
+        await ExpectAsync(UploadAsync(guest, $"/api/links/{link.Id}/pages/{Grandchild}/attachments", [1, 2, 3], withToken: false), HttpStatusCode.BadRequest, "csrf_invalid");
 
         (await Jos.Http.DeleteJsonAsync($"/api/pages/{Child}/links/{link.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await UploadAsync(guest, $"/api/links/{link.Id}/pages/{Child}/attachments", [1, 2, 3])).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await UploadAsync(guest, $"/api/links/{link.Id}/pages/{Grandchild}/attachments", [1, 2, 3])).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await UseDbAsync(db => db.Attachments.CountAsync())).ShouldBe(0);
     }
 

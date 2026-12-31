@@ -107,7 +107,7 @@ test('an address of a folder shows it in the list, from a favourite and when the
 test('the filter finds a done to-do in a closed folder, and unticks it there', async ({
   page,
 }, testInfo) => {
-  const names = { folder: unique(testInfo, 'Groceries'), inside: unique(testInfo, 'Butter') }
+  const names = { folder: unique(testInfo, 'Groceries'), inside: unique(testInfo, 'Crème') }
   const { pageId } = await folderWithPage(page, names.folder, names.inside)
   const headers = await csrf(page)
   for (const data of [{ isTodo: true }, { completed: true }])
@@ -119,7 +119,7 @@ test('the filter finds a done to-do in a closed folder, and unticks it there', a
   await expect(rowFor(page, names.folder)).toBeVisible()
 
   await page.getByTestId('filter-toggle').click()
-  await page.getByTestId('tree-filter').fill(names.inside.toUpperCase())
+  await page.getByTestId('tree-filter').fill(names.inside.replace('è', 'e').toUpperCase())
   const row = rowFor(page, names.inside)
   await expect(row).toBeVisible()
   await expect(rowFor(page, names.folder)).toBeVisible()

@@ -124,7 +124,7 @@ public class AccountDeletionRaceTests(PostgresFixture postgres) : LinkTestBase(p
             "workspace" => http.PostJsonAsync("/api/workspaces", new { name = "New" }),
             "name" => http.PatchJsonAsync("/api/account", new { displayName = "Other" }),
             "favorite" => http.PutJsonAsync($"/api/pages/{Child}/favorite", new { }),
-            "rename" => http.PatchJsonAsync($"/api/pages/{Child}", new { title = "New" }),
+            "rename" => http.PatchJsonAsync($"/api/pages/{Grandchild}", new { title = "New" }),
             "import" => ImportAsync(robin.User),
             "password" => http.PostJsonAsync("/api/account/password", new { currentPassword = AuthTestExtensions.Password, newPassword = "a whole new passphrase" }),
             "again" => http.PostJsonAsync("/api/account/delete", new { password = AuthTestExtensions.Password }),
@@ -156,7 +156,7 @@ public class AccountDeletionRaceTests(PostgresFixture postgres) : LinkTestBase(p
     public async Task Typing_is_not_stored_and_the_socket_closes(bool inTheirOwn)
     {
         var robin = await PersonAsync("Robin", WorkspaceRole.Editor);
-        var page = Child;
+        var page = Grandchild;
         if (inTheirOwn)
         {
             var own = await WorkspaceAsync(robin.User, "Own");
@@ -256,14 +256,14 @@ public class AccountDeletionRaceTests(PostgresFixture postgres) : LinkTestBase(p
 
         var answer = await DeleteDuringAsync(robin.Id, async db =>
         {
-            db.Add(new PageUpdate { PageId = Child, UserId = robin.Id, Data = [0, 0], CreatedAt = DateTimeOffset.UtcNow });
+            db.Add(new PageUpdate { PageId = Grandchild, UserId = robin.Id, Data = [0, 0], CreatedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
         });
 
         answer.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var update = await UseDbAsync(db => db.PageUpdates.SingleAsync(u => u.PageId == Child));
+        var update = await UseDbAsync(db => db.PageUpdates.SingleAsync(u => u.PageId == Grandchild));
         update.UserId.ShouldBeNull();
-        (await UseDbAsync(db => db.PageHistoryStates.SingleAsync(s => s.PageId == Child))).DeletedAuthorSeq.ShouldBe(update.Seq);
+        (await UseDbAsync(db => db.PageHistoryStates.SingleAsync(s => s.PageId == Grandchild))).DeletedAuthorSeq.ShouldBe(update.Seq);
         await ShouldBeGoneAsync(robin.Id);
     }
 
@@ -279,12 +279,12 @@ public class AccountDeletionRaceTests(PostgresFixture postgres) : LinkTestBase(p
         var now = DateTimeOffset.UtcNow;
         await UseDbAsync(db =>
         {
-            var version = new PageVersion(Child, [0, 0], "Child", "", now, null, PageVersionKind.Automatic);
+            var version = new PageVersion(Grandchild, [0, 0], "Child", "", now, null, PageVersionKind.Automatic);
             db.AddRange(by switch
             {
-                "update" => [new PageUpdate { PageId = Child, UserId = robin.Id, Data = [0, 0], CreatedAt = now }],
-                "archived update" => [new ArchivedPageUpdate { Seq = 1, PageId = Child, UserId = robin.Id, Data = [0, 0], CreatedAt = now, ArchivedAt = now }],
-                "title" => [new PageTitleChange { PageId = Child, Title = "New", PageVersion = 1, ChangedAt = now, ChangedBy = robin.Id }],
+                "update" => [new PageUpdate { PageId = Grandchild, UserId = robin.Id, Data = [0, 0], CreatedAt = now }],
+                "archived update" => [new ArchivedPageUpdate { Seq = 1, PageId = Grandchild, UserId = robin.Id, Data = [0, 0], CreatedAt = now, ArchivedAt = now }],
+                "title" => [new PageTitleChange { PageId = Grandchild, Title = "New", PageVersion = 1, ChangedAt = now, ChangedBy = robin.Id }],
                 _ => new object[] { version, new PageVersionAuthor { VersionId = version.Id, UserId = robin.Id } },
             });
             return db.SaveChangesAsync();
@@ -303,18 +303,18 @@ public class AccountDeletionRaceTests(PostgresFixture postgres) : LinkTestBase(p
         var robin = await PersonAsync("Robin", WorkspaceRole.Editor);
         await UseDbAsync(db =>
         {
-            db.Add(new PageUpdate { PageId = Child, UserId = robin.Id, Data = [0, 0], CreatedAt = DateTimeOffset.UtcNow });
+            db.Add(new PageUpdate { PageId = Grandchild, UserId = robin.Id, Data = [0, 0], CreatedAt = DateTimeOffset.UtcNow });
             return db.SaveChangesAsync();
         });
 
         var answer = await DeleteDuringAsync(robin.Id, db =>
         {
-            db.Add(new PageHistoryState { PageId = Child, AuthorsMissing = true });
+            db.Add(new PageHistoryState { PageId = Grandchild, AuthorsMissing = true });
             return db.SaveChangesAsync();
         });
 
         answer.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var state = await UseDbAsync(db => db.PageHistoryStates.SingleAsync(s => s.PageId == Child));
+        var state = await UseDbAsync(db => db.PageHistoryStates.SingleAsync(s => s.PageId == Grandchild));
         state.AuthorsMissing.ShouldBeTrue();
         state.DeletedAuthorSeq.ShouldNotBeNull();
         await ShouldBeGoneAsync(robin.Id);

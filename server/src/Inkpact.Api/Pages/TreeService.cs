@@ -597,7 +597,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     }
 
     /// <summary>
-    /// Whether a page may go under this parent (null: the top level): the parent is a page of the workspace that is not in the
+    /// Whether a page may go under this parent (null: the top level): the parent is a folder of the workspace that is not in the
     /// trash, and it is not the page nor anything below it, which would cut the page off from the tree. Reads on the caller's
     /// transaction, so the Joplin import applies the same rules as a person's move.
     /// </summary>
@@ -678,8 +678,9 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             return new PageChange(ToDto(page), Conflict: false);
         }
 
-        var parentUsable = page.ParentId is null
-            || !(await GetChainAsync(page.ParentId.Value, cancellationToken)).Any(link => link.DeletedAt is not null);
+        // Something that was in the trash already when its workspace got folders may have been in a page (run 2.10c).
+        var parentUsable = page.ParentId is not { } parentId
+            || (await PageKinds.IsFolderAsync(db, parentId, cancellationToken) && !await IsInTrashAsync(parentId, cancellationToken));
         if (await CheckPlaceAsync(place, page.WorkspaceId, parentUsable ? page.ParentId : null, Forbidden, cancellationToken) is { } placeError)
         {
             return placeError;
@@ -815,7 +816,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         return chain.Count > 0 && chain.All(link => link.DeletedAt is null);
     }
 
-    /// <summary>The parent must be a page of this workspace that is not in the trash. No parent means the top level.</summary>
+    /// <summary>The parent must be a folder of this workspace that is not in the trash. No parent means the top level.</summary>
     private async Task<TreeError?> CheckParentAsync(Guid workspaceId, Guid? parentId, CancellationToken cancellationToken)
     {
         if (parentId is null)
@@ -823,13 +824,18 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             return null;
         }
 
-        var parentWorkspace = await db.Pages.AsNoTracking()
+        var parent = await db.Pages.AsNoTracking()
             .Where(p => p.Id == parentId)
-            .Select(p => (Guid?)p.WorkspaceId)
+            .Select(p => new { p.WorkspaceId, p.Kind })
             .SingleOrDefaultAsync(cancellationToken);
-        if (parentWorkspace != workspaceId)
+        if (parent?.WorkspaceId != workspaceId)
         {
             return new TreeError(StatusCodes.Status400BadRequest, "parent_invalid", "parentId");
+        }
+
+        if (parent.Kind != PageKind.Folder)
+        {
+            return new TreeError(StatusCodes.Status409Conflict, PageKinds.ParentNotFolder, "parentId");
         }
 
         return await IsInTrashAsync(parentId.Value, cancellationToken)

@@ -51,9 +51,9 @@ public class PageDeletionRaceTests(PostgresFixture postgres) : IClassFixture<Pos
         _owner = await SyncUser.SetUpAdministratorAsync(_factory);
         await Service<YjsSidecar>().WaitUntilReadyAsync(new CancellationTokenSource(YjsSidecars.StartTimeout).Token);
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
-        _notebook = await PageAsync(null, "Notebook");
+        _notebook = await PageAsync(null, "Notebook", folder: true);
         _page = await PageAsync(_notebook, "Page");
-        _kept = await PageAsync(null, "Kept");
+        _kept = await PageAsync(null, "Kept", folder: true);
     }
 
     public async Task DisposeAsync() => await _factory.DisposeAsync();
@@ -67,9 +67,9 @@ public class PageDeletionRaceTests(PostgresFixture postgres) : IClassFixture<Pos
         return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
     }
 
-    private async Task<Guid> PageAsync(Guid? parentId, string title)
+    private async Task<Guid> PageAsync(Guid? parentId, string title, bool folder = false)
     {
-        var response = await _owner.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        var response = await _owner.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
     }

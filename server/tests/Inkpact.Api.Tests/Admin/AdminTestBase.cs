@@ -51,9 +51,9 @@ public abstract class AdminTestBase(PostgresFixture postgres) : LinkTestBase(pos
         return await UseDbAsync(db => db.Workspaces.Where(w => w.OwnerId == owner.UserId && w.Name == name).Select(w => w.Id).SingleAsync());
     }
 
-    protected static async Task<Guid> PageInAsync(SyncUser by, Guid workspaceId, string title, Guid? parentId = null)
+    protected static async Task<Guid> PageInAsync(SyncUser by, Guid workspaceId, string title, Guid? parentId = null, bool folder = false)
     {
-        var response = await by.Http.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title, parentId });
+        var response = await by.Http.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
     }

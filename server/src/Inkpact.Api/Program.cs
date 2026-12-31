@@ -63,6 +63,7 @@ builder.Services.AddCsrfProtection();
 builder.Services.AddLoginThrottling(builder.Configuration);
 builder.Services.AddAudit(builder.Configuration);
 builder.Services.AddScoped<TreeService>();
+builder.Services.AddSingleton<FolderConversion>();
 builder.Services.AddTrash(builder.Configuration);
 builder.Services.AddScoped<TagService>();
 builder.Services.AddHistory(builder.Configuration);
@@ -91,6 +92,9 @@ var app = builder.Build();
 // Applies pending migrations before the first request. Stops the app with a clear message when the
 // database is newer than this version, or when the backup before the migration fails.
 await app.Services.MigrateInkpactDatabaseAsync();
+
+// A workspace from before folders gets them now, when nobody can change a page yet. A new one has nothing to convert.
+await app.Services.GetRequiredService<FolderConversion>().RunAsync();
 
 // Before everything that looks at the scheme or the client address: behind a proxy, what the browser used.
 app.UseForwardedHeaders();

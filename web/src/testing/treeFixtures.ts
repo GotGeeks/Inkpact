@@ -31,12 +31,12 @@ export interface OtherWorkspace {
   shares?: TreeShare[]
 }
 
-/** Builds pages from an outline, two spaces of indent per level, in tree order. Ids are the titles. */
+/** Builds pages from an outline, two spaces of indent per level, in tree order. Ids are the titles; `Name/` is a folder. */
 export function outline(lines: string[]): PageNode[] {
   const stack: string[] = []
   return lines.map((line, i) => {
     const level = (line.length - line.trimStart().length) / 2
-    const title = line.trim()
+    const title = line.trim().replace(/\/$/, '')
     stack.length = level
     const parentId = level === 0 ? null : stack[level - 1]!
     stack[level] = title
@@ -47,6 +47,7 @@ export function outline(lines: string[]): PageNode[] {
       sortKey: `k${i}`,
       version: 1,
       updatedAt: '2026-10-26T10:00:00Z',
+      ...(line.endsWith('/') ? { kind: 'folder' as const } : {}),
     }
   })
 }

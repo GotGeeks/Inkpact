@@ -30,7 +30,7 @@ public class ShareEndpointTests(PostgresFixture postgres) : IClassFixture<Postgr
         _factory = new InkpactFactory(await postgres.CreateMigratedDatabaseAsync());
         _jos = await SyncUser.SetUpAdministratorAsync(_factory);
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
-        _notebook = await PageAsync(null, "Household");
+        _notebook = await PageAsync(null, "Household", folder: true);
         _child = await PageAsync(_notebook, "Groceries");
     }
 
@@ -50,9 +50,9 @@ public class ShareEndpointTests(PostgresFixture postgres) : IClassFixture<Postgr
         return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
     }
 
-    private async Task<Guid> PageAsync(Guid? parentId, string title)
+    private async Task<Guid> PageAsync(Guid? parentId, string title, bool folder = false)
     {
-        var response = await _jos.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        var response = await _jos.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
     }

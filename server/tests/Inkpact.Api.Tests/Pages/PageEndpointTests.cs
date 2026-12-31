@@ -53,9 +53,9 @@ public class PageEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
 
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response) => (await response.Content.ReadFromJsonAsync<T>())!;
 
-    private async Task<PageDto> CreateAsync(HttpClient client, string title, Guid? parentId = null)
+    private async Task<PageDto> CreateAsync(HttpClient client, string title, Guid? parentId = null, bool folder = false)
     {
-        var response = await client.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        var response = await client.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await ReadAsync<PageChange>(response)).Page;
     }
@@ -66,7 +66,7 @@ public class PageEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     public async Task The_owner_can_create_read_rename_move_trash_and_restore()
     {
         var a = await CreateAsync(_owner, "A");
-        var b = await CreateAsync(_owner, "B");
+        var b = await CreateAsync(_owner, "B", folder: true);
 
         (await _owner.PatchJsonAsync($"/api/pages/{a.Id}", new { title = "A renamed" })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await _owner.PostJsonAsync($"/api/pages/{a.Id}/move", new { parentId = b.Id })).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -407,8 +407,8 @@ public class PageEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     [Fact]
     public async Task The_error_codes_come_back_as_json_with_the_right_status()
     {
-        var a = await CreateAsync(_owner, "A");
-        var b = await CreateAsync(_owner, "B", parentId: a.Id);
+        var a = await CreateAsync(_owner, "A", folder: true);
+        var b = await CreateAsync(_owner, "B", parentId: a.Id, folder: true);
 
         var cycle = await _owner.PostJsonAsync($"/api/pages/{a.Id}/move", new { parentId = b.Id });
         var position = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title = "x", afterId = Guid.NewGuid() });
@@ -440,7 +440,7 @@ public class PageEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     [Fact]
     public async Task Restore_says_where_the_page_went()
     {
-        var parent = await CreateAsync(_owner, "Parent");
+        var parent = await CreateAsync(_owner, "Parent", folder: true);
         var child = await CreateAsync(_owner, "Child", parent.Id);
         await _owner.PostJsonAsync($"/api/pages/{child.Id}/trash");
         await _owner.PostJsonAsync($"/api/pages/{parent.Id}/trash");
@@ -454,7 +454,7 @@ public class PageEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     [Fact]
     public async Task One_page_is_read_with_whether_it_is_in_the_trash()
     {
-        var parent = await CreateAsync(_owner, "Parent");
+        var parent = await CreateAsync(_owner, "Parent", folder: true);
         var child = await CreateAsync(_owner, "Child", parent.Id);
         await _owner.PostJsonAsync($"/api/pages/{parent.Id}/trash");
 

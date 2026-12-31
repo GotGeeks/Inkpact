@@ -7,12 +7,17 @@ import { csrf, openOwnWorkspace, openSidebar, rowFor, sharedWorkspaceId } from '
 // title no other test uses.
 const suffix = (testInfo: TestInfo) => `${testInfo.project.name}-${Date.now().toString(36)}`
 
-/** A page made through the API, under a parent if one is given. */
-async function makePage(page: Page, title: string, parentId: string | null = null) {
+/** A page made through the API, in a folder if one is given. */
+async function makePage(
+  page: Page,
+  title: string,
+  parentId: string | null = null,
+  kind: 'page' | 'folder' = 'page',
+) {
   const workspaceId = await sharedWorkspaceId(page.request)
   const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
     headers: await csrf(page),
-    data: { title, parentId },
+    data: { title, parentId, kind },
   })
   expect(made.status()).toBe(201)
   return ((await made.json()) as { page: { id: string } }).page.id
@@ -26,14 +31,13 @@ async function todoOf(page: Page, id: string) {
   return detail.page
 }
 
-test('a page is made a to-do with a due date, ticked in its notebook’s list, and is still ticked after a reload', async ({
+test('a page is made a to-do with a due date, ticked in its folder, and is still ticked after a reload', async ({
   page,
 }, testInfo) => {
-  const notebookTitle = `Errands-${suffix(testInfo)}`
   const title = `Post-${suffix(testInfo)}`
   await page.goto('/')
-  const notebook = await makePage(page, notebookTitle)
-  const id = await makePage(page, title, notebook)
+  const folder = await makePage(page, `Errands-${suffix(testInfo)}`, null, 'folder')
+  const id = await makePage(page, title, folder)
 
   // On its page: the button beside the star makes it a to-do, and its line under the title appears.
   await page.goto(`/p/${id}`)
@@ -51,38 +55,26 @@ test('a page is made a to-do with a due date, ticked in its notebook’s list, a
   await expect.poll(async () => (await todoOf(page, id)).dueAt).toBeDefined()
   await expect(page.getByTestId('page-todo')).toContainText('Overdue:')
 
-  // In the notebook's list it has a box, and says it is overdue.
-  await page.goto(`/p/${notebook}`)
-  const list = page.getByTestId('child-pages')
-  const box = list.getByRole('checkbox', { name: `Done: ${title}` })
+  // In its folder it has a box, and its day.
+  await openSidebar(page)
+  const row = rowFor(page, title)
+  const box = row.getByRole('checkbox')
   await expect(box).not.toBeChecked()
-  await expect(list.getByTestId('todo-due')).toContainText('Overdue:')
+  await expect(row.getByTestId('tree-due')).toHaveCount(1)
   // Ticked, it goes to the done ones, which are folded away until they are asked for.
-  const completed = list.getByRole('button', { name: 'Completed' })
+  const completed = page.locator(`[data-line-id="completed:${folder}"]`)
   await expect(completed).toHaveCount(0)
-  // With the keyboard: the focus goes along to the done ones, as no box is left here.
-  await box.press('Space')
-  await expect(box).toHaveCount(0)
-  await expect(completed).toBeFocused()
+  await box.click()
+  await expect(row).toHaveCount(0)
   await completed.click()
   await expect(box).toBeChecked()
   await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeDefined()
-  await expect(list.getByTestId('todo-due')).toHaveCount(1)
-  await expect(list.getByTestId('todo-due')).not.toContainText('Overdue:')
 
   // The server has it: ticked after a reload, with the done ones still open on this device, and crossed out on its page.
   await page.reload()
+  await openSidebar(page)
   await expect(completed).toHaveAttribute('aria-expanded', 'true')
   await expect(box).toBeChecked()
-
-  // Unticked it is back in the list, and there is nothing done any more.
-  await box.click()
-  await expect(completed).toHaveCount(0)
-  await expect(box).not.toBeChecked()
-  await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeUndefined()
-  await box.click()
-  await expect(box).toBeChecked()
-  await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeDefined()
   await page.goto(`/p/${id}`)
   await expect(page.getByTestId('page-todo-done')).toBeChecked()
   await expect(page.getByTestId('page-title')).toHaveClass(/line-through/)
@@ -95,78 +87,12 @@ test('a page is made a to-do with a due date, ticked in its notebook’s list, a
     .toEqual(expect.not.objectContaining({ isTodo: true }))
 })
 
-test('a done to-do in a long list is found by searching the list, and unticked to be bought again', async ({
-  page,
-}, testInfo) => {
-  await page.goto('/')
-  const notebook = await makePage(page, `Groceries-${suffix(testInfo)}`)
-  for (const name of ['Milk', 'Bread', 'Rice', 'Tea', 'Salt', 'Oats', 'Figs', 'Eggs', 'Jam'])
-    await makePage(page, name, notebook)
-  const id = await makePage(page, 'Crème fraîche', notebook)
-  const made = await page.request.patch(`/api/pages/${id}/todo`, {
-    headers: await csrf(page),
-    data: { isTodo: true, completed: true },
-  })
-  expect(made.ok()).toBe(true)
-
-  await page.goto(`/p/${notebook}`)
-  const list = page.getByTestId('child-pages')
-  await expect(list.getByRole('listitem')).toHaveCount(9)
-  await list.getByRole('button', { name: 'Search in this list' }).click()
-  const field = list.getByRole('textbox', { name: 'Search in this list' })
-  await expect(field).toBeFocused()
-  await page.keyboard.type('creme')
-  await expect(list.getByRole('listitem')).toHaveCount(1)
-
-  const box = list.getByRole('checkbox', { name: 'Done: Crème fraîche' })
-  await expect(box).toBeChecked()
-  await box.click()
-  await expect(list.getByTestId('child-pages-open')).toContainText('Crème fraîche')
-  await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeUndefined()
-
-  await list.getByRole('button', { name: 'Stop searching' }).click()
-  await expect(list.getByRole('listitem')).toHaveCount(10)
-  await expect(list.getByRole('button', { name: 'Search in this list' })).toBeFocused()
-})
-
-test('a to-do’s box is drawn small in a list, and a finger beside it still ticks it', async ({
-  page,
-  isMobile,
-}, testInfo) => {
-  test.skip(!isMobile, 'The larger target is for phones')
-  await page.goto('/')
-  const notebook = await makePage(page, `Shopping-${suffix(testInfo)}`)
-  const title = `Milk-${suffix(testInfo)}`
-  const id = await makePage(page, title, notebook)
-  const made = await page.request.patch(`/api/pages/${id}/todo`, {
-    headers: await csrf(page),
-    data: { isTodo: true },
-  })
-  expect(made.ok()).toBe(true)
-
-  await page.goto(`/p/${notebook}`)
-  const box = page.getByTestId('child-pages').getByRole('checkbox', { name: `Done: ${title}` })
-  const drawn = (await box.boundingBox())!
-  expect(drawn.width).toBeLessThanOrEqual(24)
-  expect(drawn.height).toBeLessThanOrEqual(24)
-
-  const label = box.locator('xpath=ancestor::label')
-  const target = (await label.boundingBox())!
-  expect(target.width).toBeGreaterThanOrEqual(44)
-  expect(target.height).toBeGreaterThanOrEqual(44)
-  // The corner of the target, well outside the drawn box and close to the heading, which must not take the tap. The tap
-  // waits until the list stands still: the tags above it come in later.
-  await label.tap({ position: { x: 4, y: 4 } })
-  await expect(page.getByTestId('child-pages-completed-toggle')).toBeVisible()
-  await expect.poll(async () => (await todoOf(page, id)).completedAt).toBeDefined()
-})
-
-test('the overview lists a notebook’s to-dos by when they are due, ticks one and makes a new one there', async ({
+test('the overview lists a folder’s to-dos by when they are due, ticks one and makes a new one there', async ({
   page,
 }, testInfo) => {
   const notebookTitle = `Chores-${suffix(testInfo)}`
   await page.goto('/')
-  const notebook = await makePage(page, notebookTitle)
+  const notebook = await makePage(page, notebookTitle, null, 'folder')
   const late = await makePage(page, `Late-${suffix(testInfo)}`, notebook)
   const someday = await makePage(page, `Someday-${suffix(testInfo)}`, notebook)
   for (const [id, fields] of [
@@ -180,7 +106,7 @@ test('the overview lists a notebook’s to-dos by when they are due, ticks one a
     expect(changed.status()).toBe(200)
   }
 
-  // Narrowed to the notebook through the address, as the menu leaves it.
+  // Narrowed to the folder through the address, as the menu leaves it.
   await page.goto(`/todos?notebook=${notebook}`)
   await expect(page.getByRole('heading', { name: 'To-dos', level: 1 })).toBeVisible()
   await expect(page.getByTestId('todos-notebook')).toContainText(notebookTitle)
@@ -207,7 +133,7 @@ test('the overview lists a notebook’s to-dos by when they are due, ticks one a
   await page.getByTestId('todos-completed-toggle').click()
   await expect(page.getByTestId('todos-completed').getByRole('link')).toHaveText([/^Late-/])
 
-  // A new to-do goes into the notebook and opens with its title to type.
+  // A new to-do goes into the folder and opens with its title to type.
   await page.getByTestId('todos-new').click()
   const title = page.getByTestId('page-title')
   await expect(title).toBeFocused()
@@ -247,7 +173,7 @@ test('a due date turns the bell on; turned off it stays off after a reload, and 
   page,
 }, testInfo) => {
   await page.goto('/')
-  const notebook = await makePage(page, `Bells-${suffix(testInfo)}`)
+  const notebook = await makePage(page, `Bells-${suffix(testInfo)}`, null, 'folder')
   const id = await makePage(page, `Dentist-${suffix(testInfo)}`, notebook)
   const made = await page.request.patch(`/api/pages/${id}/todo`, {
     headers: await csrf(page),
@@ -301,17 +227,19 @@ test.describe('with a long list', () => {
   test.use({ storageState: SOLO_STATE_FILE })
 
   test('the page scrolls, and not the window with it', async ({ page }, testInfo) => {
-    const { workspaceId, pageId: notebook } = await openOwnWorkspace(
-      page,
-      `Many-${suffix(testInfo)}`,
-      'Errands',
-    )
+    const { workspaceId } = await openOwnWorkspace(page, `Many-${suffix(testInfo)}`, 'Start')
     const headers = await csrf(page)
+    const holder = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+      headers,
+      data: { title: 'Errands', parentId: null, kind: 'folder' },
+    })
+    expect(holder.status()).toBe(201)
+    const folder = ((await holder.json()) as { page: { id: string } }).page.id
     let last = ''
     for (let number = 1; number <= 30; number++) {
       const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
         headers,
-        data: { title: `Errand ${number}`, parentId: notebook, isTodo: true },
+        data: { title: `Errand ${number}`, parentId: folder, isTodo: true },
       })
       expect(made.status()).toBe(201)
       last = ((await made.json()) as { page: { id: string } }).page.id
@@ -333,9 +261,10 @@ test.describe('with a long list', () => {
     await page.goto('/todos')
     await expect(bells).toHaveCount(30)
     expect.soft(await windowScrolls(), 'the overview').toBe(0)
-    await page.goto(`/p/${notebook}`)
-    await expect(bells).toHaveCount(30)
-    expect.soft(await windowScrolls(), 'the notebook').toBe(0)
+    // The folder, open in the list (on a phone the menu opens for it).
+    await page.goto(`/p/${folder}`)
+    await expect(page.getByRole('treeitem').filter({ hasText: /Errand \d/ })).toHaveCount(30)
+    expect.soft(await windowScrolls(), 'the folder').toBe(0)
 
     // A page at 400% zoom: what stands above the text of a to-do is higher than the window.
     await page.setViewportSize({ width: 740, height: 256 })
@@ -352,7 +281,7 @@ test('a to-do is ticked in the sidebar without opening it, and its title opens i
 }, testInfo) => {
   const id = suffix(testInfo)
   await page.goto('/')
-  const list = await makePage(page, `Shop-${id}`)
+  const list = await makePage(page, `Shop-${id}`, null, 'folder')
   const todos: string[] = []
   for (const name of ['Milk', 'Rice', 'Salt']) {
     const todo = await makePage(page, `${name}-${id}`, list)
@@ -372,6 +301,9 @@ test('a to-do is ticked in the sidebar without opening it, and its title opens i
 
   const milk = rowFor(page, `Milk-${id}`)
   const box = milk.getByRole('checkbox')
+  // Drawn small, with room around it for a finger.
+  const drawn = (await box.boundingBox())!
+  expect(Math.max(drawn.width, drawn.height)).toBeLessThanOrEqual(24)
   const target = (await box.locator('xpath=ancestor::label').boundingBox())!
   expect(target.width).toBeGreaterThanOrEqual(isMobile ? 44 : 24)
   // At the edge of its target, close to the title: that is still the box.
@@ -403,7 +335,7 @@ test('a done to-do that is found with the search has the focus in the sidebar', 
   test.skip(isMobile, 'The menu of a phone is closed while a page is open')
   const id = suffix(testInfo)
   await page.goto('/')
-  const list = await makePage(page, `Found-${id}`)
+  const list = await makePage(page, `Found-${id}`, null, 'folder')
   const todo = await makePage(page, `Lamp-${id}`, list)
   const made = await page.request.patch(`/api/pages/${todo}/todo`, {
     headers: await csrf(page),
@@ -447,7 +379,7 @@ test('a list is ticked off in the sidebar with the keyboard alone', async ({
   test.skip(isMobile, 'A keyboard is for a computer')
   const id = suffix(testInfo)
   await page.goto('/')
-  const list = await makePage(page, `Keys-${id}`)
+  const list = await makePage(page, `Keys-${id}`, null, 'folder')
   const todos: string[] = []
   for (const name of ['One', 'Two']) {
     const todo = await makePage(page, `${name}-${id}`, list)

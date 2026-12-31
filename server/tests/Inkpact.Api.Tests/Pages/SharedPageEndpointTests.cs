@@ -33,9 +33,9 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
         _admin = await _factory.SignedInClientAsync();
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
         _adminId = await UseDbAsync(db => db.Users.Select(u => u.Id).SingleAsync());
-        _notebook = await PageAsync(_admin, null, "Household");
+        _notebook = await PageAsync(_admin, null, "Household", folder: true);
         _child = await PageAsync(_admin, _notebook, "Groceries");
-        _outside = await PageAsync(_admin, null, "Private");
+        _outside = await PageAsync(_admin, null, "Private", folder: true);
     }
 
     public async Task DisposeAsync() => await _factory.DisposeAsync();
@@ -46,9 +46,9 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
         return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
     }
 
-    private async Task<Guid> PageAsync(HttpClient client, Guid? parentId, string title)
+    private async Task<Guid> PageAsync(HttpClient client, Guid? parentId, string title, bool folder = false)
     {
-        var response = await client.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        var response = await client.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
     }
@@ -130,7 +130,7 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
     public async Task A_page_s_history_names_only_the_places_the_reader_may_see()
     {
         var (guest, guestId) = await GuestWithIdAsync(WorkspaceRole.Viewer);
-        var gone = await PageAsync(_admin, null, "Gone");
+        var gone = await PageAsync(_admin, null, "Gone", folder: true);
         foreach (var parent in new Guid?[] { _outside, null, gone, _notebook })
         {
             (await MoveAsync(_admin, _child, parent)).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -207,10 +207,11 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
     public async Task A_viewer_share_on_a_notebook_makes_a_viewer_member_an_editor_of_that_notebook_only()
     {
         var guest = await GuestAsync(WorkspaceRole.Editor, member: WorkspaceRole.Viewer);
+        var drawer = await PageAsync(_admin, _notebook, "Drawer", folder: true);
 
         (await guest.GetFromJsonAsync<PageDetail>($"/api/pages/{_child}"))!.Role.ShouldBe("editor");
         (await guest.GetFromJsonAsync<PageDetail>($"/api/pages/{_outside}"))!.Role.ShouldBe("viewer");
-        (await CreateAsync(guest, _child)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await CreateAsync(guest, drawer)).StatusCode.ShouldBe(HttpStatusCode.Created);
         (await CreateAsync(guest, _outside)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await CreateAsync(guest, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -221,9 +222,10 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
     public async Task An_editor_share_makes_pages_inside_the_notebook_and_nowhere_else()
     {
         var guest = await GuestAsync(WorkspaceRole.Editor);
+        var drawer = await PageAsync(_admin, _notebook, "Drawer", folder: true);
 
         (await CreateAsync(guest, _notebook)).StatusCode.ShouldBe(HttpStatusCode.Created);
-        (await CreateAsync(guest, _child)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await CreateAsync(guest, drawer)).StatusCode.ShouldBe(HttpStatusCode.Created);
         // No role at the top level or on that page: as if neither were there.
         (await CreateAsync(guest, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await CreateAsync(guest, _outside)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -284,7 +286,7 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
     public async Task A_backlink_shows_its_parents_title_only_to_someone_who_may_see_the_parent()
     {
         var (guest, guestId) = await GuestWithIdAsync(WorkspaceRole.Viewer);
-        var salaries = await PageAsync(_admin, null, "Salaries");
+        var salaries = await PageAsync(_admin, null, "Salaries", folder: true);
         var linking = await PageAsync(_admin, salaries, "Linking");
         var visible = await PageAsync(_admin, _notebook, "Seen");
         await ShareAsync(linking, guestId, WorkspaceRole.Viewer);
@@ -317,9 +319,10 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
     {
         var guest = await GuestAsync(WorkspaceRole.Editor);
         var second = await PageAsync(_admin, _notebook, "Chores");
+        var drawer = await PageAsync(_admin, _notebook, "Drawer", folder: true);
 
-        (await MoveAsync(guest, second, _child)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await ParentOfAsync(second)).ShouldBe(_child);
+        (await MoveAsync(guest, second, drawer)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ParentOfAsync(second)).ShouldBe(drawer);
         (await MoveAsync(guest, second, _notebook)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
@@ -337,6 +340,30 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
 
         (await ParentOfAsync(_notebook)).ShouldBeNull();
         (await ParentOfAsync(_child)).ShouldBe(_notebook);
+    }
+
+    [Fact]
+    public async Task Someone_who_may_not_see_a_page_does_not_hear_that_it_is_no_folder()
+    {
+        var guest = await GuestAsync(WorkspaceRole.Editor);
+        var page = await PageAsync(_admin, _outside, "Diary");
+
+        // The same answers as for a folder there, and as for nothing at all.
+        foreach (var target in new[] { page, _outside, Guid.NewGuid() })
+        {
+            var moved = await MoveAsync(guest, _child, target);
+            moved.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await moved.ReadErrorAsync()).Code.ShouldBe("parent_invalid");
+            (await CreateAsync(guest, target)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+    }
+
+    [Fact]
+    public async Task Someone_who_may_only_read_a_page_is_told_that_and_not_that_it_is_no_folder()
+    {
+        var viewer = await GuestAsync(WorkspaceRole.Viewer);
+
+        (await CreateAsync(viewer, _child)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -363,10 +390,11 @@ public class SharedPageEndpointTests(PostgresFixture postgres) : IClassFixture<P
     public async Task A_restore_that_would_go_to_the_top_level_is_refused_to_an_editor_share()
     {
         var guest = await GuestAsync(WorkspaceRole.Editor);
-        var deeper = await PageAsync(_admin, _child, "List");
+        var drawer = await PageAsync(_admin, _notebook, "Drawer", folder: true);
+        var deeper = await PageAsync(_admin, drawer, "List");
         (await guest.PostJsonAsync($"/api/pages/{deeper}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
         // Its parent goes to the trash too: restored, it would go to the top level, which the share does not reach.
-        (await _admin.PostJsonAsync($"/api/pages/{_child}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await _admin.PostJsonAsync($"/api/pages/{drawer}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await guest.PostJsonAsync($"/api/pages/{deeper}/restore")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await _admin.PostJsonAsync($"/api/pages/{deeper}/restore")).StatusCode.ShouldBe(HttpStatusCode.OK);

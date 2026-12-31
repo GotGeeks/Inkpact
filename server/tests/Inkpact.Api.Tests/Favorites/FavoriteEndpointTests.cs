@@ -34,9 +34,9 @@ public class FavoriteEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
     }
 
-    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null)
+    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null, bool folder = false)
     {
-        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page;
     }
@@ -149,7 +149,7 @@ public class FavoriteEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
     [Fact]
     public async Task A_page_below_a_page_in_the_trash_is_hidden_too()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var child = await CreateAsync("Child", parent.Id);
         await StarAsync(child.Id);
 

@@ -21,10 +21,16 @@ const editor = (page: Page) => page.getByTestId('editor').locator('.ProseMirror'
 const notice = (page: Page, text: string) =>
   page.getByRole('region', { name: /Notifications/ }).getByText(text, { exact: true })
 
-async function addPage(page: Page, workspaceId: string, title: string, parentId: string | null) {
+async function addPage(
+  page: Page,
+  workspaceId: string,
+  title: string,
+  parentId: string | null,
+  kind: 'page' | 'folder' = 'page',
+) {
   const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
     headers: await csrf(page),
-    data: { title, parentId },
+    data: { title, parentId, kind },
   })
   expect(made.status()).toBe(201)
   return ((await made.json()) as { page: { id: string } }).page.id
@@ -54,7 +60,7 @@ test.describe('in a workspace of their own', () => {
   }, testInfo) => {
     const id = suffix(testInfo.project.name)
     const { workspaceId, pageId } = await openOwnWorkspace(page, `Trash ${id}`, `Kept ${id}`)
-    const notebook = await addPage(page, workspaceId, `Notebook ${id}`, null)
+    const notebook = await addPage(page, workspaceId, `Notebook ${id}`, null, 'folder')
     await addPage(page, workspaceId, `Below ${id}`, notebook)
     const first = await addPage(page, workspaceId, `First ${id}`, null)
     const second = await addPage(page, workspaceId, `Second ${id}`, null)
@@ -64,7 +70,7 @@ test.describe('in a workspace of their own', () => {
     const line = trashList(page)
       .getByRole('listitem')
       .filter({ hasText: `Notebook ${id}` })
-    await expect(line).toContainText('1 page below it')
+    await expect(line).toContainText('1 page in it')
     await expect(line).toContainText('Deleted for good in 30 days')
 
     // First the question, and a second thought.
