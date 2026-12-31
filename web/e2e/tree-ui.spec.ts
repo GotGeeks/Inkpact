@@ -389,7 +389,7 @@ test.describe('with a finger', () => {
 
   const boxOf = async (locator: Locator) => (await locator.boundingBox())!
 
-  test('a page is dragged by its handle onto another, and back out above one', async ({
+  test('once unlocked, a page is dragged by its handle onto another, and back out above one', async ({
     page,
   }, testInfo) => {
     const id = suffix(testInfo)
@@ -397,6 +397,12 @@ test.describe('with a finger', () => {
     await createPageNamed(page, `Dragged-${id}`)
     await createPageNamed(page, `Other-${id}`)
     const dragged = () => rowFor(page, `Dragged-${id}`)
+    const lock = page.getByRole('button', { name: 'Reorder pages', exact: true })
+    await expect(lock).toHaveAttribute('aria-pressed', 'false')
+    await expect(dragged().getByTestId('drag-handle')).toHaveCount(0)
+    await lock.tap()
+    await expect(lock).toHaveAttribute('aria-pressed', 'true')
+
     const touch = await finger(page)
     const dragTo = async (title: string, part: number) => {
       const handle = await boxOf(dragged().getByTestId('drag-handle'))
@@ -416,6 +422,13 @@ test.describe('with a finger', () => {
     expect(other! - moved!).toBe(1)
     // The menu is still there, and no page was opened by the finger that lifted.
     await expect(page.getByTestId('mobile-menu')).toBeVisible()
+
+    // Closed and opened again, the list is locked.
+    await page.getByTestId('menu-close').tap()
+    await expect(page.getByTestId('mobile-menu')).toHaveCount(0)
+    await openSidebar(page)
+    await expect(lock).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByTestId('drag-handle')).toHaveCount(0)
   })
 
   test('a long press opens the menu of the page, which stays open when the finger lifts', async ({

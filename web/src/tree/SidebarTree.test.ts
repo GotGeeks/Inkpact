@@ -617,6 +617,8 @@ describe('SidebarTree: with a finger', () => {
       }),
     )
   }
+  const lock = () => wrapper!.find('[data-testid="reorder-toggle"]')
+  const unlock = () => lock().trigger('click')
   async function drag(id: string, over: string | null) {
     send(wrapper!.get(handle(id)).element, 'pointerdown')
     under = over
@@ -644,7 +646,7 @@ describe('SidebarTree: with a finger', () => {
     expect(wrapper!.emitted('open')).toBeUndefined()
   })
 
-  it('has no menu to open for a viewer, and no handles', async () => {
+  it('has no menu to open for a viewer, and no lock or handles', async () => {
     const { row } = await mountTree({ role: 'viewer' })
     vi.useFakeTimers()
 
@@ -654,7 +656,32 @@ describe('SidebarTree: with a finger', () => {
     await flushPromises()
 
     expect(document.body.querySelector('[role="menu"]')).toBeNull()
+    expect(lock().exists()).toBe(false)
     expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
+  })
+
+  it('has handles only while the list is unlocked', async () => {
+    await mountTree()
+
+    expect(lock().attributes()).toMatchObject({
+      'aria-label': 'Reorder pages',
+      'aria-pressed': 'false',
+    })
+    expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
+
+    await unlock()
+    expect(lock().attributes('aria-pressed')).toBe('true')
+    expect(wrapper!.findAll('[data-testid="drag-handle"]')).toHaveLength(3)
+
+    await unlock()
+    expect(lock().attributes('aria-pressed')).toBe('false')
+    expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
+  })
+
+  it('has no lock when there are no pages', async () => {
+    await mountTree({ pages: [] })
+
+    expect(lock().exists()).toBe(false)
   })
 
   it('has a handle only on the pages that the person may move', async () => {
@@ -663,13 +690,14 @@ describe('SidebarTree: with a finger', () => {
       shares: [{ pageId: 'A', role: 'editor' }],
       open: ['A'],
     })
+    await unlock()
 
     expect(wrapper!.find(handle('A')).exists()).toBe(false)
     expect(wrapper!.find(handle('A2')).exists()).toBe(true)
     expect(wrapper!.find(handle('B')).exists()).toBe(false)
   })
 
-  it('has no handles for a mouse, which drags the row', async () => {
+  it('has no lock and no handles for a mouse, which drags the row', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(pointer: fine)',
       addEventListener: () => undefined,
@@ -677,11 +705,13 @@ describe('SidebarTree: with a finger', () => {
     }))
     await mountTree()
 
+    expect(lock().exists()).toBe(false)
     expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
   })
 
   it('moves a page into the one it is let go on', async () => {
     const { row, server } = await mountTree()
+    await unlock()
 
     await drag('C', 'B')
     expect(row('B').classes()).toContain('outline-primary')
@@ -700,6 +730,7 @@ describe('SidebarTree: with a finger', () => {
 
   it('moves nothing when it is let go outside the list, on itself or below itself', async () => {
     const { server } = await mountTree({ open: ['A'] })
+    await unlock()
 
     for (const over of [null, 'A', 'A1']) {
       await drag('A', 'B')
@@ -713,6 +744,7 @@ describe('SidebarTree: with a finger', () => {
 
   it('moves nothing when the browser takes the touch over', async () => {
     const { row, server } = await mountTree()
+    await unlock()
 
     await drag('C', 'B')
     send(window, 'pointercancel')
