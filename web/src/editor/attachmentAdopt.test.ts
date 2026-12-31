@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { Fragment, Slice } from '@tiptap/pm/model'
+import { NodeSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { destroyEditors, makeEditor } from '../testing/editor'
 import { ADOPT_CHUNK, attachmentIdsIn } from './attachmentAdopt'
@@ -205,7 +206,7 @@ describe('a paste of a file from another page', () => {
 
 describe('a drop of a file from another page', () => {
   /** What a drop does: the handlers are asked about the slice, then it goes into the page. */
-  function drop(editor: Editor, id: string, moved: boolean) {
+  function drop(editor: Editor, id: string, moved: boolean | NodeSelection) {
     const { view, schema } = editor
     const slice = new Slice(Fragment.from(schema.nodes.image!.create({ attachmentId: id })), 0, 0)
     const event = new Event('drop') as DragEvent
@@ -227,6 +228,7 @@ describe('a drop of a file from another page', () => {
     const { editor, adopt } = setUp()
 
     drop(editor, THEIRS, true)
+    drop(editor, THEIRS, NodeSelection.create(editor.state.doc, 0))
     await settle()
 
     expect(adopt).not.toHaveBeenCalled()

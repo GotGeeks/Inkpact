@@ -178,7 +178,7 @@ export const AttachmentUpload = Extension.create<AttachmentUploadOptions>({
             void addFiles(editor, options, files, view.state.selection.from)
             return true
           },
-          handleDrop(view: EditorView, event: DragEvent, _slice, moved: boolean) {
+          handleDrop(view, event, _slice, moved) {
             const files = event.dataTransfer?.files
             if (!view.editable || moved || !files || files.length === 0) return false
             const pos =

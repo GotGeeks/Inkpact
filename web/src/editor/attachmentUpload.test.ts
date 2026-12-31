@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { Slice } from '@tiptap/pm/model'
+import { NodeSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { destroyEditors, makeEditor, typeText } from '../testing/editor'
@@ -218,7 +219,7 @@ describe('ways in', () => {
       preventDefault: () => {},
     } as unknown as ClipboardEvent
     return editor.view.someProp('handlePaste', (handler) =>
-      handler(editor.view, event, Slice.empty),
+      handler(editor.view, event, Slice.empty, false),
     )
   }
 
@@ -242,6 +243,32 @@ describe('ways in', () => {
     const { editor } = setUp()
 
     expect(paste(editor, [])).toBeFalsy()
+  })
+
+  /** A drop of files at the caret (jsdom has no layout, so no position under the pointer). */
+  function drop(editor: Editor, files: File[], moved: boolean | NodeSelection) {
+    vi.spyOn(editor.view, 'posAtCoords').mockReturnValue(null)
+    const event = { dataTransfer: { files }, clientX: 0, clientY: 0 } as unknown as DragEvent
+    return editor.view.someProp('handleDrop', (handler) =>
+      handler(editor.view, event, Slice.empty, moved),
+    )
+  }
+
+  it('uploads a dropped file', async () => {
+    const { editor } = setUp()
+
+    expect(drop(editor, [file()], false)).toBe(true)
+    await vi.waitFor(() => expect(types(editor)).toContain('image'))
+  })
+
+  it('leaves a picture that is dragged within the page to the editor, though the browser adds its file', () => {
+    const upload = vi.fn(async () => image())
+    const { editor } = setUp(upload)
+
+    expect(drop(editor, [file()], true)).toBeFalsy()
+    // By its block handle: the node that moves, and not the selection.
+    expect(drop(editor, [file()], NodeSelection.create(editor.state.doc, 0))).toBeFalsy()
+    expect(upload).not.toHaveBeenCalled()
   })
 
   it('opens the picker with only the image types for an image, and adds what is chosen', async () => {
