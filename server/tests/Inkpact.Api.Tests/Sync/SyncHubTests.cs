@@ -64,9 +64,9 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
         return client;
     }
 
-    private async Task<Guid> CreatePageAsync(string title = "Page")
+    private async Task<Guid> CreatePageAsync(string title = "Page", bool folder = false)
     {
-        var response = await _jos.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title });
+        var response = await _jos.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
     }
@@ -868,7 +868,7 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
     [Fact]
     public async Task Someone_with_a_share_receives_the_page_and_its_subtree_and_edits_them_with_an_editor_share()
     {
-        var notebook = await CreatePageAsync("Household");
+        var notebook = await CreatePageAsync("Household", folder: true);
         var child = await ChildPageAsync(notebook, "Groceries");
         var guest = await OtherPersonAsync(role: null);
         await ShareAsync(notebook, guest, WorkspaceRole.Editor);
@@ -899,14 +899,15 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
     [Fact]
     public async Task A_share_taken_away_ends_its_subtree_only_and_drops_what_was_on_its_way()
     {
-        var notebook = await CreatePageAsync("Household");
+        var notebook = await CreatePageAsync("Household", folder: true);
         var child = await ChildPageAsync(notebook, "Groceries");
+        var second = await ChildPageAsync(notebook, "Chores");
         var other = await CreatePageAsync("Other");
         var guest = await OtherPersonAsync(role: null);
         await ShareAsync(notebook, guest, WorkspaceRole.Editor);
         await ShareAsync(other, guest, WorkspaceRole.Editor);
         var client = await ConnectAsync(guest);
-        await client.JoinAsync(notebook);
+        await client.JoinAsync(second);
         await client.JoinAsync(child);
         await client.JoinAsync(other);
         var jos = await ConnectAsync();
@@ -917,7 +918,7 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
 
         var ends = new[] { await client.ReceiveAsync(), await client.ReceiveAsync() };
         ends.ShouldAllBe(e => e.Type == MessageType.Error && e.Code == SyncErrors.PageNotFound);
-        ends.Select(e => e.PageId).ShouldBe([notebook, child], ignoreOrder: true);
+        ends.Select(e => e.PageId).ShouldBe([second, child], ignoreOrder: true);
         await client.SendUpdateAsync(child, Bytes("after the end"));
         await client.SendUpdateAsync(other, Bytes("still shared"));
         await client.ExpectSilenceAsync();
@@ -991,9 +992,9 @@ public class SyncHubTests(PostgresFixture postgres) : IClassFixture<PostgresFixt
     [Fact]
     public async Task A_page_moved_out_of_a_shared_notebook_ends_it_for_the_share_and_members_go_on()
     {
-        var notebook = await CreatePageAsync("Household");
+        var notebook = await CreatePageAsync("Household", folder: true);
         var child = await ChildPageAsync(notebook, "Groceries");
-        var elsewhere = await CreatePageAsync("Private");
+        var elsewhere = await CreatePageAsync("Private", folder: true);
         var guest = await OtherPersonAsync(role: null);
         var member = await OtherPersonAsync(WorkspaceRole.Editor);
         await ShareAsync(notebook, guest, WorkspaceRole.Editor);

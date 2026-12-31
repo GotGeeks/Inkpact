@@ -504,7 +504,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
 
         await ExpectRefusedAsync(() => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_changed");
 
-        var parent = await CreatePageAsync("Parent");
+        var parent = await CreatePageAsync("Parent", folder: true);
         mark = await MarkAsync(page.Id);
         (await _owner.Http.PostJsonAsync($"/api/pages/{page.Id}/move", new { parentId = parent })).StatusCode.ShouldBe(HttpStatusCode.OK);
         await ExpectRefusedAsync(() => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_changed");
@@ -972,9 +972,9 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
 
     private static string RestorePath(Guid pageId, Guid versionId) => $"/api/pages/{pageId}/versions/{versionId}/restore";
 
-    private async Task<Guid> CreatePageAsync(string title)
+    private async Task<Guid> CreatePageAsync(string title, bool folder = false)
     {
-        var created = await _owner.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title });
+        var created = await _owner.Http.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, kind = folder ? "folder" : "page" });
         created.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("page").GetProperty("id").GetGuid();
     }

@@ -130,19 +130,20 @@ export function treeLines(pages: readonly PageNode[], expanded: ReadonlySet<stri
 }
 
 /**
- * The lines whose title has this text in it, each below the pages it is in, and how many were found. The done to-dos stand at
+ * The lines whose title has every one of these words in it ("tomato can" also finds "Can of tomatoes"), each below what it is in, and how many were found. The done to-dos stand at
  * their own place in the order and not under Completed, so that a tick in a list that is filtered moves nothing.
  */
 export function filteredLines(
   pages: readonly PageNode[],
   query: string,
 ): { lines: Row[]; found: number } {
-  const wanted = fold(query.trim())
+  const words = fold(query).split(/\s+/).filter(Boolean)
   const byId = new Map(pages.map((page) => [page.id, page]))
   const shown = new Set<string>()
   let found = 0
   for (const page of pages) {
-    if (!fold(page.title).includes(wanted)) continue
+    const title = fold(page.title)
+    if (!words.every((word) => title.includes(word))) continue
     found++
     for (let at: PageNode | undefined = page; at && !shown.has(at.id);) {
       shown.add(at.id)
@@ -282,15 +283,19 @@ export function isNoMove(pages: readonly PageNode[], id: string, position: Posit
 
 export type DropZone = 'before' | 'inside' | 'after'
 
-/** Which part of a row the pointer is over: the top quarter, the bottom quarter, or the middle. */
-export function zoneAt(offsetY: number, height: number): DropZone {
+/**
+ * Which part of a row the pointer is over: of a folder the top quarter, the bottom quarter, or the middle; of anything else
+ * the top or the bottom half, as nothing goes into it.
+ */
+export function zoneAt(offsetY: number, height: number, folder: boolean): DropZone {
   const fraction = height > 0 ? offsetY / height : 0.5
+  if (!folder) return fraction < 0.5 ? 'before' : 'after'
   return fraction < 0.25 ? 'before' : fraction > 0.75 ? 'after' : 'inside'
 }
 
 /**
- * Where dropping `dragged` on `over` puts it, or null when that is not allowed or changes nothing: onto itself, below
- * itself (a page cannot be its own descendant), or where it already is.
+ * Where dropping `dragged` on `over` puts it, or null when that is not allowed or changes nothing: into something that is no
+ * folder, onto itself, into itself (a folder cannot be its own descendant), or where it already is.
  */
 export function dropPosition(
   pages: readonly PageNode[],
@@ -300,6 +305,7 @@ export function dropPosition(
 ): Position | null {
   const target = pages.find((p) => p.id === over)
   if (!target || over === dragged || descendantIds(pages, dragged).has(over)) return null
+  if (zone === 'inside' && !isFolder(target)) return null
   // A done to-do and one that is not stand in lists of their own: next to each other in one place, nothing would move.
   const moving = pages.find((p) => p.id === dragged)
   if (
@@ -323,7 +329,7 @@ export type MoveDirection = 'up' | 'down' | 'indent' | 'outdent'
 
 /**
  * The position that a keyboard move leads to, or null when the page cannot go that way: up past the first sibling,
- * down past the last, in under a previous sibling it does not have, out of the top level.
+ * down past the last, into a sibling above it that is no folder or that it does not have, out of the top level.
  */
 export function keyboardMove(
   pages: readonly PageNode[],
@@ -347,9 +353,11 @@ export function keyboardMove(
       return index >= 0 && index < siblings.length - 1
         ? { parentId: page.parentId, afterId: siblings[index + 1]!.id }
         : null
-    case 'indent':
-      // Becomes the last child of the sibling just above.
-      return index > 0 ? { parentId: siblings[index - 1]!.id } : null
+    case 'indent': {
+      // Becomes the last one in the folder just above.
+      const above = siblings[index - 1]
+      return isFolder(above) ? { parentId: above!.id } : null
+    }
     case 'outdent': {
       const parent = pages.find((p) => p.id === page.parentId)
       return parent ? { parentId: parent.parentId, afterId: parent.id } : null
@@ -357,10 +365,12 @@ export function keyboardMove(
   }
 }
 
-/** Pages a person can choose as a new parent in the Move dialog: every page except the one moving and what is below it. */
+/** What a person can choose as a new place in the Move dialog: every folder except the one moving and those in it. */
 export function moveTargets(pages: readonly PageNode[], moving: string): Row[] {
   const blocked = descendantIds(pages, moving)
   blocked.add(moving)
-  const all = new Set(pages.map((p) => p.id))
-  return visibleRows(pages, all).filter((row) => !blocked.has(row.page.id))
+  const folders = pages.filter(isFolder)
+  return visibleRows(folders, new Set(folders.map((p) => p.id))).filter(
+    (row) => !blocked.has(row.page.id),
+  )
 }

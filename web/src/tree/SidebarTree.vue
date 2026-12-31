@@ -485,7 +485,7 @@ function dragOver(element: Element, clientY: number, row: Row): boolean {
   const dragged = draggingId.value
   if (!dragged) return false
   const box = element.getBoundingClientRect()
-  const zone = zoneAt(clientY - box.top, box.height)
+  const zone = zoneAt(clientY - box.top, box.height, isFolder(row.page))
   const target = dropPosition(tree.pages, dragged, row.page.id, zone)
   if (!target || !tree.canChangePlace(target.parentId)) {
     noTarget()

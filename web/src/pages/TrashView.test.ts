@@ -25,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** A page in the trash that goes in so many days, with so many pages below it. */
+/** A page in the trash that goes in so many days, with so many pages in it. */
 const trashed = (title: string, days: number | null = 12, below = 0): PageNode => ({
   ...outline([title])[0]!,
   deletedAt: '2026-12-06T10:00:00Z',
@@ -86,7 +86,7 @@ describe('when a page in the trash goes', () => {
     await open([trashed('Oud', 12, 3)], { locale: 'nl' })
 
     expect(lines()[0]).toContain('Wordt over 12 dagen definitief verwijderd')
-    expect(lines()[0]).toContain('3 pagina’s eronder')
+    expect(lines()[0]).toContain('3 pagina’s erin')
   })
 
   it('says that pages stay when the server is set to keep them', async () => {
@@ -100,7 +100,7 @@ describe('when a page in the trash goes', () => {
   it('says how many pages are below one, and nothing when there are none', async () => {
     await open([trashed('Notebook', 12, 1234), trashed('Single')])
 
-    expect(lines()[0]).toContain('1,234 pages below it')
+    expect(lines()[0]).toContain('1,234 pages in it')
     expect(lines()[1]).not.toContain('below')
   })
 
@@ -127,7 +127,7 @@ describe('deleting for good before that', () => {
 
     await press('Delete now: Old')
     expect(dialog()!.textContent).toContain('Delete “Old” for good?')
-    expect(dialog()!.textContent).toContain('This page and its files go for everyone.')
+    expect(dialog()!.textContent).toContain('It goes for everyone, with its files.')
     // Enter on what has the focus does not delete.
     expect(document.activeElement!.textContent!.trim()).toBe('Cancel')
     inDialog('Cancel').click()
@@ -142,7 +142,9 @@ describe('deleting for good before that', () => {
     const server = await open([trashed('Notebook', 12, 311), trashed('Other')])
 
     await press('Delete now: Notebook')
-    expect(dialog()!.textContent).toContain('312 pages go for everyone: this one and what is below')
+    expect(dialog()!.textContent).toContain(
+      '312 pages go for everyone: this folder and what is in it',
+    )
     inDialog('Delete 312 pages').click()
     await vi.waitFor(() => expect(dialog()).toBeNull())
 

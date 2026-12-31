@@ -88,7 +88,8 @@ At the laptop, with a fresh export from Joplin. Joplin stays as it is.
 - [ ] 1.16 · A few notes with images, tables and checklists look right on the phone and on the laptop.
 - [ ] 1.16 · Your largest note opens, and the large-page notice makes sense.
 - [ ] 1.16 · Links between your notes work on the phone and the laptop.
-- [ ] 2.5 · **Joplin's to-dos:** after importing a JEX with to-dos (some done, some with a due date), a notebook's list shows a box in front of each to-do, ticked for the done ones, and none in front of a note; the sidebar shows the same state as an icon. Tick one on the phone; on the laptop it is ticked after opening its notebook again.
+- [ ] 2.5 · **Joplin's to-dos:** after importing a JEX with to-dos (some done, some with a due date), a notebook's folder in the sidebar shows a box in front of each to-do, the done ones under **Completed**, and none in front of a note. Tick one on the phone; on the laptop it is ticked too.
+- [ ] 2.10c · **Your notebooks after the update:** note a few of them before the update (what is in them, which have text of their own), and compare after it. Each is a folder with the same pages in it; one with text of its own has that text as its first page. The log says how many there were. Then import again: nothing comes in twice.
 - [ ] 2.6 · **The import's reminders:** on the day this ships, the old Joplin to-dos do not all go off. A Joplin to-do due tomorrow reminds you tomorrow.
 - [ ] B.2 · With your real library: a note you tagged in Joplin shows its tags, on the laptop and on the phone; the "Tags" view in the sidebar lists them with sensible counts.
 - [ ] B.1a · With your real library: a note you know other notes link to shows them under "Linked from", on the laptop and on the phone. (Right after the update, give it a minute: the index is made when the server starts.)
@@ -159,6 +160,7 @@ An Android phone with the app installed.
 - [ ] 2.9 · **On the phone:** the four parts read well with your real data, the security log and its two filters too.
 - [ ] 2.9b · **The trash on the phone:** each page says in how many days it goes. **Delete now** and **Empty the trash** ask first, with a number that is right for a notebook of hundreds of pages. The second person, an editor, has neither button.
 - [ ] 2.9c · **A limit:** set one just above what someone uses, and add photos from the phone until it is reached: the message says what to do, and typing goes on.
+- [ ] 2.10c · **To-dos in the list:** tick five in a row in the menu without opening one, and open five without ticking one.
 
 ## Sitting 5: with a screen reader
 
@@ -190,8 +192,9 @@ Someone in the household, on their own phone. Start with the gate, before explai
 
 - [ ] 2.1 · **The household gate:** invite a second person in the household on their phone. They open the link, make an account, find the shared workspace, and edit a page you see change on the laptop, without help.
 - [ ]  · **Phase 2:** a second person in your household uses a shared workspace without help.
-- [ ] 2.3 · **The household gate, with a share:** share one notebook (not the workspace) with the second person, in the dialog: "Share…" in the notebook's row menu, and "Share" in its page header. On their phone they find it under "Shared with me", and see nothing else of the workspace: the tree, search, tags, favorites and recent pages hold only the notebook.
+- [ ] 2.3 · **The household gate, with a share:** share one notebook (not the workspace) with the second person, in the dialog: "Share…" in the folder's row menu. On their phone they find it under "Shared with me", and see nothing else of the workspace: the tree, search, tags, favorites and recent pages hold only the notebook.
 - [ ] 2.3 · **Viewer then editor:** share as viewer; they cannot type. Make them editor while the page is open on their phone: they can type without a reload, and add a page inside the notebook, but not move or trash the notebook itself.
+- [ ] 2.10c · **What was shared before the update** is still there for the second person after it, with everything in it, and a link you made to a notebook still opens.
 - [ ] 2.3 · **Two clicks, on the phone too:** "Share…" in a row's menu and "Share" in the page header both open the dialog, with the keyboard open over it and the list scrolling inside it. Only the owner and the editors of the workspace see either.
 - [ ] 2.3 · **A role in the dialog while the other person has the page open:** viewer to editor and back: the other phone follows at once. Removing asks first, and the page closes on the other phone.
 - [ ] 2.3 · **A share on a notebook, seen on a page inside it:** the dialog of the inner page lists the person "from <notebook>", with a link that opens the notebook, and no way to change it there.

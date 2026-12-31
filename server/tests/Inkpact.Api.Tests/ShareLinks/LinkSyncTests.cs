@@ -81,18 +81,18 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var link = await MakeLinkAsync(Notebook, "editor");
         var guest = await ConnectAsync(await BrowserAsync(link));
         var member = await ConnectMemberAsync(Jos);
-        await member.JoinAsync(Child);
-        await member.SendUpdateAsync(Child, Bytes("by jos"));
+        await member.JoinAsync(Grandchild);
+        await member.SendUpdateAsync(Grandchild, Bytes("by jos"));
         await member.ExpectSilenceAsync();
 
-        (await guest.JoinAsync(Child)).Select(u => u.ToArray()).ShouldBe([Bytes("by jos")]);
-        await guest.SendUpdateAsync(Child, Bytes("by a guest"));
+        (await guest.JoinAsync(Grandchild)).Select(u => u.ToArray()).ShouldBe([Bytes("by jos")]);
+        await guest.SendUpdateAsync(Grandchild, Bytes("by a guest"));
 
         // The member hears the guest, and the update is stored without an author: a guest is not a user.
         var relayed = await member.ReceiveAsync(MessageType.Update);
         relayed.Payload.ShouldBe(Bytes("by a guest"));
         await guest.ExpectSilenceAsync();
-        var stored = await StoredAsync(Child);
+        var stored = await StoredAsync(Grandchild);
         stored.Select(u => u.Data).ShouldBe([Bytes("by jos"), Bytes("by a guest")]);
         stored.Select(u => u.UserId).ShouldBe([(Guid?)Jos.UserId, null]);
     }
@@ -102,15 +102,15 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
     {
         var link = await MakeLinkAsync(Notebook, "viewer");
         var member = await ConnectMemberAsync(Jos);
-        await member.JoinAsync(Child);
-        await member.SendAwarenessAsync(Child, new AwarenessEntry(1, 1, "{}"));
+        await member.JoinAsync(Grandchild);
+        await member.SendAwarenessAsync(Grandchild, new AwarenessEntry(1, 1, "{}"));
         await member.ExpectSilenceAsync();
 
         // On opening the page, and live.
         var guest = await ConnectAsync(await BrowserAsync(link));
-        await guest.JoinAsync(Child);
+        await guest.JoinAsync(Grandchild);
         var opened = await guest.ReceiveAsync();
-        await member.SendAwarenessAsync(Child, new AwarenessEntry(1, 2, $$"""{"cursor":{{SeenPresence.Cursor}}}"""));
+        await member.SendAwarenessAsync(Grandchild, new AwarenessEntry(1, 2, $$"""{"cursor":{{SeenPresence.Cursor}}}"""));
         var live = await guest.ReceiveAsync();
 
         foreach (var received in new[] { opened, live })
@@ -126,7 +126,7 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
             e => e.HasCursor.ShouldBeTrue(), e => e.Key.ShouldBe(SeenPresence.Read(opened).Single().Key));
 
         // Members are told that it is a guest, also when the guest says otherwise.
-        await guest.SendAwarenessAsync(Child, new AwarenessEntry(2, 1, """{"who":{"key":"x","kind":"person","name":"Jos"}}"""));
+        await guest.SendAwarenessAsync(Grandchild, new AwarenessEntry(2, 1, """{"who":{"key":"x","kind":"person","name":"Jos"}}"""));
         var shown = SeenPresence.Read(await member.ReceiveAsync()).Single();
         (shown.ClientId, shown.Kind, shown.Name).ShouldBe((2ul, "guest", null));
         shown.Key.ShouldNotBe("x");
@@ -142,12 +142,12 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var link = await MakeLinkAsync(Notebook, "viewer");
         var guest = await ConnectAsync(await BrowserAsync(link));
 
-        await guest.JoinAsync(Notebook);
-        await guest.SendUpdateAsync(Notebook, Bytes("by a guest"));
+        await guest.JoinAsync(Grandchild);
+        await guest.SendUpdateAsync(Grandchild, Bytes("by a guest"));
 
         var refusal = await guest.ReceiveAsync();
         (refusal.Type, refusal.Code).ShouldBe((MessageType.Error, SyncErrors.ReadOnly));
-        (await StoredAsync(Notebook)).ShouldBeEmpty();
+        (await StoredAsync(Grandchild)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
     {
         var link = await MakeLinkAsync(Notebook, "viewer");
         var guest = await ConnectAsync(await BrowserAsync(link));
-        await guest.JoinAsync(Notebook);
+        await guest.JoinAsync(Grandchild);
 
         // Ten days without a request: the socket's check marks the session as seen and moves its expiry on.
         Time.Advance(TimeSpan.FromDays(10));
@@ -265,7 +265,7 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
     {
         var link = await MakeLinkAsync(Notebook, "viewer");
         var guest = await ConnectAsync(await BrowserAsync(link));
-        await guest.JoinAsync(Notebook);
+        await guest.JoinAsync(Grandchild);
 
         await MoveSessionsAwayAsync();
         await Task.Delay(TimeSpan.FromMilliseconds(700));
@@ -282,7 +282,7 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
     {
         var link = await MakeLinkAsync(Notebook, "viewer", expiresAt: Time.GetUtcNow().AddDays(1));
         var guest = await ConnectAsync(await BrowserAsync(link));
-        await guest.JoinAsync(Notebook);
+        await guest.JoinAsync(Grandchild);
         await Task.Delay(TimeSpan.FromMilliseconds(300));
 
         await MoveSessionsAwayAsync();
@@ -321,7 +321,7 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var member = await ConnectMemberAsync(Jos);
         foreach (var client in new[] { one, two, untouched, member })
         {
-            await client.JoinAsync(Notebook);
+            await client.JoinAsync(Grandchild);
         }
 
         (await Jos.Http.DeleteJsonAsync($"/api/pages/{Notebook}/links/{link.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -337,7 +337,7 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
     {
         var link = await MakeLinkAsync(Notebook, "viewer", expiresAt: Time.GetUtcNow().AddDays(1));
         var guest = await ConnectAsync(await BrowserAsync(link));
-        await guest.JoinAsync(Notebook);
+        await guest.JoinAsync(Grandchild);
 
         Time.Advance(TimeSpan.FromDays(2));
 
@@ -352,13 +352,13 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var view = await MakeLinkAsync(Notebook, "viewer", by: creator.User);
         var editing = await ConnectAsync(await BrowserAsync(edit));
         var reading = await ConnectAsync(await BrowserAsync(view));
-        await editing.JoinAsync(Child);
-        await reading.JoinAsync(Child);
+        await editing.JoinAsync(Grandchild);
+        await reading.JoinAsync(Grandchild);
 
         var response = await Jos.Http.PatchJsonAsync($"/api/workspaces/{WorkspaceId}/members/{creator.Id}", new { role = "viewer" });
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        await ExpectPageEndedAsync(editing, Child);
+        await ExpectPageEndedAsync(editing, Grandchild);
         await reading.ExpectSilenceAsync();
     }
 
@@ -368,11 +368,11 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var creator = await PersonAsync("Creator", WorkspaceRole.Editor);
         var link = await MakeLinkAsync(Notebook, "viewer", by: creator.User);
         var guest = await ConnectAsync(await BrowserAsync(link));
-        await guest.JoinAsync(Notebook);
+        await guest.JoinAsync(Grandchild);
 
         (await Jos.Http.DeleteJsonAsync($"/api/workspaces/{WorkspaceId}/members/{creator.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        await ExpectPageEndedAsync(guest, Notebook);
+        await ExpectPageEndedAsync(guest, Grandchild);
     }
 
     [Fact]
@@ -381,8 +381,8 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var creator = await PersonAsync("Creator", WorkspaceRole.Editor);
         var theirs = await ConnectAsync(await BrowserAsync(await MakeLinkAsync(Notebook, "editor", by: creator.User)));
         var untouched = await ConnectAsync(await BrowserAsync(await MakeLinkAsync(Notebook)));
-        await theirs.JoinAsync(Notebook);
-        await untouched.JoinAsync(Notebook);
+        await theirs.JoinAsync(Grandchild);
+        await untouched.JoinAsync(Grandchild);
 
         (await Jos.Http.PostJsonAsync($"/api/admin/people/{creator.Id}/block")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
@@ -396,30 +396,32 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var link = await MakeLinkAsync(Notebook, "editor");
         var guest = await ConnectAsync(await BrowserAsync(link));
         var member = await ConnectMemberAsync(Jos);
-        await guest.JoinAsync(Child);
+        var second = await PageAsync(Child, "Frozen");
+        await guest.JoinAsync(second);
         await guest.JoinAsync(Grandchild);
-        await member.JoinAsync(Child);
+        await member.JoinAsync(Grandchild);
 
         (await Jos.Http.PostJsonAsync($"/api/pages/{Child}/trash", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var ends = new[] { await guest.ReceiveAsync(), await guest.ReceiveAsync() };
         ends.ShouldAllBe(e => e.Type == MessageType.Error && e.Code == SyncErrors.PageNotFound);
-        ends.Select(e => e.PageId).ShouldBe([Child, Grandchild], ignoreOrder: true);
+        ends.Select(e => e.PageId).ShouldBe([second, Grandchild], ignoreOrder: true);
         await member.ExpectSilenceAsync();
 
         // The guest cannot open it again.
-        await guest.SubscribeAsync(Child);
+        await guest.SubscribeAsync(second);
         (await guest.ReceiveAsync()).Code.ShouldBe(SyncErrors.PageNotFound);
     }
 
     [Fact]
     public async Task Moving_the_page_out_of_the_link_ends_it_for_the_guest()
     {
+        var elsewhere = await PageAsync(null, "Elsewhere", folder: true);
         var link = await MakeLinkAsync(Child, "viewer");
         var guest = await ConnectAsync(await BrowserAsync(link));
         await guest.JoinAsync(Grandchild);
 
-        (await Jos.Http.PostJsonAsync($"/api/pages/{Grandchild}/move", new { parentId = Sibling, version = 1 })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Jos.Http.PostJsonAsync($"/api/pages/{Grandchild}/move", new { parentId = elsewhere, version = 1 })).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var end = await guest.ReceiveAsync();
         (end.Code, end.PageId).ShouldBe((SyncErrors.PageNotFound, Grandchild));
@@ -431,14 +433,14 @@ public class LinkSyncTests(PostgresFixture postgres) : LinkTestBase(postgres)
         var link = await MakeLinkAsync(Notebook, "editor");
         var guest = await ConnectAsync(await BrowserAsync(link));
         var member = await ConnectMemberAsync(Jos);
-        await guest.JoinAsync(Notebook);
-        await member.JoinAsync(Notebook);
+        await guest.JoinAsync(Grandchild);
+        await member.JoinAsync(Grandchild);
 
         (await Jos.Http.DeleteJsonAsync($"/api/pages/{Notebook}/links/{link.Id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ExpectEndedAsync(guest);
 
-        await member.SendUpdateAsync(Notebook, Bytes("still here"));
+        await member.SendUpdateAsync(Grandchild, Bytes("still here"));
         await member.ExpectSilenceAsync();
-        (await StoredAsync(Notebook)).Select(u => u.Data).ShouldBe([Bytes("still here")]);
+        (await StoredAsync(Grandchild)).Select(u => u.Data).ShouldBe([Bytes("still here")]);
     }
 }

@@ -40,11 +40,11 @@ The box has three tabs: **Pages**, **Tags** and **Commands**. Press **Ctrl+Alt+K
 | In the page list | ↑, ↓ | Go to another page |
 | | A letter | Go to the next page that starts with it. Type more of the title for a longer word |
 | | Space | Tick a to-do, or untick it |
-| | →, ← | Open or close a page with pages in it |
-| | Enter | Open the page |
+| | →, ← | Open or close a folder |
+| | Enter | Open the page, or open and close the folder |
 | | F2 | Rename |
 | | Alt+↑, Alt+↓ | Move the page up or down |
-| | Alt+→, Alt+← | Put it into the page above, or take it out |
+| | Alt+→, Alt+← | Put it into the folder above, or take it out |
 | | Delete | Move to the trash |
 
 On a Mac, use ⌘ for Ctrl and ⌥ for Alt. The commands list has **Keyboard shortcuts** as well, for when you have no guide at hand.

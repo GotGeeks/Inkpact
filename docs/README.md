@@ -16,7 +16,7 @@ Everything about using Inkpact and running it yourself. New here? Start with [in
 
 | Guide | What is in it |
 | --- | --- |
-| [Pages and notebooks](guides/pages.md) | Pages in pages, icons, favorites, tags and the trash |
+| [Pages and folders](guides/pages.md) | Folders, icons, favorites, tags and the trash |
 | [Writing a page](guides/editor.md) | The slash menu, Markdown, pictures, tables and links |
 | [Search and shortcuts](guides/search.md) | Find anything, and work without the mouse |
 | [To-dos and reminders](guides/todos.md) | Due dates, the overview, and a notification on time |

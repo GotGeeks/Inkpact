@@ -31,22 +31,23 @@ public class StorageEndpointTests(PostgresFixture postgres) : AdminTestBase(post
         var second = await WorkspaceAsync(Jos, "Work");
         var work = await PageInAsync(Jos, second, "Plan");
         var guest = await PersonAsync("Guest", WorkspaceRole.Editor);
+        var chores = await PageAsync(Notebook, "Chores");
 
         var shared = Bytes(1000, 1);
-        var original = await AttachAsync(Jos, Notebook, shared);
-        await AttachAsync(Jos, Notebook, shared); // twice on one page
+        var original = await AttachAsync(Jos, Grandchild, shared);
+        await AttachAsync(Jos, Grandchild, shared); // twice on one page
         await AttachAsync(Jos, Sibling, shared); // on another page
         await AttachAsync(Jos, work, shared); // in another workspace of the same owner
         await AttachAsync(Robin.User, RobinsPageId, shared); // and with another owner
-        (await Jos.Http.PostJsonAsync($"/api/pages/{Child}/attachments/adopt", new { ids = new[] { original } })).StatusCode.ShouldBe(HttpStatusCode.OK);
-        await AttachAsync(guest.User, Child, Bytes(200, 2)); // added by someone else: it is the owner's
+        (await Jos.Http.PostJsonAsync($"/api/pages/{chores}/attachments/adopt", new { ids = new[] { original } })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await AttachAsync(guest.User, chores, Bytes(200, 2)); // added by someone else: it is the owner's
         await AttachAsync(Jos, work, Bytes(30, 3));
         await AttachAsync(Robin.User, RobinsPageId, Bytes(4, 4));
         await UseDbAsync(async db =>
         {
             // As an import leaves a file that two notes use.
             var row = await db.Attachments.AsNoTracking().FirstAsync(a => a.Size == 200);
-            db.Attachments.AddRange(new[] { Notebook, Sibling }.Select(page => new Attachment
+            db.Attachments.AddRange(new[] { Grandchild, Sibling }.Select(page => new Attachment
             {
                 PageId = page,
                 FileName = "x",
@@ -66,8 +67,8 @@ public class StorageEndpointTests(PostgresFixture postgres) : AdminTestBase(post
         use.Files.ShouldBe(1234);
         new DirectoryInfo(Factory.AttachmentsDirectory).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length).ShouldBe(use.Files);
         var jos = Of(use, Jos.UserId);
-        (jos.Pages, jos.Files).ShouldBe((5, 1230));
-        jos.Workspaces.Select(w => (w.Workspace.Id, w.Pages, w.Files)).ShouldBe([(WorkspaceId, 4, 1200L), (second, 1, 1030L)]);
+        (jos.Pages, jos.Files).ShouldBe((6, 1230));
+        jos.Workspaces.Select(w => (w.Workspace.Id, w.Pages, w.Files)).ShouldBe([(WorkspaceId, 5, 1200L), (second, 1, 1030L)]);
         var robin = Of(use, Robin.Id);
         (robin.Pages, robin.Files).ShouldBe((1, 1004));
         var none = Of(use, guest.Id);
@@ -126,7 +127,7 @@ public class StorageEndpointTests(PostgresFixture postgres) : AdminTestBase(post
     {
         await AttachAsync(Jos, Sibling, Bytes(70, 1));
         await AttachAsync(Jos, Sibling, Bytes(5, 2));
-        await AttachAsync(Jos, Notebook, Bytes(5, 2));
+        await AttachAsync(Jos, Grandchild, Bytes(5, 2));
         await TrashAsync(Jos, Sibling);
         (await GetAsync<StorageUse>("storage")).Unused.ShouldBe(new UnusedFiles(0, 0, null, null, null));
 

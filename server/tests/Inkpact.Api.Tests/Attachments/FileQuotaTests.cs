@@ -54,12 +54,13 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     [Fact]
     public async Task A_file_fits_up_to_the_last_byte_and_one_over_is_refused_and_not_kept()
     {
-        await AddedAsync(Jos.Http, PathOf(Notebook), Bytes(600, 1));
+        var second = await PageAsync(Notebook, "Chores");
+        await AddedAsync(Jos.Http, PathOf(Grandchild), Bytes(600, 1));
 
-        await RefusedAsync(Jos.Http, PathOf(Child), Bytes(401, 2));
+        await RefusedAsync(Jos.Http, PathOf(second), Bytes(401, 2));
         FilesOnDisk().ShouldBe(1);
-        await AddedAsync(Jos.Http, PathOf(Child), Bytes(400, 3));
-        await RefusedAsync(Jos.Http, PathOf(Child), Bytes(1, 4));
+        await AddedAsync(Jos.Http, PathOf(second), Bytes(400, 3));
+        await RefusedAsync(Jos.Http, PathOf(second), Bytes(1, 4));
 
         (await UsedAsync(Jos.UserId)).ShouldBe(Limit);
         FilesOnDisk().ShouldBe(2);
@@ -69,7 +70,7 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     public async Task A_file_that_counts_already_is_welcome_on_any_page_of_the_owner_and_another_of_its_size_is_not()
     {
         var file = Bytes(Limit, 1);
-        await AddedAsync(Jos.Http, PathOf(Notebook), file);
+        await AddedAsync(Jos.Http, PathOf(Grandchild), file);
         var second = await PageInAsync(Jos, await WorkspaceAsync(Jos, "Second"), "Page");
 
         await AddedAsync(Jos.Http, PathOf(Sibling), file);
@@ -84,18 +85,19 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     [Fact]
     public async Task What_an_editor_or_a_guest_adds_counts_for_the_owner_and_not_for_them()
     {
+        var second = await PageAsync(Notebook, "Chores");
         await AddRobinAsync();
         var editor = await PersonAsync("Sam", WorkspaceRole.Editor);
         var link = await MakeLinkAsync(Notebook, "editor");
         var guest = await GuestAsync(link);
-        var asGuest = $"/api/links/{link.Id}/pages/{Notebook}/attachments";
-        await AddedAsync(Jos.Http, PathOf(Notebook), Bytes(500, 1));
-        await AddedAsync(editor.User.Http, PathOf(Child), Bytes(300, 2));
+        var asGuest = $"/api/links/{link.Id}/pages/{Grandchild}/attachments";
+        await AddedAsync(Jos.Http, PathOf(Grandchild), Bytes(500, 1));
+        await AddedAsync(editor.User.Http, PathOf(second), Bytes(300, 2));
         (await UploadAsync(guest, asGuest, Bytes(200, 3))).StatusCode.ShouldBe(HttpStatusCode.Created);
 
-        await RefusedAsync(editor.User.Http, PathOf(Child), Bytes(1, 4));
+        await RefusedAsync(editor.User.Http, PathOf(second), Bytes(1, 4));
         await RefusedAsync(guest, asGuest, Bytes(1, 5));
-        await RefusedAsync(Jos.Http, PathOf(Notebook), Bytes(1, 6));
+        await RefusedAsync(Jos.Http, PathOf(Grandchild), Bytes(1, 6));
 
         // Someone else has room of their own, for the same content too.
         await AddedAsync(Robin.User.Http, PathOf(RobinsPageId), Bytes(500, 1));
@@ -106,15 +108,16 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     [Fact]
     public async Task Whether_a_file_fits_can_be_asked_before_it_is_sent_by_whoever_may_add_it()
     {
+        var second = await PageAsync(Notebook, "Chores");
         await AddRobinAsync();
         var viewer = await PersonAsync("Vera", WorkspaceRole.Viewer);
         var link = await MakeLinkAsync(Notebook, "editor");
         var guest = await GuestAsync(link);
         var view = await MakeLinkAsync(Notebook, "viewer");
         var reader = await GuestAsync(view);
-        await AddedAsync(Jos.Http, PathOf(Notebook), Bytes(600, 1));
+        await AddedAsync(Jos.Http, PathOf(Grandchild), Bytes(600, 1));
 
-        foreach (var (by, path) in new[] { (Jos.Http, PathOf(Child)), (guest, $"/api/links/{link.Id}/pages/{Child}/attachments") })
+        foreach (var (by, path) in new[] { (Jos.Http, PathOf(second)), (guest, $"/api/links/{link.Id}/pages/{second}/attachments") })
         {
             (await by.GetAsync($"{path}/room?size=400")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
             await ExpectAsync(by.GetAsync($"{path}/room?size=401"), HttpStatusCode.Conflict, "quota_reached");
@@ -122,15 +125,15 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
             (await by.GetAsync($"{path}/room?size=600")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         }
 
-        (await viewer.User.Http.GetAsync($"{PathOf(Child)}/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await reader.GetAsync($"/api/links/{view.Id}/pages/{Child}/attachments/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await Robin.User.Http.GetAsync($"{PathOf(Child)}/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await viewer.User.Http.GetAsync($"{PathOf(second)}/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await reader.GetAsync($"/api/links/{view.Id}/pages/{second}/attachments/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await Robin.User.Http.GetAsync($"{PathOf(second)}/room?size=1")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task Of_ten_at_once_only_those_that_fit_go_in()
     {
-        var answers = await Task.WhenAll(Enumerable.Range(1, 10).Select(i => UploadAsync(Jos.Http, PathOf(Notebook), Bytes(300, i))));
+        var answers = await Task.WhenAll(Enumerable.Range(1, 10).Select(i => UploadAsync(Jos.Http, PathOf(Grandchild), Bytes(300, i))));
 
         answers.Count(a => a.StatusCode == HttpStatusCode.Created).ShouldBe(3);
         answers.Count(a => a.StatusCode == HttpStatusCode.Conflict).ShouldBe(7);
@@ -141,12 +144,13 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     [Fact]
     public async Task A_file_that_fitted_a_moment_ago_waits_for_another_one_and_is_refused()
     {
+        var second = await PageAsync(Notebook, "Chores");
         await using var db = new TestDbContextFactory(Factory.ConnectionString).CreateDbContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         await WorkspaceDeletion.LockOwnerAsync(db, Jos.UserId, default);
-        var uploading = UploadAsync(Jos.Http, PathOf(Notebook), Bytes(600, 1));
+        var uploading = UploadAsync(Jos.Http, PathOf(Grandchild), Bytes(600, 1));
         await LockWaits.UntilSomethingWaitsAsync(Factory.ConnectionString, uploading);
-        db.Attachments.Add(new Attachment { PageId = Child, FileName = "x", ContentType = "application/octet-stream", Size = 600, Sha256 = new string('a', 64), CreatedAt = Time.GetUtcNow() });
+        db.Attachments.Add(new Attachment { PageId = second, FileName = "x", ContentType = "application/octet-stream", Size = 600, Sha256 = new string('a', 64), CreatedAt = Time.GetUtcNow() });
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
@@ -161,7 +165,7 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
         await using var db = new TestDbContextFactory(Factory.ConnectionString).CreateDbContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         await WorkspaceDeletion.LockOwnerAsync(db, Jos.UserId, default);
-        var uploading = UploadAsync(Jos.Http, PathOf(Notebook), Bytes(200, 2));
+        var uploading = UploadAsync(Jos.Http, PathOf(Grandchild), Bytes(200, 2));
         await LockWaits.UntilSomethingWaitsAsync(Factory.ConnectionString, uploading);
         await db.Workspaces.Where(w => w.Id == WorkspaceId).ExecuteUpdateAsync(set => set.SetProperty(w => w.OwnerId, Robin.Id));
         await transaction.CommitAsync();
@@ -174,12 +178,13 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     [InlineData(false)]
     public async Task A_file_that_says_it_is_too_large_is_refused_before_it_is_read(bool announced)
     {
-        await AddedAsync(Jos.Http, PathOf(Notebook), Bytes(600, 1));
+        var second = await PageAsync(Notebook, "Chores");
+        await AddedAsync(Jos.Http, PathOf(Grandchild), Bytes(600, 1));
         await using var scope = Factory.Services.CreateAsyncScope();
         var attachments = scope.ServiceProvider.GetRequiredService<AttachmentService>();
         var content = new MemoryStream(Bytes(500, 2));
 
-        await Should.ThrowAsync<QuotaReachedException>(() => attachments.AddAsync(Child, Jos.UserId, "x", content, announced ? 500 : null));
+        await Should.ThrowAsync<QuotaReachedException>(() => attachments.AddAsync(second, Jos.UserId, "x", content, announced ? 500 : null));
 
         // Without a size it is found out on the way, and not kept either.
         content.Position.ShouldBe(announced ? 0 : 500);
@@ -192,15 +197,15 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
         var file = await AddedAsync(Jos.Http, PathOf(Sibling), Bytes(900, 1));
         await SetQuotaAsync(Jos.UserId, 100);
 
-        await RefusedAsync(Jos.Http, PathOf(Notebook), Bytes(1, 2));
+        await RefusedAsync(Jos.Http, PathOf(Grandchild), Bytes(1, 2));
         await PageAsync(Notebook, "Still possible");
         (await Jos.Http.GetAsync($"/api/attachments/{file}")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         // In the trash it still counts; deleted for good it does not, also while the stored file waits.
         await TrashAsync(Jos, Sibling);
-        await RefusedAsync(Jos.Http, PathOf(Notebook), Bytes(1, 2));
+        await RefusedAsync(Jos.Http, PathOf(Grandchild), Bytes(1, 2));
         await UseDbAsync(db => db.Pages.Where(p => p.Id == Sibling).ExecuteDeleteAsync());
-        await AddedAsync(Jos.Http, PathOf(Notebook), Bytes(100, 3));
+        await AddedAsync(Jos.Http, PathOf(Grandchild), Bytes(100, 3));
     }
 
     // ---- a paste -------------------------------------------------------------------------------------------------------------
@@ -215,6 +220,7 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     [Fact]
     public async Task A_paste_leaves_out_what_does_not_fit_and_says_which()
     {
+        var second = await PageAsync(Notebook, "Chores");
         await AddRobinAsync();
         await SetQuotaAsync(Robin.Id, 0);
         await MakeJosAMemberAsync();
@@ -223,15 +229,15 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
         var small = await AddedAsync(Robin.User.Http, PathOf(RobinsPageId), Bytes(300, 3));
         var largeAgain = await AddedAsync(Robin.User.Http, PathOf(RobinsPageId), Bytes(700, 1));
 
-        var pasted = await AdoptAsync(Jos, Notebook, large, tooMuch, small, largeAgain);
+        var pasted = await AdoptAsync(Jos, Grandchild, large, tooMuch, small, largeAgain);
 
         pasted.NoRoom.ShouldBe([tooMuch]);
         pasted.Ids.Keys.ShouldBe([large, small, largeAgain], ignoreOrder: true);
         (await UsedAsync(Jos.UserId)).ShouldBe(Limit);
-        (await UseDbAsync(db => db.Attachments.CountAsync(a => a.PageId == Notebook))).ShouldBe(3);
+        (await UseDbAsync(db => db.Attachments.CountAsync(a => a.PageId == Grandchild))).ShouldBe(3);
 
         // Full now, and what counts already goes on.
-        var again = await AdoptAsync(Jos, Child, small, tooMuch);
+        var again = await AdoptAsync(Jos, second, small, tooMuch);
         again.Ids.Keys.ShouldBe([small]);
         again.NoRoom.ShouldBe([tooMuch]);
     }
@@ -245,9 +251,9 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
         var one = await AddedAsync(Robin.User.Http, PathOf(RobinsPageId), Bytes(600, 1));
         var other = await AddedAsync(Robin.User.Http, PathOf(RobinsPageId), Bytes(600, 2));
 
-        (await AdoptAsync(Jos, Notebook, other, one)).NoRoom.ShouldBe([one]);
-        await UseDbAsync(db => db.Attachments.Where(a => a.PageId == Notebook).ExecuteDeleteAsync());
-        (await AdoptAsync(Jos, Notebook, one, other)).NoRoom.ShouldBe([other]);
+        (await AdoptAsync(Jos, Grandchild, other, one)).NoRoom.ShouldBe([one]);
+        await UseDbAsync(db => db.Attachments.Where(a => a.PageId == Grandchild).ExecuteDeleteAsync());
+        (await AdoptAsync(Jos, Grandchild, one, other)).NoRoom.ShouldBe([other]);
     }
 
     [Fact]
@@ -257,7 +263,7 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
         await SetQuotaAsync(Robin.Id, 0);
         var secret = await AddedAsync(Robin.User.Http, PathOf(RobinsPageId), Bytes(5000, 1));
 
-        var pasted = await AdoptAsync(Jos, Notebook, secret);
+        var pasted = await AdoptAsync(Jos, Grandchild, secret);
 
         pasted.Ids.ShouldBeEmpty();
         pasted.NoRoom.ShouldBeEmpty();
@@ -322,10 +328,11 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     [InlineData(3)]
     public async Task What_counts_is_what_the_storage_page_shows(int seed)
     {
+        var second = await PageAsync(Notebook, "Chores");
         var random = new Random(seed);
         await AddRobinAsync();
         var sam = await PersonAsync("Sam");
-        var pages = new List<Guid> { Notebook, Child, Sibling, RobinsPageId };
+        var pages = new List<Guid> { Grandchild, second, Sibling, RobinsPageId };
         foreach (var owner in new[] { Jos, Robin.User, sam.User })
         {
             var workspace = await WorkspaceAsync(owner, "More");
@@ -368,7 +375,8 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
     [Fact]
     public async Task What_an_import_is_going_to_add_counts_until_it_ends()
     {
-        await AddedAsync(Jos.Http, PathOf(Notebook), Bytes(100, 1));
+        var second = await PageAsync(Notebook, "Chores");
+        await AddedAsync(Jos.Http, PathOf(Grandchild), Bytes(100, 1));
         var quota = Factory.Services.GetRequiredService<FileQuota>();
         var (import, other) = (Guid.NewGuid(), Guid.NewGuid());
         var coming = Bytes(500, 2);
@@ -378,14 +386,14 @@ public class FileQuotaTests(PostgresFixture postgres) : AdminTestBase(postgres)
         (await ReserveAsync(import, files)).ShouldBe(0);
 
         // 800 of 1,000 now. What is reserved is welcome from someone else too, and is not counted twice when it is there.
-        await RefusedAsync(Jos.Http, PathOf(Child), Bytes(201, 3));
-        await AddedAsync(Jos.Http, PathOf(Child), coming);
-        await RefusedAsync(Jos.Http, PathOf(Child), Bytes(201, 3));
+        await RefusedAsync(Jos.Http, PathOf(second), Bytes(201, 3));
+        await AddedAsync(Jos.Http, PathOf(second), coming);
+        await RefusedAsync(Jos.Http, PathOf(second), Bytes(201, 3));
         (await ReserveAsync(other, new Dictionary<string, long> { [new string('b', 64)] = 200, [new string('c', 64)] = 250 })).ShouldBe(50);
-        await AddedAsync(Jos.Http, PathOf(Child), Bytes(200, 4));
+        await AddedAsync(Jos.Http, PathOf(second), Bytes(200, 4));
 
         quota.Release(import);
-        await AddedAsync(Jos.Http, PathOf(Child), Bytes(200, 5));
-        await RefusedAsync(Jos.Http, PathOf(Child), Bytes(1, 6));
+        await AddedAsync(Jos.Http, PathOf(second), Bytes(200, 5));
+        await RefusedAsync(Jos.Http, PathOf(second), Bytes(1, 6));
     }
 }

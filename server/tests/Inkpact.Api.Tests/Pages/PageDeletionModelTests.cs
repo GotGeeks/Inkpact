@@ -39,6 +39,8 @@ public class PageDeletionModelTests(PostgresFixture postgres, ITestOutputHelper 
     {
         public Guid Id { get; } = id;
 
+        public bool IsFolder { get; init; }
+
         public Guid? Parent { get; set; }
 
         public DateTimeOffset? Trashed { get; set; }
@@ -118,7 +120,7 @@ public class PageDeletionModelTests(PostgresFixture postgres, ITestOutputHelper 
         var (userId, workspaceId) = await AddWorkspaceAsync($"{Guid.NewGuid():N}@example.com");
         // Another one, with a page of a day old in its trash at every look: a job or an empty trash that reached it would show.
         var (_, otherId) = await AddWorkspaceAsync($"{Guid.NewGuid():N}@example.com");
-        var otherLive = await CreateAsync("live", workspaceId: otherId);
+        var otherLive = await CreateAsync("live", workspaceId: otherId, folder: true);
         var otherTrashed = await CreateAsync("trashed", otherLive, workspaceId: otherId);
         var model = new Model();
         var expectedAudit = 0;
@@ -128,6 +130,7 @@ public class PageDeletionModelTests(PostgresFixture postgres, ITestOutputHelper 
         {
             var pages = model.Nodes.Keys.Order().ToList();
             var live = pages.Where(p => !model.InTrash(p)).ToList();
+            var folders = live.Where(p => model.Nodes[p].IsFolder).ToList();
             var inTrash = pages.Where(model.InTrash).ToList();
             var now = Clock.GetUtcNow();
             Guid Pick(List<Guid> from, int number) => from[number % from.Count];
@@ -137,17 +140,18 @@ public class PageDeletionModelTests(PostgresFixture postgres, ITestOutputHelper 
             {
                 case < 7:
                     {
-                        // Half of them below the newest live page, so that the tree gets deep.
-                        Guid? parent = live.Count == 0 || numbers[1] % 5 == 0 ? null : numbers[1] % 2 == 0 ? live[^1] : Pick(live, numbers[2]);
-                        var id = await CreateAsync("page", parent, workspaceId: workspaceId);
-                        model.Nodes[id] = new Node(id) { Parent = parent };
+                        // Half of them in the newest live folder, so that the tree gets deep. Only a folder holds something.
+                        Guid? parent = folders.Count == 0 || numbers[1] % 5 == 0 ? null : numbers[1] % 2 == 0 ? folders[^1] : Pick(folders, numbers[2]);
+                        var isFolder = numbers[2] % 3 > 0;
+                        var id = await CreateAsync("page", parent, workspaceId: workspaceId, folder: isFolder);
+                        model.Nodes[id] = new Node(id) { IsFolder = isFolder, Parent = parent };
                         step = "create";
                         break;
                     }
 
-                case < 9 when live.Count > 0:
+                case < 9 when folders.Count > 0:
                     {
-                        var (page, target) = (Pick(live, numbers[1]), Pick(live, numbers[2]));
+                        var (page, target) = (Pick(live, numbers[1]), Pick(folders, numbers[2]));
                         if (!model.Subtree(page).Contains(target))
                         {
                             await Succeeded(WithTree(tree => tree.MoveAsync(page, new Position(target, null, null), null)));

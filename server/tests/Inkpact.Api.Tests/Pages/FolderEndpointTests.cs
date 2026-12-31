@@ -53,7 +53,7 @@ public sealed class FolderEndpointTests(PostgresFixture postgres) : LinkTestBase
         (await InTreeAsync(folder.Id)).Kind.ShouldBe("folder");
         (await ReadAsync<PageDetail>(await Jos.Http.GetAsync($"/api/pages/{folder.Id}"))).Page.Kind.ShouldBe("folder");
 
-        var text = await (await Jos.Http.GetAsync($"/api/pages/{Notebook}")).Content.ReadAsStringAsync();
+        var text = await (await Jos.Http.GetAsync($"/api/pages/{Sibling}")).Content.ReadAsStringAsync();
         text.ShouldNotContain("\"kind\"");
         (await CreateRawAsync(new { title = "Named", kind = "page" })).StatusCode.ShouldBe(HttpStatusCode.Created);
     }
@@ -68,9 +68,10 @@ public sealed class FolderEndpointTests(PostgresFixture postgres) : LinkTestBase
     [Fact]
     public async Task A_folder_is_not_made_as_a_to_do_or_with_text_in_it()
     {
+        var before = await UseDbAsync(db => db.Pages.CountAsync());
         await ShouldRefuseAsync(await CreateRawAsync(new { title = "x", kind = "folder", isTodo = true }));
         await ShouldRefuseAsync(await CreateRawAsync(new { title = "x", kind = "folder", id = Guid.CreateVersion7(), content = "AAA=" }));
-        (await UseDbAsync(db => db.Pages.CountAsync(p => p.Kind == PageKind.Folder))).ShouldBe(0);
+        (await UseDbAsync(db => db.Pages.CountAsync())).ShouldBe(before);
     }
 
     [Fact]
@@ -124,6 +125,30 @@ public sealed class FolderEndpointTests(PostgresFixture postgres) : LinkTestBase
         (await UseDbAsync(db => db.PageVersions.CountAsync(v => v.PageId == folder.Id))).ShouldBe(0);
     }
 
+    // ---- only a folder holds things --------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_page_takes_nothing_in_it()
+    {
+        var folder = await FolderAsync();
+        var page = await PageAsync(folder.Id, "Tomato soup");
+        var other = await PageAsync(folder.Id, "Leek soup");
+
+        foreach (var kind in new[] { "page", "folder" })
+        {
+            await ShouldRefuseAsync(await CreateRawAsync(new { title = "x", kind, parentId = page }), HttpStatusCode.Conflict, PageKinds.ParentNotFolder);
+        }
+
+        foreach (var moved in new[] { other, folder.Id })
+        {
+            await ShouldRefuseAsync(
+                await Jos.Http.PostJsonAsync($"/api/pages/{moved}/move", new { parentId = page }), HttpStatusCode.Conflict, PageKinds.ParentNotFolder);
+        }
+
+        (await InTreeAsync(other)).ParentId.ShouldBe(folder.Id);
+        (await InTreeAsync(folder.Id)).ParentId.ShouldBeNull();
+    }
+
     // ---- what it refuses -------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -166,7 +191,7 @@ public sealed class FolderEndpointTests(PostgresFixture postgres) : LinkTestBase
         (answer.Type, answer.PageId, answer.Code).ShouldBe((MessageType.Error, folder, SyncErrors.PageIsFolder));
 
         // The socket goes on with the other pages. An update without a subscription ends it, as for any page.
-        await socket.JoinAsync(Notebook);
+        await socket.JoinAsync(Sibling);
         await socket.SendUpdateAsync(folder, [1, 2, 3]);
         (await socket.ExpectCloseAsync()).CloseReason.ShouldBe(SyncClose.ProtocolErrorReason);
         (await UseDbAsync(db => db.PageUpdates.CountAsync(u => u.PageId == folder))).ShouldBe(0);

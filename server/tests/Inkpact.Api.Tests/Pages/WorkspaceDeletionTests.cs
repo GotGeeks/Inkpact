@@ -199,13 +199,13 @@ public class WorkspaceDeletionTests(PostgresFixture postgres) : LinkTestBase(pos
         await UseDbAsync(db => db.LinkSessions.ExecuteUpdateAsync(set => set.SetProperty(s => s.LastSeenAt, longAgo)));
         await using var guest = new SyncTestClient(await OpenSocketAsync(link.Id, browser.CookieHeader));
         await member.JoinAsync(Sibling);
-        await other.JoinAsync(Child);
-        await guest.JoinAsync(Child);
+        await other.JoinAsync(Grandchild);
+        await guest.JoinAsync(Grandchild);
         await WaitUntilAsync(() => UseDbAsync(db => db.LinkSessions.AllAsync(s => s.LastSeenAt > longAgo.AddMinutes(30))));
 
         (await DeleteAsync(Jos)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        foreach (var (socket, page) in new[] { (member, Sibling), (other, Child), (guest, Child) })
+        foreach (var (socket, page) in new[] { (member, Sibling), (other, Grandchild), (guest, Grandchild) })
         {
             var told = await socket.ReceiveAsync(MessageType.Error);
             (told.PageId, told.Code).ShouldBe((page, SyncErrors.PageNotFound), told.ToString());

@@ -74,16 +74,16 @@ test.describe('the page tree', () => {
     await expect(row).toHaveAttribute('aria-selected', /true|false/)
   })
 
-  test('a subpage is added from the menu, shows below its parent, and the open branch is remembered', async ({
+  test('a page is added to a folder from its menu, shows below it, and the open branch is remembered', async ({
     page,
   }, testInfo) => {
     const id = suffix(testInfo)
     const parent = `Parent-${id}`
     const child = `Child-${id}`
     await page.goto('/')
-    const parentRow = await createPageNamed(page, parent)
+    const parentRow = await createPageNamed(page, parent, 'folder')
 
-    await chooseAction(page, parentRow, 'Add subpage')
+    await chooseAction(page, parentRow, 'New page')
     const field = page.getByRole('textbox', { name: 'Page title' })
     await field.fill(child)
     await field.press('Enter')
@@ -139,15 +139,19 @@ test.describe('the page tree', () => {
     await expect(page.getByRole('textbox', { name: 'Page title' })).toHaveCount(0)
   })
 
-  test('a page is moved under another with Move to…', async ({ page }, testInfo) => {
+  test('a page is moved into a folder with Move to…, which offers no pages', async ({
+    page,
+  }, testInfo) => {
     const id = suffix(testInfo)
     await page.goto('/')
     const mover = await createPageNamed(page, `Mover-${id}`)
-    await createPageNamed(page, `Target-${id}`)
+    await createPageNamed(page, `Target-${id}`, 'folder')
+    await createPageNamed(page, `Plain-${id}`)
 
     await chooseAction(page, mover, 'Move to…')
     const dialog = page.getByRole('dialog', { name: `Move “Mover-${id}” to` })
     await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('button', { name: `Plain-${id}`, exact: true })).toHaveCount(0)
     await dialog.getByRole('button', { name: `Target-${id}`, exact: true }).click()
 
     await expect(dialog).toBeHidden()
@@ -161,13 +165,13 @@ test.describe('the page tree', () => {
     await expect(rowFor(page, `Mover-${id}`)).toHaveAttribute('aria-level', '1')
   })
 
-  test('the Move to dialog does not offer the page itself or what is below it', async ({
+  test('the Move to dialog does not offer the folder itself or the folders in it', async ({
     page,
   }, testInfo) => {
     const id = suffix(testInfo)
     await page.goto('/')
-    const parent = await createPageNamed(page, `Top-${id}`)
-    await chooseAction(page, parent, 'Add subpage')
+    const parent = await createPageNamed(page, `Top-${id}`, 'folder')
+    await chooseAction(page, parent, 'New folder')
     await page.getByRole('textbox', { name: 'Page title' }).fill(`Below-${id}`)
     await page.keyboard.press('Enter')
     await expect(rowFor(page, `Below-${id}`)).toBeVisible()
@@ -191,10 +195,14 @@ test.describe('with the keyboard', () => {
   }, testInfo) => {
     const id = suffix(testInfo)
     await page.goto('/')
-    // The pages sit under one of their own, so that what other tests do at the top level cannot come between them.
-    const keys = await createPageNamed(page, `Keys-${id}`)
-    for (const title of ['First', 'Second', 'Third']) {
-      await chooseAction(page, rowFor(page, `Keys-${id}`), 'Add subpage')
+    // The pages sit in a folder of their own, so that what other tests do at the top level cannot come between them.
+    const keys = await createPageNamed(page, `Keys-${id}`, 'folder')
+    for (const [title, what] of [
+      ['First', 'New page'],
+      ['Second', 'New folder'],
+      ['Third', 'New page'],
+    ] as const) {
+      await chooseAction(page, rowFor(page, `Keys-${id}`), what)
       const field = page.getByRole('textbox', { name: 'Page title' })
       await field.fill(`${title}-${id}`)
       await field.press('Enter')
@@ -224,7 +232,7 @@ test.describe('with the keyboard', () => {
     await page.keyboard.press('Alt+ArrowUp')
     await expect.poll(firstIsAboveSecond).toBe(true)
 
-    // Alt+Right nests a page under the one above it; Alt+Left brings it back out.
+    // Alt+Right puts a page in the folder above it; Alt+Left brings it back out.
     await third.focus()
     await page.keyboard.press('Alt+ArrowRight')
     await expect(rowFor(page, `Third-${id}`)).toHaveAttribute('aria-level', '3')
@@ -232,7 +240,7 @@ test.describe('with the keyboard', () => {
     await expect(rowFor(page, `Third-${id}`)).toHaveAttribute('aria-level', '2')
 
     // Left and Right close and open a branch.
-    await chooseAction(page, second, 'Add subpage')
+    await chooseAction(page, second, 'New page')
     const name = page.getByRole('textbox', { name: 'Page title' })
     await name.fill(`Leaf-${id}`)
     await name.press('Enter')
@@ -306,16 +314,17 @@ test.describe('with a mouse', () => {
   // then under the pointer.
   test.use({ storageState: SOLO_STATE_FILE })
 
-  test('a page is dragged onto another to go under it, and above one to go before it', async ({
+  test('a page is dragged onto a folder to go into it, and above a page to go before it', async ({
     page,
   }, testInfo) => {
     const id = suffix(testInfo)
-    await openOwnWorkspace(page, `Mouse-${id}`, `Anchor-${id}`)
+    await openOwnWorkspace(page, `Mouse-${id}`, `Start-${id}`)
+    await createPageNamed(page, `Anchor-${id}`, 'folder')
     await createPageNamed(page, `Dragged-${id}`)
     await createPageNamed(page, `Other-${id}`)
     const dragged = () => rowFor(page, `Dragged-${id}`)
 
-    // The middle of a row: under it.
+    // The middle of a folder: into it.
     await dragged().dragTo(rowFor(page, `Anchor-${id}`))
     await expect(dragged()).toHaveAttribute('aria-level', '2')
     await expect(rowFor(page, `Anchor-${id}`)).toHaveAttribute('aria-expanded', 'true')
@@ -328,11 +337,11 @@ test.describe('with a mouse', () => {
     expect(other! - moved!).toBe(1)
   })
 
-  test('a page cannot be dropped on something below it', async ({ page }, testInfo) => {
+  test('a folder cannot be dropped on something in it', async ({ page }, testInfo) => {
     const id = suffix(testInfo)
-    await openOwnWorkspace(page, `Below-${id}`, `Branch-${id}`)
-    const parent = rowFor(page, `Branch-${id}`)
-    await chooseAction(page, parent, 'Add subpage')
+    await openOwnWorkspace(page, `Below-${id}`, `Start-${id}`)
+    const parent = await createPageNamed(page, `Branch-${id}`, 'folder')
+    await chooseAction(page, parent, 'New folder')
     await page.getByRole('textbox', { name: 'Page title' }).fill(`Leaf-${id}`)
     await page.keyboard.press('Enter')
     await expect(rowFor(page, `Leaf-${id}`)).toBeVisible()
@@ -389,11 +398,12 @@ test.describe('with a finger', () => {
 
   const boxOf = async (locator: Locator) => (await locator.boundingBox())!
 
-  test('once unlocked, a page is dragged by its handle onto another, and back out above one', async ({
+  test('once unlocked, a page is dragged by its handle into a folder, and back out above a page', async ({
     page,
   }, testInfo) => {
     const id = suffix(testInfo)
-    await openOwnWorkspace(page, `Finger-${id}`, `Anchor-${id}`)
+    await openOwnWorkspace(page, `Finger-${id}`, `Start-${id}`)
+    await createPageNamed(page, `Anchor-${id}`, 'folder')
     await createPageNamed(page, `Dragged-${id}`)
     await createPageNamed(page, `Other-${id}`)
     const dragged = () => rowFor(page, `Dragged-${id}`)
@@ -494,13 +504,13 @@ test.describe('the trash', () => {
     await expect(rowFor(page, `Undone-${id}`)).toBeVisible()
   })
 
-  test('trashing a parent takes its children along, and restoring it brings them back', async ({
+  test('trashing a folder takes what is in it along, and restoring it brings it back', async ({
     page,
   }, testInfo) => {
     const id = suffix(testInfo)
     await page.goto('/')
-    const parent = await createPageNamed(page, `Folder-${id}`)
-    await chooseAction(page, parent, 'Add subpage')
+    const parent = await createPageNamed(page, `Folder-${id}`, 'folder')
+    await chooseAction(page, parent, 'New page')
     await page.getByRole('textbox', { name: 'Page title' }).fill(`Inside-${id}`)
     await page.keyboard.press('Enter')
     await expect(rowFor(page, `Inside-${id}`)).toBeVisible()
@@ -524,13 +534,13 @@ test.describe('the trash', () => {
     await expect(rowFor(page, `Inside-${id}`)).toBeVisible()
   })
 
-  test('a child trashed on its own stays in the trash when its parent comes back', async ({
+  test('a page trashed on its own stays in the trash when its folder comes back', async ({
     page,
   }, testInfo) => {
     const id = suffix(testInfo)
     await page.goto('/')
-    const parent = await createPageNamed(page, `Home-${id}`)
-    await chooseAction(page, parent, 'Add subpage')
+    const parent = await createPageNamed(page, `Home-${id}`, 'folder')
+    await chooseAction(page, parent, 'New page')
     await page.getByRole('textbox', { name: 'Page title' }).fill(`Kid-${id}`)
     await page.keyboard.press('Enter')
     await trashFromMenu(page, rowFor(page, `Kid-${id}`))

@@ -28,7 +28,7 @@ At the end you see how many notebooks, notes and files came over. **What to look
 
 | In Joplin | In Inkpact |
 | --- | --- |
-| Notebook | A page, with its notes in it |
+| Notebook | A [folder](pages.md), with its notes and notebooks in it |
 | Note | A page |
 | To-do, with its due date and whether it is done | A [to-do](todos.md). You get a reminder at a due date that is still to come |
 | Tag | A tag |

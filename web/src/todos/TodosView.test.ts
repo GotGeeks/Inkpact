@@ -151,7 +151,7 @@ describe('TodosView', () => {
     await vi.waitFor(() =>
       expect(wrapper!.find('[data-testid="todos-overdue"]').exists()).toBe(true),
     )
-    expect(wrapper!.get('[data-testid="todos-notebook"]').text()).toContain('All notebooks')
+    expect(wrapper!.get('[data-testid="todos-notebook"]').text()).toContain('All folders')
   })
 
   it('chooses a notebook from the menu, and keeps it in the address', async () => {
@@ -165,7 +165,7 @@ describe('TodosView', () => {
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     await flushPromises()
     const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
-    expect(items.map((item) => item.textContent?.trim())).toEqual(['All notebooks', 'Work', 'Home'])
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['All folders', 'Work', 'Home'])
     items[1]!.click()
 
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/todos?notebook=Work'))

@@ -14,7 +14,7 @@ const { t } = useI18n()
 const tree = useTreeStore()
 
 const page = computed(() => (props.pageId ? tree.byId.get(props.pageId) : undefined))
-// Only where the person may put pages: the top level needs the workspace role, a page an editor role on it (run 2.2).
+// Only where the person may put pages: the top level needs the workspace role, a folder an editor role on it (run 2.2).
 const targets = computed(() =>
   props.pageId
     ? moveTargets(tree.pages, props.pageId).filter((row) => tree.canEditPage(row.page.id))

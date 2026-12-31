@@ -20,7 +20,7 @@ namespace Inkpact.Api.Tests.Permissions;
 /// in the database directly; their endpoints have tests of their own.
 /// <code>
 /// Home base
-///   Kitchen        shared with the guest        (tag Home)
+///   Kitchen        a folder, shared with the guest
 ///     Pantry                                    (tag Home)
 ///   Plans                                       (tag Secret)
 /// Private          (top level)                  (tag Secret)
@@ -44,12 +44,11 @@ public class VisiblePagesEndpointTests(PostgresFixture postgres) : IClassFixture
         _admin = await _factory.SignedInClientAsync();
         _workspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
         _adminId = await UseDbAsync(db => db.Users.Select(u => u.Id).SingleAsync());
-        _homeBase = await PageAsync(null, "Home base");
-        _kitchen = await PageAsync(_homeBase, "Kitchen");
+        _homeBase = await PageAsync(null, "Home base", folder: true);
+        _kitchen = await PageAsync(_homeBase, "Kitchen", folder: true);
         _pantry = await PageAsync(_kitchen, "Pantry");
         _plans = await PageAsync(_homeBase, "Plans");
         _private = await PageAsync(null, "Private notes");
-        await TagAsync(_kitchen, "Home");
         await TagAsync(_pantry, "Home");
         await TagAsync(_plans, "Secret");
         await TagAsync(_private, "Secret");
@@ -63,9 +62,9 @@ public class VisiblePagesEndpointTests(PostgresFixture postgres) : IClassFixture
         return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
     }
 
-    private async Task<Guid> PageAsync(Guid? parentId, string title, Guid? workspaceId = null, HttpClient? client = null)
+    private async Task<Guid> PageAsync(Guid? parentId, string title, Guid? workspaceId = null, HttpClient? client = null, bool folder = false)
     {
-        var response = await (client ?? _admin).PostJsonAsync($"/api/workspaces/{workspaceId ?? _workspaceId}/pages", new { title, parentId });
+        var response = await (client ?? _admin).PostJsonAsync($"/api/workspaces/{workspaceId ?? _workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
     }
@@ -215,7 +214,8 @@ public class VisiblePagesEndpointTests(PostgresFixture postgres) : IClassFixture
     public async Task A_share_on_a_page_that_moves_out_of_reach_follows_the_page()
     {
         var (guest, _) = await GuestAsync();
-        (await _admin.PostJsonAsync($"/api/pages/{_pantry}/move", new { parentId = _plans })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var elsewhere = await PageAsync(_homeBase, "Elsewhere", folder: true);
+        (await _admin.PostJsonAsync($"/api/pages/{_pantry}/move", new { parentId = elsewhere })).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var tree = await GetAsync<TreeDto>(guest, Ws("/pages"));
 
@@ -280,32 +280,35 @@ public class VisiblePagesEndpointTests(PostgresFixture postgres) : IClassFixture
         var tags = await GetAsync<WorkspaceTagDto[]>(guest, Ws("/tags"));
         var ownerTags = await GetAsync<WorkspaceTagDto[]>(_admin, Ws("/tags"));
 
-        tags.Select(t => (t.Name, t.PageCount)).ShouldBe([("Home", 2)]);
-        ownerTags.Select(t => (t.Name, t.PageCount)).ShouldBe([("Home", 2), ("Secret", 2)]);
+        tags.Select(t => (t.Name, t.PageCount)).ShouldBe([("Home", 1)]);
+        ownerTags.Select(t => (t.Name, t.PageCount)).ShouldBe([("Home", 1), ("Secret", 2)]);
     }
 
     [Fact]
     public async Task A_count_leaves_out_pages_the_guest_may_not_see()
     {
         var (guest, id) = await GuestAsync();
-        await TagAsync(_homeBase, "Home"); // above the share: not theirs
+        await TagAsync(_plans, "Home"); // beside the share: not theirs
 
-        (await GetAsync<WorkspaceTagDto[]>(guest, Ws("/tags"))).Single().PageCount.ShouldBe(2);
-        (await GetAsync<WorkspaceTagDto[]>(_admin, Ws("/tags"))).Single(t => t.Name == "Home").PageCount.ShouldBe(3);
+        (await GetAsync<WorkspaceTagDto[]>(guest, Ws("/tags"))).Single().PageCount.ShouldBe(1);
+        (await GetAsync<WorkspaceTagDto[]>(_admin, Ws("/tags"))).Single(t => t.Name == "Home").PageCount.ShouldBe(2);
         id.ShouldNotBe(Guid.Empty);
     }
 
     [Fact]
     public async Task The_pages_of_a_tag_are_those_the_guest_sees_and_a_tag_none_of_them_has_is_not_found()
     {
-        var (guest, _) = await GuestAsync();
+        var (guest, id) = await GuestAsync();
+        var shared = await PageAsync(_homeBase, "Menu"); // shared by itself: the guest does not see what it is in
+        await ShareAsync(shared, id, WorkspaceRole.Viewer);
+        await TagAsync(shared, "Home");
         var tags = await GetAsync<WorkspaceTagDto[]>(_admin, Ws("/tags"));
         var home = tags.Single(t => t.Name == "Home").Id;
         var secret = tags.Single(t => t.Name == "Secret").Id;
 
         var pages = await GetAsync<TagPagesDto>(guest, Ws($"/tags/{home}/pages"));
 
-        pages.Items.Select(i => (i.Title, i.ParentTitle)).ShouldBe([("Kitchen", null), ("Pantry", "Kitchen")]);
+        pages.Items.Select(i => (i.Title, i.ParentTitle)).ShouldBe([("Menu", null), ("Pantry", "Kitchen")]);
         (await guest.GetAsync(Ws($"/tags/{secret}/pages"))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await GetAsync<TagPagesDto>(_admin, Ws($"/tags/{secret}/pages"))).Items.Count.ShouldBe(2);
     }

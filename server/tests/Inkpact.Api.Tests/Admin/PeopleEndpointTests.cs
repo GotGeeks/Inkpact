@@ -167,7 +167,7 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
         var other = await PersonAsync("Other", WorkspaceRole.Editor);
         var phone = await person.User.LogInAgainAsync(person.Email);
         await using var socket = await person.User.ConnectAsync();
-        await socket.JoinAsync(Notebook);
+        await socket.JoinAsync(Grandchild);
 
         await DoneAsync(Jos.Http.PostJsonAsync(Path(person.Id, "sign-out")));
 
@@ -197,7 +197,7 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
         var person = await PersonAsync("Person", WorkspaceRole.Editor);
         var phone = await person.User.LogInAgainAsync(person.Email);
         await using var socket = await person.User.ConnectAsync();
-        await socket.JoinAsync(Notebook);
+        await socket.JoinAsync(Grandchild);
 
         await DoneAsync(BlockAsync(person.Id));
 
@@ -214,7 +214,7 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
         await ShouldBeSignedOutAsync(person.User); // the old sessions stay gone
         var back = await person.User.LogInAgainAsync(person.Email);
         await using var again = await back.ConnectAsync();
-        await again.JoinAsync(Notebook); // and what they had is theirs again
+        await again.JoinAsync(Grandchild); // and what they had is theirs again
         (await AccountAsync(person.Id)).BlockedAt.ShouldBeNull();
         (await AuditAsync("account_")).Select(a => (a.Type, a.UserId))
             .ShouldBe([(AuditEventTypes.AccountBlocked, person.Id), (AuditEventTypes.AccountUnblocked, person.Id)]);
@@ -341,7 +341,7 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
     {
         var person = await PersonAsync("Person", WorkspaceRole.Editor);
         await using var socket = await person.User.ConnectAsync();
-        await socket.JoinAsync(Notebook);
+        await socket.JoinAsync(Grandchild);
         // As that request left it: committed, and nobody told.
         await UseDbAsync(db => db.Users.Where(u => u.Id == person.Id).ExecuteUpdateAsync(set => set.SetProperty(u => u.BlockedAt, Time.GetUtcNow())));
 
@@ -410,7 +410,7 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
         var person = await PersonAsync("Person", WorkspaceRole.Editor);
         var guest = await BrowserAsync(await MakeLinkAsync(Notebook, "editor", by: person.User));
         await using var socket = new SyncTestClient(await OpenSocketAsync(guest.LinkId, guest.CookieHeader));
-        await socket.JoinAsync(Notebook);
+        await socket.JoinAsync(Grandchild);
 
         await DoneAsync(BlockAsync(person.Id));
 
@@ -469,7 +469,7 @@ public class PeopleEndpointTests(PostgresFixture postgres) : LinkTestBase(postgr
         var friend = await PersonAsync("Friend");
         (await owner.User.Http.PostJsonAsync($"/api/pages/{Notebook}/shares", new { email = friend.Email, role = "editor" })).IsSuccessStatusCode.ShouldBeTrue();
         await using var socket = await friend.User.ConnectAsync();
-        await socket.JoinAsync(Child);
+        await socket.JoinAsync(Grandchild);
 
         await DoneAsync(BlockAsync(owner.Id));
 

@@ -79,7 +79,7 @@ test('a Joplin export is imported and reported, and its notes open with their pi
   await expect(editorBody(page)).not.toContainText('circle')
 })
 
-test('an imported notebook lists its sub-notebook and its notes, and each opens', async ({
+test('an imported notebook is a folder with its sub-notebook and its notes, and a note opens', async ({
   page,
 }, testInfo) => {
   const jex = generateJex(unique(testInfo.project.name))
@@ -87,21 +87,22 @@ test('an imported notebook lists its sub-notebook and its notes, and each opens'
   await importJex(page, jex)
 
   await openSidebar(page)
-  await rowFor(page, jex.titles.notebook).click()
-  await closeDrawer(page)
+  const notebook = rowFor(page, jex.titles.notebook)
+  await notebook.click()
+  await expect(notebook).toHaveAttribute('aria-expanded', 'true')
+  await expect(notebook).toHaveAttribute('aria-selected', 'true')
 
-  // Sub-notebooks first, then notes, as in the sidebar; the sub-notebook says how many pages it holds (the encrypted
-  // note was skipped, so two).
-  const list = page.getByTestId('child-pages')
-  await expect(list.getByRole('heading')).toHaveText('Pages in here')
-  await expect(list.getByRole('listitem')).toHaveText([
-    `${jex.titles.subNotebook}2 pages`,
-    jex.titles.pictures,
-  ])
+  // Sub-notebooks first, then notes. A folder has no page: the import stays on the screen.
+  const inside = page.locator('[role="treeitem"][aria-level="2"]')
+  await expect(
+    inside
+      .filter({ hasText: jex.titles.subNotebook })
+      .or(inside.filter({ hasText: jex.titles.pictures })),
+  ).toContainText([jex.titles.subNotebook, jex.titles.pictures])
+  await expect(page).toHaveURL(/\/import/)
 
-  await list.getByRole('link', { name: jex.titles.pictures }).click()
+  await rowFor(page, jex.titles.pictures).click()
   await expect(editorBody(page)).toContainText('Rent and bold words.')
-  await expect(page.getByTestId('child-pages')).toHaveCount(0)
 })
 
 test('the pictures page has its image and its file', async ({ page }, testInfo) => {

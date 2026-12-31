@@ -224,17 +224,18 @@ public class PageDeletionEndpointTests(PostgresFixture postgres) : LinkTestBase(
     [Fact]
     public async Task Whoever_has_a_deleted_page_open_is_told_and_the_other_pages_go_on()
     {
+        var chores = await PageAsync(Notebook, "Chores");
         await using var socket = await Jos.ConnectAsync();
-        foreach (var pageId in new[] { Notebook, Grandchild, Sibling })
+        foreach (var pageId in new[] { chores, Grandchild, Sibling })
         {
             await socket.JoinAsync(pageId);
         }
 
         await TrashAsync(Notebook);
-        (await CountOfAsync(DeleteAsync(Jos, Notebook))).ShouldBe(3);
+        (await CountOfAsync(DeleteAsync(Jos, Notebook))).ShouldBe(4);
 
         var told = new[] { await socket.ReceiveAsync(MessageType.Error), await socket.ReceiveAsync(MessageType.Error) };
-        told.Select(t => t.PageId).Order().ShouldBe(new[] { Notebook, Grandchild }.Order());
+        told.Select(t => t.PageId).Order().ShouldBe(new[] { chores, Grandchild }.Order());
         told.ShouldAllBe(t => t.Code == SyncErrors.PageNotFound);
 
         // The socket is alive, and what is sent for a page that is gone is not stored.

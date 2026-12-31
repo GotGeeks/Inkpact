@@ -162,7 +162,7 @@ describe('SharePageDialog', () => {
   it('says when nobody has the page yet', async () => {
     sharesServer([])
     await open()
-    expect(body().textContent).toContain('Nobody has this page yet.')
+    expect(body().textContent).toContain('Not shared with anyone yet.')
   })
 
   it('shows a share from a page above with where it comes from, and no way to change it here', async () => {
@@ -199,7 +199,7 @@ describe('SharePageDialog', () => {
     expect(server.calls).toContain(
       'POST /api/pages/Notes/shares {"email":"anna@example.com","role":"editor"}',
     )
-    expect(status()).toBe('Anna has this page again.')
+    expect(status()).toBe('Anna has access again.')
     expect(rowOf('Anna').querySelector('[data-testid="share-inactive"]')).toBeNull()
   })
 
@@ -242,7 +242,7 @@ describe('SharePageDialog', () => {
     expect(server.calls).toContain(
       'POST /api/pages/Notes/shares {"email":"anna@example.com","role":"editor"}',
     )
-    expect(status()).toBe('Anna can now edit this page.')
+    expect(status()).toBe('Anna can edit now.')
     expect(rowOf('Anna').textContent).toContain('Can edit')
   })
 
@@ -264,7 +264,7 @@ describe('SharePageDialog', () => {
 
     byTestId(rowOf('Anna'), 'share-remove').click()
     await flushPromises()
-    expect(rowOf('Anna').textContent).toContain('Remove Anna from this page?')
+    expect(rowOf('Anna').textContent).toContain('Remove Anna?')
     expect(server.calls.some((call) => call.startsWith('DELETE'))).toBe(false)
 
     byTestId(rowOf('Anna'), 'share-confirm-remove').click()
@@ -273,7 +273,7 @@ describe('SharePageDialog', () => {
     expect(server.calls.filter((call) => call.startsWith('DELETE'))).toEqual([
       expect.stringMatching(/^DELETE \/api\/pages\/Notes\/shares\/s1/),
     ])
-    expect(status()).toBe('Anna no longer has this page.')
+    expect(status()).toBe('Anna no longer has access.')
     expect(rows().map((row) => row.querySelector('p')!.textContent)).toEqual(['Bram'])
     // The row that had the focus is gone: the list's heading has it.
     expect(document.activeElement?.id).toBe('share-people')
@@ -291,7 +291,7 @@ describe('SharePageDialog', () => {
     cancel.click()
     await flushPromises()
 
-    expect(rowOf('Anna').textContent).not.toContain('Remove Anna from this page?')
+    expect(rowOf('Anna').textContent).not.toContain('Remove Anna?')
     expect(server.calls).toEqual(['GET /api/pages/Notes/shares'])
     expect(document.activeElement?.id).toBe('share-remove-s1')
   })

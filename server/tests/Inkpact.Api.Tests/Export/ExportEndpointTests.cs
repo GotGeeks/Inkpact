@@ -66,9 +66,9 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
     }
 
     /// <summary>A page made through the API, with its content (a document as JSON) stored as its one update.</summary>
-    private async Task<Guid> PageAsync(string title, Guid? parent = null, JsonNode? document = null, byte[]? update = null)
+    private async Task<Guid> PageAsync(string title, Guid? parent = null, JsonNode? document = null, byte[]? update = null, bool folder = false)
     {
-        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId = parent });
+        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId = parent, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var id = (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
         if (document is not null || update is not null)
@@ -155,7 +155,8 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
         var notes = await PageAsync("Notes");
         var photo = await FileAsync(notes, "photo.png", Photo);
         var manual = await FileAsync(notes, "manual.pdf", Manual);
-        var ideas = await PageAsync("Ideas", notes);
+        var plans = await PageAsync("Plans", folder: true);
+        var ideas = await PageAsync("Ideas", plans);
         // The same picture on a second page is a second row with the same content: one file in the zip.
         var photoAgain = await FileAsync(ideas, "photo.png", Photo);
         await UseDbAsync(async db =>
@@ -168,23 +169,23 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
         });
         var emptyTitle = await PageAsync("");
         var sameTitle = await PageAsync("Notes");
-        var gone = await PageAsync("Gone");
+        var gone = await PageAsync("Gone", folder: true);
         var goneChild = await PageAsync("Gone child", gone);
         await TrashAsync(gone);
 
         var zip = await ExportAsync();
 
         zip.Keys.Order(StringComparer.Ordinal).ShouldBe(
-            ["Notes (2).md", "Notes.md", "Notes/Ideas.md", "README.md", "Untitled.md", "_attachments/manual.pdf", "_attachments/photo.png"]);
+            ["Notes (2).md", "Notes.md", "Plans/", "Plans/Ideas.md", "README.md", "Untitled.md", "_attachments/manual.pdf", "_attachments/photo.png"]);
         zip["_attachments/photo.png"].ShouldBe(Photo);
         zip["_attachments/manual.pdf"].ShouldBe(Manual);
 
         var notesFile = Text(zip, "Notes.md");
         notesFile.ShouldStartWith($"---\ntitle: \"Notes\"\nid: \"{notes:D}\"\ncreated: ");
-        notesFile.ShouldContain("[the ideas](Notes/Ideas.md)");
+        notesFile.ShouldContain("[the ideas](Plans/Ideas.md)");
         notesFile.ShouldContain("![A photo](_attachments/photo.png)");
         notesFile.ShouldContain("[manual.pdf](_attachments/manual.pdf)");
-        var ideasFile = Text(zip, "Notes/Ideas.md");
+        var ideasFile = Text(zip, "Plans/Ideas.md");
         ideasFile.ShouldContain("[up](../Notes.md)");
         ideasFile.ShouldContain("![Again](../_attachments/photo.png)");
         Text(zip, "Untitled.md").ShouldContain("title: \"\"");
@@ -240,7 +241,7 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
     [Fact]
     public async Task Titles_that_are_not_valid_file_names_still_make_names_that_are_valid_everywhere_and_links_that_still_resolve()
     {
-        var odd = await PageAsync("Café: «日本語» / what?");
+        var odd = await PageAsync("Café: «日本語» / what?", folder: true);
         var reserved = await PageAsync("CON");
         var spaced = await PageAsync("Plan (draft) [2026] #1", odd);
         await UseDbAsync(async db =>
@@ -253,8 +254,8 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
         var zip = await ExportAsync();
 
         zip.Keys.Order(StringComparer.Ordinal).ShouldBe(
-            ["Café- «日本語» - what-.md", "Café- «日本語» - what-/Plan (draft) [2026] #1.md", "README.md", "_CON.md"]);
-        Text(zip, "_CON.md").ShouldContain("[odd](Café-%20%C2%AB日本語%C2%BB%20-%20what-.md)");
+            ["Café- «日本語» - what-/", "Café- «日本語» - what-/Plan (draft) [2026] #1.md", "README.md", "_CON.md"]);
+        Text(zip, "_CON.md").ShouldContain("[odd](Café-%20%C2%AB日本語%C2%BB%20-%20what-/)");
         EveryLinkResolves(zip);
     }
 
@@ -338,15 +339,8 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
     [Fact]
     public async Task A_folder_is_a_directory_without_a_file_also_when_it_is_empty_and_is_not_counted_as_a_page()
     {
-        async Task<Guid> FolderAsync(string title, Guid? parentId = null)
-        {
-            var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = "folder" });
-            response.StatusCode.ShouldBe(HttpStatusCode.Created);
-            return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
-        }
-
-        var recipes = await FolderAsync("Recipes");
-        await FolderAsync("Empty", recipes);
+        var recipes = await PageAsync("Recipes", folder: true);
+        await PageAsync("Empty", recipes, folder: true);
         await PageAsync("Soup", recipes, Pm.Doc(Pm.P(Pm.T("Tomatoes"))));
 
         var zip = await ExportAsync();

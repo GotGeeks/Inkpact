@@ -14,7 +14,7 @@ import {
 
 /**
  * Sharing, seen by the person it is shared with (run 2.3, PR 2). The administrator (the account the specs share) makes a
- * workspace of its own per test with a notebook and a private page, and shares only the notebook with a fresh account that
+ * workspace of its own per test with a folder with a page in it and a private page, and shares only the folder with a fresh account that
  * is not in that workspace (it joined the workspace setup made, to have an account, and leaves it again). The shares are made through
  * the API: the dialog is the next PR.
  */
@@ -64,23 +64,25 @@ async function api(admin: Page, method: 'POST' | 'DELETE', path: string, data?: 
   return response
 }
 
-/** The administrator's workspace, with the notebook that is shared and a page that is not. */
+/** The administrator's workspace, with the folder that is shared, a page in it, and a page that is not shared. */
 async function household(admin: Page, testInfo: TestInfo) {
   const name = `Household ${stamp(testInfo)}`
-  const notebook = `Shared notebook ${stamp(testInfo)}`
-  const { workspaceId, pageId } = await workspaceWithPage(admin, name, notebook)
   const unshared = `Private notes ${stamp(testInfo)}`
-  const made = await api(admin, 'POST', `/api/workspaces/${workspaceId}/pages`, {
-    title: unshared,
-    parentId: null,
-  })
-  const unsharedId = ((await made.json()) as { page: { id: string } }).page.id
-  return { name, notebook, notebookId: pageId, unshared, unsharedId, workspaceId }
+  const { workspaceId, pageId: unsharedId } = await workspaceWithPage(admin, name, unshared)
+  const make = async (data: object) => {
+    const made = await api(admin, 'POST', `/api/workspaces/${workspaceId}/pages`, data)
+    return ((await made.json()) as { page: { id: string } }).page.id
+  }
+  const folder = `Shared folder ${stamp(testInfo)}`
+  const folderId = await make({ title: folder, parentId: null, kind: 'folder' })
+  const list = `Shopping list ${stamp(testInfo)}`
+  const listId = await make({ title: list, parentId: folderId })
+  return { name, folder, folderId, list, listId, unshared, unsharedId, workspaceId }
 }
 
 const sharedSection = (page: Page) => page.getByTestId('shared-with-me')
 
-test('the owner shares a notebook in the dialog; the other person finds it, reads it, is made editor while it is open, and loses it when the share goes', async ({
+test('the owner shares a folder in the dialog; the other person finds it, reads it, is made editor while it is open, and loses it when the share goes', async ({
   page: admin,
   browser,
 }, testInfo) => {
@@ -90,18 +92,20 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   const guest = await guestThrough(browser, admin, testInfo, 'Anna')
   const anna = guest.page
 
-  // The owner shares the notebook in the dialog, from its row in the sidebar: an address with no account is refused in
+  // The owner shares the folder in the dialog, from its row in the sidebar: an address with no account is refused in
   // words, under the address, and then the person is added (as a viewer, which is the default).
-  await admin.goto(`/p/${home.notebookId}`)
-  await expect(admin.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(
-    home.notebook,
-  )
-  await openSidebar(admin)
-  await rowFor(admin, home.notebook).hover()
-  await admin.getByRole('button', { name: `Actions for ${home.notebook}` }).click()
-  await admin.getByRole('menuitem', { name: 'Share…' }).click()
-  const dialog = admin.getByRole('dialog', { name: `Share “${home.notebook}”` })
-  await expect(dialog).toContainText('Nobody has this page yet.')
+  await admin.goto(`/p/${home.listId}`)
+  await expect(admin.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(home.list)
+  const dialog = admin.getByRole('dialog', { name: `Share “${home.folder}”` })
+  const openShares = async () => {
+    await openSidebar(admin)
+    await rowFor(admin, home.folder).hover()
+    await admin.getByRole('button', { name: `Actions for ${home.folder}` }).click()
+    await admin.getByRole('menuitem', { name: 'Share…' }).click()
+    await expect(dialog).toBeVisible()
+  }
+  await openShares()
+  await expect(dialog).toContainText('Not shared with anyone yet.')
   await dialog.getByLabel('Email').fill(`nobody-${stamp(testInfo)}@example.com`)
   await dialog.getByTestId('share-add').click()
   await expect(dialog).toContainText('No account has this address')
@@ -114,18 +118,21 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   await expect(dialog).toBeHidden()
   await closeDrawer(admin)
 
-  // The section lists it, with who shared it, and opens the page in its workspace.
+  // The section lists it, with who shared it, and shows the folder in its workspace.
   await anna.reload()
   await openSidebar(anna)
-  await expect(sharedSection(anna)).toContainText(home.notebook)
+  await expect(sharedSection(anna)).toContainText(home.folder)
   await expect(sharedSection(anna)).toContainText('Shared by E2E Admin · Viewer')
   await sharedSection(anna)
-    .getByRole('link', { name: new RegExp(home.notebook) })
+    .getByRole('link', { name: new RegExp(home.folder) })
     .click()
+  // A folder shows in the list, for which the menu of a phone opens again by itself.
+  await expect(rowFor(anna, home.folder)).toHaveAttribute('aria-expanded', 'true')
+  await rowFor(anna, home.list).click()
   await closeDrawer(anna)
-  await expect(anna.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(home.notebook)
+  await expect(anna.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(home.list)
 
-  // Read-only: a viewer share. And only the notebook shows of the workspace.
+  // Read-only: a viewer share. And only the folder shows of the workspace.
   const body = anna.getByTestId('editor').locator('.ProseMirror')
   await expect(body).toHaveAttribute('contenteditable', 'false')
   await expect(anna.getByRole('textbox', { name: 'Title', exact: true })).toHaveAttribute(
@@ -134,32 +141,31 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   )
   await openSidebar(anna)
   await expect(anna.getByTestId('workspace-name')).toHaveText(home.name)
-  await expect(rowFor(anna, home.notebook)).toBeVisible()
+  await expect(rowFor(anna, home.folder)).toBeVisible()
   await expect(anna.locator('[role="treeitem"]').filter({ hasText: home.unshared })).toHaveCount(0)
   await expect(anna.getByRole('button', { name: 'New page' })).toHaveCount(0)
   await expect(anna.getByTestId('add-menu-button')).toHaveCount(0)
   await closeDrawer(anna)
 
   // The owner makes them editor while the page is open: they can type at once, without a reload.
-  await admin.getByTestId('page-share').click()
+  await openShares()
   await row.getByTestId('share-role').click()
   await admin.getByRole('menuitemradio', { name: 'Can edit' }).click()
-  await expect(dialog.getByTestId('share-done')).toHaveText('Anna can now edit this page.')
+  await expect(dialog.getByTestId('share-done')).toHaveText('Anna can edit now.')
   await expect(row).toContainText('Can edit')
   await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeHidden()
+  await closeDrawer(admin)
   await expect(body).toHaveAttribute('contenteditable', 'true')
   await body.click()
   await anna.keyboard.type('Milk and eggs')
   await expect(body).toContainText('Milk and eggs')
 
-  // They add a page inside the notebook, and search finds it.
+  // They add a page in the folder, and search finds it.
   await openSidebar(anna)
-  await rowFor(anna, home.notebook).hover()
-  await anna
-    .getByRole('button', { name: /^Actions for/ })
-    .first()
-    .click()
-  await anna.getByRole('menuitem', { name: 'Add subpage' }).click()
+  await rowFor(anna, home.folder).hover()
+  await anna.getByRole('button', { name: `Actions for ${home.folder}` }).click()
+  await anna.getByRole('menuitem', { name: 'New page', exact: true }).click()
   const title = `Recipes ${stamp(testInfo)}`
   const field = anna.getByRole('textbox', { name: 'Page title' })
   await expect(field).toBeFocused()
@@ -171,7 +177,7 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   const hidden = await anna.request.get(`/api/workspaces/${home.workspaceId}/search?q=Private`)
   expect(((await hidden.json()) as { results: unknown[] }).results).toHaveLength(0)
 
-  // A picture of a private page is pasted into the shared notebook: it gets a file of its own there, which shows to the
+  // A picture of a private page is pasted into the page in the shared folder: it gets a file of its own there, which shows to the
   // other person, who may not read the private page, and which stays when the private page goes to the trash.
   const upload = await admin.request.post(
     `/api/pages/${home.unsharedId}/attachments?name=dot.png`,
@@ -199,8 +205,8 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   )
   await expect(copy).toHaveCount(1)
   const copyId = (await copy.getAttribute('data-attachment-id'))!
-  // The other person is on the page they made inside the notebook: back to the notebook.
-  await anna.goto(`/p/${home.notebookId}`)
+  // The other person is on the page they made in the folder: back to the first one.
+  await anna.goto(`/p/${home.listId}`)
   const seen = anna.locator(`.ProseMirror img[data-attachment-id="${copyId}"]`)
   await expect(seen).toHaveCount(1)
   await expect
@@ -220,11 +226,11 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
     .toBeGreaterThan(0)
 
   // The owner takes the share away: the page closes, and the section empties.
-  await admin.getByTestId('page-share').click()
+  await openShares()
   await row.getByTestId('share-remove').click()
   await expect(dialog).toContainText('They lose it and everything in it.')
   await row.getByTestId('share-confirm-remove').click()
-  await expect(dialog.getByTestId('share-done')).toHaveText('Anna no longer has this page.')
+  await expect(dialog.getByTestId('share-done')).toHaveText('Anna no longer has access.')
   await expect(dialog.getByTestId('share-row')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(
@@ -236,13 +242,13 @@ test('the owner shares a notebook in the dialog; the other person finds it, read
   await sendAway(admin, guest)
 })
 
-test('someone gives up a shared page with Leave, after being asked', async ({
+test('someone gives up a shared folder with Leave, after being asked', async ({
   page: admin,
   browser,
 }, testInfo) => {
   const home = await household(admin, testInfo)
   const guest = await guestThrough(browser, admin, testInfo, 'Bo')
-  await api(admin, 'POST', `/api/pages/${home.notebookId}/shares`, {
+  await api(admin, 'POST', `/api/pages/${home.folderId}/shares`, {
     email: guest.email,
     role: 'viewer',
   })
@@ -257,7 +263,7 @@ test('someone gives up a shared page with Leave, after being asked', async ({
   await bo.getByRole('dialog').getByRole('button', { name: 'Leave', exact: true }).click()
 
   await expect(sharedSection(bo)).toHaveCount(0)
-  const left = await admin.request.get(`/api/pages/${home.notebookId}/shares`)
+  const left = await admin.request.get(`/api/pages/${home.folderId}/shares`)
   expect(
     ((await left.json()) as unknown[]).filter((s) => JSON.stringify(s).includes(guest.email)),
   ).toHaveLength(0)
@@ -282,7 +288,7 @@ test('the owner makes a link with a password in the dialog, its address opens it
   await admin.getByTestId('page-share').click()
   const dialog = admin.getByRole('dialog', { name: `Share “${title}”` })
   const links = dialog.getByTestId('share-links')
-  await expect(links).toContainText('This page has no links.')
+  await expect(links).toContainText('There are no links yet.')
 
   // A password that is too short is refused under its field; then an edit link with a good one.
   await links.getByLabel('Edit', { exact: true }).check()

@@ -25,7 +25,8 @@ public class Page
 
     /// <summary>
     /// Set when the page is made and never changed after: what is refused on a folder (text, files, tags, to-do fields) can then
-    /// be asked without a lock.
+    /// be asked without a lock. The one exception is the conversion of a workspace from before folders, which runs before the
+    /// server takes requests.
     /// </summary>
     public PageKind Kind { get; init; } = PageKind.Page;
 

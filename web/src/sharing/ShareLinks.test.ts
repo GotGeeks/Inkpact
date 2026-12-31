@@ -136,7 +136,7 @@ describe('ShareLinks', () => {
     const server = linksServer([])
     await open()
     expect(server.calls).toEqual(['GET /api/pages/Notes/links'])
-    expect(body().textContent).toContain('This page has no links.')
+    expect(body().textContent).toContain('There are no links yet.')
   })
 
   it('lists each link with its role, password, end and maker, and never an address', async () => {
@@ -171,7 +171,7 @@ describe('ShareLinks', () => {
     const [ended, working] = rows()
     expect(byTestId(ended!, 'link-inactive').textContent).toBe('Not active')
     expect(ended!.textContent).toContain('Ended Jan 10, 2026')
-    expect(ended!.textContent).toContain('a page above it is in the trash')
+    expect(ended!.textContent).toContain('a folder that this is in is in the trash')
     expect(working!.querySelector('[data-testid="link-inactive"]')).toBeNull()
   })
 
@@ -345,7 +345,7 @@ describe('ShareLinks', () => {
     byTestId(rows()[0]!, 'link-revoke').click()
     await flushPromises()
     expect(document.activeElement?.id).toBe('link-confirm-a')
-    expect(document.activeElement?.textContent).toContain('loses this page')
+    expect(document.activeElement?.textContent).toContain('loses this and everything in it')
     byTestId(rows()[0]!, 'link-confirm-revoke').click()
     await flushPromises()
     expect(server.calls.some((call) => call.startsWith('DELETE /api/pages/Notes/links/a'))).toBe(
@@ -353,7 +353,7 @@ describe('ShareLinks', () => {
     )
     expect(byTestId(body(), 'link-done').textContent).toBe('The link was revoked.')
     expect(rows()).toHaveLength(0)
-    expect(document.activeElement?.textContent?.trim()).toBe('Links to this page')
+    expect(document.activeElement?.textContent?.trim()).toBe('Links made so far')
   })
 
   it('puts the focus back on Revoke when the question is cancelled', async () => {
@@ -426,7 +426,7 @@ describe('ShareLinks', () => {
   it('speaks Dutch', async () => {
     const server = linksServer([link({ hasPassword: true })])
     await open('nl')
-    expect(body().textContent).toContain('Links naar deze pagina')
+    expect(body().textContent).toContain('Links tot nu toe')
     expect(rows()[0]!.textContent).toContain('Met wachtwoord')
     expect(rows()[0]!.textContent).toContain('Geen einddatum')
     server.failNextWith(jsonResponse(400, { code: 'link_password_too_short', field: 'password' }))

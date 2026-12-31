@@ -25,7 +25,7 @@ Each links to a guide with the details.
 
 **Your notes**
 
-- **[Pages and notebooks](docs/guides/pages.md)**: pages in pages, with icons, favorites, tags, links between them, and a trash.
+- **[Pages and folders](docs/guides/pages.md)**: pages in folders, with icons, favorites, tags, links between them, and a trash.
 - **[An editor that stays out of the way](docs/guides/editor.md)**: a slash menu, Markdown while you type, pictures, tables, checklists and code.
 - **[Search](docs/guides/search.md)**: every word in every page, from half a word, and shortcuts for everything else.
 - **[To-dos and reminders](docs/guides/todos.md)**: a due date on any page, one overview, and a notification or a mail on time.

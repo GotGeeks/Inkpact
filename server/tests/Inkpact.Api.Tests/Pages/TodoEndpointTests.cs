@@ -43,9 +43,9 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
 
     private static async Task<T> ReadAsync<T>(HttpResponseMessage response) => (await response.Content.ReadFromJsonAsync<T>())!;
 
-    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null, bool? isTodo = null)
+    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null, bool? isTodo = null, bool folder = false)
     {
-        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, isTodo });
+        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, isTodo, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await ReadAsync<PageChange>(response)).Page;
     }
@@ -302,7 +302,7 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     [Fact]
     public async Task A_page_in_the_trash_or_below_one_is_refused()
     {
-        var notebook = await CreateAsync("Notebook");
+        var notebook = await CreateAsync("Notebook", folder: true);
         var child = await CreateAsync("Plan", notebook.Id, isTodo: true);
         (await _owner.PostJsonAsync($"/api/pages/{notebook.Id}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
@@ -317,7 +317,7 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     [Fact]
     public async Task A_viewer_is_refused_someone_without_a_role_is_not_told_and_an_editor_through_a_share_may()
     {
-        var notebook = await CreateAsync("Household");
+        var notebook = await CreateAsync("Household", folder: true);
         var todo = await CreateAsync("Groceries", notebook.Id, isTodo: true);
         var outside = await CreateAsync("Private", isTodo: true);
 
@@ -415,7 +415,7 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     [Fact]
     public async Task The_tree_the_trash_and_a_page_carry_the_fields_of_a_to_do_and_none_for_a_page()
     {
-        var notebook = await CreateAsync("Notebook");
+        var notebook = await CreateAsync("Notebook", folder: true);
         var todo = await CreateAsync("Plan", notebook.Id, isTodo: true);
         await ChangedAsync(todo.Id, new { completed = true, dueAt = "2027-03-01T09:30:00Z" });
         var trashed = await CreateAsync("Old", isTodo: true);
@@ -441,7 +441,7 @@ public class TodoEndpointTests(PostgresFixture postgres) : IClassFixture<Postgre
     [Fact]
     public async Task Someone_with_a_share_sees_the_fields_in_their_tree()
     {
-        var notebook = await CreateAsync("Household");
+        var notebook = await CreateAsync("Household", folder: true);
         var todo = await CreateAsync("Groceries", notebook.Id, isTodo: true);
         await ChangedAsync(todo.Id, new { dueAt = "2027-03-01T09:30:00Z" });
         var person = await PersonAsync(share: (notebook.Id, WorkspaceRole.Viewer));

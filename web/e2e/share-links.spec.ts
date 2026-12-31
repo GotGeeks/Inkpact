@@ -20,11 +20,15 @@ async function post(owner: Page, path: string, data: object) {
   return response.json() as Promise<Record<string, unknown>>
 }
 
-/** A notebook with a page below it, in the shared workspace. */
-async function notebook(owner: Page, testInfo: TestInfo) {
+/** A folder with a page in it, in the shared workspace. */
+async function folder(owner: Page, testInfo: TestInfo) {
   const workspaceId = await sharedWorkspaceId(owner.request)
-  const title = `Linked notebook ${stamp(testInfo)}`
-  const made = await post(owner, `/api/workspaces/${workspaceId}/pages`, { title, parentId: null })
+  const title = `Linked folder ${stamp(testInfo)}`
+  const made = await post(owner, `/api/workspaces/${workspaceId}/pages`, {
+    title,
+    parentId: null,
+    kind: 'folder',
+  })
   const pageId = (made.page as { id: string }).id
   const below = await post(owner, `/api/workspaces/${workspaceId}/pages`, {
     title: 'Below it',
@@ -53,7 +57,7 @@ test('someone without an account opens an edit link with its password, and edits
   page: owner,
   browser,
 }, testInfo) => {
-  const home = await notebook(owner, testInfo)
+  const home = await folder(owner, testInfo)
   const edit = await link(owner, home.pageId, 'editor', PASSWORD)
   const guest = await guestBrowser(browser)
 
@@ -67,7 +71,7 @@ test('someone without an account opens an edit link with its password, and edits
   await guest.page.getByLabel('Password').fill(PASSWORD)
   await guest.page.getByRole('button', { name: 'Open' }).click()
 
-  // The page, the pages in the link, nothing else of the app.
+  // The folder, what is in it, and nothing else of the app.
   await expect(guest.page.getByTestId('guest-title')).toHaveText(home.title)
   expect(new URL(guest.page.url()).pathname).toBe(`/s/${edit.id}/${home.pageId}`)
   await expect(
@@ -75,8 +79,15 @@ test('someone without an account opens an edit link with its password, and edits
   ).toHaveText([home.title, 'Below it'])
   await expect(guest.page.getByTestId('sidebar')).toHaveCount(0)
 
+  await expect(guest.page.getByTestId('guest-folder')).toBeVisible()
+  await expect(guest.page.getByTestId('editor')).toHaveCount(0)
+
+  // The page in it opens from the list.
+  await guest.page.getByRole('link', { name: 'Below it' }).click()
+  await expect(guest.page.getByTestId('guest-title')).toHaveText('Below it')
+
   // The guest types; the owner sees it live, and the other way round.
-  await owner.goto(`/p/${home.pageId}`)
+  await owner.goto(`/p/${home.childId}`)
   await expect(editorOf(owner)).toHaveAttribute('contenteditable', 'true')
   await expect(editorOf(guest.page)).toHaveAttribute('contenteditable', 'true')
   await editorOf(guest.page).click()
@@ -91,10 +102,6 @@ test('someone without an account opens an edit link with its password, and edits
   // A reload needs no token: the link's cookie is enough.
   await guest.page.reload()
   await expect(editorOf(guest.page)).toContainText('Typed by the owner')
-
-  // The page below opens from the tree.
-  await guest.page.getByRole('link', { name: 'Below it' }).click()
-  await expect(guest.page.getByTestId('guest-title')).toHaveText('Below it')
 
   // Revoked while it is open: the guest's page closes and says so.
   const revoked = await owner.request.delete(`/api/pages/${home.pageId}/links/${edit.id}`, {
@@ -114,12 +121,13 @@ test('a view link reads and cannot type, and a link that does not exist says so'
   page: owner,
   browser,
 }, testInfo) => {
-  const home = await notebook(owner, testInfo)
+  const home = await folder(owner, testInfo)
   const view = await link(owner, home.pageId, 'viewer')
   const guest = await guestBrowser(browser)
 
   await guest.page.goto(view.address)
   await expect(guest.page.getByTestId('guest-title')).toHaveText(home.title)
+  await guest.page.getByRole('link', { name: 'Below it' }).click()
   await expect(guest.page.getByTestId('guest-role')).toHaveText(
     'You can read this page with the link.',
   )

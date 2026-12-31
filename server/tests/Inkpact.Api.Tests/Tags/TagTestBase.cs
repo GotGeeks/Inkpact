@@ -40,11 +40,11 @@ public abstract class TagTestBase(PostgresFixture postgres) : DatabaseTestBase(p
     }
 
     /// <summary>Creates a page and returns its id, through the tree service, as a client would.</summary>
-    protected async Task<Guid> CreatePageAsync(string title = "Page", Guid? parentId = null)
+    protected async Task<Guid> CreatePageAsync(string title = "Page", Guid? parentId = null, bool folder = false)
     {
         await using var db = CreateContext();
         var tree = new TreeService(db, Clock, NullLogger<TreeService>.Instance);
-        var result = await tree.CreateAsync(WorkspaceId, title, new Position(parentId, null, null));
+        var result = await tree.CreateAsync(WorkspaceId, title, new Position(parentId, null, null), seed: null, kind: folder ? PageKind.Folder : PageKind.Page);
         result.Error.ShouldBeNull();
         return result.Value!.Page.Id;
     }

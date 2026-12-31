@@ -343,7 +343,7 @@ test('a selected folder in the sidebar, what the + offers for it, and the filter
 test('a deep branch of the tree keeps room for its titles, on every screen', async ({
   page,
 }, testInfo) => {
-  // Made through the API, as tree.spec does: five levels under a page of this test's own.
+  // Made through the API, as tree.spec does: four folders in one another, and a page in the last.
   const state = (await (await page.request.get('/api/auth/state')).json()) as { csrfToken: string }
   const workspaceId = await sharedWorkspaceId(page.request)
   let parentId: string | null = null
@@ -351,7 +351,11 @@ test('a deep branch of the tree keeps room for its titles, on every screen', asy
   for (let level = 1; level <= 5; level++) {
     const response = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
       headers: { 'X-CSRF-Token': state.csrfToken },
-      data: { title: unique(testInfo, `Level ${level}`), parentId },
+      data: {
+        title: unique(testInfo, `Level ${level}`),
+        parentId,
+        kind: level < 5 ? 'folder' : 'page',
+      },
     })
     expect(response.status()).toBe(201)
     const created: { id: string } = ((await response.json()) as { page: { id: string } }).page
@@ -757,7 +761,7 @@ test('the share dialog: empty, with an error, with a person, the role menu and t
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
   await page.getByTestId('page-share').click()
   const dialog = page.getByRole('dialog', { name: /^Share/ })
-  await expect(dialog).toContainText('Nobody has this page yet.')
+  await expect(dialog).toContainText('Not shared with anyone yet.')
   await scan(page, testInfo, 'share dialog, empty')
 
   await dialog.getByLabel('Email').fill(`nobody-${Date.now().toString(36)}@example.com`)
@@ -781,7 +785,7 @@ test('the share dialog: empty, with an error, with a person, the role menu and t
   await page.keyboard.press('Escape')
 
   await row.getByTestId('share-remove').press('Enter')
-  await expect(row.getByRole('group')).toContainText('Remove Mira from this page?')
+  await expect(row.getByRole('group')).toContainText('Remove Mira?')
   await scan(page, testInfo, 'share dialog, a removal asked to be confirmed')
 
   // The guest leaves the workspace again, so that its members stay as they were.
@@ -814,7 +818,7 @@ test('the share dialog’s links: none, a refused password, a new link, the list
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
   await page.getByTestId('page-share').click()
   const links = page.getByRole('dialog', { name: /^Share/ }).getByTestId('share-links')
-  await expect(links).toContainText('This page has no links.')
+  await expect(links).toContainText('There are no links yet.')
   await links.scrollIntoViewIfNeeded()
   await scan(page, testInfo, 'share dialog, no links')
 
@@ -1566,10 +1570,11 @@ test('tags: the row with the add field open, the Tags view and a tag’s own pag
   await openImportPage(page)
   await importJex(page, jex)
   await openSidebar(page)
-  // The notebook page itself, not a note: it has no attachment, which axe scans separately (editor-blocks.spec.ts).
-  await rowFor(page, jex.titles.notebook).click()
+  // A page of its own, not a note of the import: it has no attachment, which axe scans separately (editor-blocks.spec.ts).
+  const title = unique(testInfo, 'Tagged')
+  await (await createPageNamed(page, title)).click()
   await closeDrawer(page)
-  await expect(page.getByTestId('page-title')).toHaveValue(jex.titles.notebook)
+  await expect(page.getByTestId('page-title')).toHaveValue(title)
 
   const tagName = unique(testInfo, 'label').replaceAll(' ', '-')
   await page.getByTestId('add-tag-button').click()
@@ -1606,15 +1611,15 @@ test('a share link: its password, the guest view with the pages in it, and the p
 }, testInfo) => {
   // In the workspace setup made: an account may own only so many workspaces, and the specs share one.
   const workspaceId = await sharedWorkspaceId(page.request)
-  const created = async (title: string, parentId: string | null) => {
+  const created = async (title: string, parentId: string | null, kind = 'page') => {
     const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
       headers: await csrf(page),
-      data: { title, parentId },
+      data: { title, parentId, kind },
     })
     expect(made.status()).toBe(201)
     return ((await made.json()) as { page: { id: string } }).page.id
   }
-  const pageId = await created(unique(testInfo, 'A linked notebook'), null)
+  const pageId = await created(unique(testInfo, 'A linked folder'), null, 'folder')
   await created('Below it', pageId)
   const made = await page.request.post(`/api/pages/${pageId}/links`, {
     headers: await csrf(page),
@@ -1631,7 +1636,9 @@ test('a share link: its password, the guest view with the pages in it, and the p
 
   await guest.getByLabel('Password').fill('a long passphrase for the link')
   await guest.getByRole('button', { name: 'Open' }).click()
-  await expect(guest.getByTestId('guest-title')).toBeVisible()
+  await expect(guest.getByTestId('guest-folder')).toBeVisible()
+  await scan(guest, testInfo, 'share link, the guest view of a folder')
+  await guest.getByRole('link', { name: 'Below it' }).click()
   await expect(guest.getByTestId('editor').locator('.ProseMirror')).toHaveAttribute(
     'contenteditable',
     'true',
@@ -1648,12 +1655,17 @@ test('a share link: its password, the guest view with the pages in it, and the p
   await context.close()
 })
 
-test('a notebook’s list with to-dos, and the overview', async ({ page }, testInfo) => {
+test('a folder with to-dos in the sidebar, and the overview', async ({ page }, testInfo) => {
   const workspaceId = await sharedWorkspaceId(page.request)
-  const make = async (title: string, parentId: string | null, todo?: Record<string, unknown>) => {
+  const make = async (
+    title: string,
+    parentId: string | null,
+    todo?: Record<string, unknown>,
+    kind = 'page',
+  ) => {
     const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
       headers: await csrf(page),
-      data: { title, parentId, isTodo: todo !== undefined },
+      data: { title, parentId, kind, isTodo: todo !== undefined },
     })
     expect(made.status()).toBe(201)
     const id = ((await made.json()) as { page: { id: string } }).page.id
@@ -1667,42 +1679,32 @@ test('a notebook’s list with to-dos, and the overview', async ({ page }, testI
     return id
   }
   await page.goto('/')
-  const notebook = await make(unique(testInfo, 'To-dos'), null)
-  await make('Overdue errand', notebook, { dueAt: '2020-01-06T09:30:00Z' })
-  await make('Done errand', notebook, { completed: true, dueAt: '2099-03-01T09:30:00Z' })
-  await make('Open errand', notebook, { dueAt: '2099-03-01T09:30:00Z' })
-  await make('A note', notebook)
-  // Enough of them for the list to have its search.
-  for (let number = 1; number <= 6; number++) await make(`Note ${number}`, notebook)
+  const folder = await make(unique(testInfo, 'To-dos'), null, undefined, 'folder')
+  await make('Overdue errand', folder, { dueAt: '2020-01-06T09:30:00Z' })
+  await make('Done errand', folder, { completed: true, dueAt: '2099-03-01T09:30:00Z' })
+  await make('Open errand', folder, { dueAt: '2099-03-01T09:30:00Z' })
+  await make('A note', folder)
 
-  await page.goto(`/p/${notebook}`)
-  await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(2)
-  await page.getByTestId('child-pages-completed-toggle').click()
-  await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(3)
-  await openSidebar(page)
-  await page.locator(`[data-page-id="${notebook}"]`).getByRole('button').first().click()
-  await page.locator(`[data-line-id="completed:${notebook}"]`).click()
+  // The address of a folder opens it in the list; on a phone the menu opens for it.
+  await page.goto(`/p/${folder}`)
+  const boxes = page
+    .getByRole('treeitem')
+    .filter({ hasText: /(Overdue|Done|Open) errand/ })
+    .getByRole('checkbox')
+  await expect(boxes).toHaveCount(2)
+  await page.locator(`[data-line-id="completed:${folder}"]`).click()
+  await expect(boxes).toHaveCount(3)
   await scan(page, testInfo, 'the sidebar with to-dos, one of them done')
-  await closeDrawer(page)
-  await scan(page, testInfo, 'a notebook’s list with to-dos')
 
-  await page.getByTestId('child-pages-search-open').click()
-  await page.getByTestId('child-pages-search').fill('errand')
-  await expect(page.getByTestId('child-pages').getByRole('listitem')).toHaveCount(3)
-  await scan(page, testInfo, 'the search in a notebook’s list')
-  await page.getByTestId('child-pages-search').fill('nothing has this')
-  await expect(page.getByTestId('child-pages-found')).toContainText('Nothing in this list')
-  await scan(page, testInfo, 'the search in a notebook’s list that finds nothing')
-
-  await page.goto(`/todos?notebook=${notebook}`)
+  await page.goto(`/todos?notebook=${folder}`)
   await expect(page.getByTestId('todos-overdue')).toBeVisible()
   await page.getByTestId('todos-completed-toggle').click()
   await expect(page.getByTestId('todos-completed').getByRole('checkbox')).toHaveCount(1)
   await scan(page, testInfo, 'the to-do overview, with the done ones open')
 
   await page.getByTestId('todos-notebook').click()
-  await expect(page.getByRole('menuitemradio', { name: 'All notebooks' })).toBeVisible()
-  await scan(page, testInfo, 'the to-do overview’s notebook menu')
+  await expect(page.getByRole('menuitemradio', { name: 'All folders' })).toBeVisible()
+  await scan(page, testInfo, 'the to-do overview’s folder menu')
 })
 
 test('a to-do’s page, with its due date under the title, the field that changes it, and without one', async ({

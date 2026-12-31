@@ -73,6 +73,13 @@ public class ReminderDeliveryTests(PostgresFixture postgres) : IClassFixture<Pos
         return page;
     }
 
+    private async Task<PageDto> FolderAsync(string title)
+    {
+        var made = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, kind = "folder" });
+        made.StatusCode.ShouldBe(HttpStatusCode.Created);
+        return (await made.Content.ReadFromJsonAsync<PageChange>())!.Page;
+    }
+
     private async Task<(HttpClient Client, Guid Id)> PersonAsync(WorkspaceRole? member = null, Guid? sharedPage = null)
     {
         var email = $"person-{Guid.NewGuid():N}@example.com";
@@ -207,9 +214,11 @@ public class ReminderDeliveryTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task A_page_in_the_trash_or_below_one_does_not_remind()
     {
         await DeviceAsync(_owner, "laptop");
-        var notebook = await TodoAsync("Notebook");
+        var notebook = await FolderAsync("Notebook");
         var below = await TodoAsync("Below", parentId: notebook.Id);
         (await _owner.PostJsonAsync($"/api/pages/{notebook.Id}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var itself = await TodoAsync("In the trash itself");
+        (await _owner.PostJsonAsync($"/api/pages/{itself.Id}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
         _clock.Advance(TimeSpan.FromHours(1));
 
         (await RoundAsync()).NotSent.ShouldBe(2);
@@ -237,7 +246,7 @@ public class ReminderDeliveryTests(PostgresFixture postgres) : IClassFixture<Pos
     [Fact]
     public async Task Someone_who_lost_access_is_never_told_the_title()
     {
-        var notebook = await TodoAsync("Notebook");
+        var notebook = await FolderAsync("Notebook");
         var page = await TodoAsync("Shared plan", parentId: notebook.Id);
         var (member, memberId) = await PersonAsync(WorkspaceRole.Viewer);
         var (guest, guestId) = await PersonAsync(sharedPage: notebook.Id);
@@ -254,7 +263,7 @@ public class ReminderDeliveryTests(PostgresFixture postgres) : IClassFixture<Pos
         _pushService.Requests.ShouldBeEmpty();
         (await ReminderAsync(page.Id, memberId)).DeliveredAt.ShouldNotBeNull();
         (await ReminderAsync(page.Id, guestId)).DeliveredAt.ShouldNotBeNull();
-        round.NotSent.ShouldBe(4, "the owner has no device, and the two who lost access are not told");
+        round.NotSent.ShouldBe(3, "the owner has no device, and the two who lost access are not told");
     }
 
     [Fact]
