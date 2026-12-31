@@ -286,7 +286,14 @@ watch(commands, () => {
   if (commands.value.length > 0) commandsListbox.value?.highlightFirstItem()
 })
 
+/** The page that was just chosen: its row in the sidebar gets the focus when the dialog is gone. */
+let chosenId: string | null = null
+
 function choose(id: string) {
+  chosenId = id
+  // Now, not when the page has opened: the row must be there as the dialog closes. It may also be the page that is open
+  // already, in a branch that was closed since.
+  tree.reveal(id)
   search.hide()
   void router.push({ name: 'page', params: { pageId: id } })
 }
@@ -339,6 +346,22 @@ function focusInput(event: Event) {
   if (input instanceof HTMLInputElement) input.select()
 }
 
+/**
+ * After a page was chosen the focus goes to its row in the sidebar, which also scrolls it into view. Without a row (on a
+ * phone the menu is closed), and when nothing was chosen, it goes back to where it was.
+ */
+function focusChosenRow(event: Event) {
+  const id = chosenId
+  chosenId = null
+  if (id === null) return
+  const row = [...document.querySelectorAll<HTMLElement>('[role="treeitem"][data-page-id]')].find(
+    (element) => element.dataset.pageId === id,
+  )
+  if (!row) return
+  event.preventDefault()
+  row.focus()
+}
+
 function changeLocalQuery(value: string) {
   if (search.scope !== 'pages') localQueries.value[search.scope] = value
 }
@@ -373,6 +396,7 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
         class="fixed inset-0 z-50 flex flex-col bg-surface-panel text-on-surface outline-none md:inset-auto md:start-1/2 md:top-[10dvh] md:max-h-[70dvh] md:w-[min(40rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-subtle md:shadow-lg"
         data-testid="search-dialog"
         @open-auto-focus="focusInput"
+        @close-auto-focus="focusChosenRow"
       >
         <DialogTitle class="sr-only">{{
           search.helpOpen ? t('palette.shortcutHelpTitle') : t('palette.title')

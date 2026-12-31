@@ -45,7 +45,7 @@ const meeting = hit(
 )
 
 type Options = Parameters<typeof fakeTree>[0]
-type ExtraOptions = Omit<NonNullable<Options>, 'pages' | 'search'>
+type ExtraOptions = Omit<NonNullable<Options>, 'search'>
 
 async function shell(
   search: NonNullable<Options>['search'],
@@ -1069,6 +1069,43 @@ describe('choosing a page', () => {
 
     await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('Weekly meeting'))
     expect(dialog()).toBeNull()
+  })
+
+  it('gives the focus to the row of the chosen page in the sidebar, in the branches that it opens', async () => {
+    const done = {
+      ...pages[1]!,
+      isTodo: true,
+      completedAt: '2026-12-01T10:00:00Z',
+    }
+    await shell(() => answer(meeting), 'en', '/', { pages: [pages[0]!, done, pages[2]!] }, true)
+    const row = () => document.querySelector('[role="treeitem"][data-page-id="Weekly meeting"]')
+    expect(row()).toBeNull()
+    await openByShortcut()
+    await typeAndSearch('meet')
+
+    await press('Enter')
+    await vi.runOnlyPendingTimersAsync()
+
+    expect(row()).not.toBeNull()
+    expect(document.activeElement).toBe(row())
+  })
+
+  it('gives the focus back to where it was when it closes without a choice, also after an earlier one', async () => {
+    await shell(() => answer(meeting), 'en', '/', {}, true)
+    await openByShortcut()
+    await typeAndSearch('meet')
+    await press('Enter')
+    await vi.runOnlyPendingTimersAsync()
+    const opener = wrapper!.get<HTMLButtonElement>('[data-testid="search-row"]').element
+    opener.focus()
+    opener.click()
+    await flushPromises()
+
+    await press('Escape')
+    await vi.runOnlyPendingTimersAsync()
+
+    expect(dialog()).toBeNull()
+    expect(document.activeElement).toBe(opener)
   })
 
   it('does nothing on Enter when there is no result', async () => {
