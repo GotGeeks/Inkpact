@@ -19,11 +19,11 @@ namespace Inkpact.Api.Pages;
 /// that would be lost): the id it chose, so that sending the same request again gives the same page rather than a second
 /// one, and the page's first Yjs update, in base64, stored with the page. <c>ExpectedUserId</c> binds an offline copy
 /// to the account it belongs to if the browser's session changes before the request arrives. <c>IsTodo</c> makes the new
-/// page a to-do (run 2.5).
+/// page a to-do (run 2.5). <c>Kind</c> is <c>page</c>, also when it is left out, or <c>folder</c> (run 2.10c).
 /// </summary>
 public sealed record CreatePageRequest(
     string? Title, Guid? ParentId, Guid? AfterId, Guid? BeforeId, Guid? Id = null, string? Content = null, Guid? ExpectedUserId = null,
-    bool? IsTodo = null);
+    bool? IsTodo = null, string? Kind = null);
 
 public sealed record RenamePageRequest(string? Title, int? ExpectedVersion);
 
@@ -193,6 +193,17 @@ public static class PageEndpoints
             return ApiResults.Error(StatusCodes.Status409Conflict, "session_changed");
         }
 
+        if (PageKinds.Read(request.Kind) is not { } kind)
+        {
+            return Respond(new TreeError(StatusCodes.Status400BadRequest, "kind_invalid", "kind"));
+        }
+
+        if (kind == PageKind.Folder && request.Content is not null)
+        {
+            // Before the content is read, which is megabytes for nothing.
+            return Respond(new TreeError(StatusCodes.Status409Conflict, PageKinds.IsFolder));
+        }
+
         var place = PlacesOf(http, permissions);
         PageSeed? seed = null;
         if (request.Id is { } id)
@@ -236,7 +247,7 @@ public static class PageEndpoints
 
         var position = new Position(request.ParentId, request.AfterId, request.BeforeId);
         var result = await tree.CreateAsync(
-            workspaceId, request.Title, position, seed, cancellationToken, place, isTodo: request.IsTodo == true);
+            workspaceId, request.Title, position, seed, cancellationToken, place, isTodo: request.IsTodo == true, kind: kind);
         return Respond(result, StatusCodes.Status201Created);
     }
 

@@ -1,5 +1,12 @@
 namespace Inkpact.Data.Entities;
 
+/// <summary>What a node of the tree is (run 2.10c): a page with text, or a folder, which only holds others.</summary>
+public enum PageKind
+{
+    Page,
+    Folder,
+}
+
 /// <summary>
 /// One node of the page tree. The title is metadata, not part of the Yjs document.
 /// The tree lives here and is changed through the REST API, never through the CRDT.
@@ -15,6 +22,12 @@ public class Page
     public Guid? ParentId { get; set; }
 
     public Page? Parent { get; set; }
+
+    /// <summary>
+    /// Set when the page is made and never changed after: what is refused on a folder (text, files, tags, to-do fields) can then
+    /// be asked without a lock.
+    /// </summary>
+    public PageKind Kind { get; init; } = PageKind.Page;
 
     public string Title { get; set; } = "";
 

@@ -1,4 +1,5 @@
 using System.Data;
+using Inkpact.Api.Pages;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,13 @@ public sealed class PageUpdateStore(IDbContextFactory<InkpactDbContext> dbFactor
             RETURNING seq AS "Value"
             """).ToListAsync(cancellationToken);
         return seqs.Count == 1 ? seqs[0] : throw new PageGoneException();
+    }
+
+    /// <summary>Whether this is a folder (run 2.10c), which has no document.</summary>
+    public async Task<bool> IsFolderAsync(Guid pageId, CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        return await PageKinds.IsFolderAsync(db, pageId, cancellationToken);
     }
 
     /// <summary>

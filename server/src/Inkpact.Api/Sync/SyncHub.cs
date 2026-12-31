@@ -462,6 +462,14 @@ public sealed class SyncHub(
                 return;
             }
 
+            // Only after the role, so that this says nothing about a page the caller may not see. Without a subscription no
+            // update is taken either.
+            if (await store.IsFolderAsync(pageId, connection.Aborted))
+            {
+                connection.Enqueue(Frame.EncodeError(pageId, SyncErrors.PageIsFolder));
+                return;
+            }
+
             var subscription = new Subscription(room, role >= WorkspaceRole.Editor);
             room.Subscribers[connection] = subscription;
             connection.Pages[pageId] = subscription;

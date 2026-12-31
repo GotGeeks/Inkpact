@@ -14,6 +14,7 @@ namespace Inkpact.Api.Pages;
 /// person who asks has turned on the reminder of this to-do; only in what is read for one person. <c>DeletesAt</c> and
 /// <c>PagesBelow</c> (run 2.9b) are only in the trash: when the page is deleted for good, unless the server keeps it until someone
 /// does that, and how many pages go with it. <c>Icon</c>: the page's emoji (<see cref="PageIcon"/>), when it has one.
+/// <c>Kind</c>: <c>folder</c> for a folder (run 2.10c), left out for a page.
 /// </summary>
 public sealed record PageDto(
     Guid Id,
@@ -29,7 +30,8 @@ public sealed record PageDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Reminder = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DeletesAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PagesBelow = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Kind = null);
 
 /// <summary>
 /// A change to a page's to-do fields (run 2.5): only the fields given change. <c>DueGiven</c> tells a due date that is
@@ -103,7 +105,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         // live_pages (migration AddSearch) reaches the pages from the top, and stops at trashed ones, so their children are
         // not reached either. Search reads the same function, so it can never find a page this hides.
         var rows = await db.Database.SqlQuery<PageRow>($"""
-            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", p.sort_key AS "SortKey",
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", NULLIF(p.kind, 'page') AS "Kind", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
                    p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
             FROM live_pages({workspaceId}) live JOIN pages p ON p.id = live.page_id
@@ -125,7 +127,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         Guid userId, WorkspaceRole workspaceRole, Guid workspaceId, CancellationToken cancellationToken = default)
     {
         var rows = await db.Database.SqlQuery<PageRow>($"""
-            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", p.sort_key AS "SortKey",
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", NULLIF(p.kind, 'page') AS "Kind", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
                    p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt",
                    p.is_todo AND EXISTS (SELECT 1 FROM reminders r WHERE r.page_id = p.id AND r.user_id = {userId}) AS "Reminder"
@@ -163,7 +165,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         Guid userId, Guid workspaceId, TrashOptions options, CancellationToken cancellationToken = default)
     {
         var rows = await db.Database.SqlQuery<TrashRow>($"""
-            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", p.sort_key AS "SortKey",
+            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", NULLIF(p.kind, 'page') AS "Kind", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
                    p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder",
                    p.trash_counts_from AS "TrashCountsFrom"
@@ -230,12 +232,17 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// is there already in this workspace, the same request came again (its answer was lost), and that page is the answer.
     /// With <paramref name="place"/>, the caller needs editor where the page goes, asked before the workspace is locked, so
     /// that someone without a role there cannot hold up its tree: no role at all is 404, as for a workspace that is not there.
-    /// With <paramref name="isTodo"/>, the new page is a to-do (run 2.5).
+    /// With <paramref name="isTodo"/>, the new page is a to-do (run 2.5). A folder (run 2.10c) is neither a to-do nor has content.
     /// </summary>
     public async Task<TreeResult<PageChange>> CreateAsync(
         Guid workspaceId, string? title, Position position, PageSeed? seed, CancellationToken cancellationToken = default, PlaceRole? place = null,
-        bool isTodo = false)
+        bool isTodo = false, PageKind kind = PageKind.Page)
     {
+        if (kind == PageKind.Folder && (isTodo || seed?.Content is not null))
+        {
+            return new TreeError(StatusCodes.Status409Conflict, PageKinds.IsFolder);
+        }
+
         var cleanTitle = CleanTitle(title);
         if (cleanTitle is null)
         {
@@ -283,6 +290,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
             CreatedAt = now,
             UpdatedAt = now,
             IsTodo = isTodo,
+            Kind = kind,
         };
         if (seed is not null)
         {
@@ -303,7 +311,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// Gives a page another title. When the title really changes, the new title is also left for the history's capture
     /// worker (<see cref="PageTitleChange"/>): one insert in this transaction, so that two renames in a row leave two
     /// versions without this lock ever waiting for the Yjs sidecar (run B.5b). Whether the workspace keeps history is not
-    /// asked here: the worker drops the row when it does not, so that rule is in one place.
+    /// asked here: the worker drops the row when it does not, so that rule is in one place. A folder has no history.
     /// </summary>
     public async Task<TreeResult<PageChange>> RenameAsync(
         Guid pageId, string? title, int? expectedVersion, CancellationToken cancellationToken = default, Guid? changedBy = null)
@@ -330,7 +338,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         var changed = page.Title != cleanTitle;
         page.Title = cleanTitle;
         Touch(page);
-        if (changed)
+        if (changed && page.Kind != PageKind.Folder)
         {
             db.PageTitleChanges.Add(new PageTitleChange
             {
@@ -430,6 +438,11 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
         if (await IsInTrashAsync(pageId, cancellationToken))
         {
             return new TreeError(StatusCodes.Status409Conflict, "page_in_trash");
+        }
+
+        if (page.Kind == PageKind.Folder)
+        {
+            return new TreeError(StatusCodes.Status409Conflict, PageKinds.IsFolder);
         }
 
         var isTodo = change.IsTodo ?? page.IsTodo;
@@ -933,7 +946,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     }
 
     private static PageDto ToDto(Page page) =>
-        new(page.Id, page.ParentId, page.Title, page.SortKey, page.Version, page.UpdatedAt, page.DeletedAt, page.IsTodo, page.CompletedAt, page.DueAt, Icon: page.Icon);
+        new(page.Id, page.ParentId, page.Title, page.SortKey, page.Version, page.UpdatedAt, page.DeletedAt, page.IsTodo, page.CompletedAt, page.DueAt, Icon: page.Icon, Kind: PageKinds.Of(page.Kind));
 
     // What a raw query returns; the names match the aliases in the SQL.
     private sealed class TrashRow : PageRow
@@ -958,6 +971,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         public string? Icon { get; set; }
 
+        public string? Kind { get; set; }
+
         public string SortKey { get; set; } = "";
 
         public int Version { get; set; }
@@ -974,7 +989,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
 
         public bool Reminder { get; set; }
 
-        public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt, IsTodo, CompletedAt, DueAt, Reminder, Icon: Icon);
+        public PageDto ToDto() => new(Id, ParentId, Title, SortKey, Version, UpdatedAt, DeletedAt, IsTodo, CompletedAt, DueAt, Reminder, Icon: Icon, Kind: Kind);
     }
 
     private sealed class ShareRow

@@ -1,4 +1,5 @@
 using Inkpact.Api.Auth;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -63,6 +64,9 @@ public sealed class AttachmentService(
         await transaction.CommitAsync(cancellationToken);
         return AttachmentDto.From(attachment);
     }
+
+    /// <summary>Whether this is a folder (run 2.10c), which has no files.</summary>
+    public Task<bool> IsFolderAsync(Guid pageId, CancellationToken cancellationToken) => PageKinds.IsFolderAsync(db, pageId, cancellationToken);
 
     /// <summary>Whether a file of this size could be added to the page (<see cref="FileQuota.MayFitAsync"/>).</summary>
     public async Task<bool> MayFitAsync(Guid pageId, long size, CancellationToken cancellationToken) =>

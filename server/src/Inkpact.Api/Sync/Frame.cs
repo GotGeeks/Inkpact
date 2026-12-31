@@ -1,3 +1,5 @@
+using Inkpact.Api.Pages;
+
 namespace Inkpact.Api.Sync;
 
 public enum MessageType : byte
@@ -47,6 +49,9 @@ public static class SyncErrors
 {
     /// <summary>No such page, or no access to it; the two are not told apart, as in the REST API.</summary>
     public const string PageNotFound = "page_not_found";
+
+    /// <summary>The page is a folder (run 2.10c), which has no document. The client is not subscribed.</summary>
+    public const string PageIsFolder = PageKinds.IsFolder;
 
     /// <summary>The user may read the page but not change it. The update was not stored.</summary>
     public const string ReadOnly = "read_only";
