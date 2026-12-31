@@ -194,8 +194,10 @@ app.MapImportEndpoints();
 app.MapExportEndpoints();
 app.MapSyncEndpoints();
 
-// An unknown API path is a JSON 404 with an error code, never the HTML shell.
-app.MapFallback("/api/{**path}", () => Results.Json(new ApiError("not_found"), statusCode: StatusCodes.Status404NotFound))
+// An unknown API path is a JSON 404 with an error code, never the HTML shell. It takes the HttpContext itself: a handler
+// with anything else to bind is one the build writes, and that one forgets that a fallback comes last.
+app.MapFallback("/api/{**path}", (HttpContext http) =>
+        Results.Json(new ApiError("not_found"), statusCode: StatusCodes.Status404NotFound).ExecuteAsync(http))
     .AllowAnonymous();
 
 // Every other path that is not a file belongs to the client-side router. The shell contains no data,
