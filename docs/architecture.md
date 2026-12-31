@@ -255,6 +255,7 @@ The smallest version you can use daily instead of Joplin. Build login, tree, edi
 | 2.10 | Before the first release: metrics endpoint, password reset by email, reminders by email (on the same mail settings as the reset, run 2.6), changing one's address, threat model document. The card is [`docs/runs/2.10.md`](runs/2.10.md) | O·high (threat model), S·med (rest) |
 | 2.10a | The key of an invite leaves the web address (found by the threat model of 2.10): it stands after the `#`, as in a share link, so no proxy's log holds it. The card is [`docs/runs/2.10a.md`](runs/2.10a.md) | S·med |
 | 2.10b | Manual test pass: every check in `docs/test-pass.md` and the gates of phases 1A, 1B and 2, on the Unraid box behind Traefik, a phone and the laptop; what it finds becomes bug-fix runs before 2.11. Then Joplin is retired. The checks that need no person are rehearsed on a PC first. The card is [`docs/runs/2.10b.md`](runs/2.10b.md) | S·low to plan the pass; the fixes as 1.21+ |
+| 2.10c | Folders that are only folders: only a folder holds pages, to-dos are ticked in the sidebar, and what is there is converted. The card is [`docs/runs/2.10c.md`](runs/2.10c.md) | O·high → S·med |
 | 2.11a | The guides (`docs/guides`), a script that takes the screenshots, and the website on GitHub Pages. The card is [`docs/runs/2.11a.md`](runs/2.11a.md) | S·med |
 | 2.11 | First public release (v0.x): performance targets checked against the seeded data set, the Unraid template in Community Apps | S·med |
 
