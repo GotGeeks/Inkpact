@@ -47,6 +47,17 @@ const textBeforeCaret = (page: Page) =>
     return range.toString()
   })
 
+/**
+ * Puts the caret after `text`, all there is on the page, and waits until the other person sees it there. On a busy machine
+ * the caret was once still at the start of the line after the key, and what was typed next went there.
+ */
+async function caretToEnd(page: Page, seenBy: Page, text: string) {
+  await expect(async () => {
+    await page.keyboard.press('Control+End')
+    await expect.poll(() => textBeforeCaret(seenBy), { timeout: 1_000 }).toBe(text)
+  }).toPass({ timeout: 15_000 })
+}
+
 test('two people on one page see each other, and each other’s caret as it moves', async ({
   page: owner,
   browser,
@@ -79,7 +90,7 @@ test('two people on one page see each other, and each other’s caret as it move
 
   // Maria types: her words and her caret arrive, with her name over it for a moment.
   await editorOf(maria.page).click()
-  await maria.page.keyboard.press('Control+End')
+  await caretToEnd(maria.page, owner, 'Milk and eggs')
   await maria.page.keyboard.type(', bread')
   await expect(editorOf(owner)).toContainText('Milk and eggs, bread')
   await expect.poll(() => textBeforeCaret(owner)).toBe('Milk and eggs, bread')
@@ -139,7 +150,7 @@ test('a share link’s guest and a member see that the other is there, without a
   await expect(others(guest.page)).toHaveAccessibleName('Also here: Someone')
   await expect(caretIn(guest.page)).toContainText('Someone')
   await editorOf(guest.page).click()
-  await guest.page.keyboard.press('Control+End')
+  await caretToEnd(guest.page, owner, 'Hello')
   await guest.page.keyboard.type(' there')
   await expect(caretIn(owner)).toContainText('Guest')
 
