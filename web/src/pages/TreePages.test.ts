@@ -444,6 +444,101 @@ describe('To-dos (run 2.5)', () => {
     expect(titles()).toHaveLength(2)
   })
 
+  describe('searching a long list', () => {
+    const done = ['Paprika', 'Crème fraîche', 'Can of tomatoes', 'Rice']
+    const names = ['Milk', 'Bread', 'Paprika', 'Crème fraîche', 'Can of tomatoes', 'Rice']
+    const fillers = ['Tea', 'Salt', 'Oats', 'Figs']
+    const long = outline(['Home', ...[...names, ...fillers].map((name) => `  ${name}`), 'Other'])
+      .concat(outline(['x']).map((page) => ({ ...page, id: 'sub', parentId: 'Other' })))
+      .map((page) =>
+        names.includes(page.title)
+          ? {
+              ...page,
+              isTodo: true,
+              ...(done.includes(page.title) ? { completedAt: '2026-12-01T10:00:00Z' } : {}),
+            }
+          : page,
+      )
+    const titles = () => wrapper!.findAll('[data-testid="child-pages"] li a').map((a) => a.text())
+    const opener = () => wrapper!.find('[data-testid="child-pages-search-open"]')
+    const field = () => wrapper!.get('[data-testid="child-pages-search"]')
+    const said = () => wrapper!.get('[data-testid="child-pages-found"]')
+
+    async function search(text: string) {
+      const opened = await open('/p/Home', { pages: long })
+      await vi.waitFor(() => expect(opener().exists()).toBe(true))
+      await opener().trigger('click')
+      await field().setValue(text)
+      return opened
+    }
+
+    it('is not offered for a short list', async () => {
+      await open('/p/Home', { pages: groceries })
+      await vi.waitFor(() =>
+        expect(wrapper!.find('[data-testid="child-pages"]').exists()).toBe(true),
+      )
+
+      expect(opener().exists()).toBe(false)
+    })
+
+    it('finds done ones too while they are folded away, without case, accents or the order of the words', async () => {
+      await search('CREME')
+      expect(titles()).toEqual(['Crème fraîche'])
+      expect(said().text()).toBe('1 page found')
+
+      await field().setValue(' tomato can ')
+      expect(titles()).toEqual(['Can of tomatoes'])
+
+      // In both parts of the list, the open ones first.
+      await field().setValue('ri')
+      expect(titles()).toEqual(['Paprika', 'Rice'])
+      await field().setValue('r')
+      expect(titles()[0]).toBe('Bread')
+    })
+
+    it('puts a done one back among the open ones, and keeps what was typed', async () => {
+      const { server } = await search('pap')
+      server.setPages(
+        long.map((page) => (page.id === 'Paprika' ? { ...page, completedAt: undefined } : page)),
+      )
+
+      const box = listRow('Paprika').get<HTMLInputElement>('[data-testid="todo-checkbox"]')
+      await box.setValue(false)
+      await flushPromises()
+
+      expect(server.writes()).toContainEqual({
+        method: 'PATCH',
+        path: '/api/pages/Paprika/todo',
+        body: { completed: false },
+      })
+      expect(wrapper!.get('[data-testid="child-pages-open"]').text()).toContain('Paprika')
+      expect(wrapper!.find('[data-testid="child-pages-completed"]').exists()).toBe(false)
+      expect((field().element as HTMLInputElement).value).toBe('pap')
+    })
+
+    it('says when nothing is found, and shows the whole list again when it is closed', async () => {
+      await search('kiwi')
+      expect(titles()).toEqual([])
+      expect(said().text()).toBe('Nothing in this list has “kiwi” in its title.')
+      expect(said().classes()).not.toContain('sr-only')
+
+      await field().trigger('keydown', { key: 'Escape' })
+
+      expect(titles()).toEqual(['Milk', 'Bread', ...fillers])
+      await opener().trigger('click')
+      expect((field().element as HTMLInputElement).value).toBe('')
+    })
+
+    it('starts over on another page', async () => {
+      const { router } = await search('pap')
+
+      await router.push('/p/Other')
+      await vi.waitFor(() => expect(titles()).toHaveLength(1))
+
+      expect(wrapper!.find('[data-testid="child-pages-search"]').exists()).toBe(false)
+    })
+  })
+
   it('starts folded when the browser keeps nothing', async () => {
     const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked')

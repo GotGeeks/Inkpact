@@ -1660,12 +1660,22 @@ test('a notebook’s list with to-dos, a to-do’s page with its line under the 
   await make('Done errand', notebook, { completed: true, dueAt: '2099-03-01T09:30:00Z' })
   const open = await make('Open errand', notebook, { dueAt: '2099-03-01T09:30:00Z' })
   await make('A note', notebook)
+  // Enough of them for the list to have its search.
+  for (let number = 1; number <= 6; number++) await make(`Note ${number}`, notebook)
 
   await page.goto(`/p/${notebook}`)
   await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(2)
   await page.getByTestId('child-pages-completed-toggle').click()
   await expect(page.getByTestId('child-pages').getByRole('checkbox')).toHaveCount(3)
   await scan(page, testInfo, 'a notebook’s list with to-dos')
+
+  await page.getByTestId('child-pages-search-open').click()
+  await page.getByTestId('child-pages-search').fill('errand')
+  await expect(page.getByTestId('child-pages').getByRole('listitem')).toHaveCount(3)
+  await scan(page, testInfo, 'the search in a notebook’s list')
+  await page.getByTestId('child-pages-search').fill('nothing has this')
+  await expect(page.getByTestId('child-pages-found')).toContainText('Nothing in this list')
+  await scan(page, testInfo, 'the search in a notebook’s list that finds nothing')
 
   await page.goto(`/p/${open}`)
   await expect(page.getByTestId('page-todo')).toBeVisible()
