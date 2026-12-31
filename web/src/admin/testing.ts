@@ -21,7 +21,8 @@ export function account(over: Partial<Account> = {}): Account {
     email: 'robin@example.com',
     isAdmin: false,
     createdAt: '2026-11-01T10:00:00Z',
-    lastSeenAt: '2026-12-01T10:00:00Z',
+    // Three days ago, whenever the tests run: a fixed date becomes "last month" one day.
+    lastSeenAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
     hasPassword: true,
     linked: false,
     devices: 2,
