@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.25.0](https://github.com/GotGeeks/Inkpact/compare/v0.24.0...v0.25.0) (2026-12-31)
+
+
+### Features
+
+* **server:** folders that hold pages and nothing else ([#417](https://github.com/GotGeeks/Inkpact/issues/417)) ([8beb192](https://github.com/GotGeeks/Inkpact/commit/8beb1923aec87600ca4698d756ba042f58c05db9))
+* **web:** focus the page in the sidebar after choosing a search result ([#419](https://github.com/GotGeeks/Inkpact/issues/419)) ([b5fc981](https://github.com/GotGeeks/Inkpact/commit/b5fc98172fec70b0b579140c0f59b38d0c8431df))
+* **web:** folders you press to select, open and fill ([#421](https://github.com/GotGeeks/Inkpact/issues/421)) ([1ca8749](https://github.com/GotGeeks/Inkpact/commit/1ca874901578d4b85d725eef5da2a524810b2615))
+* **web:** one quiet row of details under a page's title ([#420](https://github.com/GotGeeks/Inkpact/issues/420)) ([edddcab](https://github.com/GotGeeks/Inkpact/commit/edddcabcafdc2734c2bf0e51f7b4714a8ed5908c))
+
 ## [0.24.0](https://github.com/GotGeeks/Inkpact/compare/v0.23.0...v0.24.0) (2026-12-31)
 
 
