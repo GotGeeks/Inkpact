@@ -492,7 +492,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var mark = await MarkAsync(page.Id);
         await AppendAsync(page.Id, EditStreams.Get(1, 77));
 
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_changed");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_changed");
     }
 
     [Fact]
@@ -502,12 +502,12 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var mark = await MarkAsync(page.Id);
         (await _owner.Http.PatchJsonAsync($"/api/pages/{page.Id}", new { title = "Renamed meanwhile" })).StatusCode.ShouldBe(HttpStatusCode.OK);
 
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_changed");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_changed");
 
         var parent = await CreatePageAsync("Parent");
         mark = await MarkAsync(page.Id);
         (await _owner.Http.PostJsonAsync($"/api/pages/{page.Id}/move", new { parentId = parent })).StatusCode.ShouldBe(HttpStatusCode.OK);
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_changed");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_changed");
     }
 
     [Fact]
@@ -517,7 +517,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var mark = await MarkAsync(page.Id);
         (await _owner.Http.PostJsonAsync($"/api/pages/{page.Id}/trash")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_in_trash");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "page_in_trash");
     }
 
     [Fact]
@@ -527,7 +527,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var mark = await MarkAsync(page.Id);
         await UseDbAsync(db => db.Workspaces.ExecuteUpdateAsync(w => w.SetProperty(x => x.HistoryEnabled, false)));
 
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "history_off");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "history_off");
     }
 
     [Fact]
@@ -540,7 +540,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var size = await UseDbAsync(db => db.PageVersions.SumAsync(v => v.PayloadBytes));
         await UseDbAsync(db => db.Workspaces.ExecuteUpdateAsync(w => w.SetProperty(x => x.HistoryCapBytes, size + 1)));
 
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "history_full");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, page.First, mark), HttpStatusCode.Conflict, "history_full");
     }
 
     [Fact]
@@ -566,8 +566,8 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var foreign = await AddVersionAsync(other, await Codec.BuildAsync(EmptyDocument, default), "Other", "");
         var mark = await MarkAsync(page.Id);
 
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, foreign, mark), HttpStatusCode.NotFound, "version_not_found");
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, Guid.NewGuid(), mark), HttpStatusCode.NotFound, "version_not_found");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, foreign, mark), HttpStatusCode.NotFound, "version_not_found");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, Guid.NewGuid(), mark), HttpStatusCode.NotFound, "version_not_found");
     }
 
     [Fact]
@@ -577,7 +577,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var broken = await AddVersionAsync(page.Id, [0xff, 0xff, 0xff, 0xff, 0x7f], "Broken", "");
         var mark = await MarkAsync(page.Id);
 
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, broken, mark), HttpStatusCode.Conflict, "version_unreadable");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, broken, mark), HttpStatusCode.Conflict, "version_unreadable");
     }
 
     [Fact]
@@ -589,7 +589,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var version = await AddVersionAsync(page.Id, await Codec.BuildAsync(Encoding.UTF8.GetBytes(withPicture), default), "Picture", "");
         var mark = await MarkAsync(page.Id);
 
-        await ExpectRefusedAsync(page.Id, () => RestoreAsync(page.Id, version, mark), HttpStatusCode.Conflict, "attachment_missing");
+        await ExpectRefusedAsync(() => RestoreAsync(page.Id, version, mark), HttpStatusCode.Conflict, "attachment_missing");
     }
 
     [Fact]
@@ -660,7 +660,6 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         var version = await UseDbAsync(db => db.Pages.Where(p => p.Id == page.Id).Select(p => p.Version).SingleAsync());
 
         await ExpectRefusedAsync(
-            page.Id,
             () => _owner.Http.PostJsonAsync(RestorePath(page.Id, page.First), new { operationId = Guid.NewGuid(), expectedContent = mark, expectedVersion = version }),
             HttpStatusCode.BadRequest,
             "restore_invalid");
@@ -917,7 +916,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         (await RestoreAsync(page.Id, page.First, await MarkAsync(page.Id), operation)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         await ExpectRefusedAsync(
-            page.Id, async () => await RestoreAsync(page.Id, page.Second, await MarkAsync(page.Id), operation), HttpStatusCode.Conflict, "operation_mismatch");
+            async () => await RestoreAsync(page.Id, page.Second, await MarkAsync(page.Id), operation), HttpStatusCode.Conflict, "operation_mismatch");
     }
 
     // ---- who may restore --------------------------------------------------------------------------------------------------
@@ -1045,7 +1044,7 @@ public class HistoryRestoreTests(PostgresFixture postgres) : IClassFixture<Postg
         return await restore.RestoreAsync(pageId, versionId, userId, new RestoreRequest(operation ?? Guid.NewGuid(), mark.Content, mark.Version), default);
     }
 
-    private async Task ExpectRefusedAsync(Guid pageId, Func<Task<HttpResponseMessage>> restore, HttpStatusCode status, string code)
+    private async Task ExpectRefusedAsync(Func<Task<HttpResponseMessage>> restore, HttpStatusCode status, string code)
     {
         var before = await SummaryAsync();
 

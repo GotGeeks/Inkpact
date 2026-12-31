@@ -74,8 +74,8 @@ public class PageDeletionFilesTests(PostgresFixture postgres) : FilesInUseHarnes
     public async Task It_goes_to_a_page_that_shows_it_now_before_one_whose_version_has_it_and_to_one_in_the_trash_last()
     {
         var (page, file) = await PageWithFileAsync();
-        var (trashed, below, versioned, shows) = (await PageAsync(), Guid.Empty, await PageAsync(), await PageAsync());
-        below = await PageAsync(trashed);
+        var (trashed, versioned, shows) = (await PageAsync(), await PageAsync(), await PageAsync());
+        var below = await PageAsync(trashed);
         await ShowCompactedAsync(trashed, file);
         await ShowCompactedAsync(below, file);
         await ShowCompactedAsync(versioned, file);

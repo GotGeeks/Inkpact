@@ -3,7 +3,6 @@ import * as Y from 'yjs'
 import {
   MAX_FRAME_BYTES,
   STATUS_BAD_UPDATE,
-  STATUS_ERROR,
   STATUS_INVALID_CONTENT,
   encodeRequest,
 } from '../src/framing.ts'
