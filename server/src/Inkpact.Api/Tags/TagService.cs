@@ -97,6 +97,11 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
                 return new TagError(StatusCodes.Status404NotFound, "not_found");
             }
 
+            if (page.Kind == PageKind.Folder)
+            {
+                return new TagError(StatusCodes.Status409Conflict, PageKinds.IsFolder);
+            }
+
             // The tree's own rule: metadata is read-only on a page in the trash, or below one. The same function the
             // tree and search read, so this never disagrees with what the page view shows.
             var alive = await db.Database

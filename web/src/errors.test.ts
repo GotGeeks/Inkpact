@@ -70,6 +70,8 @@ describe('useErrorMessage', () => {
     'not_found',
     'csrf_invalid',
     'icon_invalid',
+    'page_is_folder',
+    'kind_invalid',
     'title_invalid',
     'parent_invalid',
     'parent_in_trash',

@@ -169,6 +169,8 @@
     "export_unavailable": "De export kan nu niet worden gemaakt, omdat het deel van de server dat de pagina’s leest niet beschikbaar is. Probeer het zo opnieuw.",
     "csrf_invalid": "De pagina was verouderd. Laad hem opnieuw en probeer het nog eens.",
     "title_invalid": "De titel mag hooguit 500 tekens hebben.",
+    "page_is_folder": "Dat is een map. Daarin staan alleen andere pagina’s.",
+    "kind_invalid": "Deze versie van Inkpact kan dat niet maken. Laad de pagina opnieuw en probeer het nog eens.",
     "icon_invalid": "Een pictogram moet één emoji zijn.",
     "parent_invalid": "Die pagina kan niet als bovenliggende pagina dienen.",
     "parent_in_trash": "Die pagina staat in de prullenbak.",

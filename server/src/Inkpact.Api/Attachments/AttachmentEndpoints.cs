@@ -1,4 +1,5 @@
 using Inkpact.Api.Auth;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Security;
 using Inkpact.Data.Entities;
@@ -75,7 +76,9 @@ public static class AttachmentEndpoints
 
     /// <summary>Whether a file of this size could be let in now, as the upload itself asks first; also for a guest of a share link.</summary>
     internal static async Task<IResult> HasRoom(Guid pageId, long size, AttachmentService attachments, CancellationToken cancellationToken) =>
-        await attachments.MayFitAsync(pageId, size, cancellationToken) ? Results.NoContent() : NoRoom();
+        await attachments.IsFolderAsync(pageId, cancellationToken) ? IsFolder()
+        : await attachments.MayFitAsync(pageId, size, cancellationToken) ? Results.NoContent()
+        : NoRoom();
 
     /// <summary>The raw file is the body; its name is in the query, as headers cannot carry every name a file can have.</summary>
     private static Task<IResult> Upload(
@@ -100,6 +103,11 @@ public static class AttachmentEndpoints
         AttachmentOptions options,
         CancellationToken cancellationToken)
     {
+        if (await attachments.IsFolderAsync(pageId, cancellationToken))
+        {
+            return IsFolder();
+        }
+
         var max = options.MaxFileSize;
         if (http.Request.ContentLength > max)
         {
@@ -152,6 +160,11 @@ public static class AttachmentEndpoints
             return ApiResults.Error(StatusCodes.Status400BadRequest, "attachment_ids_invalid", "ids");
         }
 
+        if (await attachments.IsFolderAsync(pageId, cancellationToken))
+        {
+            return IsFolder();
+        }
+
         var (adopted, noRoom) = await attachments.AdoptAsync(pageId, http.UserId(), ids, cancellationToken);
         return Results.Ok(new AdoptedAttachments(adopted.ToDictionary(pair => pair.Key, pair => pair.Value), noRoom));
     }
@@ -180,6 +193,8 @@ public static class AttachmentEndpoints
             entityTag: new EntityTagHeaderValue($"\"{attachment.Sha256}\""),
             enableRangeProcessing: true);
     }
+
+    private static IResult IsFolder() => ApiResults.Error(StatusCodes.Status409Conflict, PageKinds.IsFolder);
 
     private static IResult NoRoom() => ApiResults.Error(StatusCodes.Status409Conflict, "quota_reached");
 

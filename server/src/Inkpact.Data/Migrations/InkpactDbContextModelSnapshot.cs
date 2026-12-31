@@ -16,7 +16,7 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225223125_AddPageIcons";
+    public override string LastMigrationId => "20261231195949_AddFolders";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -646,6 +646,14 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("is_todo");
 
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("page")
+                    .HasColumnName("kind");
+
                 b.Property<int>("LinksIndexed")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("integer")
@@ -710,7 +718,10 @@ partial class InkpactDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
 
-                b.ToTable("pages");
+                b.ToTable("pages", t =>
+                    {
+                        t.HasCheckConstraint("ck_pages_kind", "kind IN ('page', 'folder')");
+                    });
             });
 
         modelBuilder.Entity("Inkpact.Data.Entities.PageActivity", b =>

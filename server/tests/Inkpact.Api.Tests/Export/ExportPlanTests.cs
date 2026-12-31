@@ -31,6 +31,26 @@ public sealed class ExportPlanTests
     }
 
     [Fact]
+    public void A_folder_is_only_a_directory_and_shares_its_names_with_the_pages_beside_it()
+    {
+        var plan = ExportPlan.Build(
+            [
+                Page(G(1), "Recipes") with { IsFolder = true },
+                Page(G(2), "Soup", G(1)),
+                Page(G(3), "Empty", G(1), "b0") with { IsFolder = true },
+                Page(G(4), "Recipes", key: "b0"),
+            ],
+            []);
+
+        plan.Pages.Select(p => p.Path).ShouldBe(["Recipes/", "Recipes/Soup.md", "Recipes/Empty/", "Recipes (2).md"]);
+        // Links to a folder: the one the page is in, one beside it, and one from further away.
+        plan.PathOfPage("Recipes/Soup.md", G(1)).ShouldBe("./");
+        plan.PathOfPage("Recipes/Soup.md", G(3)).ShouldBe("Empty/");
+        plan.PathOfPage("Recipes (2).md", G(3)).ShouldBe("Recipes/Empty/");
+        plan.PathOfPage("Recipes/Empty/Deep.md", G(1)).ShouldBe("../");
+    }
+
+    [Fact]
     public void Pages_come_in_tree_order_whatever_order_they_are_given_in()
     {
         var plan = ExportPlan.Build(

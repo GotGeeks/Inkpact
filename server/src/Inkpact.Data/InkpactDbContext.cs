@@ -113,7 +113,12 @@ public class InkpactDbContext(DbContextOptions<InkpactDbContext> options) : DbCo
 
         modelBuilder.Entity<Page>(page =>
         {
-            page.ToTable("pages");
+            page.ToTable("pages", table => table.HasCheckConstraint("ck_pages_kind", "kind IN ('page', 'folder')"));
+            // Stored as text ("page", "folder"), as the roles are.
+            page.Property(p => p.Kind)
+                .HasConversion(kind => kind.ToString().ToLowerInvariant(), text => Enum.Parse<PageKind>(text, true))
+                .HasMaxLength(16)
+                .HasDefaultValue(PageKind.Page);
             page.Property(p => p.Title).HasMaxLength(500).IsRequired();
             page.Property(p => p.Icon).HasMaxLength(32);
             // Fractional index keys must sort byte by byte, whatever the database locale is.

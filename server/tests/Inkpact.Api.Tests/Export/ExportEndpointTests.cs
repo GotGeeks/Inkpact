@@ -335,6 +335,27 @@ public sealed partial class ExportEndpointTests(PostgresFixture postgres) : ICla
         Math.Abs((archive.GetEntry("Dated.md")!.LastWriteTime.DateTime - updated.UtcDateTime).TotalSeconds).ShouldBeLessThanOrEqualTo(2);
     }
 
+    [Fact]
+    public async Task A_folder_is_a_directory_without_a_file_also_when_it_is_empty_and_is_not_counted_as_a_page()
+    {
+        async Task<Guid> FolderAsync(string title, Guid? parentId = null)
+        {
+            var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = "folder" });
+            response.StatusCode.ShouldBe(HttpStatusCode.Created);
+            return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
+        }
+
+        var recipes = await FolderAsync("Recipes");
+        await FolderAsync("Empty", recipes);
+        await PageAsync("Soup", recipes, Pm.Doc(Pm.P(Pm.T("Tomatoes"))));
+
+        var zip = await ExportAsync();
+
+        zip.Keys.Order(StringComparer.Ordinal).ShouldBe(["README.md", "Recipes/", "Recipes/Empty/", "Recipes/Soup.md"]);
+        zip["Recipes/"].ShouldBeEmpty();
+        Text(zip, "README.md").ShouldContain("Notes: 1. Files: 0.");
+    }
+
     // ---- who may take it, and what it leaves behind ----------------------------------------------------------------
 
     [Fact]

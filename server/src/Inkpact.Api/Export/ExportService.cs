@@ -3,9 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using Inkpact.Api.Attachments;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Sync;
 using Inkpact.Api.Texts;
 using Inkpact.Data;
+using Inkpact.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inkpact.Api.Export;
@@ -76,6 +78,13 @@ public sealed class ExportService(
 
             foreach (var planned in plan.Pages)
             {
+                if (planned.Page.IsFolder)
+                {
+                    // The directory by itself, so that an empty folder is there too.
+                    await AddEntryAsync(await ArchiveAsync(), planned.Path, [], planned.Page.UpdatedAt, CompressionLevel.NoCompression, cancellationToken);
+                    continue;
+                }
+
                 // Read before anything is sent, so that the first page decides whether this can be done at all.
                 var (text, pageSkipped, unreadable) = await RenderAsync(planned, plan, cancellationToken);
                 skipped += pageSkipped;
@@ -98,7 +107,7 @@ public sealed class ExportService(
                 }
             }
 
-            var readme = ExportReadme.Write(readmeLanguage, workspace, date, plan.Pages.Count, fileCount, missingFiles, unreadablePages);
+            var readme = ExportReadme.Write(readmeLanguage, workspace, date, plan.Pages.Count(p => !p.Page.IsFolder), fileCount, missingFiles, unreadablePages);
             await AddEntryAsync(await ArchiveAsync(), ExportPlan.ReadmeName, Encoding.UTF8.GetBytes(readme), time.GetUtcNow(), CompressionLevel.Optimal, cancellationToken);
 
             // The index is written here and only here: a failure above leaves the zip without it.
@@ -256,7 +265,7 @@ public sealed class ExportService(
         var rows = await db.Pages
             .FromSql($"SELECT p.* FROM live_pages({workspaceId}) live JOIN pages p ON p.id = live.page_id")
             .AsNoTracking()
-            .Select(p => new { p.Id, p.ParentId, p.Title, p.SortKey, p.CreatedAt, p.UpdatedAt, p.IsTodo, p.CompletedAt, p.DueAt, p.Icon })
+            .Select(p => new { p.Id, p.ParentId, p.Title, p.SortKey, p.CreatedAt, p.UpdatedAt, p.IsTodo, p.CompletedAt, p.DueAt, p.Icon, p.Kind })
             .ToListAsync(cancellationToken);
         var tags = (await (
                 from link in db.PageTags.AsNoTracking()
@@ -269,7 +278,7 @@ public sealed class ExportService(
         return rows
             .Select(p => new ExportPage(
                 p.Id, p.ParentId, p.Title, p.SortKey, p.CreatedAt, p.UpdatedAt, p.IsTodo, p.CompletedAt, p.DueAt,
-                [.. tags[p.Id].Order(StringComparer.OrdinalIgnoreCase).ThenBy(n => n, StringComparer.Ordinal)], p.Icon))
+                [.. tags[p.Id].Order(StringComparer.OrdinalIgnoreCase).ThenBy(n => n, StringComparer.Ordinal)], p.Icon, p.Kind == PageKind.Folder))
             .ToList();
     }
 

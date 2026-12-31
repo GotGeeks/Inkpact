@@ -14,12 +14,16 @@ internal sealed record ExportPage(
     DateTimeOffset? CompletedAt,
     DateTimeOffset? DueAt,
     IReadOnlyList<string> Tags,
-    string? Icon = null);
+    string? Icon = null,
+    bool IsFolder = false);
 
 /// <summary>A row of the attachments table of the workspace: a file a page may use, stored once per content under its hash.</summary>
 internal sealed record ExportFile(Guid Id, string FileName, string Sha256, long Size, DateTimeOffset CreatedAt);
 
-/// <summary>A page and where its file is in the zip (<c>Notes/Ideas.md</c>, with <c>/</c> between the folders).</summary>
+/// <summary>
+/// A page and where its file is in the zip (<c>Notes/Ideas.md</c>, with <c>/</c> between the folders). A folder (run 2.10c) has no file:
+/// its path is the directory itself, and ends with <c>/</c>.
+/// </summary>
 internal sealed record PlannedPage(ExportPage Page, string Path);
 
 /// <summary>A stored file to be copied into the zip, and where it goes (<c>_attachments/manual.pdf</c>).</summary>
@@ -27,7 +31,7 @@ internal sealed record PlannedFile(ExportFile File, string Path);
 
 /// <summary>
 /// Where everything goes in the zip: the page tree as folders (a page is <c>Title.md</c> and the pages under it are in the folder
-/// <c>Title/</c> beside it), and the attachments in <c>_attachments/</c>, one copy per content. The same tree always gives the
+/// <c>Title/</c> beside it; a folder is only <c>Title/</c>), and the attachments in <c>_attachments/</c>, one copy per content. The same tree always gives the
 /// same plan. The paths of pages are known up front; those of files are given the first time a page uses one, in tree order.
 /// </summary>
 internal sealed class ExportPlan
@@ -68,7 +72,7 @@ internal sealed class ExportPlan
         {
             var (directory, names) = page.ParentId is { } parent && folders.TryGetValue(parent, out var folder) ? folder : ("", root);
             var stem = names.TakeStem(page.Title);
-            planned.Add(new PlannedPage(page, directory + stem + ".md"));
+            planned.Add(new PlannedPage(page, directory + stem + (page.IsFolder ? "/" : ".md")));
             folders[page.Id] = (directory + stem + "/", new ExportNames.Folder());
         }
 
@@ -114,6 +118,7 @@ internal sealed class ExportPlan
     /// <summary>
     /// The way from the folder of <paramref name="fromPath"/> to <paramref name="toPath"/>, with <c>..</c> where it goes up, each
     /// name percent-encoded so that every Markdown reader follows it: only letters, digits and <c>- _ . ~</c> stay as they are.
+    /// The folder a page is in is <c>./</c>, as an empty address would be the page itself.
     /// </summary>
     internal static string Relative(string fromPath, string toPath)
     {
@@ -126,7 +131,8 @@ internal sealed class ExportPlan
         }
 
         var parts = Enumerable.Repeat("..", from.Length - common).Concat(to.Skip(common).Select(Encode));
-        return string.Join('/', parts);
+        var path = string.Join('/', parts);
+        return path.Length == 0 ? "./" : path;
     }
 
     private static string Encode(string name)

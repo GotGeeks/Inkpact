@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Inkpact.Api.Auth;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Sync;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -21,7 +22,8 @@ public sealed record ShareSummary(
 /// the role it gives and since when. <c>ShareId</c> is what they send to leave it (<c>DELETE .../shares/{shareId}</c>).
 /// </summary>
 public sealed record SharedWithMe(Guid ShareId, Guid PageId, string Title, Guid WorkspaceId, string WorkspaceName, string Role, string SharedBy, DateTimeOffset SharedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Kind = null);
 
 /// <summary>
 /// Sharing a page with one person (run 2.2): a role on the page and everything below it. Only members of the workspace with
@@ -58,7 +60,7 @@ public static class ShareEndpoints
     {
         var userId = http.UserId();
         var rows = await db.Database.SqlQuery<SharedRow>($"""
-            SELECT c.share_id AS "ShareId", c.page_id AS "PageId", p.title AS "Title", p.icon AS "Icon", c.workspace_id AS "WorkspaceId", w.name AS "WorkspaceName",
+            SELECT c.share_id AS "ShareId", c.page_id AS "PageId", p.title AS "Title", p.icon AS "Icon", NULLIF(p.kind, 'page') AS "Kind", c.workspace_id AS "WorkspaceId", w.name AS "WorkspaceName",
                    c.role AS "Role", u.display_name AS "SharedBy", c.created_at AS "SharedAt"
             FROM counting_shares({userId}) c
             JOIN pages p ON p.id = c.page_id
@@ -75,7 +77,7 @@ public static class ShareEndpoints
             ORDER BY c.created_at DESC, c.share_id
             LIMIT {MaxShared}
             """).ToListAsync(cancellationToken);
-        return Results.Ok(rows.Select(r => new SharedWithMe(r.ShareId, r.PageId, r.Title, r.WorkspaceId, r.WorkspaceName, r.Role, r.SharedBy, r.SharedAt, r.Icon)));
+        return Results.Ok(rows.Select(r => new SharedWithMe(r.ShareId, r.PageId, r.Title, r.WorkspaceId, r.WorkspaceName, r.Role, r.SharedBy, r.SharedAt, r.Icon, r.Kind)));
     }
 
     // What the raw query returns; the names match the aliases in the SQL.
@@ -88,6 +90,8 @@ public static class ShareEndpoints
         public string Title { get; set; } = "";
 
         public string? Icon { get; set; }
+
+        public string? Kind { get; set; }
 
         public Guid WorkspaceId { get; set; }
 
