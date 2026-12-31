@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.0](https://github.com/GotGeeks/Inkpact/compare/v0.22.1...v0.23.0) (2026-12-31)
+
+
+### Features
+
+* **web:** lock the order of the pages in the phone's menu ([#409](https://github.com/GotGeeks/Inkpact/issues/409)) ([a2d257b](https://github.com/GotGeeks/Inkpact/commit/a2d257bd8058d3cbbaaf0f6aa865c6fa28a2ee2e))
+* **web:** page buttons in the phone's top bar, and search in the list of pages in a page ([#410](https://github.com/GotGeeks/Inkpact/issues/410)) ([fc6203d](https://github.com/GotGeeks/Inkpact/commit/fc6203da33f55e939b2f7c0bbfb17ad61929d78b))
+
 ## [0.22.1](https://github.com/GotGeeks/Inkpact/compare/v0.22.0...v0.22.1) (2026-12-31)
 
 
