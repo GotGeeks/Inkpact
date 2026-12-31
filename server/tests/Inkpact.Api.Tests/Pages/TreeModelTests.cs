@@ -161,7 +161,7 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
     private async Task<bool> RunStepsAsync(IEnumerable<Func<TreeModel, Operation>> steps)
     {
         // A workspace of its own for every sequence, in the database of the test.
-        var (_, workspaceId) = await AddWorkspaceAsync($"{Guid.NewGuid():N}@example.com");
+        var (userId, workspaceId) = await AddWorkspaceAsync($"{Guid.NewGuid():N}@example.com");
         var model = new TreeModel();
         var rows = await RowsOfAsync(workspaceId);
         var step = 0;
@@ -178,7 +178,7 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
             var context = $"step {++step}: {operation}";
             AssertSameAnswer(expected, actual, context);
             rows = await RowsOfAsync(workspaceId);
-            await AssertConsistentAsync(workspaceId, model, before, rows, operation, actual, context);
+            await AssertConsistentAsync(userId, workspaceId, model, before, rows, operation, actual, context);
         }
 
         return true;
@@ -206,6 +206,7 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
     }
 
     private async Task AssertConsistentAsync(
+        Guid userId,
         Guid workspaceId,
         TreeModel model,
         Dictionary<Guid, Page> before,
@@ -246,7 +247,7 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
         }
 
         // What the trash shows are exactly the tops of what was trashed.
-        var trash = (await WithTree(service => service.GetTrashAsync(workspaceId))).Select(p => p.Id).ToHashSet();
+        var trash = (await WithTree(service => service.GetVisibleTrashAsync(userId, workspaceId, new TrashOptions()))).Select(p => p.Id).ToHashSet();
         trash.ShouldBe(model.TrashTops().ToHashSet(), context + ": the trash differs from the model");
 
         // Nothing changed but the page the operation was about, and nothing at all when it was refused or did nothing.

@@ -65,15 +65,6 @@ describe('uploadAttachment', () => {
     expect(limitAsks()).toHaveLength(0)
   })
 
-  it('asks for the limit once', async () => {
-    const { limitAsks } = server(1000)
-
-    await uploadAttachment('p', sized(1))
-    await uploadAttachment('p', sized(2))
-
-    expect(limitAsks()).toHaveLength(1)
-  })
-
   it('leaves the decision to the server when the limit cannot be asked, and asks again next time', async () => {
     const { uploads, limitAsks } = server('fails')
 

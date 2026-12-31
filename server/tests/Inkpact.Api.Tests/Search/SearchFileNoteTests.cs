@@ -38,9 +38,6 @@ public sealed class SearchFileNoteTests(PostgresFixture postgres) : ReimportHarn
     private Task<string> FileTextAsync(Guid pageId) =>
         UseDbAsync(db => db.Pages.AsNoTracking().Where(p => p.Id == pageId).Select(p => p.FileText).SingleAsync());
 
-    private Task ForgetFileTextAsync(Guid pageId) =>
-        UseDbAsync(db => db.Pages.Where(p => p.Id == pageId).ExecuteUpdateAsync(s => s.SetProperty(p => p.FileText, "")));
-
     [Fact]
     public async Task A_word_from_the_middle_of_a_note_kept_as_a_file_finds_its_page_with_a_snippet()
     {

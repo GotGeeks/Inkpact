@@ -13,10 +13,9 @@ namespace Inkpact.Api.Tests.Export;
 /// </summary>
 public class MarkdownRoundTripPropertyTests(Xunit.Abstractions.ITestOutputHelper output)
 {
-    // Ids the import's fixtures know, so that a picture, a file and a link to another page can be written and found again.
+    // Ids the import's fixtures know, so that a picture and a file can be written and found again.
     private static readonly Guid Picture = Guid.Parse("3f2b8c1e-9d4a-4e6b-8a57-0c1d2e3f4a5b");
-    private static readonly Guid File = Guid.Parse("7c9e6679-7425-40de-944b-e07fc1f90ae7");
-    private const string OtherPage = "/p/8a1c4e52-3b7d-8f06-9e21-5d4c3b2a1f00";
+    private static readonly Guid FileId = Guid.Parse("7c9e6679-7425-40de-944b-e07fc1f90ae7");
 
     private static ulong Seed =>
         ulong.TryParse(Environment.GetEnvironmentVariable("INKPACT_PROPERTY_SEED"), out var seed) ? seed : 1810UL;
@@ -69,7 +68,7 @@ public class MarkdownRoundTripPropertyTests(Xunit.Abstractions.ITestOutputHelper
             Gen.Frequency(
                 (12, TextNode(text)),
                 (1, Fresh(() => Br())),
-                (1, Fresh(() => File(Guid.Parse("7c9e6679-7425-40de-944b-e07fc1f90ae7"), "dummy.pdf", 12345)))),
+                (1, Fresh(() => File(FileId, "dummy.pdf", 12345)))),
             count)).Select(nodes => (JsonNode)new JsonArray(nodes.ToArray()));
 
     private static Gen<JsonNode[]> Inlines(Gen<string> text) => Inline(text).Select(array => array.AsArray().Select(n => n!.DeepClone()).ToArray());

@@ -68,35 +68,25 @@ const surfaces = [
 ]
 
 describe.each(themes)('contrast of the design tokens, %s theme (WCAG 2.2 AA)', (theme) => {
-  it('keeps every text readable on the tint of what changed between two versions', () => {
-    // The colours of text in a page: plain, a quote, a link, a ticked to-do (see editorClasses and changeMarks).
-    for (const text of ['on-surface', 'on-surface-variant', 'secondary', 'outline'])
-      expect(ratio(text, 'surface-container-high', theme), text).toBeGreaterThanOrEqual(4.5)
-    // The lines that tell added from removed.
-    for (const line of ['sync-active', 'error'])
-      expect(ratio(line, 'surface-container-high', theme), line).toBeGreaterThanOrEqual(3)
-  })
-
   it('reads the tokens it checks', () => {
     expect(token('surface-canvas', theme)).toBe(theme === 'light' ? '#ffffff' : '#090a0f')
   })
 
+  // Text: 4.5:1. That covers what needs only 3:1 (1.4.11) in one of these colours too: the focus ring (primary), the edge of a
+  // text field (outline), and the lines that tell added from removed between two versions (sync-active, error).
   describe.each([
-    // Text: 4.5:1.
-    ['on-surface', 4.5],
-    ['on-surface-variant', 4.5],
-    ['primary', 4.5],
-    ['secondary', 4.5],
-    ['error', 4.5],
+    'on-surface',
+    'on-surface-variant',
+    'primary',
+    'secondary',
+    'error',
     // A done to-do's text, which is crossed out rather than faded.
-    ['outline', 4.5],
-    ['sync-active', 4.5],
-    ['sync-offline', 4.5],
-    // The focus ring: 3:1 against what is around it (1.4.11).
-    ['primary', 3],
-  ] as const)('%s', (foreground, minimum) => {
-    it.each(surfaces)(`is at least ${minimum}:1 on %s`, (surface) => {
-      expect(ratio(foreground, surface, theme)).toBeGreaterThanOrEqual(minimum)
+    'outline',
+    'sync-active',
+    'sync-offline',
+  ])('%s', (foreground) => {
+    it.each(surfaces)('is at least 4.5:1 on %s', (surface) => {
+      expect(ratio(foreground, surface, theme)).toBeGreaterThanOrEqual(4.5)
     })
   })
 
@@ -127,10 +117,6 @@ describe.each(themes)('contrast of the design tokens, %s theme (WCAG 2.2 AA)', (
     )
     for (const text of ['on-surface', 'on-surface-variant', 'primary', 'outline'])
       expect(ratioOf(token(text, theme), background), text).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('the edge of a text field is at least 3:1 on the page', () => {
-    expect(ratio('outline', 'surface-canvas', theme)).toBeGreaterThanOrEqual(3)
   })
 })
 

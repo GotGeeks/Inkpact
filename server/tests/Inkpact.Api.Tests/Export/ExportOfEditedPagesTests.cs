@@ -19,7 +19,7 @@ public sealed class ExportOfEditedPagesTests(YjsSidecarFixture yjs)
         var read = await ((IYjsCodec)yjs.Sidecar).ReadAsync(YjsFixture.Load(name).UpdateBytes, default);
         var document = JsonNode.Parse(read.Json)!;
 
-        var (markdown, back) = MarkdownRoundTripTests.RoundTrip(document);
+        var (_, back) = MarkdownRoundTripTests.RoundTrip(document);
 
         var before = DocumentNormal.Of(document);
         JsonNode.DeepEquals(before, back).ShouldBeTrue($"{name}\n{DocumentNormal.FirstDifference(before, back)}");

@@ -155,34 +155,9 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     }
 
     /// <summary>
-    /// The pages that can be restored: in the trash themselves, with nothing above them in the trash. All of them, for what
-    /// runs for the workspace; the endpoint answers with <see cref="GetVisibleTrashAsync"/>, whose query must keep the same rules.
-    /// </summary>
-    public async Task<IReadOnlyList<PageDto>> GetTrashAsync(Guid workspaceId, CancellationToken cancellationToken = default)
-    {
-        var rows = await db.Database.SqlQuery<PageRow>($"""
-            SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", p.sort_key AS "SortKey",
-                   p.version AS "Version", p.updated_at AS "UpdatedAt", p.deleted_at AS "DeletedAt",
-                   p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
-            FROM pages p
-            WHERE p.workspace_id = {workspaceId} AND p.deleted_at IS NOT NULL
-              AND NOT EXISTS (
-                WITH RECURSIVE above AS (
-                    SELECT id, parent_id, deleted_at FROM pages WHERE id = p.parent_id
-                  UNION
-                    SELECT a.id, a.parent_id, a.deleted_at FROM pages a JOIN above c ON a.id = c.parent_id
-                )
-                SELECT 1 FROM above WHERE deleted_at IS NOT NULL)
-            ORDER BY p.deleted_at DESC, p.id
-            """).ToListAsync(cancellationToken);
-        return rows.Select(r => r.ToDto()).ToList();
-    }
-
-    /// <summary>
-    /// The trash as one person may see it (run 2.3): all of it for a member, and for someone with shares only, what is in the
-    /// trash on the pages the shares reach, or on pages below them. A page whose parent is not theirs to see has no parent
-    /// in the answer. Apart from who may see a page, the rules are those of <see cref="GetTrashAsync"/>: a change to one is a
-    /// change to both, and the endpoint tests read the trash of a member through this one.
+    /// The pages that can be restored (in the trash themselves, with nothing above them in the trash), as one person may see
+    /// them (run 2.3): all of them for a member, and for someone with shares only, those on the pages the shares reach, or on
+    /// pages below them. A page whose parent is not theirs to see has no parent in the answer.
     /// </summary>
     public async Task<IReadOnlyList<PageDto>> GetVisibleTrashAsync(
         Guid userId, Guid workspaceId, TrashOptions options, CancellationToken cancellationToken = default)

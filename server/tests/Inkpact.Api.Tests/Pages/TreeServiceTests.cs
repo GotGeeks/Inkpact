@@ -456,7 +456,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
         Clock.Advance(TimeSpan.FromMinutes(1));
         await Succeeded(WithTree(tree => tree.TrashAsync(b, null)));
 
-        var trash = await WithTree(tree => tree.GetTrashAsync(WorkspaceId));
+        var trash = await WithTree(tree => tree.GetVisibleTrashAsync(UserId, WorkspaceId, new TrashOptions()));
 
         // a1 is in the trash too, but below a, which is what a person restores. Newest first.
         trash.Select(p => p.Title).ShouldBe(["B", "A"]);
@@ -466,12 +466,12 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task The_trash_of_one_workspace_never_shows_another()
     {
-        var (_, other) = await AddWorkspaceAsync("other@example.com");
+        var (otherUser, other) = await AddWorkspaceAsync("other@example.com");
         var foreign = await CreateAsync("Foreign", workspaceId: other);
         await Succeeded(WithTree(tree => tree.TrashAsync(foreign, null)));
 
-        (await WithTree(tree => tree.GetTrashAsync(WorkspaceId))).ShouldBeEmpty();
-        (await WithTree(tree => tree.GetTrashAsync(other))).Select(p => p.Id).ShouldBe([foreign]);
+        (await WithTree(tree => tree.GetVisibleTrashAsync(UserId, WorkspaceId, new TrashOptions()))).ShouldBeEmpty();
+        (await WithTree(tree => tree.GetVisibleTrashAsync(otherUser, other, new TrashOptions()))).Select(p => p.Id).ShouldBe([foreign]);
     }
 
     [Fact]
@@ -488,7 +488,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
         below.Page.DeletedAt.ShouldBeNull(); // hidden through the parent, no mark of its own
         (await RowAsync(child)).DeletedAt.ShouldBeNull();
         (await RowAsync(child)).Version.ShouldBe(1);
-        (await WithTree(tree => tree.GetTrashAsync(WorkspaceId))).Count.ShouldBe(1);
+        (await WithTree(tree => tree.GetVisibleTrashAsync(UserId, WorkspaceId, new TrashOptions()))).Count.ShouldBe(1);
     }
 
     [Fact]
@@ -520,7 +520,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
         await Succeeded(WithTree(tree => tree.RestoreAsync(a, null)));
 
         (await OutlineAsync()).ShouldBe(["A", "  A2"]);
-        (await WithTree(tree => tree.GetTrashAsync(WorkspaceId))).Select(p => p.Id).ShouldBe([a1]);
+        (await WithTree(tree => tree.GetVisibleTrashAsync(UserId, WorkspaceId, new TrashOptions()))).Select(p => p.Id).ShouldBe([a1]);
     }
 
     [Fact]
@@ -572,7 +572,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
         change.Page.ParentId.ShouldBeNull();
         (await OutlineAsync()).ShouldBe(["Other", "Child"]);
         // The parent is still in the trash, and so is nothing else.
-        (await WithTree(tree => tree.GetTrashAsync(WorkspaceId))).Select(p => p.Id).ShouldBe([parent]);
+        (await WithTree(tree => tree.GetVisibleTrashAsync(UserId, WorkspaceId, new TrashOptions()))).Select(p => p.Id).ShouldBe([parent]);
     }
 
     [Fact]
