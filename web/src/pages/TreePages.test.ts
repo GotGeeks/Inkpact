@@ -378,6 +378,15 @@ describe('the icon of a page (issue 54)', () => {
   })
 })
 
+/** The field of the due date on a to-do's page, opened from the date, or from "Add due date" when there is none. */
+async function dueField(from: 'add' | 'change') {
+  // In the document, or nothing in it can have the focus.
+  if (!wrapper!.element.isConnected) document.body.append(wrapper!.element)
+  await wrapper!.get(`[data-testid="page-todo-due-${from}"]`).trigger('click')
+  await flushPromises()
+  return wrapper!.get<HTMLInputElement>('#page-todo-due')
+}
+
 describe('To-dos (run 2.5)', () => {
   const PAST = '2020-01-06T09:30:00.000Z'
   const FUTURE = '2099-03-01T09:30:00.000Z'
@@ -671,7 +680,10 @@ describe('To-dos (run 2.5)', () => {
     expect(wrapper!.get<HTMLInputElement>('[data-testid="page-todo-done"]').element.checked).toBe(
       true,
     )
-    const due = wrapper!.get<HTMLInputElement>('#page-todo-due')
+    // The date is written as in the lists; the browser's own field is there once it is pressed.
+    expect(wrapper!.find('#page-todo-due').exists()).toBe(false)
+    expect(wrapper!.get('[data-testid="page-todo-due-change"]').text()).toMatch(/Mar.*2099/)
+    const due = await dueField('change')
     expect(due.attributes('type')).toBe('datetime-local')
     expect(due.element.value).toBe(toLocalInput(FUTURE))
     expect(wrapper!.get('[data-testid="page-title"]').classes()).toContain('line-through')
@@ -681,12 +693,18 @@ describe('To-dos (run 2.5)', () => {
     const { server } = await open('/p/Bread', { pages: groceries })
     await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
 
-    const due = wrapper!.get<HTMLInputElement>('#page-todo-due')
+    const due = await dueField('change')
     await due.setValue('2099-04-02T08:15')
     await due.trigger('change')
+    await due.trigger('keydown', { key: 'Enter' })
     await flushPromises()
+    expect(wrapper!.find('#page-todo-due').exists()).toBe(false)
+    expect(document.activeElement).toBe(
+      wrapper!.get('[data-testid="page-todo-due-change"]').element,
+    )
     await wrapper!.get('[data-testid="page-todo-clear"]').trigger('click')
     await flushPromises()
+    expect(document.activeElement).toBe(wrapper!.get('[data-testid="page-todo-due-add"]').element)
 
     expect(server.writes().filter((write) => write.method === 'PATCH')).toEqual([
       {
@@ -698,11 +716,81 @@ describe('To-dos (run 2.5)', () => {
     ])
   })
 
+  it('closes the field of the due date when it is left or on Escape, and keeps it open for half a date', async () => {
+    const { server } = await open('/p/Bread', { pages: groceries })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    let due = await dueField('change')
+    expect(document.activeElement).toBe(due.element)
+    // The window loses the focus, as for a phone's own calendar: the field keeps it, and stays.
+    await due.trigger('blur')
+    expect(wrapper!.find('#page-todo-due').exists()).toBe(true)
+    due.element.blur()
+    await flushPromises()
+    expect(wrapper!.find('#page-todo-due').exists()).toBe(false)
+
+    due = await dueField('change')
+    const validity = vi.spyOn(due.element, 'validity', 'get')
+    validity.mockReturnValue({ badInput: true } as ValidityState)
+    due.element.blur()
+    await flushPromises()
+    expect(wrapper!.get('#page-todo-due-error').text()).toBe('Choose a whole date and time.')
+    expect(due.attributes('aria-invalid')).toBe('true')
+
+    await due.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(wrapper!.find('#page-todo-due').exists()).toBe(false)
+    expect(document.activeElement).toBe(
+      wrapper!.get('[data-testid="page-todo-due-change"]').element,
+    )
+    expect(server.writes().filter((write) => write.method === 'PATCH')).toEqual([])
+  })
+
+  it.each(['Enter', 'Escape'])(
+    'saves the due date once on %s, also where the field has not said that it changed (Safari)',
+    async (key) => {
+      const { server } = await open('/p/Bread', { pages: groceries })
+      await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+      const due = await dueField('change')
+      await due.setValue('2099-04-02T08:15')
+      await due.trigger('keydown', { key })
+      await flushPromises()
+
+      expect(wrapper!.find('#page-todo-due').exists()).toBe(false)
+      expect(server.writes().filter((write) => write.method === 'PATCH')).toEqual([
+        {
+          method: 'PATCH',
+          path: '/api/pages/Bread/todo',
+          body: { dueAt: new Date(2099, 3, 2, 8, 15).toISOString() },
+        },
+      ])
+    },
+  )
+
+  it('opens the calendar for a click, and only the field for the keyboard', async () => {
+    const showPicker = vi.fn()
+    HTMLInputElement.prototype.showPicker = showPicker
+    const undated = groceries.map((page) => ({ ...page, dueAt: undefined }))
+    await open('/p/Milk', { pages: undated })
+    await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
+
+    await wrapper!.get('[data-testid="page-todo-due-add"]').trigger('click', { detail: 0 })
+    await flushPromises()
+    expect(showPicker).not.toHaveBeenCalled()
+    await wrapper!.get('#page-todo-due').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+
+    await wrapper!.get('[data-testid="page-todo-due-add"]').trigger('click', { detail: 1 })
+    await flushPromises()
+    expect(showPicker).toHaveBeenCalledOnce()
+  })
+
   it('unticks a to-do on its page, and says when its time has passed', async () => {
     const { server } = await open('/p/Milk', { pages: groceries })
     await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
 
-    expect(wrapper!.get('[data-testid="page-todo"]').text()).toContain('This to-do is overdue.')
+    expect(wrapper!.get('[data-testid="page-todo"]').text()).toContain('Overdue:')
     const done = wrapper!.get<HTMLInputElement>('[data-testid="page-todo-done"]')
     done.element.checked = true
     await done.trigger('change')
@@ -719,7 +807,8 @@ describe('To-dos (run 2.5)', () => {
 
     expect(wrapper!.find('[data-testid="page-todo-toggle"]').exists()).toBe(false)
     expect(wrapper!.get('[data-testid="page-todo-done"]').attributes('disabled')).toBeDefined()
-    expect(wrapper!.get('#page-todo-due').attributes('readonly')).toBeDefined()
+    expect(wrapper!.get('[data-testid="page-todo-due-pill"]').text()).toMatch(/Mar.*2099/)
+    expect(wrapper!.find('[data-testid="page-todo-due-change"]').exists()).toBe(false)
     expect(wrapper!.find('[data-testid="page-todo-clear"]').exists()).toBe(false)
   })
 
@@ -754,7 +843,7 @@ describe('the bell (run 2.6)', () => {
     await open('/p/Bread', { pages: home })
     await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
     expect(bell().attributes('aria-pressed')).toBe('true')
-    expect(bell().text()).toBe('Remind me')
+    expect(bell().attributes('aria-label')).toBe('Remind me')
     wrapper!.unmount()
 
     await open('/p/Milk', { pages: home })
@@ -835,7 +924,7 @@ describe('the bell (run 2.6)', () => {
       home.map((page) => (page.id === 'Eggs' ? { ...page, dueAt, reminder: true } : page)),
     )
 
-    const due = wrapper!.get<HTMLInputElement>('#page-todo-due')
+    const due = await dueField('add')
     await due.setValue('2099-04-02T08:15')
     await due.trigger('change')
     await flushPromises()
@@ -886,7 +975,7 @@ describe('the bell (run 2.6)', () => {
     await open('/p/Milk', { pages: home }, 'nl')
     await vi.waitFor(() => expect(wrapper!.find('[data-testid="page-todo"]').exists()).toBe(true))
 
-    expect(bell().text()).toBe('Herinner me')
+    expect(bell().attributes('aria-label')).toBe('Herinner me')
     await bell().trigger('click')
     await flushPromises()
     expect(hint().text()).toContain('Dit apparaat toont geen herinneringen.')

@@ -15,6 +15,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
+import DetailButton from '../components/DetailButton.vue'
 import PageIcon from '../components/PageIcon.vue'
 import { useOnline } from '../composables/useOnline'
 import { loginRoute } from '../router'
@@ -46,6 +47,7 @@ import SharePageDialog from '../sharing/SharePageDialog.vue'
 import PageTodo from '../todos/PageTodo.vue'
 import PageIconDialog from '../tree/PageIconDialog.vue'
 import TodoButton from '../todos/TodoButton.vue'
+import TodoCheckbox from '../todos/TodoCheckbox.vue'
 import { withTodoFieldsOf } from '../todos/todo'
 import { useSharedStore } from '../stores/shared'
 import { mayEdit } from '../tree/treeModel'
@@ -466,6 +468,10 @@ watch(shownId, () => (choosingIcon.value = false))
 const maySetIcon = computed(
   () => !localOnly.value && canEdit.value && detail.value !== null && !detail.value.inTrash,
 )
+/** The title and the details under it can be read, not changed: offline, without the role for it, or in the trash. */
+const detailsReadOnly = computed(
+  () => localOnly.value || !canEdit.value || detail.value?.inTrash === true,
+)
 const maySharePage = computed(
   () =>
     !!detail.value &&
@@ -796,76 +802,85 @@ watch(
     />
 
     <!-- The title is metadata of the page tree, not part of the document. The content of a page in the trash stays editable.
-         Offline it stays on the screen, read-only, so a title still being typed is kept and saved when the network is back. -->
-    <div v-if="detail" class="flex items-start gap-space-sm">
-      <button
-        v-if="todoPage?.icon && maySetIcon"
-        type="button"
-        aria-haspopup="dialog"
-        :aria-label="t('icon.change', { icon: todoPage.icon })"
-        data-testid="page-icon-button"
-        class="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-headline-xl-mobile hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:text-headline-xl"
-        @click="choosingIcon = true"
+         Offline it stays on the screen, read-only, so a title still being typed is kept and saved when the network is back.
+         Under it, close by, is one row of details: the due date, the tags, and what can be added. -->
+    <div v-if="detail" class="flex flex-col gap-space-sm pointer-coarse:gap-space-xs">
+      <div class="flex items-start gap-space-xs">
+        <TodoCheckbox
+          v-if="todoPage?.isTodo"
+          :page="todoPage"
+          :read-only="detailsReadOnly"
+          on-page
+          @changed="todoChanged"
+        />
+        <button
+          v-if="todoPage?.icon && maySetIcon"
+          type="button"
+          aria-haspopup="dialog"
+          :aria-label="t('icon.change', { icon: todoPage.icon })"
+          data-testid="page-icon-button"
+          class="flex min-h-9 min-w-11 shrink-0 items-center justify-center rounded text-headline-xl-mobile hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary md:min-h-10 md:text-headline-xl pointer-coarse:min-h-11"
+          @click="choosingIcon = true"
+        >
+          <PageIcon :icon="todoPage.icon" />
+        </button>
+        <span
+          v-else-if="todoPage?.icon"
+          class="flex min-h-9 shrink-0 items-center text-headline-xl-mobile md:min-h-10 md:text-headline-xl pointer-coarse:min-h-11"
+        >
+          <PageIcon :icon="todoPage.icon" />
+        </span>
+        <TitleField
+          ref="titleField"
+          :key="`title-${detail.page.id}`"
+          class="min-w-0 flex-1"
+          :page-id="detail.page.id"
+          :title="detail.page.title"
+          :read-only="detailsReadOnly"
+          :done="todoPage?.isTodo === true && todoPage.completedAt !== undefined"
+          @enter="editor?.focus()"
+        />
+      </div>
+      <div
+        class="flex flex-wrap items-center gap-x-space-md gap-y-space-sm empty:hidden pointer-coarse:gap-y-0"
+        data-testid="page-details"
       >
-        <PageIcon :icon="todoPage.icon" />
-      </button>
-      <span
-        v-else-if="todoPage?.icon"
-        class="flex min-h-11 shrink-0 items-center text-headline-xl-mobile md:text-headline-xl"
-      >
-        <PageIcon :icon="todoPage.icon" />
-      </span>
-      <TitleField
-        ref="titleField"
-        :key="`title-${detail.page.id}`"
-        class="min-w-0 flex-1"
-        :page-id="detail.page.id"
-        :title="detail.page.title"
-        :read-only="localOnly || !canEdit || detail.inTrash"
-        :done="todoPage?.isTodo === true && todoPage.completedAt !== undefined"
-        @enter="editor?.focus()"
-      />
+        <PageTodo
+          v-if="todoPage?.isTodo"
+          :key="`todo-${detail.page.id}`"
+          :page="todoPage"
+          :read-only="detailsReadOnly"
+          :remindable="!localOnly && !detail.inTrash && tree.byId.has(detail.page.id)"
+          @changed="todoChanged"
+        />
+        <PageTags
+          :key="`tags-${detail.page.id}`"
+          :page-id="detail.page.id"
+          :tags="detail.tags"
+          :read-only="detailsReadOnly"
+        />
+        <!-- A page that has an icon changes it by pressing it, before the title. -->
+        <DetailButton
+          v-if="maySetIcon && !todoPage?.icon"
+          icon="smile"
+          aria-haspopup="dialog"
+          data-testid="add-icon-button"
+          @click="choosingIcon = true"
+        >
+          {{ t('icon.add') }}
+        </DetailButton>
+        <DetailButton
+          v-if="pageBar && !localOnly && sharedRoot"
+          data-testid="page-leave"
+          @click="leaving = sharedRoot"
+        >
+          {{ t('shared.leave') }}
+        </DetailButton>
+      </div>
     </div>
     <h1 v-else class="text-headline-xl-mobile md:text-headline-xl">
       {{ shownTitle || t('tree.untitled') }}
     </h1>
-    <PageTodo
-      v-if="detail && todoPage?.isTodo"
-      :key="`todo-${detail.page.id}`"
-      :page="todoPage"
-      :read-only="localOnly || !canEdit || detail.inTrash"
-      :remindable="!localOnly && !detail.inTrash && tree.byId.has(detail.page.id)"
-      @changed="todoChanged"
-    />
-    <div v-if="detail" class="flex flex-wrap items-center gap-space-sm empty:hidden">
-      <PageTags
-        :key="`tags-${detail.page.id}`"
-        :page-id="detail.page.id"
-        :tags="detail.tags"
-        :read-only="localOnly || !canEdit || detail.inTrash"
-      />
-      <!-- A page that has an icon changes it by pressing it, before the title. -->
-      <button
-        v-if="maySetIcon && !todoPage?.icon"
-        type="button"
-        aria-haspopup="dialog"
-        data-testid="add-icon-button"
-        class="flex min-h-8 items-center gap-space-xs rounded-full border border-border-subtle px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
-        @click="choosingIcon = true"
-      >
-        <AppIcon name="plus" class="size-3" />
-        {{ t('icon.add') }}
-      </button>
-      <button
-        v-if="pageBar && !localOnly && sharedRoot"
-        type="button"
-        class="flex min-h-8 items-center rounded-full border border-border-subtle px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
-        data-testid="page-leave"
-        @click="leaving = sharedRoot"
-      >
-        {{ t('shared.leave') }}
-      </button>
-    </div>
     <PageIconDialog
       v-if="detail"
       :page="choosingIcon ? todoPage : null"

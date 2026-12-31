@@ -45,10 +45,11 @@ test('a page is made a to-do with a due date, ticked in its notebook’s list, a
   await expect.poll(async () => (await todoOf(page, id)).isTodo).toBe(true)
 
   // A due date in the past: it is overdue.
+  await page.getByRole('button', { name: 'Add due date' }).click()
   await page.getByLabel('Due', { exact: true }).fill('2020-01-06T09:30')
   await page.getByLabel('Due', { exact: true }).blur()
   await expect.poll(async () => (await todoOf(page, id)).dueAt).toBeDefined()
-  await expect(page.getByTestId('page-todo')).toContainText('This to-do is overdue.')
+  await expect(page.getByTestId('page-todo')).toContainText('Overdue:')
 
   // In the notebook's list it has a box, and says it is overdue.
   await page.goto(`/p/${notebook}`)
@@ -261,6 +262,7 @@ test('a due date turns the bell on; turned off it stays off after a reload, and 
   await expect(bell).toHaveCount(0)
 
   // A due date reminds the one who set it. This browser shows no reminders, so a line leads to Settings.
+  await page.getByRole('button', { name: 'Add due date' }).click()
   await page.getByLabel('Due', { exact: true }).fill('2099-03-01T09:30')
   await page.getByLabel('Due', { exact: true }).blur()
   await expect(bell).toHaveAttribute('aria-pressed', 'true')

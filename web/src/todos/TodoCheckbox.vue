@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import { useTreeStore } from '../stores/tree'
-import type { PageNode } from '../tree/types'
+import type { PageChange, PageNode } from '../tree/types'
 import { isDone } from './todo'
 
 /**
@@ -18,9 +18,15 @@ const props = defineProps<{
    * space bar. A click leaves the focus where it was, so that the arrow keys go on from there.
    */
   inTree?: boolean
+  /** In front of the title on the to-do's own page: larger, as the title is, with its edge in line with the text below. */
+  onPage?: boolean
 }>()
 /** Said as soon as the tree shows the change, before the server answers: a list may move the row away. */
-const emit = defineEmits<{ toggled: [] }>()
+const emit = defineEmits<{
+  toggled: []
+  /** The server's answer, for a page the tree does not hold (one shared from another workspace). */
+  changed: [change: PageChange]
+}>()
 
 const { t } = useI18n()
 const tree = useTreeStore()
@@ -31,7 +37,8 @@ async function toggle(event: Event) {
   const box = event.target as HTMLInputElement
   const saved = tree.setTodo(props.page.id, { completed: box.checked })
   emit('toggled')
-  await saved
+  const change = await saved
+  if (change) emit('changed', change)
   // The box shows what the page is now: after a refusal the binding may not have changed, so the box is set here.
   box.checked = done.value
 }
@@ -42,7 +49,13 @@ async function toggle(event: Event) {
        of the rows without one. -->
   <label
     class="flex shrink-0 cursor-pointer items-center justify-center"
-    :class="inTree ? 'size-6 pointer-coarse:size-11' : '-ml-space-xs size-11 md:ml-0 md:size-9'"
+    :class="
+      inTree
+        ? 'size-6 pointer-coarse:size-11'
+        : onPage
+          ? '-ml-1.5 size-9 md:-ml-space-sm md:size-10 pointer-coarse:-ml-2.5 pointer-coarse:size-11'
+          : '-ml-space-xs size-11 md:ml-0 md:size-9'
+    "
     @mousedown="inTree && $event.preventDefault()"
   >
     <span class="relative flex">
@@ -53,8 +66,8 @@ async function toggle(event: Event) {
         :aria-label="t('todos.doneLabel', { title: page.title || t('tree.untitled') })"
         :tabindex="inTree ? -1 : undefined"
         class="peer cursor-pointer appearance-none rounded-sm border-2 border-outline bg-surface-canvas checked:border-primary checked:bg-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:border-outline"
-        :class="inTree ? 'size-4 pointer-coarse:size-5' : 'size-5'"
-        data-testid="todo-checkbox"
+        :class="inTree ? 'size-4 pointer-coarse:size-5' : onPage ? 'size-6' : 'size-5'"
+        :data-testid="onPage ? 'page-todo-done' : 'todo-checkbox'"
         @change="toggle"
       />
       <AppIcon

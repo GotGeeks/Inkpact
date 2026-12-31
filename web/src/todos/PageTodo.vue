@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
-import TextField from '../components/TextField.vue'
+import DetailButton from '../components/DetailButton.vue'
 import { browserEnvironment, showsReminders } from '../push/devicePush'
 import { useTreeStore } from '../stores/tree'
 import type { PageChange, PageNode, TodoFields } from '../tree/types'
-import { DUE_MAX, DUE_MIN, fromLocalInput, isDone, isOverdue, toLocalInput } from './todo'
+import { DUE_MAX, DUE_MIN, fromLocalInput, isOverdue, toLocalInput } from './todo'
+import { useDueText } from './useDueText'
 import { useNow } from './useNow'
 
 /**
- * A to-do's line under its title (run 2.5): whether it is done, and its due date, a date and a time. Someone who may only
- * read the page sees both and changes neither. The fields come from the tree, so a tick elsewhere shows here at once.
+ * A to-do's due date (run 2.5), a date and a time, among the details under its title; the box that ticks it stands before
+ * the title (`TodoCheckbox`). It is written as the lists write it. Pressing it puts the browser's own field in its place,
+ * until the person leaves that. Someone who may only read the page sees the date and does not change it. It comes from the
+ * tree, so a change elsewhere shows here at once.
  *
  * With a due date, the bell (run 2.6) turns the person's own reminder on or off, also for someone who may only read the
  * page. It is shown only where the tree says whether the person has one (`remindable`): not for a page the tree does
@@ -28,19 +30,27 @@ const { t } = useI18n()
 const tree = useTreeStore()
 const now = useNow()
 
-const done = computed(() => isDone(props.page))
+const dueText = useDueText()
+
 const overdue = computed(() => isOverdue(props.page, now.value))
+/** The due date as the pill shows it, with a word for one that has passed: never by its colour alone. */
+const dueLabel = computed(() => {
+  if (!props.page.dueAt) return ''
+  const when = dueText(props.page.dueAt, now.value)
+  return overdue.value ? t('todos.overdue', { when }) : when
+})
 const dueError = ref('')
 
+const editing = ref(false)
+const field = useTemplateRef<HTMLInputElement>('field')
+const dueButton = useTemplateRef<HTMLButtonElement>('dueButton')
+const addButton = useTemplateRef<InstanceType<typeof DetailButton>>('addButton')
+
 // What the field shows: the due date as this browser's time, until the person picks another.
-const draft = ref(props.page.dueAt ? toLocalInput(props.page.dueAt) : '')
-watch(
-  () => props.page.dueAt,
-  (dueAt) => {
-    draft.value = dueAt ? toLocalInput(dueAt) : ''
-    dueError.value = ''
-  },
-)
+const draft = ref('')
+/** What the field held when it was last the page's due date, or was last sent. */
+let saved = ''
+watch(() => props.page.dueAt, resetField)
 
 const reminder = computed(() => props.page.reminder === true)
 /** This device shows no reminders, found when the bell went on; cleared when it goes off. */
@@ -72,83 +82,159 @@ async function send(fields: TodoFields) {
   if (change) emit('changed', change)
 }
 
-async function toggleDone(event: Event) {
-  const box = event.target as HTMLInputElement
-  await send({ completed: box.checked })
-  // The box shows what the page is now: after a refusal the binding may not have changed, so the box is set here.
-  box.checked = done.value
-}
-
-/** Saved when the field is left with a whole date and time, or emptied; never while the person is still picking. */
-function saveDue(event: Event) {
-  const field = event.target as HTMLInputElement
-  if (field.validity.badInput) {
+/**
+ * Saves what the field holds, when that is a whole date and time, or nothing; false when it is half of one, which is said.
+ * On the field's own event, so never while the person is still picking, and again each time the field closes: Safari only
+ * has that event for a field that loses the focus. What was sent already is not sent twice.
+ */
+function saveDue(): boolean {
+  const dueAt = draft.value === '' ? null : fromLocalInput(draft.value)
+  if (field.value?.validity.badInput || (draft.value !== '' && !dueAt)) {
     dueError.value = t('todos.dueInvalid')
-    return
-  }
-  if (draft.value === '') {
-    dueError.value = ''
-    if (props.page.dueAt) void send({ dueAt: null })
-    return
-  }
-  const dueAt = fromLocalInput(draft.value)
-  if (!dueAt) {
-    dueError.value = t('todos.dueInvalid')
-    return
+    return false
   }
   dueError.value = ''
-  if (dueAt !== props.page.dueAt) void send({ dueAt })
+  if (draft.value !== saved) {
+    saved = draft.value
+    void send({ dueAt })
+  }
+  return true
 }
 
-function clearDue() {
-  draft.value = ''
+/** The field shows the due date the page has. */
+function resetField() {
+  draft.value = props.page.dueAt ? toLocalInput(props.page.dueAt) : ''
+  saved = draft.value
   dueError.value = ''
+}
+
+async function openField(event: MouseEvent) {
+  resetField()
+  editing.value = true
+  await nextTick()
+  field.value?.focus()
+  // A tap or a click opens the browser's calendar right away. With the keyboard the field alone is quicker: the date can be
+  // typed. Not every browser has it, or allows it here, and the field works without.
+  if (event.detail === 0) return
+  try {
+    field.value?.showPicker()
+  } catch {
+    // The field is there.
+  }
+}
+
+/** Closes the field and gives the focus to what takes its place. */
+async function showDate() {
+  editing.value = false
+  await nextTick()
+  ;(dueButton.value ?? addButton.value)?.focus()
+}
+
+function leaveField() {
+  // The window lost the focus, not the field: a phone's calendar is a window of its own.
+  if (!editing.value || document.activeElement === field.value) return
+  if (saveDue()) editing.value = false
+}
+
+function closeField() {
+  if (saveDue()) void showDate()
+}
+
+/** Escape leaves the field whatever it holds: half a date is dropped. */
+function escapeField() {
+  saveDue()
+  void showDate()
+}
+
+async function clearDue() {
   void send({ dueAt: null })
+  // The button that had the focus is gone with the date.
+  await nextTick()
+  addButton.value?.focus()
 }
 </script>
 
 <template>
-  <div class="flex flex-wrap items-end gap-x-space-lg gap-y-space-sm" data-testid="page-todo">
-    <label class="flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9">
+  <div class="flex flex-wrap items-center gap-x-space-xs empty:hidden" data-testid="page-todo">
+    <div v-if="editing && !readOnly" class="flex flex-wrap items-center gap-space-sm">
       <input
-        type="checkbox"
-        :checked="done"
-        :disabled="readOnly"
-        class="size-5 shrink-0 accent-primary"
-        data-testid="page-todo-done"
-        @change="toggleDone"
+        id="page-todo-due"
+        ref="field"
+        v-model="draft"
+        type="datetime-local"
+        :min="DUE_MIN"
+        :max="DUE_MAX"
+        :aria-label="t('todos.due')"
+        :aria-invalid="dueError ? 'true' : undefined"
+        :aria-describedby="dueError ? 'page-todo-due-error' : undefined"
+        class="min-h-8 rounded border border-outline bg-surface-canvas px-space-sm text-body-sm text-on-surface focus-visible:outline-2 focus-visible:outline-primary aria-[invalid=true]:border-error pointer-coarse:min-h-11 pointer-coarse:text-body-lg"
+        @change="saveDue"
+        @blur="leaveField"
+        @keydown.enter.prevent="closeField"
+        @keydown.esc.prevent="escapeField"
       />
-      {{ t('todos.done') }}
-    </label>
-    <TextField
-      id="page-todo-due"
-      v-model="draft"
-      type="datetime-local"
-      :min="DUE_MIN"
-      :max="DUE_MAX"
-      :readonly="readOnly"
-      :label="t('todos.due')"
-      :error="dueError"
-      :hint="overdue ? t('todos.overdueHint') : undefined"
-      @change="saveDue"
-    />
-    <AppButton v-if="!readOnly && page.dueAt" data-testid="page-todo-clear" @click="clearDue">
-      {{ t('todos.clearDue') }}
-    </AppButton>
+      <p v-if="dueError" id="page-todo-due-error" class="text-body-sm text-error">
+        {{ dueError }}
+      </p>
+    </div>
+    <!-- Drawn as the pill of a tag is (PageTags): 32 pixels high, and 44 to touch. -->
+    <span
+      v-else-if="page.dueAt"
+      class="relative isolate inline-flex min-h-8 items-center text-label-md before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-surface-container-high pointer-coarse:min-h-11 pointer-coarse:before:inset-y-1.5"
+      :class="overdue ? 'text-error' : 'text-on-surface'"
+      data-testid="page-todo-due-pill"
+    >
+      <span v-if="readOnly" class="flex items-center gap-1.5 px-space-md">
+        <AppIcon name="calendar" />
+        <span class="sr-only">{{ t('todos.due') }}</span>
+        {{ dueLabel }}
+      </span>
+      <template v-else>
+        <button
+          ref="dueButton"
+          type="button"
+          :aria-label="t('todos.changeDue', { when: dueLabel })"
+          class="flex min-h-8 items-center gap-1.5 rounded-full ps-space-md pe-space-xs text-start focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
+          data-testid="page-todo-due-change"
+          @click="openField"
+        >
+          <AppIcon name="calendar" />
+          {{ dueLabel }}
+        </button>
+        <button
+          type="button"
+          :aria-label="t('todos.clearDue')"
+          class="me-space-xs flex size-6 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:-ms-space-sm pointer-coarse:-me-space-sm pointer-coarse:size-11"
+          data-testid="page-todo-clear"
+          @click="clearDue"
+        >
+          <AppIcon name="close" class="size-3" />
+        </button>
+      </template>
+    </span>
+    <DetailButton
+      v-else-if="!readOnly"
+      ref="addButton"
+      icon="calendar"
+      data-testid="page-todo-due-add"
+      @click="openField"
+    >
+      {{ t('todos.addDue') }}
+    </DetailButton>
     <!-- The name stays the same; the state is said by aria-pressed. -->
-    <AppButton
+    <button
       v-if="remindable && page.dueAt"
+      type="button"
+      :aria-label="t('todos.remind')"
+      :title="t('todos.remind')"
       :aria-pressed="reminder"
+      class="flex size-8 shrink-0 items-center justify-center rounded hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:size-11"
+      :class="reminder ? 'text-primary' : 'text-outline hover:text-on-surface'"
       data-testid="page-todo-reminder"
       @click="toggleReminder"
     >
-      <AppIcon
-        name="bell"
-        class="size-5 shrink-0"
-        :class="reminder ? 'fill-current text-primary' : 'text-on-surface-variant'"
-      />
-      {{ t('todos.remind') }}
-    </AppButton>
+      <AppIcon name="bell" :class="reminder ? 'fill-current' : ''" />
+    </button>
     <p
       v-if="remindable && page.dueAt && reminder && deviceOff"
       class="basis-full text-body-sm text-on-surface-variant"
