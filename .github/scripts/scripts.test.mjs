@@ -467,3 +467,177 @@ test('changed areas: a file the threat model names runs the server tests, also w
   assert.equal(changedAreas(({ write }) => write('web/src/named.ts', 'x\n')), 'server=true web=true e2e=true');
   assert.equal(changedAreas(({ git }) => git('mv', 'web/src/named.ts', 'web/src/moved.ts')), 'server=true web=true e2e=true');
 });
+
+// ---- pnpm's own version (pnpm.yml) ---------------------------------------------------------------------------------------
+
+const pinning = (version) => `${JSON.stringify({ name: 'x', packageManager: `pnpm@${version}`, private: true }, null, 2)}\n`;
+
+/** update-pnpm.sh with a pnpm that finds this version and says this one is the latest of all. */
+function updatePnpm(pinned, { finds, latest = finds }) {
+  const dir = mkdtempSync(join(tmpdir(), 'inkpact-pnpm-'));
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(dir, 'package.json'), pinning(pinned));
+  writeFileSync(join(dir, 'pnpm-lock.yaml'), 'as it was\n');
+  writeFileSync(
+    join(bin, 'pnpm'),
+    `#!/usr/bin/env bash
+echo "$*" >>asked
+case "$1" in
+  update) sed -i "s/pnpm@[0-9.]*/pnpm@$FINDS/" package.json && echo 'half done' >pnpm-lock.yaml ;;
+  view) echo "$LATEST" ;;
+  install) echo "for $FINDS" >pnpm-lock.yaml ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  try {
+    const result = sh([join(scripts, 'update-pnpm.sh')], {
+      cwd: dir,
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FINDS: finds, LATEST: latest, GITHUB_OUTPUT: join(dir, 'output') },
+    });
+    const read = (file) => readFileSync(join(dir, file), 'utf8');
+    if (result.status !== 0) return { status: result.status, stdout: result.stdout };
+    return {
+      status: 0,
+      stdout: result.stdout,
+      output: read('output').trim().split('\n'),
+      manifest: read('package.json'),
+      lockfile: read('pnpm-lock.yaml').trim(),
+      asked: read('asked').trim().split('\n'),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('pnpm update: a newer release moves the pin and the lockfile, after 3 days and within the major', () => {
+  const update = updatePnpm('12.9.0', { finds: '12.31.0' });
+  assert.deepEqual(update.output, ['changed=true', 'old=12.9.0', 'new=12.31.0']);
+  assert.equal(update.manifest, pinning('12.31.0'));
+  assert.equal(update.lockfile, 'for 12.31.0');
+  assert.equal(update.asked[0], 'update --workspace-root pnpm@12 --config.minimum-release-age=4320');
+  assert.doesNotMatch(update.stdout, /::warning::/);
+});
+
+test('pnpm update: the same release, or one older than the pin, changes nothing', () => {
+  for (const finds of ['12.31.0', '12.30.1', '12.4.0']) {
+    const update = updatePnpm('12.31.0', { finds });
+    assert.deepEqual(update.output, ['changed=false'], finds);
+    assert.equal(update.manifest, pinning('12.31.0'), finds);
+    assert.equal(update.lockfile, 'as it was', finds);
+  }
+});
+
+test('pnpm update: a new major is only warned about, and never taken', () => {
+  const update = updatePnpm('12.31.0', { finds: '12.31.0', latest: '13.0.0' });
+  assert.deepEqual(update.output, ['changed=false']);
+  assert.match(update.stdout, /::warning::pnpm 13\.0\.0 is out/);
+  assert.equal(updatePnpm('12.31.0', { finds: '13.0.0' }).status, 1);
+});
+
+test('pnpm update: a pin that is not an exact version fails', () => {
+  for (const pinned of ['12', '^12.31.0', 'latest']) {
+    assert.equal(updatePnpm(pinned, { finds: '12.31.0' }).status, 1, pinned);
+  }
+});
+
+/** propose-pnpm.sh in a clone of a repository that pins `pinned`, with these earlier pull requests on its branch. */
+function proposePnpm({ pinned = '12.30.0', old = '12.30.0', next = '12.31.0', known = [], branch = false } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'inkpact-propose-'));
+  const [bin, origin, clone] = ['bin', 'origin.git', 'clone'].map((name) => join(dir, name));
+  const git = (cwd, ...args) => {
+    const result = spawnSync('git', ['-c', 'user.name=Jos', '-c', 'user.email=jos@example.com', ...args], { cwd, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  try {
+    mkdirSync(bin);
+    git(dir, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(dir, 'clone', '-q', origin, clone);
+    git(clone, 'config', 'core.autocrlf', 'false');
+    git(clone, 'switch', '-q', '-C', 'main');
+    writeFileSync(join(clone, 'package.json'), pinning(pinned));
+    writeFileSync(join(clone, 'pnpm-lock.yaml'), 'as it was\n');
+    git(clone, 'add', '.');
+    git(clone, 'commit', '-q', '-m', 'chore: base');
+    git(clone, 'push', '-q', 'origin', 'main');
+    if (branch) git(clone, 'push', '-q', 'origin', 'main:deps/pnpm');
+    const lockfile = join(dir, 'new-lock.yaml');
+    writeFileSync(lockfile, 'the new one\n');
+    writeFileSync(
+      join(bin, 'gh'),
+      `#!/usr/bin/env bash
+echo "$*" >>"$ASKED"
+case "$1 $2" in
+  'pr list') printf '%s' "$KNOWN" ;;
+  'api /users/'*) echo 123 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    const asked = join(dir, 'asked');
+    writeFileSync(asked, '');
+    const result = sh([join(scripts, 'propose-pnpm.sh'), old, next, lockfile], {
+      cwd: clone,
+      env: {
+        ...process.env,
+        PATH: `${bin}${delimiter}${process.env.PATH}`,
+        ASKED: asked,
+        KNOWN: known.map((line) => `${line}\n`).join(''),
+        SLUG: 'inkpact-release',
+        GITHUB_REPOSITORY: 'gotgeeks/inkpact',
+      },
+    });
+    const pushed = git(origin, 'branch', '--list', 'deps/pnpm') !== '';
+    return {
+      status: result.status,
+      stderr: result.stderr,
+      asked: readFileSync(asked, 'utf8'),
+      pushed,
+      commit: pushed ? git(origin, 'log', '-1', '--format=%an <%ae>%n%B', 'deps/pnpm') : '',
+      files: pushed ? git(origin, 'diff', '--name-only', 'main', 'deps/pnpm').split('\n') : [],
+      manifest: pushed ? git(origin, 'show', 'deps/pnpm:package.json') : '',
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const bump = (from, to) => `build(deps): bump pnpm from ${from} to ${to}`;
+
+test('pnpm proposal: a new version gets a pull request with a signed-off commit of only the pin and the lockfile', () => {
+  const proposal = proposePnpm();
+  assert.equal(proposal.status, 0, proposal.stderr);
+  assert.deepEqual(proposal.files, ['package.json', 'pnpm-lock.yaml']);
+  assert.equal(`${proposal.manifest}\n`, pinning('12.31.0'));
+  const author = 'inkpact-release[bot] <123+inkpact-release[bot]@users.noreply.github.com>';
+  assert.equal(proposal.commit, `${author}\n${bump('12.30.0', '12.31.0')}\n\nSigned-off-by: ${author}`);
+  assert.match(proposal.asked, /^pr create .*--head deps\/pnpm --title build\(deps\): bump pnpm from 12\.30\.0 to 12\.31\.0 /m);
+});
+
+test('pnpm proposal: an open pull request for an older version moves along, also over its old branch', () => {
+  const proposal = proposePnpm({ known: [`OPEN 41 ${bump('12.30.0', '12.30.1')}`, `MERGED 7 ${bump('12.29.0', '12.30.0')}`], branch: true });
+  assert.equal(proposal.status, 0, proposal.stderr);
+  assert.deepEqual(proposal.files, ['package.json', 'pnpm-lock.yaml']);
+  assert.match(proposal.asked, /^api --method PATCH repos\/gotgeeks\/inkpact\/pulls\/41 /m);
+  assert.doesNotMatch(proposal.asked, /pr create/);
+});
+
+test('pnpm proposal: a version that had a pull request is left alone, one that only looks like it is not', () => {
+  for (const state of ['OPEN', 'CLOSED']) {
+    const proposal = proposePnpm({ known: [`${state} 41 ${bump('12.29.0', '12.31.0')}`] });
+    assert.equal(proposal.status, 0, proposal.stderr);
+    assert.equal(proposal.pushed, false, state);
+    assert.doesNotMatch(proposal.asked, /pr create|PATCH/, state);
+  }
+  assert.match(proposePnpm({ known: [`CLOSED 41 ${bump('12.29.0', '12.31.01')}`] }).asked, /pr create/);
+});
+
+test('pnpm proposal: anything but two versions, or a pin that moved meanwhile, pushes nothing', () => {
+  for (const bad of [{ next: '12.31.0"; id; "' }, { old: 'main' }, { next: '' }, { pinned: '12.29.0' }]) {
+    const proposal = proposePnpm(bad);
+    assert.notEqual(proposal.status, 0, JSON.stringify(bad));
+    assert.equal(proposal.pushed, false, JSON.stringify(bad));
+  }
+});
