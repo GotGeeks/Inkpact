@@ -7,6 +7,8 @@ import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { shouldAutoMerge } from './automerge.mjs';
+import { areasOf } from './changed-areas.mjs';
+import { lintCache, serverFilter, serverTests, usersOf } from './check-push.mjs';
 import { findViolations, isAllowed, parseDotnetPackages, parseNuspecLicense, parsePnpmLicenses } from './check-licenses.mjs';
 import { findVulnerabilities } from './nuget-audit.mjs';
 
@@ -410,7 +412,7 @@ test('passed in queue: only the slow suites are left out on main, and never when
   for (const job of reading) assert.ok(job.includes("needs.changes.outputs.tested != 'true' &&"));
 });
 
-/** What changed-areas.sh says about a branch that changes these files, in a repository of its own. */
+/** What changed-areas.mjs says about a branch that changes these files, in a repository of its own. */
 function changedAreas(change) {
   const dir = mkdtempSync(join(tmpdir(), 'areas-'));
   const output = (result) => {
@@ -438,7 +440,11 @@ function changedAreas(change) {
     change({ write, git });
     git('add', '-A');
     git('commit', '-q', '-m', 'change');
-    const areas = sh([join(scripts, 'changed-areas.sh'), base, git('rev-parse', 'HEAD')], { cwd: dir, env: { ...process.env, GITHUB_OUTPUT: '' } });
+    const areas = spawnSync(process.execPath, [join(scripts, 'changed-areas.mjs'), base, git('rev-parse', 'HEAD')], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_OUTPUT: '' },
+    });
     return output(areas).replace('Changed areas: ', '');
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -466,6 +472,77 @@ test('changed areas: the files that server tests read run the server tests', () 
 test('changed areas: a file the threat model names runs the server tests, also when it is renamed away', () => {
   assert.equal(changedAreas(({ write }) => write('web/src/named.ts', 'x\n')), 'server=true web=true e2e=true');
   assert.equal(changedAreas(({ git }) => git('mv', 'web/src/named.ts', 'web/src/moved.ts')), 'server=true web=true e2e=true');
+});
+
+test('changed areas: without two commits everything runs, and the jobs of CI read the outcome', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'areas-output-'));
+  try {
+    const output = join(dir, 'output');
+    const result = spawnSync(process.execPath, [join(scripts, 'changed-areas.mjs'), '', ''], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: output } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(output, 'utf8'), 'server=true\nweb=true\ne2e=true\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- the checks before a push (check-push.mjs) ---------------------------------------------------------------------------
+
+const folders = ['Data', 'Favorites', 'Fixtures', 'Import', 'Logging', 'Pages', 'Security', 'Tags', 'Testing'];
+const guards = ['Logging', 'Security', 'Testing'];
+const users = usersOf([
+  { area: 'Import', text: 'using Inkpact.Api.Tags;\nusing Inkpact.Data;\n' },
+  { area: 'Pages', text: 'using Inkpact.Api.Tags;\n' },
+  { area: 'Tags', text: 'namespace Inkpact.Api.Tags;\n' },
+  { area: 'Import', text: 'using Inkpact.Api.Texts;\n' },
+]);
+const testsFor = (...files) => serverTests(files, users, folders);
+
+test('check:push: an area of the server runs its own tests, those of the areas that use it, and the guards', () => {
+  assert.deepEqual(testsFor('server/src/Inkpact.Api/Favorites/FavoriteEndpoints.cs'), ['Favorites', ...guards].sort());
+  assert.deepEqual(testsFor('server/src/Inkpact.Api/Tags/Tag.cs'), ['Import', 'Pages', 'Tags', ...guards].sort());
+  assert.deepEqual(testsFor('server/tests/Inkpact.Api.Tests/Tags/TagTests.cs'), ['Tags', ...guards].sort());
+});
+
+test('check:push: what the whole server rests on runs every server test', () => {
+  for (const file of [
+    'server/src/Inkpact.Api/Program.cs',
+    'server/src/Inkpact.Api/Inkpact.Api.csproj',
+    'server/src/Inkpact.Api/Texts/ServerTexts.cs', // No tests of its own.
+    'server/src/Inkpact.Data/InkpactDbContext.cs',
+    'server/sidecar/src/main.ts',
+    'server/tests/Inkpact.Api.Tests/Testing/InkpactFactory.cs',
+    'server/tests/Inkpact.Api.Tests/Fixtures/import/a.json',
+    'server/tests/Inkpact.Api.Tests/HealthEndpointTests.cs',
+    'server/Directory.Packages.props',
+    'pnpm-lock.yaml',
+  ]) {
+    assert.equal(testsFor('server/src/Inkpact.Api/Favorites/A.cs', file), 'all', file);
+  }
+});
+
+test('check:push: a file outside the server that a guard reads runs only the guards', () => {
+  assert.deepEqual(testsFor('docs/threat-model.md', 'web/src/named.ts', 'Dockerfile'), guards);
+});
+
+test('check:push: the filter leaves the timing tests out', () => {
+  assert.equal(serverFilter('all'), 'Category!=Slow');
+  assert.equal(
+    serverFilter(['Pages', 'Tags']),
+    '(FullyQualifiedName~Inkpact.Api.Tests.Pages|FullyQualifiedName~Inkpact.Api.Tests.Tags)&Category!=Slow',
+  );
+});
+
+test('check:push: other translations get another lint cache', () => {
+  assert.equal(lintCache(['{}', '{}']), lintCache(['{}', '{}']));
+  assert.notEqual(lintCache(['{}', '{}']), lintCache(['{"a":"b"}', '{}']));
+  assert.notEqual(lintCache(['ab', 'c']), lintCache(['a', 'bc']));
+});
+
+test('check:push: every guard and every test folder in the repository is where the script looks', () => {
+  const tests = join(root, 'server/tests/Inkpact.Api.Tests');
+  for (const folder of ['Deploy', 'Logging', 'Security', 'Testing']) assert.ok(readdirSync(tests).includes(folder), folder);
+  assert.deepEqual(areasOf(['server/src/Inkpact.Api/Tags/A.cs']), { server: true, web: false, e2e: true });
 });
 
 // ---- pnpm's own version (pnpm.yml) ---------------------------------------------------------------------------------------

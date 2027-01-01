@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
@@ -13,8 +15,22 @@ import { OIDC_CLIENT } from './e2e/oidcProvider'
  * :5036 can keep running. Needs Postgres:
  *   docker compose -f deploy/docker-compose.dev.yml up -d --wait
  */
-// E2E_PORT moves all four, so that the screenshots (playwright.screenshots.config.ts) can be taken next to a run.
-const port = Number(process.env.E2E_PORT ?? 5090)
+const repoRoot = resolve(import.meta.dirname, '..')
+
+/**
+ * The first of the four ports of a run: 5090 in the main checkout, and one of its own in a git worktree (where .git is a
+ * file), by its path. Two checkouts with the same port would test the server of whichever came first.
+ */
+function portOfCheckout(): number {
+  const isWorktree = statSync(join(repoRoot, '.git'), { throwIfNoEntry: false })?.isFile()
+  if (!isWorktree) return 5090
+  return 15_000 + (createHash('sha256').update(repoRoot).digest().readUInt32BE() % 1000) * 10
+}
+
+// E2E_PORT moves all four, so that the screenshots (playwright.screenshots.config.ts) can be taken next to a run. Set
+// here for the workers, which inherit it: mail.spec.ts looks for its mailbox there.
+process.env.E2E_PORT ??= String(portOfCheckout())
+const port = Number(process.env.E2E_PORT)
 /** The identity provider people sign in through in oidc.spec.ts, next to the server. */
 const providerPort = port + 1
 /** The mail server of mail.spec.ts, and where the specs read what it got. */
@@ -36,7 +52,6 @@ const keysDirectory = join(tmpdir(), `inkpact-e2e-keys-${process.env.E2E_RUN_ID}
 const attachmentsDirectory = join(tmpdir(), `inkpact-e2e-attachments-${process.env.E2E_RUN_ID}`)
 const importsDirectory = join(tmpdir(), `inkpact-e2e-imports-${process.env.E2E_RUN_ID}`)
 
-const repoRoot = resolve(import.meta.dirname, '..')
 const serverOutput = resolve(repoRoot, 'server/src/Inkpact.Api/bin/e2e')
 // The server's content root is its output folder, which has no sidecar next to it as a published app has.
 const sidecarScript = resolve(repoRoot, 'server/sidecar/src/main.ts')
@@ -125,29 +140,32 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
+  // Never a server that is already there: it may be an older build or another checkout's, and the run would pass or fail
+  // on code that is not here. A port in use stops the run and says so.
   webServer: externalURL
     ? undefined
     : [
         {
           command: `node e2e/oidcProvider.ts ${providerPort}`,
           url: `http://127.0.0.1:${providerPort}/.well-known/openid-configuration`,
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer: false,
         },
         {
           command: `node e2e/mailServer.ts ${mailPort} ${mailboxPort}`,
           url: `http://127.0.0.1:${mailboxPort}/mails`,
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer: false,
         },
         {
           // Build the bundle and the server (to its own folder, so a running dev server is not locked), then run it.
           command: [
-            'pnpm build',
+            // Not `pnpm build`, which checks the types first: the lint and types step does that, on every change.
+            'pnpm exec vite build',
             `dotnet build ../server/src/Inkpact.Api --configuration Release --output "${serverOutput}" --verbosity quiet`,
             `dotnet "${resolve(serverOutput, 'Inkpact.Api.dll')}"`,
           ].join(' && '),
           url: `${baseURL}/api/health`,
           timeout: 240_000,
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer: false,
           stdout: 'pipe',
           stderr: 'pipe',
           env: {

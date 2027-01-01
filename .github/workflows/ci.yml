@@ -18,8 +18,8 @@ concurrency:
 
 jobs:
   # A pull request gets the quick checks: lint, types, unit tests, format and build, commit messages. The slow suites
-  # (the server's Testcontainers tests and the Playwright run) run on the contributor's machine before the push
-  # (`pnpm check:push`, and `pnpm check` once per pull request, see CONTRIBUTING), in the merge queue, and on request.
+  # (the server's Testcontainers tests and the Playwright run) run in the merge queue, and on request. On the contributor's
+  # machine, `pnpm check:push` runs the part of them that the change touches (see CONTRIBUTING).
   #
   # The merge queue is where every pull request gets the slow suites before it reaches main, Dependabot's too (nobody runs
   # `pnpm check` for those, and Markdig 1.5.1 broke the editor). The queue tests a pull request on top of main and of the
@@ -48,7 +48,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: areas
-        run: bash .github/scripts/changed-areas.sh "$BASE_SHA" "$HEAD_SHA"
+        run: node .github/scripts/changed-areas.mjs "$BASE_SHA" "$HEAD_SHA"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
