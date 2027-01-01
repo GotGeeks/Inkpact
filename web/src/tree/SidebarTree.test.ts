@@ -1,12 +1,14 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createAppI18n } from '../i18n'
 import { useNotificationsStore } from '../stores/notifications'
 import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import SidebarTree from './SidebarTree.vue'
+import { FOLD_MS, HOLD_MS, LANDED_MS } from './useSettling'
 
 const pages = outline(['A/', '  A1/', '    A1a', '  A2', 'B', 'C/'])
 
@@ -1377,6 +1379,51 @@ describe('SidebarTree: to-dos (run 2.5)', () => {
     await row('B').trigger('click')
     expect(wrapper!.emitted('open')).toEqual([['B']])
     expect(server.writes()).toHaveLength(1)
+  })
+
+  it('leaves a to-do that is ticked with its box in place for a moment, and then lights Completed', async () => {
+    await mountTree({ pages: withTodos })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await box('B').setValue(true)
+      // Done already, and still where it was.
+      expect(lineIds()).toEqual(['A', 'B', DONE])
+      expect(line('B').attributes('aria-checked')).toBe('true')
+      expect(line('B').find('.line-through').exists()).toBe(true)
+      expect(line(DONE).text()).toBe('Completed1')
+
+      vi.advanceTimersByTime(HOLD_MS)
+      await nextTick()
+      expect(line('B').classes()).toContain('motion-safe:animate-row-out')
+
+      vi.advanceTimersByTime(FOLD_MS)
+      await nextTick()
+      expect(lineIds()).toEqual(['A', DONE])
+      expect(line(DONE).text()).toBe('Completed2')
+      expect(line(DONE).find('[data-testid="completed-landed"]').exists()).toBe(true)
+
+      vi.advanceTimersByTime(LANDED_MS)
+      await nextTick()
+      expect(line(DONE).find('[data-testid="completed-landed"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('lights the row itself when it is back in its old place', async () => {
+    await mountTree({ pages: withTodos, open: [DONE] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await box('C').setValue(false)
+      expect(lineIds()).toEqual(['A', 'B', DONE, 'C'])
+      vi.advanceTimersByTime(HOLD_MS + FOLD_MS)
+      await nextTick()
+      expect(lineIds()).toEqual(['A', 'B', 'C'])
+      expect(line('C').classes()).toContain('animate-landed')
+      expect(line('B').classes()).not.toContain('animate-landed')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('ticks with the space bar and stays at its place, so that a list is ticked off from top to bottom', async () => {

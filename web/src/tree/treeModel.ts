@@ -90,9 +90,14 @@ export const completedId = (parentId: string | null): string => `completed:${par
 
 /**
  * The lines of the sidebar: as `visibleRows`, with the done to-dos of each place folded away under one line below the rest,
- * so that a long list shows what is left. Both parts keep the order of the tree.
+ * so that a long list shows what is left. Both parts keep the order of the tree. `amongDone` says which of them a page is in:
+ * one that was just ticked stays where it was for a moment (`useSettling`).
  */
-export function treeLines(pages: readonly PageNode[], expanded: ReadonlySet<string>): TreeLine[] {
+export function treeLines(
+  pages: readonly PageNode[],
+  expanded: ReadonlySet<string>,
+  amongDone: (page: PageNode) => boolean = isDone,
+): TreeLine[] {
   const groups = groupByParent(pages)
   const lines: TreeLine[] = []
 
@@ -106,8 +111,8 @@ export function treeLines(pages: readonly PageNode[], expanded: ReadonlySet<stri
   }
   const walk = (parentId: string | null, level: number) => {
     const siblings = groups.get(parentId) ?? []
-    const open = siblings.filter((page) => !isDone(page))
-    const done = siblings.filter(isDone)
+    const open = siblings.filter((page) => !amongDone(page))
+    const done = siblings.filter(amongDone)
     const setSize = open.length + (done.length > 0 ? 1 : 0)
     add(open, level, setSize)
     if (done.length === 0) return

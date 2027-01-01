@@ -20,6 +20,7 @@ import { indentClass } from './indent'
 import TrashPageDialog from './TrashPageDialog.vue'
 import TreeRow from './TreeRow.vue'
 import { createTypeAhead, typesLetter } from './typeAhead'
+import { useSettling } from './useSettling'
 import {
   ancestorIds,
   descendantIds,
@@ -84,9 +85,30 @@ function showOpenPage() {
     ?.scrollIntoView?.({ block: 'nearest' })
 }
 
+/** The to-dos that were ticked with their box a moment ago, and are still on their way to or from Completed. */
+const settling = useSettling((id) => {
+  const page = tree.byId.get(id)
+  return page?.isTodo ? isDone(page) : undefined
+})
+/** The box of a to-do is pressed. In a list that is filtered it stays where it is by itself. */
+function onTick(id: string) {
+  if (!filtered.value) settling.press(id)
+}
+/** Whether to-dos just went under the Completed line of this place: which arrival it was, or 0. */
+function landedIn(parentId: string | null): number {
+  const { round, ids } = settling.landed.value
+  const here = [...ids].some((id) => {
+    const page = tree.byId.get(id)
+    return page !== undefined && page.parentId === parentId && isDone(page)
+  })
+  return here ? round : 0
+}
+
 /** What the list shows: the pages, and a line for the done to-dos of each place. */
 const lines = computed<TreeLine[]>(
-  () => filtered.value?.lines ?? treeLines(tree.pages, tree.expanded),
+  () =>
+    filtered.value?.lines ??
+    treeLines(tree.pages, tree.expanded, (page) => settling.placeOf(page.id) ?? isDone(page)),
 )
 /** The pages among them. */
 const rows = computed(() => lines.value.filter((line): line is Row => !isCompletedRow(line)))
@@ -698,6 +720,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             :row="row"
             :tabbable="row.completed === tabbableId"
             :handles="handles"
+            :landed="landedIn(row.parentId)"
             @focusin="focusedId = row.completed"
             @keydown="onKeydown($event, row, index)"
             @dragover="noTarget"
@@ -724,6 +747,8 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             :can-share="tree.canEdit"
             :drop-zone="hint?.id === row.page.id ? hint.zone : null"
             :dragging="draggingId === row.page.id"
+            :folding="settling.isFolding(row.page.id)"
+            :landed="settling.landed.value.ids.has(row.page.id)"
             :draggable="canDrag && canMovePage(row.page.id)"
             :favorite="favorites.has(row.page.id)"
             :handles="handles"
@@ -735,6 +760,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             @drop="onDrop($event, row)"
             @open="openRow(row)"
             @toggle="toggleRow(row)"
+            @tick="onTick(row.page.id)"
             @update:menu-open="menuOpenId = $event ? row.page.id : null"
             @rename-commit="commitRename(row.page.id, $event)"
             @rename-cancel="cancelRename(row.page.id)"
