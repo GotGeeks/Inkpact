@@ -9,7 +9,6 @@ import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
 
 defineProps<{ selectedId: string | null }>()
-const emit = defineEmits<{ navigate: [] }>()
 
 const { t } = useI18n()
 const tree = useTreeStore()
@@ -30,14 +29,13 @@ const pages = computed(() =>
     <h2 class="px-space-md pb-space-xs text-label-xs text-on-surface-variant uppercase">
       {{ t('favorites.title') }}
     </h2>
-    <!-- In the phone's menu it is part of the one list that scrolls. -->
+    <!-- On a phone it is part of the one list that scrolls. -->
     <ul v-row-keys class="px-space-xs md:max-h-48 md:overflow-y-auto">
       <li v-for="page in pages" :key="page.id">
         <RouterLink
           :to="{ name: 'page', params: { pageId: page.id } }"
           :aria-current="page.id === selectedId ? 'page' : undefined"
           class="flex min-h-11 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface hover:bg-surface-elevated aria-[current=page]:bg-surface-container-high aria-[current=page]:font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
-          @click="emit('navigate')"
         >
           <AppIcon name="star" />
           <PageIcon :icon="page.icon" :kind="page.kind" />

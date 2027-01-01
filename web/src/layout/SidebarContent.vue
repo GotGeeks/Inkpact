@@ -12,7 +12,7 @@ import PanelLists from './PanelLists.vue'
 import UserMenu from './UserMenu.vue'
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
 
-/** The sidebar beside the page on a wide screen. A narrow one has MobileMenu. */
+/** The sidebar beside the page on a wide screen. A narrow one has HomeList. */
 defineProps<{ selectedId: string | null }>()
 const emit = defineEmits<{
   open: [id: string]

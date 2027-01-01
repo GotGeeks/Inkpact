@@ -111,14 +111,6 @@
   --spacing-space-lg: 1rem;
   --spacing-space-xl: 1.5rem;
 
-  /* The menu of a narrow screen comes in from the side. It never fades: half-visible text would fail the contrast. */
-  --animate-menu-in: menu-in 180ms ease-out;
-  @keyframes menu-in {
-    from {
-      transform: translateX(-100%);
-    }
-  }
-
   /* A to-do that is ticked in the sidebar (useSettling.ts has the same times): its row folds shut, opens at its new place,
      and that place is lit for a moment. The text does not fade here either. */
   --animate-row-out: row-out 200ms ease-in forwards;

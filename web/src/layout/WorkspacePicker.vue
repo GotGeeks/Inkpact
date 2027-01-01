@@ -11,11 +11,9 @@ import NewWorkspaceDialog from './NewWorkspaceDialog.vue'
 import { useWorkspaceChoice } from './useWorkspaceChoice'
 
 /**
- * The workspace that is open, as a small button in the bar of the phone's menu, and a dialog to open another one or make a
+ * The workspace that is open, as a small button above the home screen of a phone, and a dialog to open another one or make a
  * new one. The sidebar of a wide screen has WorkspaceSwitcher, a menu.
  */
-const emit = defineEmits<{ navigate: [] }>()
-
 const { t } = useI18n()
 const tree = useTreeStore()
 const { groups, roleName, open: openWorkspace } = useWorkspaceChoice()
@@ -28,13 +26,11 @@ async function choose(id: string) {
   choosing.value = false
   // The open one again: only the dialog closes.
   if (id === tree.workspace?.id) return
-  emit('navigate')
   await openWorkspace(id)
 }
 
 async function created(workspace: WorkspaceSummary) {
   choosing.value = false
-  emit('navigate')
   await openWorkspace(workspace.id)
 }
 

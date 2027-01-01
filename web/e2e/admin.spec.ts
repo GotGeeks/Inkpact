@@ -2,7 +2,6 @@ import type { Page, TestInfo } from '@playwright/test'
 import { SOLO, SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
 import {
-  closeDrawer,
   csrf,
   expectHome,
   expectLoginPage,
@@ -24,7 +23,6 @@ async function openAdministration(page: Page) {
   await page.goto('/')
   await openUserMenu(page)
   await page.getByRole('menuitem', { name: 'Administration', exact: true }).click()
-  await closeDrawer(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Administration' })).toBeVisible()
 }
 

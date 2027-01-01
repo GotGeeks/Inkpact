@@ -4,7 +4,7 @@ The search is one field, above the list of pages. It filters that list while you
 
 ## Find a page
 
-Click in the field and type a part of the title. Or press **Ctrl+K** (**⌘K** on a Mac) from anywhere. On a phone the field is at the top of the menu, and the magnifying glass takes you straight to it.
+Click in the field and type a part of the title. Or press **Ctrl+K** (**⌘K** on a Mac) from anywhere. On a phone the field is at the top of the home screen, and the magnifying glass above a page takes you straight to it.
 
 The list changes with every letter. You see only the pages that match, with the folders they are in. To-dos that are done are found as well.
 
@@ -72,7 +72,7 @@ The advanced part has **Commands** too, such as making a page or opening the tra
 | | Enter | Open it, or press the button |
 | | Space | Tick a to-do, or untick it |
 
-F6 works from anywhere, also while you type: it takes you to the page that is open in the list, and brings you back to where the cursor was. In a narrow window it opens and closes the menu. Each list is one stop for the Tab key.
+F6 works from anywhere, also while you type: it takes you to the page that is open in the list, and brings you back to where the cursor was. In a narrow window it goes to the home screen, and back to the page. Each list is one stop for the Tab key.
 
 On a Mac, use ⌘ for Ctrl and ⌥ for Alt. On a laptop, F6 may need the Fn key. Safari only takes Tab to text fields, until you turn on **Press Tab to highlight each item on a webpage** in its settings, under Advanced.
 

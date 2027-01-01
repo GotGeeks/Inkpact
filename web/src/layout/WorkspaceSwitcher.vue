@@ -19,7 +19,7 @@ import { useWorkspaceChoice } from './useWorkspaceChoice'
 
 /**
  * The workspace that is open, at the top of the sidebar, and a menu to open another one or make a new one (run 2.1). The
- * phone's menu has WorkspacePicker, a dialog.
+ * home screen of a phone has WorkspacePicker, a dialog.
  */
 const { t } = useI18n()
 const tree = useTreeStore()

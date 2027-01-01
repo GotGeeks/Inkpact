@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, csrf, pageIdOf } from './helpers'
+import { backToPage, createPageNamed, csrf, pageIdOf } from './helpers'
 
 /**
  * A page's history (run B.5b): the panel lists a page's versions and shows one, looking at a version changes nothing on
@@ -21,7 +21,7 @@ const rows = (page: Page) => panel(page).getByTestId('version-row')
 async function newPage(page: Page, title: string) {
   await page.goto('/')
   const id = await pageIdOf(await createPageNamed(page, title))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
   await expect(editorBody(page)).toHaveAttribute('contenteditable', 'true')
   return id
@@ -395,11 +395,12 @@ test('a real version is restored, and so is the page as it was before it', async
 
 test('a page without versions says so, and the history closes when another page is opened', async ({
   page,
+  isMobile,
 }, testInfo) => {
   const otherId = await newPage(page, unique(testInfo, 'Other page'))
   // Made from inside the app, so that the browser's back button goes to the other page and the page view stays.
   const pageId = await pageIdOf(await createPageNamed(page, unique(testInfo, 'Without history')))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(editorBody(page)).toHaveAttribute('contenteditable', 'true')
   // Answered here: the e2e server keeps a version of a new page (its naming) within seconds, so a real page is not
   // without versions for long enough to look at.
@@ -428,8 +429,8 @@ test('a page without versions says so, and the history closes when another page 
 
   await page.getByRole('button', { name: 'Page history' }).click()
   await expect(panel(page)).toBeVisible()
-  // Back to the other page, as the browser's back button does.
+  // Back to the other page, as the browser's back button does. On a phone the list is between them.
   await page.goBack()
-  await expect(page).toHaveURL(new RegExp(`/p/${otherId}$`))
+  await expect(page).toHaveURL(isMobile ? '/' : new RegExp(`/p/${otherId}$`))
   await expect(panel(page)).toBeHidden()
 })

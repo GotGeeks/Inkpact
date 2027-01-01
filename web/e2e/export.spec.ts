@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 import type { Browser, Download, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseLanguage, closeDrawer, createPageNamed, openSettings, secondPerson } from './helpers'
+import { chooseLanguage, backToPage, createPageNamed, openSettings, secondPerson } from './helpers'
 
 const unique = () => `Export ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
@@ -34,7 +34,7 @@ test('the settings download the library as a zip that is whole', async ({
   const title = unique()
   await page.goto('/')
   await createPageNamed(page, title)
-  await closeDrawer(page)
+  await backToPage(page)
   await openSettings(page, 'Workspace')
 
   const download = await takeExport(page, 'Export everything')

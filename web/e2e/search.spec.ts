@@ -2,12 +2,11 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import {
   chooseLanguage,
-  closeDrawer,
+  backToPage,
   createPageNamed,
   csrf,
   goToSearch,
   openAdvancedSearch,
-  openSidebar,
   pageIdOf,
   rowFor,
   searchField,
@@ -25,7 +24,7 @@ async function makePage(page: Page, title: string) {
   await page.goto('/')
   const row = await createPageNamed(page, title)
   const id = await pageIdOf(row)
-  await closeDrawer(page)
+  await backToPage(page)
   return id
 }
 
@@ -204,7 +203,7 @@ test('a page in the trash is not found, by its title or by its tag', async ({ pa
   await expect(hits(page)).toHaveCount(1)
 })
 
-test('on a phone it is in the menu: nothing runs off the side, and it ends when the menu is closed', async ({
+test('on a phone it is on the home screen: nothing runs off the side, and Pages ends it', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name === 'desktop', 'the phone viewports')
@@ -226,15 +225,19 @@ test('on a phone it is in the menu: nothing runs off the side, and it ends when 
   ).toBeGreaterThanOrEqual(16)
 
   await rowFor(page, title).click()
-  await expect(page.getByTestId('mobile-menu')).toBeHidden()
+  await expect(page.getByTestId('home-list')).toBeHidden()
   await expect(page).toHaveURL(new RegExp(`/p/${id}$`))
 
-  // Not the right one? The others are still there.
+  // Not the right one? The others are still there, also for who goes back.
   await goToSearch(page)
   await expect(searchField(page)).toHaveValue(token)
-  await page.getByTestId('menu-close').click()
-  await expect(page.getByTestId('mobile-menu')).toBeHidden()
-  await openSidebar(page)
+  await rowFor(page, title).click()
+  await expect(page).toHaveURL(new RegExp(`/p/${id}$`))
+  await page.goBack()
+  await expect(searchField(page)).toHaveValue(token)
+  await expect(rowFor(page, title)).toBeVisible()
+
+  await page.getByTestId('bar-pages').click()
   await expect(searchField(page)).toHaveValue('')
   await expect(searchField(page)).not.toBeFocused()
 })

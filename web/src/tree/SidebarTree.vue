@@ -41,12 +41,14 @@ import type { NewPageKind } from './types'
 
 const props = defineProps<{
   selectedId: string | null
-  /** The + is above the list; the phone's menu has it in its bar. */
+  /** The + is above the list; a phone has it in its bar. */
   withAdd?: boolean
+  /** The list is out of sight: on a phone another screen is open. */
+  away?: boolean
 }>()
 const emit = defineEmits<{
   open: [id: string]
-  /** A page was just made. The caller shows it, but keeps the sidebar open, because its title is about to be typed. */
+  /** A page was just made, for the caller to show. In the sidebar its title is typed in the list; a phone shows the page only. */
   created: [id: string]
   /** Escape, with nothing left to undo here: back to where the person was. */
   leave: []
@@ -123,8 +125,12 @@ const touch = useMediaQuery('(pointer: coarse)')
 const canUnlock = computed(
   () => touch.value && !filtered.value && rows.value.some((row) => canMovePage(row.page.id)),
 )
-/** Not kept anywhere: the phone's menu is locked again each time it opens. */
+/** Not kept anywhere: on a phone the list is locked again each time that one comes back to it. */
 const unlocked = ref(false)
+watch(
+  () => props.away,
+  (away) => away && (unlocked.value = false),
+)
 /** The column of the handles is there for the whole tree or not at all, so that the titles stay in line. */
 const handles = computed(() => canUnlock.value && unlocked.value)
 
@@ -240,7 +246,10 @@ async function add(
   search.clear()
   tree.reveal(id)
   // A folder has no page to open: the page that is open stays.
-  if (kind !== 'folder') emit('created', id)
+  if (kind !== 'folder') {
+    emit('created', id)
+    if (!props.withAdd) return
+  }
   await nextTick()
   startRename(id)
 }
@@ -274,9 +283,10 @@ function toggleRow(row: Row) {
   else if (!filtered.value) tree.setExpanded(row.page.id, !row.expanded)
 }
 
-// An address, a favourite or a search result of a folder leads here, as it has no page.
+// An address, a favourite or a search result of a folder leads here, as it has no page. Once the list is on the screen: what is
+// out of sight does not get the focus.
 watch(
-  () => tree.folderToShow,
+  () => (props.away ? null : tree.folderToShow),
   (id) => {
     if (!id) return
     tree.folderToShow = null
@@ -513,8 +523,6 @@ function onKeydown(event: KeyboardEvent, line: TreeLine, index: number) {
         emit('past', 'first')
         break
       }
-      // Not in the phone's menu, which closes with this key.
-      if (!props.withAdd) break
       event.preventDefault()
       event.stopPropagation()
       if (tree.selectedFolder) tree.selectFolder(null)
@@ -640,9 +648,11 @@ function onHandlePress(event: PointerEvent, row: Row) {
 
 const root = useTemplateRef<HTMLElement>('root')
 
-/** For the key that goes to the list (F6): to the page that is open, or else to the row that was reached last. */
-function focusOpenPage(): boolean {
-  const open = props.selectedId
+/**
+ * For the key that goes to the list (F6): to the page that is open, or on a phone the one that was, or else to the row that was
+ * reached last.
+ */
+function focusOpenPage(open: string | null = props.selectedId): boolean {
   if (open && !filtered.value) tree.reveal(open)
   const id = lines.value.some((line) => lineId(line) === open) ? open : tabbableId.value
   if (id) {
@@ -677,8 +687,8 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
 </script>
 
 <template>
-  <!-- In the sidebar the tree takes the room that is left and scrolls by itself. In the phone's menu it is part of the one
-       list that scrolls, and New page is in the bar below that list. -->
+  <!-- In the sidebar the tree takes the room that is left and scrolls by itself. On a phone it is part of the one list that
+       scrolls, and the + is in the bar below it. -->
   <div
     ref="root"
     class="flex flex-col gap-space-xs md:min-h-26 md:flex-1 md:gap-space-sm md:[@media(max-height:32rem)]:min-h-48"
@@ -707,7 +717,12 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
       >
         <AppIcon :name="unlocked ? 'unlock' : 'lock'" />
       </button>
-      <AddMenu v-if="withAdd && tree.canEdit" compact @add="add($event)" />
+      <AddMenu
+        v-if="withAdd && tree.canEdit"
+        compact
+        :into="tree.selectedFolder"
+        @add="add($event)"
+      />
     </div>
 
     <!-- What else a search finds comes below the list, and scrolls with it. -->

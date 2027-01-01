@@ -2,7 +2,7 @@ import type { BrowserContextOptions, WebSocketRoute } from '@playwright/test'
 import type { CachedPage } from '../src/offline/types'
 import { ADMIN, SIGNED_OUT } from './credentials'
 import { expect, test, watchPage } from './fixtures'
-import { signInThroughTheForm, signOut } from './helpers'
+import { expectHome, signInThroughTheForm, signOut } from './helpers'
 import { startProxy } from './proxy'
 import { newPage, openClient, removeLastBlock } from './syncClients'
 
@@ -902,7 +902,7 @@ test('an expired session preserves pending edits until the same account signs in
   })
   const page = await context.newPage()
   await signInThroughTheForm(page)
-  await expect(page.getByRole('heading', { name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
   const id = await newPage(page, unique(testInfo.project.name, 'Session expiry'))
   const status = page.getByTestId('sync-status')
   const editor = page.getByTestId('editor').locator('.ProseMirror')
@@ -979,7 +979,7 @@ test('signing out removes the pages the server has from the device, and keeps on
     }
   })
   await signInThroughTheForm(page)
-  await expect(page.getByRole('heading', { name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
   const status = page.getByTestId('sync-status')
   const synced = await newPage(page, unique(testInfo.project.name, 'Signed out synced'))
   await expect(status).toHaveAttribute('data-local', 'saved')

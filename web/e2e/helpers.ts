@@ -29,30 +29,40 @@ export async function signInThroughTheForm(
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
-/** The start page, shown right after signing in, in English or Dutch. */
-export async function expectHome(page: Page, heading = 'Welcome') {
+/** The screen right after signing in, in English or Dutch: the start page, and on a phone the list of pages. */
+export async function expectHome(page: Page, language: 'en' | 'nl' = 'en') {
   // Exact: the setup page's heading, "Welcome to Inkpact", must not count as the start page.
-  await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
+  const heading = (name: string) => page.getByRole('heading', { level: 1, name, exact: true })
+  const [start, list] = language === 'en' ? ['Welcome', 'Pages'] : ['Welkom', 'Pagina’s']
+  await expect(heading(start).or(heading(list))).toBeVisible()
 }
 
 export async function expectLoginPage(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
 }
 
-/** On a phone the pages and the menu are in a drawer behind a button; on a wide screen they are always there. */
+/** The list of pages: beside the page on a wide screen, and a screen of its own on a phone, which Pages in the bar goes to. */
 export async function openSidebar(page: Page) {
-  if (await page.getByRole('dialog').isVisible()) return
-  const button = page.getByRole('button', { name: /^Open (the page list|de paginalijst)$/ })
-  // The app may still be starting: wait until either the button (narrow) or the account menu (wide) is there.
-  await expect(button.or(page.getByTestId('user-name'))).toBeVisible()
-  if (await button.isVisible()) await button.click()
-  // The tree only exists once there is a page; the account menu is always there. Late in a full run the drawer holds
-  // hundreds of pages, and a slow phone (WebKit) takes longer than the usual five seconds to show it.
+  // The app may still be starting. The account menu is always there, and the tree only once there is a page. Late in a full
+  // run the list holds hundreds of pages, and a slow phone (WebKit) takes longer than the usual five seconds to show it.
   await expect(page.getByTestId('user-name')).toBeVisible({ timeout: 15_000 })
+  const pages = page.getByTestId('bar-pages')
+  if (!(await pages.isVisible())) return
+  const list = page.getByTestId('home-list')
+  // In the list itself it would take the search away.
+  if (!(await list.isVisible())) await pages.click()
+  await expect(list).toBeVisible({ timeout: 15_000 })
+}
+
+/** On a phone: from the list to the page that was open, which F6 does. On a wide screen the page is beside the list. */
+export async function backToPage(page: Page) {
+  const list = page.getByTestId('home-list')
+  if (!(await list.isVisible())) return
+  await page.keyboard.press('F6')
+  await expect(list).toBeHidden()
 }
 
 export async function openUserMenu(page: Page) {
-  await openSidebar(page)
   // By its test id and not its name, which is different in Dutch.
   await page.getByTestId('user-name').click()
 }
@@ -75,7 +85,6 @@ export async function chooseDisplay(
   const before = page.url()
   await openUserMenu(page)
   await page.getByTestId('settings-item').click()
-  await closeDrawer(page)
   await expect(page).toHaveURL(/\/settings\/account$/)
   await page.locator('a[href="/settings/display"]').click()
   await page.getByRole('radio', { name: choice, exact: true }).check()
@@ -88,14 +97,6 @@ export async function chooseDisplay(
 
 export const chooseLanguage = (page: Page, language: 'English' | 'Nederlands') =>
   chooseDisplay(page, language)
-
-/** On a phone the drawer stays open after a page is made in it; close it, as a person would, to see the page. */
-export async function closeDrawer(page: Page) {
-  if (await page.getByRole('dialog').isVisible()) {
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toBeHidden()
-  }
-}
 
 export type SettingsTab = 'Account' | 'Display' | 'Reminders' | 'Workspace' | 'History' | 'About'
 
@@ -112,13 +113,12 @@ export async function settingsTab(page: Page, tab: SettingsTab) {
 export async function openSettings(page: Page, tab?: SettingsTab) {
   await openUserMenu(page)
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
   if (tab) await settingsTab(page, tab)
 }
 
 export const searchField = (page: Page) => page.getByTestId('search-input')
 
-/** To the one search field: above the list beside the page, or in the menu that the magnifying glass of a phone opens. */
+/** To the one search field, above the list. From a page on a phone the magnifying glass goes there. */
 export async function goToSearch(page: Page) {
   const button = page.getByTestId('search-open')
   await expect(button.or(searchField(page)).first()).toBeVisible()
@@ -144,7 +144,30 @@ export function addButton(page: Page): Locator {
   return page.getByTestId('add-menu-button')
 }
 
-/** Makes a page through the sidebar, in the folder that is selected, names it, and returns the line for it. The sidebar stays open. */
+/**
+ * Types the title of what was just made, and returns the line for it, with the list on the screen. A phone opens a page or a
+ * to-do to type its title there; everything else gets its name in the list.
+ */
+export async function nameNew(
+  page: Page,
+  title: string,
+  kind: 'page' | 'todo' | 'folder' = 'page',
+) {
+  const onPage = kind !== 'folder' && (await page.getByTestId('bottom-bar').isVisible())
+  const field = onPage
+    ? page.getByTestId('page-title')
+    : page.getByRole('textbox', { name: 'Page title' })
+  // As in openSidebar: with hundreds of pages in the list the new row takes a slow phone longer than five seconds.
+  await expect(field).toBeFocused({ timeout: 15_000 })
+  await field.fill(title)
+  await field.press('Enter')
+  await openSidebar(page)
+  const row = rowFor(page, title)
+  await expect(row).toBeVisible()
+  return row
+}
+
+/** Makes a page in the folder that is selected, names it, and returns the line for it, with the list on the screen. */
 export async function createPageNamed(
   page: Page,
   title: string,
@@ -153,14 +176,7 @@ export async function createPageNamed(
   await openSidebar(page)
   await addButton(page).click()
   await page.getByTestId(`add-${kind}`).click()
-  const field = page.getByRole('textbox', { name: 'Page title' })
-  // As in openSidebar: with hundreds of pages in the drawer the new row takes a slow phone longer than five seconds.
-  await expect(field).toBeFocused({ timeout: 15_000 })
-  await field.fill(title)
-  await field.press('Enter')
-  const row = rowFor(page, title)
-  await expect(row).toBeVisible()
-  return row
+  return nameNew(page, title, kind)
 }
 
 /** Opens the menu of a row with the right button. The phones of the tests take that too; a long press is in tree-ui.spec.ts. */
@@ -169,7 +185,7 @@ export async function openRowMenu(row: Locator) {
   await expect(row.page().getByRole('menu')).toBeVisible()
 }
 
-/** Picks "Move to trash" in the menu of a row and says yes. The menu of a phone stays open, with the notice in it. */
+/** Picks "Move to trash" in the menu of a row and says yes. */
 export async function trashFromMenu(page: Page, row: Locator) {
   await openRowMenu(row)
   await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).click()

@@ -1,13 +1,5 @@
 <script setup lang="ts">
 import {
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogRoot,
-  DialogTitle,
-} from 'reka-ui'
-import {
   computed,
   nextTick,
   onBeforeUnmount,
@@ -23,6 +15,7 @@ import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppNotice from '../components/AppNotice.vue'
+import BrandLogo from '../components/BrandLogo.vue'
 import ShortcutHelpDialog from '../search/ShortcutHelpDialog.vue'
 import { editorTakesSearchShortcut } from '../editor/linkShortcutRegistry'
 import { availableCommands, type PaletteCommandId } from '../palette/commands'
@@ -44,13 +37,17 @@ import { useSyncStore } from '../stores/sync'
 import { useTagsStore } from '../stores/tags'
 import { useTreeStore } from '../stores/tree'
 import { isOfflineIdentityEvent, readOfflineIdentity } from '../offline/identity'
-import MobileMenu from './MobileMenu.vue'
+import BottomBar from './BottomBar.vue'
+import HomeList from './HomeList.vue'
 import SidebarContent from './SidebarContent.vue'
 import NoticeToaster from './NoticeToaster.vue'
-import { pageBarKey } from './pageBar'
+import { bottomBarKey, pageBarKey } from './pageBar'
 import { isListKey, useListKey } from './useListKey'
+import { useWayBack } from './wayBack'
+import WorkspacePicker from './WorkspacePicker.vue'
 import { useKeepLostEdits } from '../sync/useKeepLostEdits'
 import { isFolder } from '../tree/treeModel'
+import type { NewPageKind } from '../tree/types'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -70,10 +67,9 @@ useKeepLostEdits()
 const accountMail = useAccountMailStore()
 watch(locale, (language) => void accountMail.followLanguage(language))
 
-// From the md breakpoint (48 rem) the sidebar stays beside the page; below it, a menu that fills the screen opens from a
-// button.
+// From the md breakpoint (48 rem) the sidebar stays beside the page. Below it the list of pages is the home screen, and a bar
+// at the bottom is on every screen.
 const wide = useMediaQuery('(min-width: 48rem)', true)
-const drawerOpen = ref(false)
 const failed = ref(false)
 const browserOnline = useOnline((online) => {
   if (online && auth.offline) void revalidateSession()
@@ -81,6 +77,7 @@ const browserOnline = useOnline((online) => {
 // Offline for real: the app started without the server, or the browser has no network. Not a socket that is reconnecting
 // (a server restart, a phone waking up): the tree, search and the header stay while the sync client tries again.
 const localOnly = computed(() => auth.offline || !browserOnline.value)
+const narrow = computed(() => !wide.value && !localOnly.value)
 const routeReady = ref(auth.offline || tree.loaded)
 let starting: Promise<void> | null = null
 
@@ -89,6 +86,14 @@ const selectedId = computed(() => (route.name === 'page' ? String(route.params.p
 const main = useTemplateRef<HTMLElement>('main')
 // The open page puts its buttons in the bar of a narrow screen.
 provide(pageBarKey, useTemplateRef<HTMLElement>('pageBar'))
+// The editor's buttons lie above the bar at the bottom, so that a person who put the keyboard away can press both. In a low
+// window (a phone on its side, a page that is zoomed in) they take its place: the text would have no room left.
+const LOW_WINDOW = 480
+const bottomBar = useTemplateRef('bottomBar')
+provide(bottomBarKey, () => {
+  const bar = bottomBar.value?.$el as HTMLElement | undefined
+  return bar && window.innerHeight > LOW_WINDOW ? bar.offsetHeight : 0
+})
 // Said once when a page opens, with the focus left where it was: a keyboard user walking the tree keeps their place. The
 // page is the one the view fetched, so a page in the trash is said too. The text is cleared first, so that opening a
 // second page with the same title ("Untitled") changes the region and is said again.
@@ -219,6 +224,7 @@ watch(
   () => tree.workspace?.id,
   (id, previous) => {
     if (!id || !previous || id === previous) return
+    if (showsList.value) leftPath = leftPage = null
     search.reset()
     tags.reset()
     recent.reset()
@@ -256,17 +262,100 @@ watch([selectedId, () => tree.loaded], ([id, loaded]) => {
   if (id && loaded) tree.reveal(id)
 })
 
-// The notices of a trashed page and the like are shown in the open menu, which covers the rest of the screen.
-const menu = useTemplateRef('menu')
 const sidebar = useTemplateRef('sidebar')
-const noticesHost = computed(() => menu.value?.notices ?? null)
+const listKey = useListKey({ main, list: () => sidebar.value?.pages, wide, switchScreen })
 
-const listKey = useListKey({
-  main,
-  list: () => (wide.value ? sidebar.value?.pages : menu.value?.pages),
-  wide,
-  menuOpen: drawerOpen,
+// ---- the home screen of a narrow screen ----------------------------------------------------------------------------------
+
+const wayBack = useWayBack()
+const homeList = useTemplateRef('homeList')
+const showsList = computed(() => narrow.value && route.name === 'home')
+/** Made when it is first asked for, and then kept behind the other screens, so that it is there at once. */
+const listMade = ref(false)
+watch(showsList, (shown) => shown && (listMade.value = true), { immediate: true, flush: 'sync' })
+
+/** The screens that the bar goes to: there is no way back from those to show. */
+const hasBack = computed(() => !['home', 'todos', 'tags'].includes(String(route.name)))
+
+/** The screen that the person left for the list, and the page on it. */
+let leftPath: string | null = null
+let leftPage: string | null = null
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.name === 'home') return
+    leftPath = route.fullPath
+    leftPage = selectedId.value
+  },
+  { immediate: true },
+)
+
+/** What the person goes to the list for, which gets the focus there. */
+let listFor: 'search' | 'page' | null = null
+
+/** F6: to the list, on the page that was open, and back to that page. */
+function switchScreen() {
+  if (!showsList.value) {
+    listFor = 'page'
+    wayBack.toList()
+  } else if (leftPath) void router.push(leftPath)
+  else homeList.value?.focusPage(null)
+}
+
+/** Pages in the bar: to the list as it was left. In the list, to its start. */
+function pressPages() {
+  if (showsList.value) homeList.value?.reset()
+  else wayBack.toList()
+}
+
+// What had the focus went out of sight with its screen. The next Tab starts at the screen that came, and not at the top of the
+// app, and a screen reader goes on there.
+watch(
+  showsList,
+  async (shown) => {
+    const reason = shown ? listFor : null
+    if (shown) listFor = null
+    await nextTick()
+    // Another screen came meanwhile, or the window became a wide one.
+    if (!narrow.value || shown !== showsList.value) return
+    if (reason === 'search') homeList.value?.startSearch()
+    else if (reason === 'page') homeList.value?.focusPage(leftPage)
+    else {
+      const active = document.activeElement
+      const list = homeList.value?.$el as HTMLElement | undefined
+      if (!active || active === document.body || (!shown && list?.contains(active)))
+        main.value?.focus({ preventScroll: true })
+    }
+  },
+  { flush: 'post' },
+)
+
+/** Where the + of the bar puts something: in the folder that is selected in the list, or beside the page that is open. */
+const into = computed(() => {
+  if (route.name === 'home') return tree.selectedFolder
+  const parentId = selectedId.value ? tree.byId.get(selectedId.value)?.parentId : null
+  return parentId && tree.canChangePlace(parentId) ? (tree.byId.get(parentId) ?? null) : null
 })
+
+/** A page or a to-do opens, and its title is typed there. A folder has no page: it gets its name in the list. */
+async function add(kind: NewPageKind) {
+  const parentId = into.value?.id ?? null
+  if (kind !== 'folder') {
+    await createPage({ parentId, isTodo: kind === 'todo' })
+    return
+  }
+  if (!showsList.value) {
+    await router.push({ name: 'home' })
+    await nextTick()
+  }
+  await homeList.value?.add(kind, parentId)
+}
+
+/** Made from the menu of a folder in the list. */
+function openNew(id: string) {
+  current.requestTitleFocus(id)
+  show(id)
+}
 
 // ---- folders (run 2.10c) -----------------------------------------------------------------------------------------------
 
@@ -282,58 +371,28 @@ const stopFolderGuard = router.beforeEach((to) => {
 })
 onBeforeUnmount(stopFolderGuard)
 
-// On a narrow screen the list is in the menu.
+// On a narrow screen the list is a screen of its own. A step back leads to the page with the link.
 watch(
   () => tree.folderToShow,
   (id) => {
-    if (id && !wide.value) drawerOpen.value = true
+    if (id && narrow.value && !showsList.value) void router.push({ name: 'home' })
   },
 )
 
 watch(selectedId, (id) => id && tree.pageOpened(id))
 
-watch(wide, (isWide) => {
-  if (isWide) drawerOpen.value = false
-})
-
 // ---- the search --------------------------------------------------------------------------------------------------------
-
-/** The menu opens for the search: the focus starts in its field. */
-let menuForSearch = false
 
 /** From a shortcut or the button of a narrow screen: to the one search field, which is above the lists. */
 function goToSearch(scope: SearchScope = 'pages') {
   if (!search.available) return
   search.begin(scope)
   if (wide.value) sidebar.value?.startSearch()
-  else if (drawerOpen.value) menu.value?.startSearch()
+  else if (showsList.value) homeList.value?.startSearch()
   else {
-    menuForSearch = true
-    drawerOpen.value = true
+    listFor = 'search'
+    wayBack.toList()
   }
-}
-
-function onMenuOpened(event: Event) {
-  const forSearch = menuForSearch
-  menuForSearch = false
-  if (!forSearch || !menu.value) {
-    listKey.onMenuOpened(event)
-    return
-  }
-  event.preventDefault()
-  menu.value.startSearch()
-}
-
-// Closing the menu ends the search, so that it opens on the whole list. Opening a page that was found does not: it may not be
-// the right one, and the next one is then a press away.
-let openedFound = false
-watch(drawerOpen, (isOpen) => {
-  if (!isOpen && !openedFound) search.clear()
-  openedFound = false
-})
-function closeMenuAfterFinding() {
-  openedFound = drawerOpen.value
-  drawerOpen.value = false
 }
 
 /** Ctrl+K, or Cmd+K on a Mac, from anywhere in the app, also inside the editor. */
@@ -343,7 +402,7 @@ function onShortcut(event: KeyboardEvent) {
     // In the editor, with text selected or the caret in a link, it makes a link (run B.1b): the editor takes the key itself.
     if (editorTakesSearchShortcut()) return
     // A dialog or a menu keeps the focus.
-    if (hasOpenDialogOrMenu(notAppMenu)) return
+    if (hasOpenDialogOrMenu()) return
     event.preventDefault()
     event.stopPropagation()
     goToSearch()
@@ -352,7 +411,7 @@ function onShortcut(event: KeyboardEvent) {
 
   if (isListKey(event)) {
     // A dialog or a menu keeps the focus.
-    if (hasOpenDialogOrMenu(notAppMenu)) return
+    if (hasOpenDialogOrMenu()) return
     event.preventDefault()
     event.stopPropagation()
     listKey.press()
@@ -362,7 +421,7 @@ function onShortcut(event: KeyboardEvent) {
   const inText = isEditableTarget(event.target)
   // From the editor and from fields too, the search field included: there it switches to the commands.
   if (isCommandPaletteShortcut(event, inText)) {
-    if (hasOpenDialogOrMenu(notAppMenu)) return
+    if (hasOpenDialogOrMenu()) return
     event.preventDefault()
     event.stopPropagation()
     goToSearch('commands')
@@ -389,19 +448,20 @@ function isEditableTarget(target: EventTarget | null): boolean {
   )
 }
 
-/** The phone's menu is a dialog too, and the one place where the lists and the search are. */
-const notAppMenu = ':not([data-app-menu])'
-function hasOpenDialogOrMenu(but = ''): boolean {
-  return (
-    document.querySelector(`[role="dialog"]${but}, [role="alertdialog"], [role="menu"]`) !== null
-  )
+function hasOpenDialogOrMenu(): boolean {
+  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null
 }
 
+interface NewPlace {
+  parentId: string | null
+  isTodo: boolean
+}
 let pageCreation: Promise<void> | null = null
 
-function createPage(): Promise<void> {
+/** In this place, or else in the selected folder or at the top level. */
+function createPage(place?: NewPlace): Promise<void> {
   if (pageCreation) return pageCreation
-  const request = createPageOnce()
+  const request = createPageOnce(place)
   pageCreation = request
   void request.then(
     () => {
@@ -414,22 +474,27 @@ function createPage(): Promise<void> {
   return request
 }
 
-/** In the selected folder, and else at the top level. */
-async function createPageOnce(): Promise<void> {
+async function createPageOnce(place?: NewPlace): Promise<void> {
   if (!tree.workspace || !tree.canEdit) return
   const routeBefore = route.fullPath
   // The new page would not be in a list that is filtered.
   search.clear()
   await nextTick()
-  // When the menu closed for this, its focus restoration comes first.
+  // When a menu closed for this, its focus restoration comes first.
   await nextTick()
   const focusBefore = document.activeElement
 
-  const result = await tree.create('', { parentId: tree.selectedFolder?.id ?? null })
+  const result = await tree.create(
+    '',
+    { parentId: place ? place.parentId : (tree.selectedFolder?.id ?? null) },
+    { isTodo: place?.isTodo },
+  )
   if (!result) return
 
   const pageId = result.page.id
-  if (route.fullPath !== routeBefore || document.activeElement !== focusBefore) {
+  // The menu of the + leaves the focus nowhere when it closes, a moment after this began.
+  const wentOn = document.activeElement !== focusBefore && (!place || !focusIsNowhere())
+  if (route.fullPath !== routeBefore || wentOn) {
     notifications.post({ type: 'pageCreated', pageId, title: result.page.title })
     return
   }
@@ -440,6 +505,11 @@ async function createPageOnce(): Promise<void> {
     current.cancelTitleFocus(pageId)
     notifications.post({ type: 'pageCreated', pageId, title: result.page.title })
   }
+}
+
+function focusIsNowhere(): boolean {
+  const active = document.activeElement
+  return !active || active === document.body || active.closest('[role="menu"]') !== null
 }
 
 function commandIsAvailable(id: PaletteCommandId): boolean {
@@ -457,7 +527,6 @@ function commandIsAvailable(id: PaletteCommandId): boolean {
 async function dispatchCommand(id: PaletteCommandId) {
   if (!commandIsAvailable(id)) return
   search.clear()
-  drawerOpen.value = false
   await nextTick()
   // The button that was pressed is gone with the commands.
   if (wide.value) listKey.goBack()
@@ -489,11 +558,6 @@ async function dispatchCommand(id: PaletteCommandId) {
 
 function show(id: string) {
   void router.push({ name: 'page', params: { pageId: id } })
-}
-
-function open(id: string) {
-  closeMenuAfterFinding()
-  show(id)
 }
 
 function reloadAfterAccountChange() {
@@ -544,7 +608,7 @@ function retryOfflineStorage() {
       <SidebarContent
         ref="sidebar"
         :selected-id="selectedId"
-        @open="open"
+        @open="show"
         @created="show"
         @leave="listKey.goBack"
         @command="dispatchCommand"
@@ -552,22 +616,27 @@ function retryOfflineStorage() {
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <!-- No name of the app here: that is in the menu, and the room is the page's. On the narrowest phones the buttons
-           go to the edges, so that they all fit. -->
+      <!-- In the list the name of the app and the workspace; on another screen the way back and the page's buttons. On the
+           narrowest phones the buttons go to the edges, so that they all fit. -->
       <header
-        v-if="!wide && !localOnly"
-        class="relative flex min-h-14 items-center border-b border-border-subtle bg-surface-panel min-[360px]:px-space-sm"
+        v-if="narrow"
+        class="relative flex min-h-14 shrink-0 items-center border-b border-border-subtle bg-surface-panel min-[360px]:px-space-sm"
       >
         <button
+          v-if="hasBack"
           type="button"
-          :aria-label="t('shell.openMenu')"
+          :aria-label="t('shell.back')"
           class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary"
-          @click="drawerOpen = true"
+          data-testid="back"
+          @click="wayBack.back"
         >
-          <AppIcon name="menu" class="size-6" />
+          <AppIcon name="chevron" class="size-6 rotate-180" />
         </button>
+        <p v-else class="flex shrink-0 px-space-sm"><BrandLogo /></p>
         <div ref="pageBar" class="min-w-0 flex-1" data-testid="page-bar" />
+        <WorkspacePicker v-if="showsList" />
         <button
+          v-else
           type="button"
           :aria-label="t('search.open')"
           class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
@@ -585,6 +654,7 @@ function retryOfflineStorage() {
         id="main"
         ref="main"
         class="relative min-h-0 flex-1 scroll-p-space-sm overflow-y-auto outline-none"
+        :class="showsList ? 'flex flex-col' : ''"
         tabindex="-1"
         @focusin="listKey.onMainFocus"
       >
@@ -607,40 +677,23 @@ function retryOfflineStorage() {
             </AppButton>
           </template>
         </AppNotice>
-        <RouterView v-else-if="routeReady" v-slot="{ Component, route: shown }">
+        <RouterView v-else-if="routeReady && !showsList" v-slot="{ Component, route: shown }">
           <component :is="Component" :key="viewKey(shown.name)" />
         </RouterView>
+        <HomeList
+          v-if="narrow && listMade"
+          ref="homeList"
+          :shown="showsList"
+          @open="show"
+          @created="openNew"
+          @command="dispatchCommand"
+        />
       </main>
+      <BottomBar v-if="narrow" ref="bottomBar" :into="into" @pages="pressPages" @add="add" />
     </div>
-
-    <DialogRoot v-if="!wide && !localOnly" v-model:open="drawerOpen">
-      <DialogPortal>
-        <!-- The page stays there as a blur, or not at all in a browser without one. contrast.test.ts keeps what is on these two
-             readable over any page. -->
-        <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/50 backdrop-blur-md" />
-        <DialogContent
-          class="fixed inset-0 z-50 bg-surface-panel text-on-surface outline-none supports-backdrop-filter:bg-surface-panel/80 motion-safe:animate-menu-in"
-          data-app-menu
-          @open-auto-focus="onMenuOpened"
-          @close-auto-focus="listKey.onMenuClosed"
-        >
-          <DialogTitle class="sr-only">{{ t('shell.sidebar') }}</DialogTitle>
-          <DialogDescription class="sr-only">{{ t('shell.sidebarDescription') }}</DialogDescription>
-          <MobileMenu
-            ref="menu"
-            :selected-id="selectedId"
-            @open="open"
-            @created="show"
-            @navigate="drawerOpen = false"
-            @found="closeMenuAfterFinding"
-            @command="dispatchCommand"
-          />
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
 
     <ShortcutHelpDialog v-if="!localOnly" />
 
-    <NoticeToaster :host="noticesHost" />
+    <NoticeToaster :above-bar="narrow" />
   </div>
 </template>

@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { ADMIN } from './credentials'
 import { expect, test } from './fixtures'
-import { closeDrawer, openSidebar, openSettings, rowFor, sharedWorkspaceId } from './helpers'
+import { openSidebar, openSettings, rowFor, sharedWorkspaceId } from './helpers'
 
 /**
  * Several workspaces for one person (run 2.1, PR 1): made from the switcher at the top of the sidebar, switched between,
@@ -60,7 +60,6 @@ test('a new workspace opens empty, and each workspace keeps its own pages', asyn
   await page.goto('/')
   await expectOpen(page, ADMIN.workspaceName)
   await expect(rowFor(page, sharedTitle)).toBeVisible()
-  await closeDrawer(page)
 
   await makeWorkspace(page, club)
 
@@ -81,7 +80,6 @@ test('a new workspace opens empty, and each workspace keeps its own pages', asyn
   await expectOpen(page, club)
   await expect(rowFor(page, clubTitle)).toBeVisible()
   await expect(rowFor(page, sharedTitle)).toHaveCount(0)
-  await closeDrawer(page)
 
   await openSwitcher(page)
   await page.getByTestId('workspace-choice').filter({ hasText: ADMIN.workspaceName }).click()
@@ -119,7 +117,6 @@ test('a link to a page of another workspace opens that workspace', async ({ page
   const pageId = await pageIn(page, ((await created.json()) as { id: string }).id, title)
   await page.goto('/')
   await expectOpen(page, ADMIN.workspaceName)
-  await closeDrawer(page)
 
   await page.goto(`/p/${pageId}`)
 

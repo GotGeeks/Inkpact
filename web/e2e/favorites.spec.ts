@@ -2,8 +2,9 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
 import {
-  closeDrawer,
+  backToPage,
   createPageNamed,
+  goToSearch,
   openOwnWorkspace,
   openRowMenu,
   openSidebar,
@@ -56,6 +57,7 @@ test('a page is starred from its header, is at the top of the sidebar after a re
   await expect
     .poll(async () => (await listed(page, workspaceId, 'favorites')).includes(id))
     .toBe(true)
+  await backToPage(page)
   await page.reload()
   await expect(page.getByRole('button', { name: 'Favorite', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -88,15 +90,16 @@ test('a page is starred from its row menu with the keyboard', async ({ page }, t
   await expect(favoritesNav(page).getByRole('link', { name: title })).toBeVisible()
 })
 
-test('the pages opened last are on the start page, the last one first, and leave it with the trash', async ({
+test('the pages opened last are on the start page or under the search, the last one first, and leave it with the trash', async ({
   page,
+  isMobile,
 }, testInfo) => {
   const first = `First-${suffix(testInfo)}`
   const second = `Second-${suffix(testInfo)}`
   const { workspaceId } = await openOwnWorkspace(page, first, first)
   const secondRow = await createPageNamed(page, second)
   const secondId = await pageIdOf(secondRow)
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByTestId('page-title')).toHaveValue(second)
 
   // Each open is recorded when the page opens; wait for the server to have both.
@@ -105,9 +108,11 @@ test('the pages opened last are on the start page, the last one first, and leave
     .toBe(true)
 
   await page.goto('/')
-  const recent = page.getByTestId('recent-pages')
-  await expect(recent.getByRole('heading', { name: 'Recently opened' })).toBeVisible()
-  const lines = await recent.getByRole('listitem').allTextContents()
+  // A phone has the list of pages for a start page, and offers them under its search field.
+  if (isMobile) await goToSearch(page)
+  const recent = page.getByTestId(isMobile ? 'search-recent' : 'recent-pages')
+  await expect(recent.getByRole('link', { name: second })).toBeVisible()
+  const lines = await recent.getByRole('link').allTextContents()
   const at = (title: string) => lines.findIndex((line) => line.includes(title))
   expect(at(second)).toBeGreaterThanOrEqual(0)
   expect(at(first)).toBeGreaterThan(at(second))
@@ -139,5 +144,6 @@ test('the pages opened last are on the start page, the last one first, and leave
   expect(await listed(page, workspaceId, 'favorites')).toContain(secondId)
 
   await page.goto('/')
-  await expect(page.getByTestId('recent-pages').getByRole('link', { name: second })).toBeVisible()
+  if (isMobile) await goToSearch(page)
+  await expect(recent.getByRole('link', { name: second })).toBeVisible()
 })

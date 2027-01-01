@@ -175,7 +175,7 @@ describe('NoticeToaster', () => {
   const escape = () =>
     new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
 
-  it('stays when Escape is pressed elsewhere on the page, such as to close the drawer or a menu', async () => {
+  it('stays when Escape is pressed elsewhere on the page, such as to close a dialog or a menu', async () => {
     const { notices, shown } = await toaster()
     const field = document.createElement('input')
     document.body.append(field)

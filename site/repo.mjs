@@ -29,6 +29,7 @@ export function tokens(stylesheet = read('web/src/style.css')) {
 
 const SITE_ICONS = {
   arrow: 'M5 12h14M13 6l6 6-6 6',
+  menu: 'M4 6h16M4 12h16M4 18h16',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   server: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
   people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6.5 6.5 0 0 1 3.500 6',

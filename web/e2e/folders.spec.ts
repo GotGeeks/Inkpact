@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
 import {
-  closeDrawer,
+  backToPage,
   createPageNamed,
   csrf,
   goToSearch,
@@ -52,8 +52,8 @@ test('a folder opens and closes where it is, and the page that is open stays', a
   await folder.click()
   await expect(rowFor(page, names.inside)).toBeVisible()
 
+  await backToPage(page)
   await expect(page).toHaveURL(new RegExp(pageId))
-  await closeDrawer(page)
   await expect(titleField(page)).toHaveValue(names.inside)
 })
 

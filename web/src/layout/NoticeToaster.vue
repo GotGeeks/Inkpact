@@ -14,11 +14,8 @@ import { useNotificationsStore, type PostedNotice } from '../stores/notification
 import { useTreeStore } from '../stores/tree'
 import AppIcon from '../components/AppIcon.vue'
 
-/**
- * Where the notices are shown instead of at the bottom of the screen: the place the phone's menu has for them while it is
- * open. Outside that dialog they could not be pressed.
- */
-defineProps<{ host?: HTMLElement | null }>()
+/** A narrow screen has a bar at the bottom: the notices are shown above it, so that both can be pressed. */
+defineProps<{ aboveBar?: boolean }>()
 
 const { t, n } = useI18n()
 const message = useErrorMessage()
@@ -74,8 +71,8 @@ const IMPORTANT = new Set<PostedNotice['type']>([
 const important = (notice: PostedNotice) => IMPORTANT.has(notice.type)
 
 /**
- * Reka closes every notice on any Escape on the page, whatever has the focus, so the Escape that closes the drawer, a
- * menu or a dialog would take the notices with it, the Undo and the word on where offline edits went included. Only
+ * Reka closes every notice on any Escape on the page, whatever has the focus, so the Escape that closes a menu or a
+ * dialog would take the notices with it, the Undo and the word on where offline edits went included. Only
  * the notice that has the focus closes.
  */
 function keepUnlessFocused(notice: PostedNotice, event: KeyboardEvent) {
@@ -155,15 +152,9 @@ function openPage(notice: PostedNotice) {
         <AppIcon name="close" />
       </ToastClose>
     </ToastRoot>
-    <Teleport :to="host" :disabled="!host">
-      <ToastViewport
-        :class="[
-          'z-[60] m-0 flex list-none flex-col gap-space-sm p-0 outline-none',
-          host
-            ? 'absolute inset-x-space-md bottom-space-sm'
-            : 'fixed inset-x-space-md bottom-space-md md:inset-x-auto md:end-space-lg md:w-96',
-        ]"
-      />
-    </Teleport>
+    <ToastViewport
+      class="fixed inset-x-space-md z-[60] m-0 flex list-none flex-col gap-space-sm p-0 outline-none md:inset-x-auto md:end-space-lg md:w-96"
+      :class="aboveBar ? 'bottom-17' : 'bottom-space-md'"
+    />
   </ToastProvider>
 </template>

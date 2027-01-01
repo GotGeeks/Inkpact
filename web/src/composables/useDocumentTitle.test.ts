@@ -59,6 +59,20 @@ describe('the tab title', () => {
     expect(document.title).toBe('Trash – Inkpact')
   })
 
+  it('names the list of pages on a narrow screen, where that is the first screen', async () => {
+    await app('/')
+    expect(document.title).toBe('Welcome – Inkpact')
+    wrapper!.unmount()
+
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    await app('/', 'nl')
+    expect(document.title).toBe('Pagina’s – Inkpact')
+  })
+
   it('says Untitled for a page without a title', async () => {
     const { router } = await app('/')
 

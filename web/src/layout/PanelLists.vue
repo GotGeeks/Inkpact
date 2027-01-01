@@ -13,19 +13,20 @@ import FavoritesList from './FavoritesList.vue'
 import SharedWithMe from './SharedWithMe.vue'
 
 /**
- * What is below the search field, in the sidebar and in the phone's menu: the favorites, the pages and what others shared. A
+ * What is below the search field, in the sidebar and in the home screen of a phone: the favorites, the pages and what others shared. A
  * search filters them in their place, and shows below the pages what it found in texts and tags. Tags and commands come
  * instead of them. To the keyboard it is one list: Up and Down go from one part into the next, and Up from the first row goes
  * to the field.
  */
-defineProps<{ selectedId: string | null; withAdd?: boolean }>()
+defineProps<{
+  selectedId: string | null
+  withAdd?: boolean
+  /** Out of sight: on a phone another screen is open. */
+  away?: boolean
+}>()
 const emit = defineEmits<{
   open: [id: string]
   created: [id: string]
-  /** Another view was chosen. */
-  navigate: []
-  /** One of the pages that were found was opened by its own link. */
-  found: []
   command: [id: PaletteCommandId]
   leave: []
   /** To the search field. */
@@ -149,7 +150,6 @@ function lookFurther() {
 /** A tag was opened: its pages are beside the list, which comes back. The link is gone then, so the focus goes to the page. */
 function onTag() {
   search.clear()
-  emit('navigate')
   emit('leave')
 }
 
@@ -159,11 +159,11 @@ const hasFocus = () =>
   pages.value?.hasFocus() === true ||
   others.value?.contains(document.activeElement) === true ||
   shared.value?.list?.contains(document.activeElement) === true
-function focusOpenPage(): boolean {
+function focusOpenPage(id?: string | null): boolean {
   if (!ofPages.value) search.clear()
-  return pages.value?.focusOpenPage() ?? false
+  return pages.value?.focusOpenPage(id) ?? false
 }
-const add = (kind: NewPageKind) => pages.value?.add(kind)
+const add = (kind: NewPageKind, parentId: string | null) => pages.value?.add(kind, parentId)
 
 // ---- what is said about it -----------------------------------------------------------------------------------------------
 
@@ -183,15 +183,12 @@ defineExpose({ hasFocus, focusOpenPage, focusFirst, openFirst, add, said })
 </script>
 
 <template>
-  <FavoritesList
-    v-if="ofPages && !search.titles"
-    :selected-id="selectedId"
-    @navigate="emit('navigate')"
-  />
+  <FavoritesList v-if="ofPages && !search.titles" :selected-id="selectedId" />
   <SidebarTree
     v-show="ofPages"
     ref="pages"
     :with-add="withAdd"
+    :away="away"
     :selected-id="selectedId"
     @open="emit('open', $event)"
     @created="emit('created', $event)"
@@ -204,11 +201,7 @@ defineExpose({ hasFocus, focusOpenPage, focusFirst, openFirst, add, said })
         ref="hits"
         @keydown.capture="onResultKey($event, 1)"
       >
-        <SearchHits
-          :selected-id="selectedId"
-          :enters="search.enterOpens && noTitles"
-          @found="emit('found')"
-        />
+        <SearchHits :selected-id="selectedId" :enters="search.enterOpens && noTitles" />
       </div>
       <div v-else-if="canLookFurther" class="px-space-xs pt-space-xs">
         <button
@@ -229,7 +222,6 @@ defineExpose({ hasFocus, focusOpenPage, focusFirst, openFirst, add, said })
     v-if="ofPages"
     ref="shared"
     :selected-id="selectedId"
-    @navigate="emit('navigate')"
     @row-key="search.titles && onResultKey($event, 2)"
   />
   <div

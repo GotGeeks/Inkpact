@@ -127,15 +127,18 @@ At the laptop, with a fresh export from Joplin. Joplin stays as it is.
 An Android phone with the app installed.
 
 - [ ] review · On an Android phone, look at the installed app's icon: without a maskable icon Android crops the plain one into a circle. Note whether it looks cut off.
-- [ ] 2.1 · **Workspaces on a phone:** open the drawer, make a workspace from the switcher at its top, and switch back and forth. Each shows its own pages; the phone opens the last one chosen after a reload, and the laptop keeps its own choice.
-- [ ] menu · **The menu that fills the screen:** open it over a long page with pictures, on Android and on an iPhone. The page behind it is a blur, the list scrolls smoothly, and the close button, the + and the bar at the bottom are easy to reach with one hand. (The iPhone half goes with sitting 6.)
+- [ ] 2.1 · **Workspaces on a phone:** on the home screen, make a workspace from the switcher at the top, and switch back and forth. Each shows its own pages; the phone opens the last one chosen after a reload, and the laptop keeps its own choice.
+- [ ] home · **The home screen,** on Android and on an iPhone: the list scrolls smoothly, and the bar at the bottom is easy to reach with one hand, also on an iPhone with a line for the home gesture below it. (The iPhone half goes with sitting 6.)
+- [ ] home · **Back, in the installed app,** on Android and on an iPhone: open three pages, one after the other through their links, and swipe back. You go through them and end at the list, at the place where it was. One more swipe leaves the app on Android. On an iPhone, which swipes from the left edge, nothing flashes or shows twice. (The iPhone half goes with sitting 6.)
+- [ ] home · **Back after a reminder:** open the app by tapping a reminder while it was closed. The arrow at the top left goes to the list.
+- [ ] home · **Away for a while:** with a page open, use other apps until the phone has thrown Inkpact out, and open it again. The page is there, and the arrow and Pages both go to the list.
 - [ ] menu · **Moving pages with a finger,** on Android and on an iPhone: hold a page until its menu opens (no text is selected, and the page does not open when you let go), and unlock the list with the lock above it and drag a page by the six dots in front of it: onto another, between two, and in a long list to a place that was not on the screen. (The iPhone half goes with sitting 6.)
 - [ ] menu · **The menu of a row,** with TalkBack on Android and VoiceOver on an iPhone: the rows have no button that is drawn, but swiping past a page gets to “Actions for” with its title, and a double tap opens the menu. (The iPhone half goes with sitting 6.)
 - [ ] B.3 · On the phone, switch the system between light and dark: Inkpact follows, also in the browser's bar; on the laptop, choose Light under Settings → Display with a dark system, reload: still light.
 - [ ] B.3 · Read a long note in the light theme in daylight on the phone, and in the dark theme at night: both comfortable; the editor's toolbar, menus, notices and the import report readable in both.
-- [ ] 1.19 · With the phone's text size at its largest: the drawer, a page, search and the import report still fit without scrolling sideways.
+- [ ] 1.19 · With the phone's text size at its largest: the home screen with its bar, a page, search and the import report still fit without scrolling sideways.
 - [ ] 1.14 · A photo from the phone's camera roll, added from the toolbar, shows on the laptop.
-- [ ] 1.17 · Search on the phone: tap the magnifying glass, and the menu opens with the cursor in the field and the keyboard up. Type: the list above the keyboard changes, and its last result can be scrolled into view. Enter on the keyboard puts it away. Open a result, then open the menu again.
+- [ ] 1.17 · Search on the phone, on Android and on an iPhone: on a page, tap the magnifying glass. The list comes with the cursor in the field and the keyboard up. Type: the list above the keyboard changes, and its last result can be scrolled into view. Enter on the keyboard puts it away. Open a result, then go back: the results are still there. (The iPhone half goes with sitting 6.)
 - [ ] B.1b · On the phone, with the on-screen keyboard open: type `[[` in a note and pick a page; the link opens that page. Then select a word, tap the Link button in the toolbar and link it to a page; then tap the Link button with nothing selected: the menu of pages opens.
 - [ ] B.2 · On the phone (iPhone and Android), with the on-screen keyboard open: **Add tag** opens a dialog that stays above the keyboard with its **Close** button; add an existing tag and a new one to a note, remove one. Zoom in on the dialog with two fingers: it does not get smaller.
 - [ ] B.4 · On the phone, open the advanced part of the search with the on-screen keyboard up; switch between pages, tags and commands, scroll the results, open a page and a tag, and check that the keyboard does not cover the chosen item.
@@ -162,18 +165,18 @@ An Android phone with the app installed.
 - [ ] 2.9 · **On the phone:** the four parts read well with your real data, the security log and its two filters too.
 - [ ] 2.9b · **The trash on the phone:** each page says in how many days it goes. **Delete now** and **Empty the trash** ask first, with a number that is right for a notebook of hundreds of pages. The second person, an editor, has neither button.
 - [ ] 2.9c · **A limit:** set one just above what someone uses, and add photos from the phone until it is reached: the message says what to do, and typing goes on.
-- [ ] 2.10c · **To-dos in the list:** tick five in a row in the menu without opening one, and open five without ticking one.
+- [ ] 2.10c · **To-dos in the list:** tick five in a row in the list without opening one, and open five without ticking one.
 
 ## Sitting 5: with a screen reader
 
 TalkBack on the phone, and one on the laptop where the check asks for it.
 
-- [ ] 1.19 · With TalkBack on the phone: open a page from the drawer and hear its title; open search and hear the results.
+- [ ] 1.19 · With TalkBack on the phone: open a page from the list and hear its title, go back with the arrow and go on in the list where you were; open search and hear the results.
 - [ ] B.1a · Open a note with a broken link with a screen reader (TalkBack): the reason is read after the link.
 - [ ] B.1b · With TalkBack (phone) or a screen reader (laptop): the menu of pages and the picker are announced, with the number of results and the option that is chosen.
 - [ ] B.2 · With TalkBack (phone) or a screen reader (laptop): the tag row and the dialog of **Add tag** are announced, with the number of tags that match, which ones the page has, and what was added or removed.
 - [ ] B.3 · With TalkBack (phone) or a screen reader (laptop): the star is announced as a toggle with its state, and the recent list with its heading.
-- [ ] B.4 · With TalkBack on the phone and a screen reader on the laptop, hear the active scope, results, errors and shortcut help; move through the list and dismiss it back to the opener, or the menu button when the drawer was closed.
+- [ ] B.4 · With TalkBack on the phone and a screen reader on the laptop, hear the active scope, results, errors and shortcut help; move through the list and dismiss it back to the opener.
 - [ ] B.5 · On the phone and with TalkBack or a laptop screen reader, open the history list, preview, confirmation and settings; check labels, focus, scrolling, both themes and returning to the editor.
 - [ ] 2.7 · **A screen reader:** the button above the page reads "Also here:" with the names, and a caret in the text is not read out.
 

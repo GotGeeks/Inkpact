@@ -18,7 +18,6 @@ import LeaveShareDialog from './LeaveShareDialog.vue'
  */
 defineProps<{ selectedId: string | null }>()
 const emit = defineEmits<{
-  navigate: []
   /** A key in the list, before the list does anything with it. */
   rowKey: [event: KeyboardEvent]
 }>()
@@ -85,7 +84,6 @@ async function left(item: SharedPage) {
           :aria-current="item.pageId === selectedId ? 'page' : undefined"
           :aria-label="t('shared.open', { title: item.title || t('tree.untitled') })"
           class="flex min-h-11 min-w-0 flex-1 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface hover:bg-surface-elevated aria-[current=page]:bg-primary-container aria-[current=page]:text-on-primary-container focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
-          @click="emit('navigate')"
         >
           <PageIcon :icon="item.icon" :kind="item.kind" fallback />
           <span class="flex min-w-0 flex-1 flex-col">

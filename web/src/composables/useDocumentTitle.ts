@@ -2,6 +2,7 @@ import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useCurrentPageStore } from '../stores/currentPage'
+import { useMediaQuery } from './useMediaQuery'
 
 /**
  * The tab's title names the screen, or the page that is open ("Meeting notes – Inkpact"): it is what a screen reader says
@@ -11,6 +12,7 @@ export function useDocumentTitle() {
   const { t } = useI18n()
   const route = useRoute()
   const current = useCurrentPageStore()
+  const wide = useMediaQuery('(min-width: 48rem)', true)
 
   const screen = computed<string | null>(() => {
     switch (route.name) {
@@ -55,7 +57,8 @@ export function useDocumentTitle() {
       case 'setup':
         return t('setup.title')
       case 'home':
-        return t('start.title')
+        // A narrow screen has the list of pages there.
+        return wide.value ? t('start.title') : t('tree.label')
       default:
         return null
     }

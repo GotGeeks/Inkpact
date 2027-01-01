@@ -11,14 +11,12 @@ import { useSearchStore, type SearchScope } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 
 /**
- * The one search, above the lists of the sidebar and of the phone's menu. What is typed filters the list of pages at once. Its
+ * The one search, above the lists of the sidebar and of a phone's home screen. What is typed filters the list of pages at once. Its
  * advanced part opens in the same box: it also looks in texts and tags, and finds tags and commands. What was found shows in
  * the place of the lists (PanelLists).
  */
 const props = defineProps<{
   selectedId: string | null
-  /** In the phone's menu, which closes with Escape when there is nothing left to undo here. */
-  inMenu?: boolean
   /** What was found, for a screen reader. */
   said?: string
 }>()
@@ -29,8 +27,6 @@ const emit = defineEmits<{
   enter: []
   /** Escape, with nothing left to undo here: back to where the person was. */
   leave: []
-  /** A page was opened from here. */
-  navigate: []
 }>()
 
 const { t } = useI18n()
@@ -110,11 +106,6 @@ function onFocusOut(event: FocusEvent) {
     offers.value = false
 }
 
-function openRecent() {
-  offers.value = false
-  emit('navigate')
-}
-
 function onRecentKey(event: KeyboardEvent) {
   const first = recentList.value?.querySelector('a')
   if (event.key !== 'Escape' && !(event.key === 'ArrowUp' && event.target === first)) return
@@ -159,8 +150,6 @@ function onEscape(event: KeyboardEvent) {
     empty()
     return
   }
-  // The phone's menu closes with this key.
-  if (props.inMenu) return
   event.preventDefault()
   event.stopPropagation()
   search.clear()
@@ -226,7 +215,7 @@ const button =
           @keydown="onKeydown"
         />
         <kbd
-          v-if="!search.query && !inField && !inMenu"
+          v-if="!search.query && !inField"
           class="shrink-0 pe-space-xs text-label-xs text-on-surface-variant pointer-coarse:hidden"
           aria-hidden="true"
           >{{ isMac ? t('search.shortcutMac') : t('search.shortcutOther') }}</kbd
@@ -306,7 +295,7 @@ const button =
             :to="{ name: 'page', params: { pageId: page.id } }"
             class="flex min-h-11 items-center gap-space-sm rounded px-space-sm text-body-sm text-on-surface hover:bg-surface-container-high focus-visible:bg-surface-container-high focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8 md:pointer-coarse:min-h-11"
             :data-page-id="page.id"
-            @click="openRecent"
+            @click="offers = false"
           >
             <PageIcon :icon="page.icon" :kind="page.kind" fallback />
             <span class="min-w-0 flex-1 truncate">{{ page.title || t('tree.untitled') }}</span>

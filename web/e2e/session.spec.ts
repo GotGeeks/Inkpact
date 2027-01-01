@@ -28,11 +28,11 @@ test.describe('signed in', () => {
   test('the language choice is kept for the next visit', async ({ page }) => {
     await page.goto('/')
     await chooseLanguage(page, 'Nederlands')
-    await expectHome(page, 'Welkom')
+    await expectHome(page, 'nl')
     await expect(page.locator('html')).toHaveAttribute('lang', 'nl')
 
     await page.reload()
-    await expectHome(page, 'Welkom')
+    await expectHome(page, 'nl')
 
     await chooseLanguage(page, 'English')
     await expectHome(page)

@@ -1,6 +1,6 @@
 # Your account
 
-Your name, password, devices and language. You find them under **Settings**, in the account menu: your name, at the bottom of the sidebar.
+Your name, password, devices and language. You find them under **Settings**, in the account menu: your name, at the bottom of the sidebar, or at the bottom right on a phone.
 
 ![The settings of an account: name, address and password](../screenshots/desktop-account.webp)
 

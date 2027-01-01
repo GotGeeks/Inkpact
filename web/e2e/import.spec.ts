@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseLanguage, closeDrawer, openSidebar, rowFor } from './helpers'
+import { chooseLanguage, backToPage, openSidebar, rowFor } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex, generateLargeJex, generateLinkedJex, NOTEBOOK_ICON } from './jex'
 
@@ -69,7 +69,7 @@ test('a Joplin export is imported and reported, and its notes open with their pi
   await expect(rowFor(page, jex.titles.notebook)).toBeVisible()
   // With the icon the notebook had in Joplin (issue 54).
   await expect(rowFor(page, jex.titles.notebook).getByTestId('page-icon')).toHaveText(NOTEBOOK_ICON)
-  await closeDrawer(page)
+  await backToPage(page)
 
   // The clipping links to its page, and what is in it is there, without the picture that did not come across.
   await expect(clipping.getByRole('link', { name: jex.titles.clipping })).toBeVisible()
@@ -99,8 +99,10 @@ test('an imported notebook is a folder with its sub-notebook and its notes, and 
       .filter({ hasText: jex.titles.subNotebook })
       .or(inside.filter({ hasText: jex.titles.pictures })),
   ).toContainText([jex.titles.subNotebook, jex.titles.pictures])
+  await backToPage(page)
   await expect(page).toHaveURL(/\/import/)
 
+  await openSidebar(page)
   await rowFor(page, jex.titles.pictures).click()
   await expect(editorBody(page)).toContainText('Rent and bold words.')
 })
@@ -115,7 +117,6 @@ test('the pictures page has its image and its file', async ({ page }, testInfo) 
   const notebook = rowFor(page, jex.titles.notebook)
   await notebook.getByRole('button', { name: `Expand ${jex.titles.notebook}` }).click()
   await rowFor(page, jex.titles.pictures).click()
-  await closeDrawer(page)
 
   await expect(editorBody(page)).toContainText('Rent and bold words.')
   await expectShown(editorBody(page).locator('img[data-attachment-id]'))
@@ -198,7 +199,6 @@ test('a link between two imported notes opens the other note, and back', async (
     .getByRole('button', { name: `Expand ${jex.titles.notebook}` })
     .click()
   await rowFor(page, jex.titles.first).click()
-  await closeDrawer(page)
   await expect(editorBody(page)).toContainText('Start of the trail.')
 
   // A click places the cursor in the link, as in any text; the menu under it opens the page.
@@ -235,7 +235,6 @@ test('a note of about 6 MB imports as content, opens with a notice, and stays in
     .getByRole('button', { name: `Expand ${jex.titles.notebook}` })
     .click()
   await rowFor(page, jex.titles.note).click()
-  await closeDrawer(page)
 
   await expect(page.getByTestId('large-page')).toContainText('This page is large', {
     timeout: 60_000,
@@ -281,7 +280,6 @@ test('a note of about 4.5 MB that changes in Joplin is replaced as content, not 
     .getByRole('button', { name: `Expand ${changed.titles.notebook}` })
     .click()
   await rowFor(page, changed.titles.note).click()
-  await closeDrawer(page)
   await expect(editorBody(page)).toContainText(changed.firstLine, { timeout: 60_000 })
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
 })

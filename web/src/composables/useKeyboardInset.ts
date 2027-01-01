@@ -13,11 +13,13 @@ const users = { editor: new Set<symbol>(), dialog: new Set<symbol>() }
  * needs it. Zero where there is no visual viewport.
  *
  * The bar of the editor reads `--keyboard-inset`: on a page that is zoomed in, it follows the part that is on the screen.
+ * `atLeast` is what covers the bottom when there is no keyboard: the app's own bar, which the editor's then lies above.
  * A dialog reads `--dialog-inset`, which counts the keyboard alone: zooming in on a dialog must not make it smaller.
  */
 export function useKeyboardInset(
   active: Ref<boolean>,
   purpose: keyof typeof PROPERTIES = 'editor',
+  atLeast: () => number = () => 0,
 ): Ref<number> {
   const inset = ref(0)
   const property = PROPERTIES[purpose]
@@ -30,7 +32,8 @@ export function useKeyboardInset(
     const onScreen = zoomed
       ? viewport.height * viewport.scale
       : viewport.height + viewport.offsetTop
-    inset.value = Math.max(0, Math.round(document.documentElement.clientHeight - onScreen))
+    const covered = Math.round(document.documentElement.clientHeight - onScreen)
+    inset.value = Math.max(atLeast(), covered)
     document.documentElement.style.setProperty(property, `${inset.value}px`)
   }
 

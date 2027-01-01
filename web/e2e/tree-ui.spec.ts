@@ -5,12 +5,14 @@ import {
   addButton,
   createPageNamed,
   csrf,
+  nameNew,
   openOwnWorkspace,
   openRowMenu,
   openSidebar,
   openUserMenu,
   pageIdOf,
   rowFor,
+  sharedWorkspaceId,
   trashFromMenu,
 } from './helpers'
 
@@ -48,8 +50,9 @@ async function levelOf(row: Locator) {
 }
 
 test.describe('the page tree', () => {
-  test('a new page is named in the sidebar, opened, and shows its title', async ({
+  test('a new page is named, opened from the list, and shows its title', async ({
     page,
+    isMobile,
   }, testInfo) => {
     const title = `Fresh-${suffix(testInfo)}`
     await page.goto('/')
@@ -59,8 +62,9 @@ test.describe('the page tree', () => {
 
     await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}$/)
     await expect(page.getByTestId('page-title')).toHaveValue(title)
+    // A phone shows the list or the page, and no page is open in the list.
     await openSidebar(page)
-    await expect(rowFor(page, title)).toHaveAttribute('aria-selected', 'true')
+    await expect(rowFor(page, title)).toHaveAttribute('aria-selected', String(!isMobile))
   })
 
   test('the sidebar is a labelled tree, and its lines say how deep they are', async ({
@@ -85,12 +89,7 @@ test.describe('the page tree', () => {
     const parentRow = await createPageNamed(page, parent, 'folder')
 
     await chooseAction(page, parentRow, 'New page')
-    const field = page.getByRole('textbox', { name: 'Page title' })
-    await field.fill(child)
-    await field.press('Enter')
-
-    const childRow = rowFor(page, child)
-    await expect(childRow).toBeVisible()
+    const childRow = await nameNew(page, child)
     await expect(childRow).toHaveAttribute('aria-level', '2')
     await expect(rowFor(page, parent)).toHaveAttribute('aria-expanded', 'true')
     expect((await positionsOf(page, [parent, child]))[0]).toBeLessThan(
@@ -280,7 +279,7 @@ test.describe('with the keyboard', () => {
 
     await expect(rowFor(page, `Doomed-${id}`)).toHaveCount(0)
     await expect(notice(page, `“Doomed-${id}” was moved to the trash.`)).toBeVisible()
-    // An Escape outside the notice (the one that closes a menu or the drawer) leaves it, and its Undo, alone.
+    // An Escape outside the notice (the one that closes a menu or a dialog) leaves it, and its Undo, alone.
     await page.keyboard.press('Escape')
     await expect(notice(page, `“Doomed-${id}” was moved to the trash.`)).toBeVisible()
     await page.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -469,12 +468,12 @@ test.describe('with a finger', () => {
     await expect(dragged()).toHaveAttribute('aria-level', '1')
     const [moved, other] = await positionsOf(page, [`Dragged-${id}`, `Other-${id}`])
     expect(other! - moved!).toBe(1)
-    // The menu is still there, and no page was opened by the finger that lifted.
-    await expect(page.getByTestId('mobile-menu')).toBeVisible()
+    // The list is still there, and no page was opened by the finger that lifted.
+    await expect(page.getByTestId('home-list')).toBeVisible()
 
-    // Closed and opened again, the list is locked.
-    await page.getByTestId('menu-close').tap()
-    await expect(page.getByTestId('mobile-menu')).toHaveCount(0)
+    // Left and back again, the list is locked.
+    await page.getByTestId('bottom-bar').getByRole('link', { name: 'Tags' }).tap()
+    await expect(page.getByTestId('home-list')).toBeHidden()
     await openSidebar(page)
     await expect(lock).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByTestId('drag-handle')).toHaveCount(0)
@@ -486,7 +485,7 @@ test.describe('with a finger', () => {
     const title = `Held-${suffix(testInfo)}`
     await openOwnWorkspace(page, title, title)
     await openSidebar(page)
-    // A trial click waits until the menu has slid in and the row stands still.
+    // A trial click waits until the row stands still.
     await rowFor(page, title).click({ trial: true })
     const row = await boxOf(rowFor(page, title))
     const touch = await finger(page)
@@ -499,7 +498,7 @@ test.describe('with a finger', () => {
     await page.waitForTimeout(600)
 
     await expect(rename).toBeVisible()
-    await expect(page.getByTestId('mobile-menu')).toBeAttached()
+    await expect(page.getByTestId('home-list')).toBeVisible()
     await rename.tap()
     await expect(page.getByRole('textbox', { name: 'Page title' })).toBeFocused()
   })
@@ -550,9 +549,7 @@ test.describe('the trash', () => {
     await page.goto('/')
     const parent = await createPageNamed(page, `Folder-${id}`, 'folder')
     await chooseAction(page, parent, 'New page')
-    await page.getByRole('textbox', { name: 'Page title' }).fill(`Inside-${id}`)
-    await page.keyboard.press('Enter')
-    await expect(rowFor(page, `Inside-${id}`)).toBeVisible()
+    await nameNew(page, `Inside-${id}`)
 
     await trashFromMenu(page, rowFor(page, `Folder-${id}`))
     await expect(notice(page, `“Folder-${id}” was moved to the trash.`)).toBeVisible()
@@ -580,9 +577,7 @@ test.describe('the trash', () => {
     await page.goto('/')
     const parent = await createPageNamed(page, `Home-${id}`, 'folder')
     await chooseAction(page, parent, 'New page')
-    await page.getByRole('textbox', { name: 'Page title' }).fill(`Kid-${id}`)
-    await page.keyboard.press('Enter')
-    await trashFromMenu(page, rowFor(page, `Kid-${id}`))
+    await trashFromMenu(page, await nameNew(page, `Kid-${id}`))
     await expect(notice(page, `“Kid-${id}” was moved to the trash.`)).toBeVisible()
     await openSidebar(page)
     await expect(rowFor(page, `Kid-${id}`)).toHaveCount(0)
@@ -621,9 +616,17 @@ test.describe('the trash', () => {
 })
 
 test.describe('on a phone', () => {
-  test.skip(({ isMobile }) => !isMobile, 'The drawer exists only on a narrow screen')
+  test.skip(
+    ({ isMobile }) => !isMobile,
+    'The home screen and the bar exist only on a narrow screen',
+  )
 
-  test('the menu stays open when a page is trashed from it, and Undo works in it', async ({
+  const homeList = (page: Page) => page.getByTestId('home-list')
+  /** Where the browser's history is: what the phone's own back gesture goes through. */
+  const position = (page: Page) =>
+    page.evaluate(() => (window.history.state as { position: number }).position)
+
+  test('the list stays when a page is trashed from it, and Undo works above the bar', async ({
     page,
   }, testInfo) => {
     const title = `Stays-${suffix(testInfo)}`
@@ -632,63 +635,89 @@ test.describe('on a phone', () => {
 
     await trashFromMenu(page, row)
 
-    const menu = page.getByRole('dialog').filter({ has: page.getByTestId('mobile-menu') })
-    await expect(menu).toBeVisible()
+    await expect(homeList(page)).toBeVisible()
     await expect(rowFor(page, title)).toHaveCount(0)
-    await menu.getByRole('button', { name: 'Undo', exact: true }).click()
+    const undo = page.getByRole('button', { name: 'Undo', exact: true })
+    const bar = (await page.getByTestId('bottom-bar').boundingBox())!
+    const box = (await undo.boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y)
+    await undo.click()
     await expect(rowFor(page, title)).toBeVisible()
-    await expect(menu).toBeVisible()
+    await expect(homeList(page)).toBeVisible()
   })
 
-  test('the pages are in a drawer behind a button, which closes when a page is chosen', async ({
+  test('the list of pages is the home screen, with the bar at the bottom of every screen', async ({
     page,
   }, testInfo) => {
-    const title = `Drawer-${suffix(testInfo)}`
+    const title = `Home-${suffix(testInfo)}`
     await page.goto('/')
-    await expect(page.getByRole('tree')).toHaveCount(0)
-    const row = await createPageNamed(page, title)
-
-    await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible()
-    await row.click()
-
-    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(homeList(page)).toBeVisible()
+    await expect(page.getByRole('banner')).toContainText('Inkpact')
+    await expect(page.getByTestId('back')).toHaveCount(0)
+    await expect(page).toHaveTitle(/^Pages/)
+    await (await createPageNamed(page, title)).click()
     await expect(page.getByTestId('page-title')).toHaveValue(title)
+
+    const bar = page.getByTestId('bottom-bar')
+    const { height } = page.viewportSize()!
+    const atTheBottom = async () => {
+      const box = (await bar.boundingBox())!
+      expect(Math.round(box.y + box.height)).toBe(height)
+    }
+    await atTheBottom()
+    for (const [name, address] of [
+      ['To-dos', '/todos'],
+      ['Tags', '/tags'],
+    ] as const) {
+      await bar.getByRole('link', { name }).click()
+      await expect(page).toHaveURL(address)
+      await expect(bar.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+      await atTheBottom()
+    }
+    await bar.getByRole('link', { name: 'Pages' }).click()
+    await expect(homeList(page)).toBeVisible()
+    await atTheBottom()
   })
 
-  test('the drawer closes with Escape and opens again', async ({ page }) => {
-    await page.goto('/')
-
-    await openSidebar(page)
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toBeHidden()
-    await openSidebar(page)
-    await expect(page.getByRole('dialog')).toBeVisible()
-  })
-
-  test('the menu fills the screen, with the name of the app, and its close button at the right', async ({
+  test('a page goes back to the list with its arrow and with the phone’s own way back, and so does one opened by its address', async ({
     page,
-  }) => {
-    await page.goto('/')
-    const opener = page.getByRole('button', { name: 'Open the page list' })
-    await expect(opener).toBeVisible()
-    // The bar has no name: that room is for the buttons of a page.
-    await expect(page.getByRole('banner')).not.toContainText('Inkpact')
+  }, testInfo) => {
+    const title = `Back-${suffix(testInfo)}`
+    const workspaceId = await sharedWorkspaceId(page.request)
+    const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+      headers: await csrf(page),
+      data: { title, parentId: null },
+    })
+    expect(made.status()).toBe(201)
+    const pageId = ((await made.json()) as { page: { id: string } }).page.id
+    await page.goto(`/p/${pageId}`)
+    await expect(page.getByTestId('page-title')).toHaveValue(title)
 
-    await opener.click()
-    const close = page.getByRole('button', { name: 'Close the page list' })
-    const { width, height } = page.viewportSize()!
-    // The menu slides in; it is in its place when this holds.
-    await expect
-      .poll(() => page.getByRole('dialog').boundingBox())
-      .toEqual({ x: 0, y: 0, width, height })
-    await expect(
-      page.getByTestId('mobile-menu').getByText('Inkpact', { exact: true }),
-    ).toBeVisible()
-    const box = (await close.boundingBox())!
-    expect(box.x + box.width).toBeGreaterThanOrEqual(width - 8)
+    // Nothing to go back to: a reminder opened it. The list takes its place.
+    await page.getByTestId('back').click()
+    await expect(homeList(page)).toBeVisible()
+    await expect(page).toHaveURL('/')
+    const home = await position(page)
 
-    await close.click()
-    await expect(page.getByRole('dialog')).toBeHidden()
+    await rowFor(page, title).click()
+    await expect(page.getByTestId('page-title')).toHaveValue(title)
+    await page.getByTestId('back').click()
+    await expect(homeList(page)).toBeVisible()
+
+    await rowFor(page, title).click()
+    await expect(page.getByTestId('page-title')).toHaveValue(title)
+    await page.goBack()
+    await expect(homeList(page)).toBeVisible()
+
+    // Pages goes back to the list it came from, past everything that was opened since, and a reload does not change that.
+    await rowFor(page, title).click()
+    await page.getByTestId('bottom-bar').getByRole('link', { name: 'Tags' }).click()
+    await expect(page).toHaveURL('/tags')
+    await page.reload()
+    await page.getByTestId('bar-pages').click()
+    await expect(homeList(page)).toBeVisible()
+    expect(await position(page)).toBe(home)
+    await expect(rowFor(page, title)).toHaveAttribute('data-page-id', pageId)
   })
 
   test('the buttons of a page are in the bar at the top, and the title starts right under it', async ({
@@ -702,7 +731,8 @@ test.describe('on a phone', () => {
     await expect(page.getByTestId('page-title')).toHaveValue(title)
 
     const { width } = page.viewportSize()!
-    let edge = 0
+    const back = (await page.getByTestId('back').boundingBox())!
+    let edge = back.x + back.width
     for (const name of ['Favorite', 'To-do', 'Page history', `Share “${title}”`]) {
       const button = bar.getByRole('button', { name, exact: true })
       await expect(button).toBeVisible()
@@ -722,19 +752,19 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 
-  test('every control in the sidebar is large enough to touch', async ({ page }, testInfo) => {
+  test('every control of the home screen is large enough to touch', async ({ page }, testInfo) => {
     await page.goto('/')
     await createPageNamed(page, `Touch-${suffix(testInfo)}`)
 
-    // Measured in one pass in the browser: the drawer holds every page the suite has made by now (hundreds), and a round
+    // Measured in one pass in the browser: the list holds every page the suite has made by now (hundreds), and a round
     // trip per control took longer than the test may.
-    const { small, lowLines } = await page.getByRole('dialog').evaluate((drawer) => {
+    const { small, lowLines } = await page.locator('body').evaluate((screen) => {
       const shown = (element: Element) => {
         const box = element.getBoundingClientRect()
         // What is only there for a screen reader is one pixel: no finger has to hit that.
         return box.width > 1 && box.height > 1 && element.checkVisibility()
       }
-      const controls = [...drawer.querySelectorAll('button, a, [role="treeitem"]')].filter(shown)
+      const controls = [...screen.querySelectorAll('button, a, [role="treeitem"]')].filter(shown)
       const lines = [...document.querySelectorAll('[role="treeitem"]')]
       return {
         // The arrow sits inside a 44 px line, so the line is the target; it is 28 px.
@@ -761,27 +791,32 @@ test.describe('on a phone', () => {
     const folder = await createPageNamed(page, `Map-${id}`, 'folder')
     await expect(folder.getByTestId('folder-sign')).toBeVisible()
     await chooseAction(page, folder, 'New page')
-    const field = page.getByRole('textbox', { name: 'Page title' })
-    await field.fill(`Filed-${id}`)
-    await field.press('Enter')
-    await expect(rowFor(page, `Filed-${id}`)).toHaveAttribute('aria-level', '2')
+    await expect(await nameNew(page, `Filed-${id}`)).toHaveAttribute('aria-level', '2')
 
     // Escape closes only the question, and the focus is back on the button.
     await addButton(page).click()
     await expect(page.getByTestId('add-menu')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('add-menu')).toBeHidden()
-    await expect(page.getByTestId('mobile-menu')).toBeVisible()
+    await expect(homeList(page)).toBeVisible()
     await expect(addButton(page)).toBeFocused()
   })
 
-  test('the new page can be named in the open drawer', async ({ page }, testInfo) => {
+  test('a new page opens with the cursor in its title, and is in the list after it', async ({
+    page,
+  }, testInfo) => {
     const title = `Named-${suffix(testInfo)}`
     await page.goto('/')
 
-    await createPageNamed(page, title)
+    await addButton(page).click()
+    await page.getByTestId('add-page').click()
+    await expect(page.getByTestId('page-title')).toBeFocused()
+    await page.keyboard.type(title)
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('editor').locator('.ProseMirror')).toBeFocused()
 
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.getByTestId('back').click()
+    await expect(rowFor(page, title)).toBeVisible()
     expect(await levelOf(rowFor(page, title))).toBe(1)
   })
 })
@@ -790,13 +825,13 @@ test.describe('on a low screen', () => {
   // A workspace of its own: how long its lists are decides what fits.
   test.use({ storageState: SOLO_STATE_FILE })
 
-  /** The sidebar beside the page, or the menu of a narrow window. */
+  /** The sidebar beside the page, or the home screen of a narrow window. */
   const sidebar = (page: Page) =>
-    page.getByTestId('sidebar-content').or(page.getByTestId('mobile-menu'))
+    page.getByTestId('sidebar-content').or(page.getByTestId('home-list'))
   /** The parts of the sidebar that lie over the one above them, from top to bottom. */
   const overlapping = (page: Page) =>
     sidebar(page).evaluate((sidebar) => {
-      // The phone's menu has the tree in a list that scrolls: what is in there cannot lie over the bar below it.
+      // The home screen has the tree in a list that scrolls: what is in there cannot lie over the field above it.
       const clips = (part: Element) => getComputedStyle(part).overflowY !== 'visible'
       const parts = [...sidebar.children].flatMap((part) =>
         part.querySelector('[role="tree"]') && !clips(part) ? [...part.children] : [part],
@@ -812,7 +847,7 @@ test.describe('on a low screen', () => {
   const scrolls = (element: Locator) =>
     element.evaluate(({ scrollHeight, clientHeight }) => scrollHeight - clientHeight)
 
-  // The menu that fills the window, and the sidebar beside the page.
+  // The home screen, and the sidebar beside the page.
   for (const width of [740, 1000])
     test(`everything in a sidebar of a window ${width} wide can be reached`, async ({
       page,
@@ -870,11 +905,28 @@ test.describe('on a low screen', () => {
       await openRowMenu(rowFor(page, 'Page 15'))
       await pressEnds()
 
-      // With room enough only the tree scrolls (in the menu: the one list it is in), and the rest stays where it is.
+      // On a narrow screen a page takes the place of the list, which comes back where it was left.
+      if (width < 768) {
+        const scroller = page.getByTestId('home-list-scroller')
+        const place = () => scroller.evaluate((element) => element.scrollTop)
+        await rowFor(page, 'Page 15').scrollIntoViewIfNeeded()
+        const left = await place()
+        expect(left).toBeGreaterThan(0)
+        await rowFor(page, 'Page 15').click()
+        await expect(page.getByTestId('page-title')).toHaveValue('Page 15')
+        await page.goBack()
+        await expect(rowFor(page, 'Page 15')).toBeInViewport()
+        expect(await place()).toBe(left)
+        // Pressed in the list, Pages goes to its start.
+        await page.getByTestId('bar-pages').click()
+        await expect.poll(place).toBe(0)
+      }
+
+      // With room enough only the tree scrolls (on the home screen: the one list it is in), and the rest stays where it is.
       await page.setViewportSize({ width, height: 1000 })
       expect(await overlapping(page)).toEqual([])
       expect(await scrolls(sidebar(page))).toBe(0)
-      const list = page.getByTestId(width < 768 ? 'mobile-menu-list' : 'tree-scroller')
+      const list = page.getByTestId(width < 768 ? 'home-list-scroller' : 'tree-scroller')
       expect(await scrolls(list)).toBeGreaterThan(0)
       await expect(page.getByTestId('user-name')).toBeInViewport({ ratio: 1 })
     })

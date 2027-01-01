@@ -2,7 +2,6 @@ import type { Browser, Page, TestInfo } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test } from './fixtures'
 import {
-  closeDrawer,
   expectHome,
   expectLoginPage,
   inviteThroughApi,
@@ -73,7 +72,6 @@ test('the administrator invites someone new, who makes an account through the li
   const invitee = await signUpThrough(browser, link, 'Anna')
   await expectOpen(invitee.page, workspace)
   await rowFor(invitee.page, title).click()
-  await closeDrawer(invitee.page)
   const body = invitee.page.getByTestId('editor').locator('.ProseMirror')
   await expect(body).toHaveAttribute('contenteditable', 'true')
   await body.click()
@@ -105,7 +103,6 @@ test('a viewer reads the pages and cannot change anything', async ({ page, brows
   await expect(invitee.page.getByRole('button', { name: 'New page' })).toHaveCount(0)
   await expect(invitee.page.getByTestId('add-menu-button')).toHaveCount(0)
   await rowFor(invitee.page, title).click()
-  await closeDrawer(invitee.page)
 
   await expect(invitee.page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
   await expect(invitee.page.getByRole('textbox', { name: 'Title', exact: true })).not.toBeEditable()

@@ -47,7 +47,7 @@ interface Setup extends Omit<Options, 'search'> {
   search?: Options['search']
   locale?: 'en' | 'nl'
   path?: string
-  /** What the window is: beside the page on a wide screen with a mouse, or the menu of a phone. */
+  /** What the window is: beside the page on a wide screen with a mouse, or the home screen of a phone. */
   phone?: boolean
 }
 
@@ -81,7 +81,8 @@ const hits = () => [...(find('search-hits')?.querySelectorAll('a') ?? [])]
 const hitIds = () => hits().map((link) => link.dataset.pageId)
 const note = () => find('search-note')?.textContent?.trim() ?? null
 const status = () => find('search-status')!.textContent
-const menu = () => find('mobile-menu')
+/** On a phone the list is a screen of its own, which stays behind the others. */
+const listShown = () => !find('home-list')!.classList.contains('hidden')
 const scope = () =>
   document.body.querySelector<HTMLInputElement>('[data-testid="search-scopes"] input:checked')
     ?.value ?? null
@@ -978,31 +979,40 @@ describe('on a phone', () => {
     await click(find('search-open'))
     await vi.runOnlyPendingTimersAsync()
   }
-
-  it('opens the menu with the cursor in the field, and the menu by itself does not', async () => {
-    await shell({ phone: true })
-    await openSearch()
-    expect(menu()).not.toBeNull()
-    expect(document.activeElement).toBe(input())
-
-    await click(find('menu-close'))
+  const toList = async () => {
+    await click(find('bar-pages'))
     await vi.runOnlyPendingTimersAsync()
-    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
-    await vi.runOnlyPendingTimersAsync()
-    expect(menu()).not.toBeNull()
+  }
+
+  it('goes from a page to the list with the cursor in the field, and the list by itself does not', async () => {
+    const { router } = await shell({ phone: true, path: '/p/Ideas' })
+    await toList()
+    expect(listShown()).toBe(true)
     expect(document.activeElement).not.toBe(input())
 
-    // The shortcuts of a keyboard go to the field of the menu that is open.
-    await openByShortcut()
+    await router.push('/tags')
+    await openSearch()
+    expect(router.currentRoute.value.name).toBe('home')
+    expect(listShown()).toBe(true)
     expect(document.activeElement).toBe(input())
+  })
+
+  it('goes to the field with the shortcuts of a keyboard, from a page and in the list', async () => {
+    const { router } = await shell({ phone: true, path: '/p/Ideas' })
+    await openByShortcut()
+    await vi.runOnlyPendingTimersAsync()
+    expect(router.currentRoute.value.name).toBe('home')
+    expect(document.activeElement).toBe(input())
+
+    input().blur()
     await openCommands()
+    expect(document.activeElement).toBe(input())
     expect(find('search-commands')).not.toBeNull()
-    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
   })
 
   it('goes into the list with Enter, which puts the keyboard away, and opens nothing by that', async () => {
     const { router } = await shell({ phone: true })
-    await openSearch()
+    input().focus()
     await type('meet')
     expect(find('enter-hint')).toBeNull()
     await press('Enter')
@@ -1010,55 +1020,49 @@ describe('on a phone', () => {
     expect(document.activeElement).toBe(row('Notebook'))
   })
 
-  it('keeps the search when a page that was found is opened, and not when the menu is closed', async () => {
+  it('keeps the search when a page that was found is opened, and not when Pages is pressed in the list', async () => {
     localStorage.setItem('inkpact.search-advanced', '1')
     const { router } = await shell({ phone: true, search: () => answer(ideas) })
-    await openSearch()
     await type('meet')
     await click(row('Weekly meeting'))
     await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('Weekly meeting'))
-    expect(menu()).toBeNull()
+    expect(listShown()).toBe(false)
 
     await openSearch()
     expect(input().value).toBe('meet')
     await typeAndSearch('budget')
     await click(hits()[0])
     await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('Ideas'))
-    expect(menu()).toBeNull()
 
-    await openSearch()
+    await toList()
     expect(input().value).toBe('budget')
-    await click(find('menu-close'))
-    await vi.runOnlyPendingTimersAsync()
-    await openSearch()
+    await toList()
     expect(input().value).toBe('')
     expect(listed()).toContain('Notebook')
   })
 
-  it('empties the field with Escape first, and then closes the menu', async () => {
+  it('empties the field with Escape, and stays in the list', async () => {
     await shell({ phone: true })
-    await openSearch()
+    input().focus()
     await type('meet')
     await press('Escape')
-    expect(menu()).not.toBeNull()
     expect(input().value).toBe('')
     await press('Escape')
     await vi.runOnlyPendingTimersAsync()
-    expect(menu()).toBeNull()
+    expect(listShown()).toBe(true)
   })
 
-  it('closes the menu for a tag and for a command', async () => {
+  it('opens a tag and a command in the place of the list', async () => {
     localStorage.setItem('inkpact.search-advanced', '1')
     const { router } = await shell({
       phone: true,
       tags: { Ideas: [{ id: 't1', name: 'Work' }] },
     })
-    await openSearch()
     await click(find('search-scope-tags'))
     await vi.waitFor(() => expect(find('search-tags')!.querySelector('a')).not.toBeNull())
     await click(find('search-tags')!.querySelector('a'))
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('tag'))
-    expect(menu()).toBeNull()
+    expect(listShown()).toBe(false)
     expect(useSearchStore().scope).toBe('pages')
 
     await openSearch()
@@ -1066,6 +1070,6 @@ describe('on a phone', () => {
     await click(document.querySelector<HTMLElement>('[data-command="trash"]'))
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('trash'))
     await vi.runOnlyPendingTimersAsync()
-    expect(menu()).toBeNull()
+    expect(listShown()).toBe(false)
   })
 })

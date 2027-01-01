@@ -282,10 +282,8 @@
   },
   "shell": {
     "sidebar": "Navigatie",
-    "sidebarDescription": "Je pagina’s, de prullenbak en je account.",
-    "openMenu": "Open de paginalijst",
-    "closeMenu": "Sluit de paginalijst",
-    "bar": "Labels, taken, prullenbak en account",
+    "back": "Terug",
+    "bar": "Pagina’s, taken, labels en account",
     "loadFailed": "De pagina’s konden niet worden geladen.",
     "retry": "Opnieuw proberen"
   },

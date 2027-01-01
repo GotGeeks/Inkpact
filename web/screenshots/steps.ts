@@ -142,7 +142,7 @@ export const STEPS: Record<string, Steps> = {
     prepare: async (stage) => {
       await openPage(stage, TRIP)
       const { page } = stage
-      // On a phone the button opens the menu, which has the field.
+      // On a phone the button goes to the home screen, which has the field.
       if (stage.device === 'phone') await page.getByTestId('search-open').click()
       await page.getByTestId('search-advanced').click()
       await page.getByTestId('search-input').fill('train')

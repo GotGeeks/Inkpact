@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, openSidebar, rowFor } from './helpers'
+import { createPageNamed, openSidebar, rowFor } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex } from './jex'
 
@@ -22,7 +22,6 @@ test('an imported tag shows on its page and opens the Tags view, where its pages
     .getByRole('button', { name: `Expand ${jex.titles.notebook}` })
     .click()
   await rowFor(page, jex.titles.pictures).click()
-  await closeDrawer(page)
   await expect(page.getByTestId('page-title')).toHaveValue(jex.titles.pictures)
 
   const pill = page.getByRole('link', { name: jex.titles.tag })
@@ -47,7 +46,6 @@ test('a tag can be added and removed on a page, and a new one is offered to othe
     .getByRole('button', { name: `Expand ${jex.titles.notebook}` })
     .click()
   await rowFor(page, jex.titles.pictures).click()
-  await closeDrawer(page)
   await expect(page.getByTestId('page-title')).toHaveValue(jex.titles.pictures)
 
   await page.getByTestId('add-tag-button').click()
@@ -61,7 +59,6 @@ test('a tag can be added and removed on a page, and a new one is offered to othe
 
   // Offered on another page right away, from the workspace's tag list, with no reload.
   await (await createPageNamed(page, `Other ${jex.titles.notebook}`)).click()
-  await closeDrawer(page)
   await page.getByTestId('add-tag-button').click()
   await page.getByTestId('tags-field').fill(tagName.slice(0, -2))
   await expect(
@@ -72,7 +69,6 @@ test('a tag can be added and removed on a page, and a new one is offered to othe
   // Removed again from the Pictures note.
   await openSidebar(page)
   await rowFor(page, jex.titles.pictures).click()
-  await closeDrawer(page)
   await page.getByRole('button', { name: `Remove tag ${tagName}` }).click()
   await expect(page.getByRole('link', { name: tagName })).toBeHidden()
 })
@@ -90,7 +86,6 @@ test('a tag can be renamed from its own page, and the rename shows on the pages 
     .getByRole('button', { name: `Expand ${jex.titles.notebook}` })
     .click()
   await rowFor(page, jex.titles.pictures).click()
-  await closeDrawer(page)
   await page.getByRole('link', { name: jex.titles.tag }).click()
 
   const renamed = `${jex.titles.tag}-renamed`
@@ -106,6 +101,5 @@ test('a tag can be renamed from its own page, and the rename shows on the pages 
 
   await openSidebar(page)
   await rowFor(page, jex.titles.pictures).click()
-  await closeDrawer(page)
   await expect(page.getByRole('link', { name: renamed })).toBeVisible()
 })

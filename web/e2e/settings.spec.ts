@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { closeDrawer, openSettings, openUserMenu, settingsTab, sharedWorkspaceId } from './helpers'
+import { openSettings, openUserMenu, settingsTab, sharedWorkspaceId } from './helpers'
 
 /**
  * The settings screen (run B.5b), in tabs that each have an address. Reached from the account menu, it shows the workspace's
@@ -74,7 +74,6 @@ test('the administrator is told of a newer release, in the menu and in the setti
   await openUserMenu(page)
   await expect(page.getByText('Inkpact 0.2.0 is out')).toBeVisible()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
   // The tab to look at says so too.
   await expect(
     page

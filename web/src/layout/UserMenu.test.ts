@@ -50,9 +50,7 @@ async function menu(
   })
   await router.push('/')
   const i18n = createAppI18n('en')
-  const onNavigate = vi.fn()
   wrapper = mount(UserMenu, {
-    props: { onNavigate },
     global: { plugins: [pinia, router, i18n] },
     attachTo: document.body,
   })
@@ -67,7 +65,7 @@ async function menu(
     ...document.body.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
   ]
   const item = (text: string) => items().find((el) => el.textContent?.trim().startsWith(text))!
-  return { server, router, i18n, trigger, items, item, onNavigate }
+  return { server, router, i18n, trigger, items, item }
 }
 
 describe('UserMenu', () => {
@@ -92,13 +90,12 @@ describe('UserMenu', () => {
   it.each(['owner', 'viewer'] as const)(
     'opens the settings for anyone in the workspace (%s)',
     async (role) => {
-      const { item, router, onNavigate } = await menu(role)
+      const { item, router } = await menu(role)
 
       item('Settings').click()
       await flushPromises()
 
       await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('settings'))
-      expect(onNavigate).toHaveBeenCalledOnce()
     },
   )
 
@@ -137,8 +134,8 @@ describe('UserMenu', () => {
     expect(server.fetch.mock.calls.some(([path]) => String(path) === '/api/version')).toBe(false)
   })
 
-  it('leads the administrator to their page, and tells the drawer to make way', async () => {
-    const { item, router, onNavigate } = await menu()
+  it('leads the administrator to their page', async () => {
+    const { item, router } = await menu()
 
     const entry = item('Administration')
     expect(entry.getAttribute('aria-describedby')).toBeNull()
@@ -146,7 +143,6 @@ describe('UserMenu', () => {
     await flushPromises()
 
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('admin'))
-    expect(onNavigate).toHaveBeenCalledOnce()
   })
 
   it('has a dot and says so while something on the server needs the administrator', async () => {

@@ -2,10 +2,11 @@ import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test } from './fixtures'
 import {
-  closeDrawer,
+  backToPage,
   csrf,
   expectHome,
   inviteThroughApi,
+  nameNew,
   openRowMenu,
   openSidebar,
   rowFor,
@@ -116,7 +117,7 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
   await expect(row).toContainText('Can view')
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toBeHidden()
-  await closeDrawer(admin)
+  await backToPage(admin)
 
   // The section lists it, with who shared it, and shows the folder in its workspace.
   await anna.reload()
@@ -126,10 +127,9 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
   await sharedSection(anna)
     .getByRole('link', { name: new RegExp(home.folder) })
     .click()
-  // A folder shows in the list, for which the menu of a phone opens again by itself.
+  // A folder shows in the list.
   await expect(rowFor(anna, home.folder)).toHaveAttribute('aria-expanded', 'true')
   await rowFor(anna, home.list).click()
-  await closeDrawer(anna)
   await expect(anna.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(home.list)
 
   // Read-only: a viewer share. And only the folder shows of the workspace.
@@ -145,7 +145,7 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
   await expect(anna.locator('[role="treeitem"]').filter({ hasText: home.unshared })).toHaveCount(0)
   await expect(anna.getByRole('button', { name: 'New page' })).toHaveCount(0)
   await expect(anna.getByTestId('add-menu-button')).toHaveCount(0)
-  await closeDrawer(anna)
+  await backToPage(anna)
 
   // The owner makes them editor while the page is open: they can type at once, without a reload.
   await openShares()
@@ -155,7 +155,7 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
   await expect(row).toContainText('Can edit')
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toBeHidden()
-  await closeDrawer(admin)
+  await backToPage(admin)
   await expect(body).toHaveAttribute('contenteditable', 'true')
   await body.click()
   await anna.keyboard.type('Milk and eggs')
@@ -166,11 +166,7 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
   await openRowMenu(rowFor(anna, home.folder))
   await anna.getByRole('menuitem', { name: 'New page', exact: true }).click()
   const title = `Recipes ${stamp(testInfo)}`
-  const field = anna.getByRole('textbox', { name: 'Page title' })
-  await expect(field).toBeFocused()
-  await field.fill(title)
-  await field.press('Enter')
-  await expect(rowFor(anna, title)).toBeVisible()
+  await nameNew(anna, title)
   const found = await anna.request.get(`/api/workspaces/${home.workspaceId}/search?q=Recipes`)
   expect(((await found.json()) as { results: unknown[] }).results).toHaveLength(1)
   const hidden = await anna.request.get(`/api/workspaces/${home.workspaceId}/search?q=Private`)

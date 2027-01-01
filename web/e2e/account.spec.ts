@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test } from './fixtures'
 import {
-  closeDrawer,
   expectHome,
   expectLoginPage,
   openSidebar,
@@ -21,7 +20,6 @@ async function openSettings(page: Page) {
   await page.goto('/')
   await openUserMenu(page)
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
   await expect(page.getByRole('heading', { level: 2, name: 'Your account' })).toBeVisible()
 }
 

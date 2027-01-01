@@ -8,6 +8,7 @@ import { useRouter } from 'vue-router'
 import { ApiError } from '../api'
 import type { OfflineDocument } from '../offline/offlineDocument'
 import { useKeyboardInset } from '../composables/useKeyboardInset'
+import { useBottomBar } from '../layout/pageBar'
 import { useMediaQuery } from '../composables/useMediaQuery'
 import { useActivity } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
@@ -281,7 +282,13 @@ const wide = useMediaQuery('(min-width: 48rem)', true)
 const toolbarWanted = computed(() => (touch.value || !wide.value) && editable.value)
 const focusWithin = ref(false)
 const showToolbar = computed(() => toolbarWanted.value && focusWithin.value)
-useKeyboardInset(showToolbar)
+const bottomBar = useBottomBar()
+const covered = useKeyboardInset(showToolbar, 'editor', bottomBar)
+/** The room below the text for the toolbar. The page ends above the app's bar, so that one only counts under a keyboard. */
+const roomBelow = computed(() => {
+  if (!showToolbar.value) return ''
+  return covered.value > bottomBar() ? 'pb-[calc(3.5rem+var(--keyboard-inset,0px))]' : 'pb-14'
+})
 
 /**
  * Focus moves from the editor to the toolbar through a moment where neither has it, so a loss is only believed once
@@ -308,6 +315,16 @@ async function announceMove(direction: -1 | 1) {
   announcement.value = direction < 0 ? t('editor.movedUp') : t('editor.movedDown')
 }
 
+/** What the toolbar takes of the part of the screen that is in sight, with the app's bar below it while there is no keyboard. */
+function toolbarRoom(): number {
+  if (!showToolbar.value) return 0
+  const screen = window.visualViewport
+  const inSight = screen ? screen.offsetTop + screen.height : window.innerHeight
+  const below =
+    covered.value > 0 ? inSight - (document.documentElement.clientHeight - covered.value) : 0
+  return TOOLBAR_HEIGHT + Math.max(0, below)
+}
+
 /**
  * Keeps the caret above the toolbar, and so above the keyboard, when ProseMirror scrolls it into view. The browser does
  * not know about the toolbar, and ProseMirror's own margin did not move the page's scroller. Returns false when
@@ -317,8 +334,7 @@ function keepCaretAboveToolbar(view: EditorView): boolean {
   if (!showToolbar.value) return false
   const caret = view.coordsAtPos(view.state.selection.head)
   const screen = window.visualViewport
-  const limit =
-    (screen ? screen.offsetTop + screen.height : window.innerHeight) - TOOLBAR_HEIGHT - 8
+  const limit = (screen ? screen.offsetTop + screen.height : window.innerHeight) - toolbarRoom() - 8
   const hidden = caret.bottom - limit
   if (hidden <= 0) return false
   let scroller: HTMLElement | null = view.dom.parentElement
@@ -566,11 +582,7 @@ defineExpose({ focus: focusAtStart, copyAll })
 </script>
 
 <template>
-  <div
-    ref="root"
-    class="flex flex-col gap-space-md"
-    :class="showToolbar ? 'pb-[calc(3.5rem+var(--keyboard-inset,0px))]' : ''"
-  >
+  <div ref="root" class="flex flex-col gap-space-md" :class="roomBelow">
     <p
       v-if="contentError"
       role="alert"
@@ -612,8 +624,8 @@ defineExpose({ focus: focusAtStart, copyAll })
     >
       {{ t('editor.attachment.uploading', { count: uploading }, uploading) }}
     </p>
-    <SlashMenu :state="slashState" :reserve-bottom="showToolbar ? TOOLBAR_HEIGHT : 0" />
-    <PageLinkMenu :state="pageMenuState" :reserve-bottom="showToolbar ? TOOLBAR_HEIGHT : 0" />
+    <SlashMenu :state="slashState" :reserve-bottom="toolbarRoom()" />
+    <PageLinkMenu :state="pageMenuState" :reserve-bottom="toolbarRoom()" />
     <LinkPicker
       :open="picker.open"
       :page-id="pageId"

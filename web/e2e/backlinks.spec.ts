@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, openSidebar, rowFor, trashFromMenu } from './helpers'
+import { backToPage, openSidebar, rowFor, trashFromMenu } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateLinkedJex } from './jex'
 
@@ -33,7 +33,6 @@ test('the pages that link to a page are listed under it, and a link to a page in
     .getByRole('button', { name: `Expand ${jex.titles.notebook}` })
     .click()
   await rowFor(page, jex.titles.first).click()
-  await closeDrawer(page)
   await expect(editorBody(page)).toContainText('Start of the trail.')
   await expectBacklinks(page, jex.titles.second)
   await expect(page.getByTestId('backlinks').getByRole('heading')).toHaveText('Linked from 1 page')
@@ -50,7 +49,7 @@ test('the pages that link to a page are listed under it, and a link to a page in
   // The page it links to goes to the trash: the link stays, struck through, and the page no longer lists it as a backlink.
   await openSidebar(page)
   await trashFromMenu(page, rowFor(page, jex.titles.first))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   const broken = editorBody(page).locator('[data-broken-link="trash"]')
   await expect(broken).toContainText('Back to the start')

@@ -49,7 +49,7 @@ Bold, with "Ink" in the colour of the text and "pact" in `primary`. In the app t
 
 | Where | Use |
 | --- | --- |
-| The sidebar, the phone's menu, a page behind a share link | `<BrandLogo />`: the mark and the name, on one line |
+| The sidebar, the phone's home screen, a page behind a share link | `<BrandLogo />`: the mark and the name, on one line |
 | Signing in, an invite, a link that ended | `<BrandLogo tile />`: larger, with the mark on its tile |
 | The website's bar and footer | The tile and the name (`site/layout.mjs`) |
 | Alone, such as in a list of apps | The tile, without the name |
@@ -147,8 +147,8 @@ What lies on top of what:
 | --- | --- |
 | `z-10` | Inside a page or a list |
 | `z-20` | The list under the search field |
-| `z-40` | The bars of the editor, and the blur behind the phone's menu |
-| `z-50` | Dialogs, menus and the phone's menu |
+| `z-40` | The bars of the editor |
+| `z-50` | Dialogs and menus |
 | `z-60` | A menu inside a dialog |
 
 Write `start`, `end`, `ps-` and `me-`, not left and right.
@@ -189,7 +189,14 @@ Every dialog is an [`AppDialog`](../web/src/components/AppDialog.vue), on a phon
 - **Nothing moves while it is open.** A list that gets shorter while you type keeps its height, and a month always has six weeks.
 - **Width:** `small`, unless what is in it needs more.
 
-Two things come in from the side and are not an `AppDialog`: the phone's menu, and the history of a page.
+One thing fills the screen and is not an `AppDialog`: the history of a page.
+
+## On a narrow screen
+
+- **The list of pages is the home screen,** and not a menu over something else. A page takes its place.
+- **The bar at the bottom is on every screen,** with the places people go to all day. Anything else goes at the end of the list or in the account menu. What floats at the bottom stays above it (`bottom-17`).
+- **A screen that the bar does not go to has a back arrow,** which does the same as the phone's own back gesture.
+- **Coming back changes nothing:** the list has its place, its open folders and its search.
 
 ## Icons
 
@@ -200,7 +207,7 @@ Two things come in from the side and are not an `AppDialog`: the phone's menu, a
 
 ## Motion
 
-- Little and short. The phone's menu comes in within 180 milliseconds, and most things just appear.
+- Little and short. Most things just appear.
 - Anything that moves across the screen goes behind `motion-safe:`.
 - Nothing fades in with text on it: half-visible text fails the contrast.
 
