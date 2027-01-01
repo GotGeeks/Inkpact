@@ -33,7 +33,8 @@ import type { PageShare, ShareRole } from './shares'
  * Below the people, the page's links for people without an account (`ShareLinks`, run 2.4).
  */
 const props = defineProps<{ pageId: string | null }>()
-const emit = defineEmits<{ close: [] }>()
+/** `closed`: the dialog is gone from the screen. Prevent it to give the focus a place other than where it was. */
+const emit = defineEmits<{ close: []; closed: [event: Event] }>()
 
 const { t } = useI18n()
 const message = useErrorMessage()
@@ -227,8 +228,9 @@ const menuItem =
     <DialogPortal>
       <DialogBackdrop />
       <DialogContent
-        class="fixed start-1/2 top-1/2 z-50 flex max-h-[85dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md overflow-y-auto rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
+        class="fixed start-1/2 top-1/2 z-50 flex max-h-[85dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md scroll-p-space-sm overflow-y-auto rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
         data-testid="share-dialog"
+        @close-auto-focus="emit('closed', $event)"
       >
         <DialogTitle class="text-headline-sm">{{
           t('sharing.title', { title: pageTitle })
@@ -261,7 +263,7 @@ const menuItem =
                 type="radio"
                 name="share-role"
                 value="viewer"
-                class="size-5 shrink-0 accent-primary"
+                class="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               {{ t('sharing.viewerChoice') }}
             </label>
@@ -271,7 +273,7 @@ const menuItem =
                 type="radio"
                 name="share-role"
                 value="editor"
-                class="size-5 shrink-0 accent-primary"
+                class="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               {{ t('sharing.editorChoice') }}
             </label>

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '../api'
 import PageIcon from '../components/PageIcon.vue'
+import { vRowKeys } from '../components/rowKeys'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTagsStore } from '../stores/tags'
 import { useTreeStore } from '../stores/tree'
@@ -116,7 +117,7 @@ async function save() {
             : t('tags.pageCount', { count: n(items.length) }, items.length)
         }}
       </p>
-      <ul class="flex flex-col gap-space-sm" data-testid="tag-pages-list">
+      <ul v-row-keys class="flex flex-col gap-space-sm" data-testid="tag-pages-list">
         <li v-for="page in items" :key="page.id">
           <RouterLink
             :to="{ name: 'page', params: { pageId: page.id } }"

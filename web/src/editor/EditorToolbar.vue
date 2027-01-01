@@ -134,6 +134,7 @@ function onKeydown(event: KeyboardEvent) {
   else if (event.key === 'ArrowLeft') move(current.value - 1)
   else if (event.key === 'Home') move(0)
   else if (event.key === 'End') move(buttons.value.length - 1)
+  else if (event.key === 'Escape') props.editor.view.focus()
   else return
   event.preventDefault()
 }

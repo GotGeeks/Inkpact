@@ -3,6 +3,7 @@ import { useAccountMailStore } from '../stores/accountMail'
 import { RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, mountAt } from '../testing/helpers'
+import { registerText } from '../editor/textFocusRegistry'
 import { useNotificationsStore } from '../stores/notifications'
 import { useOfflineStore } from '../stores/offline'
 import { useSyncStore } from '../stores/sync'
@@ -33,9 +34,10 @@ async function shell(
   path = '/',
   options: Parameters<typeof fakeTree>[0] = { pages },
   locale: 'en' | 'nl' = 'en',
+  attach = false,
 ) {
   const server = fakeTree(options)
-  const mounted = await mountAt(RouterView, path, locale)
+  const mounted = await mountAt(RouterView, path, locale, { attach })
   wrapper = mounted.wrapper
   await flushPromises()
   await vi.waitFor(() => expect(wrapper!.find('main').text().length).toBeGreaterThan(0))
@@ -820,6 +822,136 @@ describe('AppShell for keyboards and screen readers', () => {
     await router.push('/p/Notes')
     await flushPromises()
     expect(wrapper!.get('[data-testid="announcer"]').text()).toBe('Geopend: Notes')
+  })
+})
+
+describe('the key that goes to the list of pages and back', () => {
+  const press = (key: string, more: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })
+    document.activeElement!.dispatchEvent(event)
+    return flushPromises().then(() => event.defaultPrevented)
+  }
+  const row = () => document.activeElement?.getAttribute('data-page-id')
+  const open = async (wide: boolean, path: string) => {
+    screen(wide)
+    const mounted = await shell(path, { pages }, 'en', true)
+    await flushPromises()
+    return mounted
+  }
+
+  it('lands on the page that is open, also in a branch that is closed, and goes back', async () => {
+    await open(true, '/p/Ideas')
+    useTreeStore().setExpanded('Notes', false)
+    const title = wrapper!.get<HTMLElement>('main [data-testid="page-title"]').element
+    title.focus()
+
+    expect(await press('F6')).toBe(true)
+    expect(row()).toBe('Ideas')
+    await press('F6')
+    expect(document.activeElement).toBe(title)
+
+    // Escape does the same, from any row.
+    await press('F6')
+    await press('ArrowDown')
+    expect(row()).toBe('Work')
+    await press('Escape')
+    expect(document.activeElement).toBe(title)
+  })
+
+  it('goes to the caret in the text, and to the text when the person was nowhere yet', async () => {
+    // The editor itself is not made here: keyboard.spec.ts has the real caret.
+    await open(true, '/')
+    const text = document.body.appendChild(document.createElement('div'))
+    text.tabIndex = 0
+    const focus = vi.fn(() => text.focus())
+    const stop = registerText({ element: () => text, focus })
+
+    await press('F6')
+    expect(row()).toBe('Notes')
+    await press('F6')
+    expect(focus).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(text)
+    stop()
+
+    await press('F6')
+    await press('F6')
+    expect(document.activeElement?.id).toBe('main')
+  })
+
+  it('takes the selection off a folder first with Escape', async () => {
+    screen(true)
+    const folder = pages.map((page) =>
+      page.id === 'Notes' ? { ...page, kind: 'folder' as const } : page,
+    )
+    await shell('/', { pages: folder }, 'en', true)
+    const tree = useTreeStore()
+    await press('F6')
+    tree.selectFolder('Notes')
+    await flushPromises()
+
+    await press('Escape')
+    expect(tree.selectedFolder).toBeNull()
+    expect(row()).toBe('Notes')
+    await press('Escape')
+    expect(document.activeElement?.id).toBe('main')
+  })
+
+  it('stays where it is in a dialog, and leaves F6 with Ctrl, Alt or Cmd alone', async () => {
+    await open(true, '/')
+    await press('k', { ctrlKey: true })
+    const field = document.activeElement
+    expect(field?.closest('[data-testid="search-dialog"]')).not.toBeNull()
+    expect(await press('F6')).toBe(false)
+    expect(document.activeElement).toBe(field)
+    await press('Escape')
+
+    for (const modifier of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }])
+      expect(await press('F6', modifier)).toBe(false)
+  })
+
+  it('opens the menu on a narrow screen, on the page that is open, and closes it', async () => {
+    await open(false, '/p/Ideas')
+    const title = wrapper!.get<HTMLElement>('main [data-testid="page-title"]').element
+    title.focus()
+
+    await press('F6')
+    await vi.waitFor(() => expect(row()).toBe('Ideas'))
+    await press('F6')
+    await vi.waitFor(() => expect(document.activeElement).toBe(title))
+    expect(document.querySelector('[data-testid="mobile-menu"]')).toBeNull()
+
+    // Opened with its button, it starts on the menu itself, as before.
+    const button = wrapper!.get<HTMLElement>('[aria-label="Open the page list"]')
+    button.element.focus()
+    await button.trigger('click')
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('dialog'))
+    await press('Escape')
+    await vi.waitFor(() => expect(document.activeElement).toBe(button.element))
+  })
+})
+
+describe('a link that goes away with its view', () => {
+  it('leaves the focus at the view that came', async () => {
+    screen(true)
+    const { router } = await shell('/tags', { pages }, 'en', true)
+    const link = wrapper!.get('main').element.appendChild(document.createElement('a'))
+    link.href = '#'
+    link.focus()
+    link.remove()
+
+    await router.push('/trash')
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('main'))
+  })
+
+  it('takes the focus from nothing else', async () => {
+    screen(true)
+    const { router } = await shell('/', { pages }, 'en', true)
+    const row = wrapper!.get<HTMLElement>('[data-page-id="Work"]').element
+    row.focus()
+
+    await router.push('/p/Work')
+    await flushPromises()
+    expect(document.activeElement).toBe(row)
   })
 })
 

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
+import { vKeepFocus } from '../components/keepFocus'
 import { useErrorMessage } from '../errors'
 import { browserZone, useAccountMailStore } from '../stores/accountMail'
 import { useAuthStore } from '../stores/auth'
@@ -82,12 +83,13 @@ async function toggle(event: Event) {
       </p>
       <label class="flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9">
         <input
+          v-keep-focus
           type="checkbox"
           role="switch"
           :checked="on"
           :disabled="busy"
           aria-describedby="mail-reminders-readable"
-          class="size-5 shrink-0 accent-primary"
+          class="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           data-testid="mail-reminders-switch"
           @change="toggle"
         />

@@ -1118,13 +1118,48 @@ describe('SidebarTree: the menu of a row', () => {
   })
 
   it('renames from the menu', async () => {
-    const { item, row } = await menuOf('B')
+    const { item, items, row } = await menuOf('B')
 
     item('Rename').click()
     await flushPromises()
 
     expect(row('B').find('input').exists()).toBe(true)
+
+    // When the title is done the row has the focus, and its menu does not open again.
+    await row('B').get('input').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(items()).toHaveLength(0)
+    expect(document.activeElement).toBe(row('B').element)
   })
+
+  it.each(['Add to favorites', 'Make a to-do'])(
+    'gives the focus back to the row after “%s”',
+    async (name) => {
+      const { item, items, row } = await menuOf('B')
+
+      item(name).click()
+      await vi.waitFor(() => expect(items()).toHaveLength(0))
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(row('B').element))
+    },
+  )
+
+  it.each(['Move to…', 'Share…', 'Icon…'])(
+    'gives the focus back to the row when the dialog of “%s” closes',
+    async (name) => {
+      const { item, row } = await menuOf('B')
+      item(name).click()
+      const dialog = () => document.body.querySelector('[role="dialog"]')
+      await vi.waitFor(() => expect(dialog()?.contains(document.activeElement)).toBe(true))
+
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+
+      await vi.waitFor(() => expect(dialog()).toBeNull())
+      await vi.waitFor(() => expect(document.activeElement).toBe(row('B').element))
+    },
+  )
 
   it('opens the Move to dialog', async () => {
     const { item } = await menuOf('B')

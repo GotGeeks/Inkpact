@@ -297,6 +297,49 @@
     "searching": "Zoeken…",
     "count": "{count} resultaat | {count} resultaten"
   },
+  "shortcuts": {
+    "everywhere": {
+      "title": "Overal",
+      "search": "Zoeken. Met tekst geselecteerd in een pagina, of de cursor in een link: maak of wijzig de link",
+      "commands": "Opdrachten",
+      "newPage": "Een nieuwe pagina, in de gekozen map",
+      "pageList": "Naar de paginalijst, en terug naar waar je was"
+    },
+    "page": {
+      "title": "In een pagina",
+      "blocks": "Kies een blok: een kop, een lijst, een tabel, een afbeelding",
+      "marks": "Vet, cursief",
+      "undo": "Ongedaan maken, opnieuw",
+      "move": "Verplaats het blok omhoog of omlaag",
+      "indent": "In een lijst: een niveau dieper, of terug. In een tabel: de volgende cel, of de vorige",
+      "toolbar": "Naar de knoppen van de tabel of link waar de cursor in staat. Esc gaat terug"
+    },
+    "pageList": {
+      "title": "In de paginalijst",
+      "go": "Naar een andere pagina, of naar de eerste of laatste",
+      "letter": "Naar de volgende pagina die begint met wat je typt",
+      "fold": "Open of sluit een map",
+      "open": "Open de pagina, of open en sluit de map",
+      "tick": "Vink een taak af, of maak dat ongedaan",
+      "rename": "Hernoemen",
+      "menu": "Alles wat je er verder mee kunt doen",
+      "move": "Verplaats het omhoog of omlaag",
+      "indent": "Zet het in de map erboven, of haal het eruit",
+      "trash": "Naar de prullenbak",
+      "leave": "Maak de keuze van de map ongedaan, of ga terug naar de pagina"
+    },
+    "lists": {
+      "title": "In favorieten, gedeelde pagina’s, taken, labels en de prullenbak",
+      "go": "Naar een andere rij, of naar de eerste of laatste",
+      "across": "Naar de knoppen van de rij, en terug",
+      "open": "Open het, of druk op de knop",
+      "tick": "Vink een taak af, of maak dat ongedaan"
+    },
+    "keys": {
+      "rows": "↑, ↓, Home, End",
+      "space": "Spatie"
+    }
+  },
   "palette": {
     "title": "Snelmenu",
     "description": "Open een pagina, label of opdracht. Gebruik de tabbladen om te wisselen.",
@@ -337,25 +380,8 @@
     "shortcutHelpTitle": "Sneltoetsen",
     "shortcutHelpDescription": "Sneltoetsen om door Inkpact te navigeren en pagina’s te bewerken.",
     "shortcutHelpBack": "Terug naar het snelmenu",
-    "shortcutOpenPages": "Open de paginakiezer; maak in de editor een link van geselecteerde tekst of een link",
-    "shortcutOpenCommands": "Open de lijst met opdrachten",
-    "shortcutNewPage": "Maak een pagina op het bovenste niveau",
-    "shortcutTreeType": "Ga naar de volgende pagina in de boomstructuur die ermee begint",
-    "shortcutTreeTick": "Vink de geselecteerde taak in de boomstructuur af",
-    "shortcutTreeRename": "Hernoem de geselecteerde pagina in de boomstructuur",
-    "shortcutTreeDelete": "Verplaats de geselecteerde pagina in de boomstructuur naar de prullenbak",
-    "shortcutTreeMove": "Verplaats de geselecteerde pagina in de boomstructuur",
-    "shortcutBlockMove": "Verplaats het blok bij de cursor in de editor",
     "keys": {
-      "openPages": "{modifier}+K",
-      "openCommands": "{commandModifier}+K",
-      "newPage": "{commandModifier}+N",
-      "treeType": "A–Z",
-      "treeTick": "Spatie",
-      "treeRename": "F2",
-      "treeDelete": "Delete",
-      "treeMove": "Alt+←/→/↑/↓",
-      "blockMove": "Alt+↑/↓"
+      "newPage": "{commandModifier}+N"
     },
     "commands": {
       "newPage": "Nieuwe pagina maken",

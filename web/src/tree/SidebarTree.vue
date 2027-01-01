@@ -47,6 +47,8 @@ const emit = defineEmits<{
   open: [id: string]
   /** A page was just made. The caller shows it, but keeps the sidebar open, because its title is about to be typed. */
   created: [id: string]
+  /** Escape, with nothing left to undo here: back to where the person was. */
+  leave: []
 }>()
 
 const { t, n } = useI18n()
@@ -180,6 +182,8 @@ const canMovePage = (id: string) =>
 
 function startRename(id: string) {
   if (!tree.canEditPage(id)) return
+  // The row has no menu while its title is typed, so the menu cannot say itself that it closed.
+  menuOpenId.value = null
   renamingId.value = id
   void nextTick(() => rowRefs.value[id]?.focusInput())
 }
@@ -322,6 +326,37 @@ function tick(id: string) {
 
 const menuOpenId = ref<string | null>(null)
 
+/** The first of the row and the branches it is in that is on the screen: a page can be moved into a folder that is closed. */
+function focusNear(id: string) {
+  const near = firstShown([id, ...ancestorIds(tree.pages, id)]) ?? tabbableId.value
+  if (near) focusRow(near)
+}
+
+/** What was chosen in the menu may have taken the focus: the title field, a dialog. Otherwise the row has it again. */
+function onMenuClosed(id: string) {
+  // Said while the menu is still there.
+  setTimeout(() => {
+    const active = document.activeElement
+    if (!active || active === document.body || active.closest('[role="menu"]')) focusNear(id)
+  })
+}
+
+/** A dialog that was opened from the menu of a row: its button is gone with the menu. */
+let askedFrom: string | null = null
+watch([iconId, movingId, sharingId], (ids) => {
+  askedFrom = ids.find((id) => id !== null) ?? askedFrom
+})
+function onDialogClosed(event: Event) {
+  if (!askedFrom) return
+  event.preventDefault()
+  focusNear(askedFrom)
+}
+
+/** The focus goes along to the new place, unless the person is somewhere else by now. */
+function onMoved(id: string) {
+  if (hasFocus() || document.activeElement === document.body) focusNear(id)
+}
+
 const pageIdAt = (element: Element | null) =>
   element?.closest<HTMLElement>('[data-page-id]')?.dataset.pageId ?? null
 
@@ -424,10 +459,11 @@ function onKeydown(event: KeyboardEvent, line: TreeLine, index: number) {
       break
     case 'Escape':
       // Not in the phone's menu, which closes with this key.
-      if (!tree.selectedFolder || !props.withAdd) break
+      if (!props.withAdd) break
       event.preventDefault()
       event.stopPropagation()
-      tree.selectFolder(null)
+      if (tree.selectedFolder) tree.selectFolder(null)
+      else emit('leave')
       break
     case 'F2':
       event.preventDefault()
@@ -547,13 +583,32 @@ function onHandlePress(event: PointerEvent, row: Row) {
   touchDrag.start(event)
 }
 
-defineExpose({ add })
+const root = useTemplateRef<HTMLElement>('root')
+
+/** For the key that goes to the list (F6): to the page that is open, or else to the row that was reached last. */
+function focusOpenPage(): boolean {
+  const open = props.selectedId
+  if (open && !filtered.value) tree.reveal(open)
+  const id = lines.value.some((line) => lineId(line) === open) ? open : tabbableId.value
+  if (id) {
+    focusRow(id)
+    return true
+  }
+  // Nothing in it yet, or nothing found: to what makes the first page, or to the filter.
+  const button = root.value?.querySelector('button')
+  button?.focus()
+  return Boolean(button)
+}
+const hasFocus = () => root.value?.contains(document.activeElement) === true
+
+defineExpose({ add, hasFocus, focusOpenPage })
 </script>
 
 <template>
   <!-- In the sidebar the tree takes the room that is left and scrolls by itself. In the phone's menu it is part of the one
        list that scrolls, and New page is in the bar below that list. -->
   <div
+    ref="root"
     class="flex flex-col gap-space-xs md:min-h-26 md:flex-1 md:gap-space-sm md:[@media(max-height:32rem)]:min-h-48"
     @click.self="tree.selectFolder(null)"
   >
@@ -669,6 +724,7 @@ defineExpose({ add })
           @update:menu-open="menuOpenId = $event ? row.page.id : null"
           @rename-commit="commitRename(row.page.id, $event)"
           @rename-cancel="cancelRename(row.page.id)"
+          @menu-closed="onMenuClosed(row.page.id)"
           @menu-rename="startRename(row.page.id)"
           @menu-add="add($event, row.page.id)"
           @menu-icon="iconId = row.page.id"
@@ -692,9 +748,14 @@ defineExpose({ add })
       </template>
     </ul>
 
-    <PageIconDialog :page="iconPage" @close="iconId = null" />
-    <MovePageDialog :page-id="movingId" @close="movingId = null" />
-    <SharePageDialog :page-id="sharingId" @close="sharingId = null" />
+    <PageIconDialog :page="iconPage" @close="iconId = null" @closed="onDialogClosed" />
+    <MovePageDialog
+      :page-id="movingId"
+      @close="movingId = null"
+      @closed="onDialogClosed"
+      @moved="onMoved"
+    />
+    <SharePageDialog :page-id="sharingId" @close="sharingId = null" @closed="onDialogClosed" />
     <TrashPageDialog
       :page-id="trashingId"
       @close="trashingId = null"

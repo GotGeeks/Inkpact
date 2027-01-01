@@ -48,6 +48,7 @@ import MobileMenu from './MobileMenu.vue'
 import SidebarContent from './SidebarContent.vue'
 import NoticeToaster from './NoticeToaster.vue'
 import { pageBarKey } from './pageBar'
+import { isListKey, useListKey } from './useListKey'
 import { useKeepLostEdits } from '../sync/useKeepLostEdits'
 import { isFolder } from '../tree/treeModel'
 
@@ -257,7 +258,15 @@ watch([selectedId, () => tree.loaded], ([id, loaded]) => {
 
 // The notices of a trashed page and the like are shown in the open menu, which covers the rest of the screen.
 const menu = useTemplateRef('menu')
+const sidebar = useTemplateRef('sidebar')
 const noticesHost = computed(() => menu.value?.notices ?? null)
+
+const listKey = useListKey({
+  main,
+  list: () => (wide.value ? sidebar.value?.pages : menu.value?.pages),
+  wide,
+  menuOpen: drawerOpen,
+})
 
 // ---- folders (run 2.10c) -----------------------------------------------------------------------------------------------
 
@@ -307,6 +316,15 @@ async function onShortcut(event: KeyboardEvent) {
     return
   }
 
+  if (isListKey(event)) {
+    // A dialog or a menu keeps the focus.
+    if (hasOpenDialogOrMenu(':not([data-app-menu])')) return
+    event.preventDefault()
+    event.stopPropagation()
+    listKey.press()
+    return
+  }
+
   const inText = isEditableTarget(event.target)
   // From the editor and from fields too, the palette's own field included: there it switches to Commands.
   if (isCommandPaletteShortcut(event, inText)) {
@@ -352,8 +370,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
   )
 }
 
-function hasOpenDialogOrMenu(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null
+function hasOpenDialogOrMenu(but = ''): boolean {
+  return (
+    document.querySelector(`[role="dialog"]${but}, [role="alertdialog"], [role="menu"]`) !== null
+  )
 }
 
 let pageCreation: Promise<void> | null = null
@@ -453,12 +473,6 @@ function open(id: string) {
   show(id)
 }
 
-/** The focus starts on the menu itself, which says what it is, and not on its first button, which would show a ring. */
-function focusMenu(event: Event) {
-  event.preventDefault()
-  ;(event.target as HTMLElement).focus()
-}
-
 function reloadAfterAccountChange() {
   if (!sync.unsafeToLeave) window.location.reload()
 }
@@ -504,7 +518,13 @@ function retryOfflineStorage() {
       class="w-80 shrink-0 border-e border-border-subtle"
       :aria-label="t('shell.sidebar')"
     >
-      <SidebarContent :selected-id="selectedId" @open="open" @created="show" />
+      <SidebarContent
+        ref="sidebar"
+        :selected-id="selectedId"
+        @open="open"
+        @created="show"
+        @leave="listKey.goBack"
+      />
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
@@ -535,12 +555,14 @@ function retryOfflineStorage() {
         </button>
       </header>
 
-      <!-- `relative` keeps the texts for screen readers of a long page inside it: they would make the whole window scroll. -->
+      <!-- `relative` keeps the texts for screen readers of a long page inside it: they would make the whole window scroll. The
+           padding for scrolling keeps the ring of what gets the focus at the edge on the screen. -->
       <main
         id="main"
         ref="main"
-        class="relative min-h-0 flex-1 overflow-y-auto outline-none"
+        class="relative min-h-0 flex-1 scroll-p-space-sm overflow-y-auto outline-none"
         tabindex="-1"
+        @focusin="listKey.onMainFocus"
       >
         <AppNotice v-if="localOnly">{{ t('offline.limited') }}</AppNotice>
         <AppNotice v-if="offline.evicted > 0">{{ t('offline.evicted') }}</AppNotice>
@@ -573,7 +595,9 @@ function retryOfflineStorage() {
         <DialogOverlay class="fixed inset-0 z-40 bg-surface-canvas/50 backdrop-blur-md" />
         <DialogContent
           class="fixed inset-0 z-50 bg-surface-panel text-on-surface outline-none supports-backdrop-filter:bg-surface-panel/80 motion-safe:animate-menu-in"
-          @open-auto-focus="focusMenu"
+          data-app-menu
+          @open-auto-focus="listKey.onMenuOpened"
+          @close-auto-focus="listKey.onMenuClosed"
         >
           <DialogTitle class="sr-only">{{ t('shell.sidebar') }}</DialogTitle>
           <DialogDescription class="sr-only">{{ t('shell.sidebarDescription') }}</DialogDescription>

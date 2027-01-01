@@ -192,7 +192,7 @@ describe('TodosView', () => {
     expect(wrapper!.get('[data-testid="todos-completed"] h2').text()).toContain('2')
   })
 
-  it('keeps the focus in the section when a ticked to-do leaves it', async () => {
+  it('keeps the focus in the list when a ticked to-do leaves it', async () => {
     const { server } = await open('/todos', { pages: library() })
     await vi.waitFor(() =>
       expect(wrapper!.find('[data-testid="todos-noDate"]').exists()).toBe(true),
@@ -216,10 +216,51 @@ describe('TodosView', () => {
     expect(document.activeElement).toBe(boxIn('noDate')[0])
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Done: Milk')
 
-    // The last one of Overdue goes; the section with it.
+    // The last one of Overdue goes, and the section with it: the first of the next section took its place.
     server.setPages(library({ ...someday, Late: { isTodo: true, completedAt: at(18, 10) } }))
     await tick(boxIn('overdue')[0]!)
-    expect(document.activeElement?.id).toBe('todos-title')
+    expect(wrapper!.find('[data-testid="todos-overdue"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(boxIn('today')[0])
+  })
+
+  it('gives the focus to the title when the last open to-do is ticked', async () => {
+    const pages = (completedAt?: string) =>
+      outline(['Errand']).map((page) => ({ ...page, isTodo: true, completedAt }))
+    const { server } = await open('/todos', { pages: pages() })
+    await vi.waitFor(() =>
+      expect(wrapper!.find('main [data-testid="todo-checkbox"]').exists()).toBe(true),
+    )
+
+    const box = wrapper!.get<HTMLInputElement>('main [data-testid="todo-checkbox"]').element
+    box.focus()
+    server.setPages(pages(at(18, 10)))
+    box.checked = true
+    box.dispatchEvent(new Event('change'))
+    await flushPromises()
+
+    expect(document.activeElement?.tagName).toBe('H1')
+  })
+
+  it('goes with the arrow keys from box to box, over the edge of a section, and opens with Enter', async () => {
+    const { router } = await open('/todos', { pages: library() })
+    await vi.waitFor(() =>
+      expect(wrapper!.find('[data-testid="todos-noDate"]').exists()).toBe(true),
+    )
+    const boxes = [...document.querySelectorAll<HTMLElement>('main [data-testid="todo-checkbox"]')]
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+
+    boxes[0]!.focus()
+    for (const box of boxes.slice(1)) {
+      press('ArrowDown')
+      expect(document.activeElement).toBe(box)
+    }
+    expect(boxes.filter((box) => box.tabIndex === 0)).toHaveLength(1)
+
+    press('Enter')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('page'))
   })
 
   it('makes a new to-do in the chosen notebook and opens it with its title to type', async () => {

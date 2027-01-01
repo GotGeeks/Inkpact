@@ -13,6 +13,7 @@ import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppNotice from '../components/AppNotice.vue'
 import DialogBackdrop from '../components/DialogBackdrop.vue'
+import { vRowKeys } from '../components/rowKeys'
 import { useMediaQuery } from '../composables/useMediaQuery'
 import { useTreeStore } from '../stores/tree'
 import type { ActivityPlace, ActivitySummary, RestoreAnswer, VersionSummary } from './types'
@@ -441,7 +442,7 @@ const row =
             >
               {{ list.state === 'off' ? t('history.emptyOff') : t('history.empty') }}
             </p>
-            <ul v-else-if="list.loaded" class="flex flex-col" data-testid="version-list">
+            <ul v-else-if="list.loaded" v-row-keys class="flex flex-col" data-testid="version-list">
               <li v-for="{ id, version, change } in entries" :key="id">
                 <p
                   v-if="change"
@@ -628,7 +629,7 @@ const row =
                     v-model="showChanges"
                     type="checkbox"
                     role="switch"
-                    class="size-5 shrink-0 accent-primary"
+                    class="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     data-testid="show-changes"
                   />
                   {{ t('history.changes.show') }}

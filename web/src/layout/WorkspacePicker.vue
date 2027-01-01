@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import DialogBackdrop from '../components/DialogBackdrop.vue'
+import { vRowKeys } from '../components/rowKeys'
 import { useTreeStore } from '../stores/tree'
 import type { WorkspaceSummary } from '../tree/types'
 import NewWorkspaceDialog from './NewWorkspaceDialog.vue'
@@ -73,7 +74,7 @@ const item =
         <DialogTitle class="text-headline-sm">{{ t('workspaces.heading') }}</DialogTitle>
         <DialogDescription class="sr-only">{{ t('workspaces.choose') }}</DialogDescription>
         <!-- `relative` keeps the texts for screen readers inside the part that scrolls. -->
-        <div class="relative flex min-h-0 flex-col gap-space-sm overflow-y-auto">
+        <div v-row-keys class="relative flex min-h-0 flex-col gap-space-sm overflow-y-auto">
           <template v-for="group in groups" :key="String(group.shared)">
             <h3
               v-if="group.shared"

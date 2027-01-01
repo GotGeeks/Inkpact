@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
+import { vKeepFocus } from '../components/keepFocus'
 import { useErrorMessage } from '../errors'
 import {
   browserEnvironment,
@@ -129,11 +130,12 @@ async function test() {
     <template v-else>
       <label class="flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9">
         <input
+          v-keep-focus
           type="checkbox"
           role="switch"
           :checked="on"
           :disabled="busy"
-          class="size-5 shrink-0 accent-primary"
+          class="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           data-testid="reminders-switch"
           @change="toggle"
         />

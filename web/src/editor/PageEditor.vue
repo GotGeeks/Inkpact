@@ -2,7 +2,7 @@
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor } from '@tiptap/core'
 import type { EditorView } from '@tiptap/pm/view'
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ApiError } from '../api'
@@ -24,6 +24,8 @@ import { editorClasses } from './editorClasses'
 import { useContentOptions } from './contentOptions'
 import { openPageMenu } from './blockCommands'
 import { registerLinkShortcut } from './linkShortcutRegistry'
+import { registerText } from './textFocusRegistry'
+import { focusToolbar, isToolbarKey } from './toolbarKeys'
 import { selectedRange } from './selectedRange'
 import { linkableRange, type TextRange } from './linkRange'
 import { placeAt, type Place } from './place'
@@ -251,6 +253,17 @@ function toolbarLink() {
 const stopLinkShortcut = registerLinkShortcut(
   () => !!editor.value?.view.hasFocus() && linkPickerRange() !== null,
 )
+const root = useTemplateRef<HTMLElement>('root')
+/** Alt+F10: from the text to the buttons of the table or the link that the caret is in. */
+function onKeydown(event: KeyboardEvent) {
+  if (isToolbarKey(event) && root.value && focusToolbar(root.value)) event.preventDefault()
+}
+
+// F6: back from the list of pages to the caret.
+const stopText = registerText({
+  element: () => editor.value?.view.dom ?? null,
+  focus: () => editor.value?.view.focus(),
+})
 
 // The drag handle: the extension moves this element next to the block under the mouse, and BlockHandle fills it. Only
 // with a mouse; on a touch screen the toolbar and the slash menu do this.
@@ -524,6 +537,7 @@ watch(
 
 onBeforeUnmount(() => {
   stopLinkShortcut()
+  stopText()
   dropFocusRequest()
   editor.value?.destroy()
   emit('presence', [])
@@ -551,6 +565,7 @@ defineExpose({ focus: focusAtStart, copyAll })
 
 <template>
   <div
+    ref="root"
     class="flex flex-col gap-space-md"
     :class="showToolbar ? 'pb-[calc(3.5rem+var(--keyboard-inset,0px))]' : ''"
   >
@@ -577,7 +592,7 @@ defineExpose({ focus: focusAtStart, copyAll })
     >
       {{ t('editor.notLoaded') }}
     </p>
-    <EditorContent v-show="!notLoaded" :editor="editor" data-testid="editor" />
+    <EditorContent v-show="!notLoaded" :editor="editor" data-testid="editor" @keydown="onKeydown" />
     <BlockHandle
       v-if="editor"
       :editor="editor"

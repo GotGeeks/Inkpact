@@ -21,9 +21,7 @@ const props = defineProps<{
   /** In front of the title on the to-do's own page: larger, as the title is, with its edge in line with the text below. */
   onPage?: boolean
 }>()
-/** Said as soon as the tree shows the change, before the server answers: a list may move the row away. */
 const emit = defineEmits<{
-  toggled: []
   /** The server's answer, for a page the tree does not hold (one shared from another workspace). */
   changed: [change: PageChange]
 }>()
@@ -35,9 +33,7 @@ const done = computed(() => isDone(props.page))
 
 async function toggle(event: Event) {
   const box = event.target as HTMLInputElement
-  const saved = tree.setTodo(props.page.id, { completed: box.checked })
-  emit('toggled')
-  const change = await saved
+  const change = await tree.setTodo(props.page.id, { completed: box.checked })
   if (change) emit('changed', change)
   // The box shows what the page is now: after a refusal the binding may not have changed, so the box is set here.
   box.checked = done.value

@@ -151,8 +151,23 @@ describe('deleting for good before that', () => {
     expect(deletions(server)).toEqual(['DELETE /api/pages/Notebook'])
     expect(lines()).toHaveLength(1)
     expect(useNotificationsStore().notices).toMatchObject([{ type: 'deletedForGood', count: 312 }])
-    // Its button is gone, so the focus goes to the heading and not to the top of the app.
-    await vi.waitFor(() => expect(document.activeElement!.textContent!.trim()).toBe('Trash'))
+    // Its button is gone, so the focus goes to the same one of the next page, and not to the top of the app.
+    await vi.waitFor(() =>
+      expect(document.activeElement!.getAttribute('aria-label')).toBe('Delete now: Other'),
+    )
+  })
+
+  it('gives the focus to the heading when the last page is restored', async () => {
+    const server = await open([trashed('Old')])
+    const restore = wrapper!.get<HTMLElement>('[aria-label="Restore Old"]')
+    restore.element.focus()
+
+    server.setTrash([])
+    await restore.trigger('click')
+    await vi.waitFor(() => expect(main().text()).toContain('The trash is empty.'))
+    await flushPromises()
+
+    expect(document.activeElement!.textContent!.trim()).toBe('Trash')
   })
 
   it('empties the whole trash, after asking with the number of all its pages', async () => {
