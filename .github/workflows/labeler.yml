@@ -1,0 +1,23 @@
+name: Labels
+
+# Gives a pull request the area labels of .github/labeler.yml, by the files it changes.
+#
+# On pull_request and not pull_request_target, which GitHub blocks on public repositories (see auto-merge.yml). A pull
+# request from a fork then has no right to set a label, so it is skipped: the maintainer labels that one.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  label:
+    name: label
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0

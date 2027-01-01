@@ -16,6 +16,7 @@ export const documents = () => [
   `${SHOTS_FOLDER}/README.md`,
   '.github/CONTRIBUTING.md',
   '.github/SECURITY.md',
+  '.github/CODE_OF_CONDUCT.md',
   ...guideFiles(),
 ]
 

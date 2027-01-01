@@ -101,7 +101,7 @@ Do these soon after:
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome: [CONTRIBUTING](.github/CONTRIBUTING.md) says how. Found a security problem? Report it [privately](.github/SECURITY.md), not in an issue.
+Questions, ideas and how you use Inkpact are welcome in the [discussions](https://github.com/GotGeeks/Inkpact/discussions), and bugs in the [issues](https://github.com/GotGeeks/Inkpact/issues/new/choose). Want to change something yourself? [CONTRIBUTING](.github/CONTRIBUTING.md) says how. Everyone keeps to the [code of conduct](.github/CODE_OF_CONDUCT.md). Found a security problem? Report it [privately](.github/SECURITY.md), not in an issue.
 
 ## Licence
 

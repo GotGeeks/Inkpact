@@ -57,7 +57,7 @@ docker compose logs --tail 50 app
 
 ## Ask for help
 
-Open [an issue on GitHub](https://github.com/GotGeeks/Inkpact/issues) with:
+A question about how something works or how to install it? [Ask it in the discussions](https://github.com/GotGeeks/Inkpact/discussions). Is something broken? Open [an issue on GitHub](https://github.com/GotGeeks/Inkpact/issues/new/choose) with:
 
 1. what you did, what you expected and what happened;
 2. the version, from **Settings → About**;
