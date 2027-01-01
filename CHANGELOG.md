@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.0](https://github.com/GotGeeks/Inkpact/compare/v0.25.0...v0.26.0) (2027-01-01)
+
+
+### Features
+
+* folders hold the pages, and pages hold nothing ([#422](https://github.com/GotGeeks/Inkpact/issues/422)) ([da735a1](https://github.com/GotGeeks/Inkpact/commit/da735a1f0e8fe202d3342732833ca85ce2c98b54))
+* **web:** move the rows of the sidebar's page list closer to the edge ([#423](https://github.com/GotGeeks/Inkpact/issues/423)) ([f45af2c](https://github.com/GotGeeks/Inkpact/commit/f45af2c485b4147aabaabef90572bb0da2e5981b))
+
 ## [0.25.0](https://github.com/GotGeeks/Inkpact/compare/v0.24.0...v0.25.0) (2026-12-31)
 
 
