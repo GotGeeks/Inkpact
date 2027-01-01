@@ -1,4 +1,4 @@
-import type { Locator, Page, TestInfo } from '@playwright/test'
+import type { BrowserContextOptions, Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { chooseLanguage, closeDrawer, createPageNamed, pageIdOf } from './helpers'
 
@@ -139,6 +139,38 @@ test('the slash menu works with the mouse, filters, and closes with Escape and a
   await newLine(page, body)
   await page.keyboard.type('https://example.com/ and/or')
   await expect(slashMenu(page)).toBeHidden()
+})
+
+test('a line added behind a slash that somebody else just typed leaves that slash alone', async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const id = await openNewPage(page, unique(testInfo.project.name, 'SlashOther'))
+  const context = await browser.newContext({
+    ...(testInfo.project.use as BrowserContextOptions),
+    baseURL,
+  })
+  const other = await context.newPage()
+  await other.goto(`/p/${id}`)
+  await expect(pill(other)).toHaveAttribute('data-state', 'live')
+  await expect(editorBody(other)).toHaveAttribute('contenteditable', 'true')
+
+  await editorBody(page).click()
+  await page.keyboard.type('/head')
+  await expect(slashMenu(page)).toBeVisible()
+  await expect(editorBody(other)).toHaveText('/head')
+
+  await editorBody(other).click()
+  await toLastLine(other, editorBody(other))
+  // The menu fills a moment after it opens, and only then did Enter take the slash away.
+  await other.waitForTimeout(300)
+  await expect(slashMenu(other)).toBeHidden()
+  await newLine(other, editorBody(other))
+  await other.keyboard.type('mine')
+  for (const each of [page, other])
+    await expect(editorBody(each).locator(':scope > p')).toHaveText(['/head', 'mine'])
+  await context.close()
 })
 
 test('the slash menu speaks Dutch and finds blocks by their Dutch words', async ({

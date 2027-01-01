@@ -2,7 +2,14 @@ import { flushPromises } from '@vue/test-utils'
 import type { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PageNode } from '../tree/types'
-import { destroyEditors, makeEditor, pressKey, typeText } from '../testing/editor'
+import {
+  caretToEnd,
+  destroyEditors,
+  makeEditor,
+  makeTwoEditors,
+  pressKey,
+  typeText,
+} from '../testing/editor'
 import { openPageMenu } from './blockCommands'
 import { closePageMenu, createPageMenuState, PAGE_MENU_LISTBOX_ID } from './pageLinkExtension'
 
@@ -267,6 +274,30 @@ describe('the page menu', () => {
 
     expect(state.open).toBe(false)
     expect(editor.getText()).toBe('[[plan]')
+  })
+
+  it('does not open for somebody else, whose Enter leaves what was typed alone', async () => {
+    const states = [createPageMenuState(), createPageMenuState()] as const
+    let next = 0
+    const { a, b, meet } = makeTwoEditors(() => ({
+      pageLinks: {
+        state: states[next++]!,
+        pages: () => [page(ID_PLAN, 'Project plan')],
+        currentPageId: () => ID_HERE,
+        untitled: () => 'Untitled',
+      },
+    }))
+    await typed(a, '[[project pl')
+    expect(states[0].open).toBe(true)
+
+    meet()
+    caretToEnd(b)
+    await flushPromises()
+    expect(states[1].open).toBe(false)
+    pressKey(b, 'Enter')
+    meet()
+    expect(a.getText({ blockSeparator: '\n' })).toBe('[[project pl\n')
+    expect(links(a)).toEqual([])
   })
 
   it('on Tab closes and lets the key move on', async () => {

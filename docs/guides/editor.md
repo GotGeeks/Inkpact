@@ -6,32 +6,34 @@ Everything you can put in a page, and the quick ways to do it.
 
 Type `/` at the start of a line or after a space. A menu opens with all blocks. Type on to find one: `/table`, `/check`, `/h2`. Choose with the arrow keys and Enter, or tap one.
 
+The menu only opens for the person who types the `/`. Closed it with Escape? Type a new `/` to open it again.
+
 ![The slash menu under a line of text](../screenshots/desktop-slash-menu.webp)
 
-| Block | For |
-| --- | --- |
-| Text, Heading 1, 2 and 3 | Paragraphs, and titles above them |
+| Block                      | For                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| Text, Heading 1, 2 and 3   | Paragraphs, and titles above them                                               |
 | Bullet list, Numbered list | Lists. Press Tab to put a line one level deeper, and Shift+Tab to bring it back |
-| Checklist | Lines that you can tick |
-| Quote, Code block, Divider | A passage set apart, code in a fixed width, a line across |
-| Table | Rows and columns |
-| Image, File | Something from your device |
-| Link to page | A link to another page |
+| Checklist                  | Lines that you can tick                                                         |
+| Quote, Code block, Divider | A passage set apart, code in a fixed width, a line across                       |
+| Table                      | Rows and columns                                                                |
+| Image, File                | Something from your device                                                      |
+| Link to page               | A link to another page                                                          |
 
 ## Markdown
 
 If you know Markdown, just type it. Inkpact turns it into the real thing as you go:
 
-| Type | You get |
-| --- | --- |
-| `# `, `## `, `### ` | A heading |
-| `- ` | A bullet list |
-| `1. ` | A numbered list |
-| `[ ] ` | A checklist |
-| `> ` | A quote |
-| ` ``` ` | A code block |
-| `---` | A divider |
-| `**bold**`, `*italic*`, `` `code` `` | **bold**, *italic*, `code` |
+| Type                                 | You get                    |
+| ------------------------------------ | -------------------------- |
+| `# `, `## `, `### `                  | A heading                  |
+| `- `                                 | A bullet list              |
+| `1. `                                | A numbered list            |
+| `[ ] `                               | A checklist                |
+| `> `                                 | A quote                    |
+| ` ``` `                              | A code block               |
+| `---`                                | A divider                  |
+| `**bold**`, `*italic*`, `` `code` `` | **bold**, _italic_, `code` |
 
 Text that you paste from a website or another program keeps its headings, lists, links and tables.
 
@@ -77,9 +79,9 @@ Ctrl+Z takes back your own last change, never what someone else typed. To go bac
 
 Always, without a button. The label at the top right says where your text is:
 
-| Label | What it means |
-| --- | --- |
-| Live · saved on this device | The server has everything, and so does this device |
-| Sending changes… | Your last words are on their way |
-| Offline · saved on this device · not yet synced | There is no connection. Your text is safe on this device and goes to the server later |
-| Not saved on this device | The browser cannot keep a copy, for example in a private window. Keep the tab open until it says Live |
+| Label                                           | What it means                                                                                         |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Live · saved on this device                     | The server has everything, and so does this device                                                    |
+| Sending changes…                                | Your last words are on their way                                                                      |
+| Offline · saved on this device · not yet synced | There is no connection. Your text is safe on this device and goes to the server later                 |
+| Not saved on this device                        | The browser cannot keep a copy, for example in a private window. Keep the tab open until it says Live |

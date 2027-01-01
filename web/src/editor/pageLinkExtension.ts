@@ -55,7 +55,7 @@ export interface PageLinkOptions {
 }
 
 /**
- * `[[` at the start of a line or after a space opens a menu of the pages whose title contains what is typed after it
+ * `[[` typed at the start of a line or after a space opens a menu of the pages whose title contains what is typed after it
  * (titles have spaces, so the query goes on across them until the caret leaves, a `]` is typed or Escape is pressed).
  * Choosing one replaces `[[` and the query with a link to it. Never in code (a block, or inline code, where a link cannot go)
  * or a read-only editor. The trigger, the query and the range to replace are TipTap's, and the keys work as in the slash

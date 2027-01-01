@@ -1,5 +1,6 @@
 import type { Editor, Range } from '@tiptap/core'
-import type { EditorState, PluginKey } from '@tiptap/pm/state'
+import { isChangeOrigin } from '@tiptap/extension-collaboration'
+import type { EditorState, PluginKey, Transaction } from '@tiptap/pm/state'
 import { exitSuggestion, Suggestion } from '@tiptap/suggestion'
 import { reactive } from 'vue'
 
@@ -43,7 +44,7 @@ export interface MenuSuggestionOptions<T> {
   editor: Editor
   pluginKey: PluginKey
   state: MenuState<T>
-  /** What opens the menu, at the start of a line or after a space. */
+  /** What opens the menu when this person types it, at the start of a line or after a space. */
   char: string
   /** The query goes on across spaces (titles have them) until the caret leaves or the menu is closed. */
   allowSpaces: boolean
@@ -74,10 +75,25 @@ function describeMenu<T>(dom: HTMLElement, options: MenuSuggestionOptions<T>) {
 }
 
 /**
+ * Whether this person's own change put (part of) the trigger at `from` there. Not a change of somebody else or an undo,
+ * which both come from the shared document, and not a caret that only moved.
+ */
+function typedHere(transaction: Transaction, from: number, char: string): boolean {
+  if (!transaction.docChanged || isChangeOrigin(transaction)) return false
+  // Seen backwards, what a change put in is what it takes away.
+  const back = transaction.mapping.invert()
+  return [...char].some((_, index) => back.mapResult(from + index, 1).deletedAfter)
+}
+
+/**
  * A menu at the caret, opened by typing `char`: the slash menu and the menu of pages. The trigger, the query and the range to
  * replace are TipTap's; this keeps `state` up to date and makes the keys work. The arrow keys move through the list, Enter
  * takes the chosen item (with nothing listed it is a line break, as anywhere in the text: the menu stays out of the way), and
  * Tab closes the menu and does what it does in the page.
+ *
+ * TipTap looks only at the text before the caret, so by itself it opens the menu for anyone whose caret comes behind a
+ * trigger: somebody else who wants to add a line there, or the same person a day later. Their Enter would then take away what
+ * was typed. So the menu opens only for the change that types the trigger, and from then on stays with that trigger.
  */
 export function menuSuggestion<T>(options: MenuSuggestionOptions<T>) {
   const { state, pluginKey } = options
@@ -105,14 +121,24 @@ export function menuSuggestion<T>(options: MenuSuggestionOptions<T>) {
     describeMenu(editor.view.dom, options)
   }
 
+  /** Whether the menu was open before the transaction that is being looked at: `allow` is told, `shouldShow` is asked next. */
+  let wasOpen = false
+
   return Suggestion<T, T>({
     editor: options.editor,
     pluginKey,
     char: options.char,
     allowedPrefixes: [' '],
     allowSpaces: options.allowSpaces,
-    allow: ({ editor, state: editorState, range }) =>
-      editor.isEditable && options.allow(editorState, range),
+    allow: ({ editor, state: editorState, range, isActive }) => {
+      wasOpen = isActive === true
+      return editor.isEditable && options.allow(editorState, range)
+    },
+    shouldShow: ({ editor, range, transaction }) =>
+      typedHere(transaction, range.from, options.char) ||
+      (wasOpen &&
+        // A caret that only moved can have gone to another trigger, an old one.
+        (transaction.docChanged || pluginKey.getState(editor.state)?.range.from === range.from)),
     items: ({ query }) => options.items(query),
     command: ({ editor, range, props }) => options.command(editor, range, props),
     render: () => ({
