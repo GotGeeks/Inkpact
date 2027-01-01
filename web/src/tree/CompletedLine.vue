@@ -10,6 +10,8 @@ defineProps<{
   tabbable: boolean
   /** The column of the drag handles is there, so the text stays in line with the rows around it. */
   handles?: boolean
+  /** To-dos just went under this line: it is lit for a moment. Another number lights it again. */
+  landed?: number
 }>()
 const emit = defineEmits<{ toggle: [] }>()
 
@@ -27,10 +29,17 @@ const { t, n } = useI18n()
     :tabindex="tabbable ? 0 : -1"
     :data-line-id="row.completed"
     data-testid="tree-completed"
-    class="flex min-h-11 cursor-pointer items-center gap-space-xs rounded pe-space-md text-label-md text-on-surface-variant select-none hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
+    class="relative isolate flex min-h-11 cursor-pointer items-center gap-space-xs rounded pe-space-md text-label-md text-on-surface-variant select-none hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
     :class="indentClass(row.level, handles)"
     @click="emit('toggle')"
   >
+    <span
+      v-if="landed"
+      :key="landed"
+      aria-hidden="true"
+      data-testid="completed-landed"
+      class="absolute inset-0 -z-10 animate-landed rounded"
+    />
     <span class="flex size-6 shrink-0 items-center justify-center pointer-coarse:size-11">
       <AppIcon name="chevron" :class="row.expanded ? 'rotate-90' : ''" />
     </span>

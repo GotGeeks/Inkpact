@@ -46,6 +46,10 @@ const props = defineProps<{
   around?: boolean
   /** Enter in the search field opens this one. */
   enters?: boolean
+  /** A to-do that was ticked or unticked here, on its way to its new place: the row folds shut. */
+  folding?: boolean
+  /** It just arrived there: the row opens, and is lit for a moment. */
+  landed?: boolean
   /** The time now, for what is overdue: the list has the clock, so that a hundred rows do not each have one. */
   now: Date
 }>()
@@ -53,6 +57,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   open: []
   toggle: []
+  /** The box of the to-do is pressed, and the page is about to change. */
+  tick: []
   /** A finger is on the handle: the drag begins. */
   'handle-press': [event: PointerEvent]
   'update:menuOpen': [open: boolean]
@@ -172,6 +178,8 @@ function cancel() {
             ],
       'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
       dragging ? 'opacity-40' : '',
+      folding ? 'overflow-hidden motion-safe:animate-row-out' : '',
+      landed ? 'animate-landed overflow-hidden motion-safe:animate-row-in' : '',
       // A long press opens the menu, and would select the title as well.
       'pointer-coarse:select-none',
       dropZone === 'inside'
@@ -220,6 +228,7 @@ function cancel() {
       :page="row.page"
       :read-only="!canEdit"
       in-tree
+      @press="emit('tick')"
       @click.stop
       @dblclick.stop
     />
@@ -247,7 +256,8 @@ function cancel() {
         :class="[
           row.page.title ? '' : 'text-on-surface-variant italic',
           done() ? 'line-through' : '',
-          done() && !selected ? 'text-outline' : '',
+          // Not while it is lit: the lighter text would be hard to read on that.
+          done() && !selected && !landed ? 'text-outline' : '',
         ]"
         ><template v-if="pieces"
           ><template v-for="(piece, i) in pieces" :key="i"

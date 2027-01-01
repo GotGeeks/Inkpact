@@ -118,6 +118,36 @@
       transform: translateX(-100%);
     }
   }
+
+  /* A to-do that is ticked in the sidebar (useSettling.ts has the same times): its row folds shut, opens at its new place,
+     and that place is lit for a moment. The text does not fade here either. */
+  --animate-row-out: row-out 200ms ease-in forwards;
+  --animate-row-in: row-in 200ms ease-out, landed 1200ms ease-out;
+  --animate-landed: landed 1200ms ease-out;
+  @keyframes row-out {
+    from {
+      max-height: 2.75rem;
+    }
+    to {
+      min-height: 0;
+      max-height: 0;
+    }
+  }
+  @keyframes row-in {
+    from {
+      min-height: 0;
+      max-height: 0;
+    }
+    to {
+      max-height: 2.75rem;
+    }
+  }
+  @keyframes landed {
+    from,
+    40% {
+      background-color: color-mix(in oklab, var(--color-primary-container) 30%, transparent);
+    }
+  }
 }
 
 /* A screen with little height: a phone on its side, or a page that is zoomed in a lot. */

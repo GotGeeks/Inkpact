@@ -22,6 +22,8 @@ const props = defineProps<{
   onPage?: boolean
 }>()
 const emit = defineEmits<{
+  /** The box was pressed, and the page is about to change. */
+  press: []
   /** The server's answer, for a page the tree does not hold (one shared from another workspace). */
   changed: [change: PageChange]
 }>()
@@ -33,6 +35,7 @@ const done = computed(() => isDone(props.page))
 
 async function toggle(event: Event) {
   const box = event.target as HTMLInputElement
+  emit('press')
   const change = await tree.setTodo(props.page.id, { completed: box.checked })
   if (change) emit('changed', change)
   // The box shows what the page is now: after a refusal the binding may not have changed, so the box is set here.
@@ -68,7 +71,7 @@ async function toggle(event: Event) {
       />
       <AppIcon
         name="check"
-        class="pointer-events-none invisible absolute inset-0 size-full p-0.5 text-on-primary peer-checked:visible"
+        class="pointer-events-none invisible absolute inset-0 size-full scale-0 p-0.5 text-on-primary peer-checked:visible peer-checked:scale-100 motion-safe:transition-transform motion-safe:duration-200"
       />
     </span>
   </label>
