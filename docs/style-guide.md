@@ -167,7 +167,9 @@ Write `start`, `end`, `ps-` and `me-`, not left and right.
 | A screen for someone who is not signed in | [`AuthLayout`](../web/src/components/AuthLayout.vue) |
 | A message across the top of a screen | [`AppNotice`](../web/src/components/AppNotice.vue), `info` or `error` |
 | A message about what just happened | The notifications store, shown by [`NoticeToaster`](../web/src/layout/NoticeToaster.vue) |
-| A dialog | Reka UI's `Dialog` with [`DialogBackdrop`](../web/src/components/DialogBackdrop.vue) behind it. [`DeleteForGoodDialog`](../web/src/pages/DeleteForGoodDialog.vue) is a good one to copy |
+| A dialog | [`AppDialog`](../web/src/components/AppDialog.vue), see [Dialogs](#dialogs) |
+| A question before something happens | [`ConfirmDialog`](../web/src/components/ConfirmDialog.vue), as in [`TrashPageDialog`](../web/src/tree/TrashPageDialog.vue) |
+| Choosing in a dialog, by typing or from a list | [`SearchList`](../web/src/components/SearchList.vue), as in [`PageTagsDialog`](../web/src/tags/PageTagsDialog.vue) |
 | A menu, a choice from a list | Reka UI's `DropdownMenu`, as in [`UserMenu`](../web/src/layout/UserMenu.vue) |
 | A screen in parts | [`PartTabs`](../web/src/components/PartTabs.vue): each part has an address of its own |
 | How far something is | [`ProgressBar`](../web/src/components/ProgressBar.vue) |
@@ -177,6 +179,17 @@ Write `start`, `end`, `ps-` and `me-`, not left and right.
 | Size of a file, how long ago | [`formatFileSize`](../web/src/fileSize.ts), [`formatAgo`](../web/src/relativeTime.ts) |
 
 A part that a second screen needs moves to `web/src/components`, with a comment that says what it is for, and gets a row here.
+
+## Dialogs
+
+Every dialog is an [`AppDialog`](../web/src/components/AppDialog.vue), on a phone and on a wide screen. It has the title at the top, what goes in it below that, and the buttons at the bottom right. What is in it scrolls when it does not fit, and it stays above a phone's keyboard.
+
+- **Ask in a dialog, not in the page.** A field that opens between other things pushes them aside, and on a phone that is right where the finger goes.
+- **The buttons, in this order:** another thing to do here (**Remove icon**), the one that closes it, and what the dialog is for (**Save**). The frame has the one that closes it: **Cancel** while something is still to be confirmed, **Close** when every change is done at once.
+- **Nothing moves while it is open.** A list that gets shorter while you type keeps its height, and a month always has six weeks.
+- **Width:** `small`, unless what is in it needs more.
+
+Two things come in from the side and are not an `AppDialog`: the phone's menu, and the history of a page.
 
 ## Icons
 

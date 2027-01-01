@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api'
-import AppButton from '../components/AppButton.vue'
-import DialogBackdrop from '../components/DialogBackdrop.vue'
+import AppDialog from '../components/AppDialog.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
@@ -49,33 +47,27 @@ async function create() {
 </script>
 
 <template>
-  <DialogRoot v-model:open="open">
-    <DialogPortal>
-      <DialogBackdrop />
-      <DialogContent
-        class="fixed start-1/2 top-1/2 z-50 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
-        data-testid="workspace-new-dialog"
-        @close-auto-focus="emit('closed', $event)"
-      >
-        <DialogTitle class="text-headline-sm">{{ t('workspaces.newDialog.title') }}</DialogTitle>
-        <DialogDescription class="text-body-sm text-on-surface-variant">{{
-          t('workspaces.newDialog.description')
-        }}</DialogDescription>
-        <form class="flex flex-col gap-space-md" novalidate @submit.prevent="create">
-          <TextField
-            id="new-workspace-name"
-            v-model="name"
-            :label="t('workspaces.newDialog.name')"
-            autocomplete="off"
-            required
-            :error="error ? message(error) : undefined"
-          />
-          <div class="flex justify-end gap-space-sm">
-            <AppButton @click="open = false">{{ t('workspaces.newDialog.cancel') }}</AppButton>
-            <SubmitButton :busy="busy">{{ t('workspaces.newDialog.create') }}</SubmitButton>
-          </div>
-        </form>
-      </DialogContent>
-    </DialogPortal>
-  </DialogRoot>
+  <AppDialog
+    form
+    :open="open"
+    :title="t('workspaces.newDialog.title')"
+    :description="t('workspaces.newDialog.description')"
+    :busy="busy"
+    data-testid="workspace-new-dialog"
+    @close="open = false"
+    @closed="emit('closed', $event)"
+    @submit="create"
+  >
+    <TextField
+      id="new-workspace-name"
+      v-model="name"
+      :label="t('workspaces.newDialog.name')"
+      autocomplete="off"
+      required
+      :error="error ? message(error) : undefined"
+    />
+    <template #action>
+      <SubmitButton :busy="busy">{{ t('workspaces.newDialog.create') }}</SubmitButton>
+    </template>
+  </AppDialog>
 </template>

@@ -39,7 +39,7 @@ Choose the star at the top of a page, or **Add to favorites** in the menu of a p
 
 ## Tags
 
-Choose **Add tag** under the title and type a word. Inkpact suggests the tags you have already. A page can have as many as you need, and pages in different folders can share one.
+Choose **Add tag** under the title. You get a list of the tags you have already, with a check mark at those of this page: press one to add it, and again to take it off. For a new tag, type its name. A page can have as many as you need, and pages in different folders can share one.
 
 **Tags** in the sidebar shows every tag with the number of pages. Choose one to see those pages.
 

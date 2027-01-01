@@ -1,30 +1,20 @@
 import { fold } from '../editor/pageSearch'
-import type { WorkspaceTag } from './types'
-
-/** The most tags the add-tag field suggests at once. */
-export const MAX_TAG_SUGGESTIONS = 8
+import type { TagRef } from './types'
 
 /**
- * The workspace's tags whose name contains what was typed, case and accents ignored: names that start with it first, then
- * the others, at most `limit`. A tag the page already has is left out; with nothing typed, the first ones.
+ * The tags whose name contains what was typed, case and accents ignored: names that start with it first, then the others.
+ * With nothing typed, all of them.
  */
-export function findTags(
-  tags: readonly WorkspaceTag[],
-  query: string,
-  exclude: ReadonlySet<string>,
-  limit: number = MAX_TAG_SUGGESTIONS,
-): WorkspaceTag[] {
+export function findTags<Tag extends TagRef>(tags: readonly Tag[], query: string): Tag[] {
   const wanted = fold(query.trim())
-  const starts: WorkspaceTag[] = []
-  const contains: WorkspaceTag[] = []
+  const starts: Tag[] = []
+  const contains: Tag[] = []
   for (const tag of tags) {
-    if (exclude.has(tag.id)) continue
     const folded = fold(tag.name)
-    if (wanted === '' || folded.startsWith(wanted)) starts.push(tag)
+    if (folded.startsWith(wanted)) starts.push(tag)
     else if (folded.includes(wanted)) contains.push(tag)
-    if (starts.length >= limit) break
   }
-  return [...starts, ...contains].slice(0, limit)
+  return [...starts, ...contains]
 }
 
 /**
@@ -42,7 +32,7 @@ export function cleanTagName(name: string): string {
  * Whether a tag of the workspace already has this name by the server's rule: the same name in lower case. Accents count,
  * so "cafe" can be made next to "café", as the server allows; finding tags ignores them, matching does not.
  */
-export function hasExactMatch(tags: readonly WorkspaceTag[], name: string): boolean {
+export function hasExactMatch(tags: readonly TagRef[], name: string): boolean {
   const wanted = cleanTagName(name).toLowerCase()
   return wanted !== '' && tags.some((tag) => tag.name.toLowerCase() === wanted)
 }

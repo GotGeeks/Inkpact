@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref, type Ref } from 'vue'
 import { useKeyboardInset } from './useKeyboardInset'
@@ -6,6 +6,7 @@ import { useKeyboardInset } from './useKeyboardInset'
 class FakeViewport extends EventTarget {
   height = 800
   offsetTop = 0
+  scale = 1
   change(height: number, offsetTop = 0) {
     this.height = height
     this.offsetTop = offsetTop
@@ -13,24 +14,28 @@ class FakeViewport extends EventTarget {
   }
 }
 
-function setup(active: Ref<boolean>) {
+const wrappers: VueWrapper[] = []
+
+function setup(active: Ref<boolean>, purpose?: 'editor' | 'dialog') {
   let inset!: Ref<number>
   const wrapper = mount(
     defineComponent({
       setup() {
-        inset = useKeyboardInset(active)
+        inset = useKeyboardInset(active, purpose)
         return () => null
       },
     }),
   )
+  wrappers.push(wrapper)
   return { wrapper, inset: () => inset.value }
 }
 
-const property = () => document.documentElement.style.getPropertyValue('--keyboard-inset')
+const property = (name = '--keyboard-inset') =>
+  document.documentElement.style.getPropertyValue(name)
 
 afterEach(() => {
+  for (const wrapper of wrappers.splice(0)) wrapper.unmount()
   vi.unstubAllGlobals()
-  document.documentElement.style.removeProperty('--keyboard-inset')
 })
 
 function stubViewport(layoutHeight = 800) {
@@ -99,6 +104,35 @@ describe('useKeyboardInset', () => {
     expect(property()).toBe('0px')
     wrapper.unmount()
     expect(property()).toBe('')
+  })
+
+  it('keeps a property of its own for dialogs, until the last of them is closed', async () => {
+    const viewport = stubViewport()
+    viewport.change(500)
+    const [below, above] = [ref(true), ref(true)]
+    setup(below, 'dialog')
+    setup(above, 'dialog')
+    expect(property('--dialog-inset')).toBe('300px')
+    expect(property()).toBe('')
+
+    above.value = false
+    await nextTick()
+    expect(property('--dialog-inset')).toBe('300px')
+
+    below.value = false
+    await nextTick()
+    expect(property('--dialog-inset')).toBe('')
+  })
+
+  it('leaves a dialog as high as it is when someone zooms in on it, with and without the keyboard', () => {
+    const viewport = stubViewport()
+    const { inset } = setup(ref(true), 'dialog')
+    viewport.scale = 2
+    viewport.change(400, 150)
+    expect(inset()).toBe(0)
+
+    viewport.change(250, 150)
+    expect(inset()).toBe(300)
   })
 
   it('does nothing in a browser without a visual viewport', () => {

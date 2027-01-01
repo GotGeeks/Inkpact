@@ -55,8 +55,9 @@ test('tags and commands are found in the same field', async ({ page }, testInfo)
   const tagName = `${title}-tag`
   await openOwnWorkspace(page, title, title)
   await page.getByTestId('add-tag-button').click()
-  await page.getByTestId('add-tag-field').fill(tagName)
+  await page.getByTestId('tags-field').fill(tagName)
   await page.getByRole('option', { name: `Create tag “${tagName}”` }).click()
+  await page.keyboard.press('Escape')
 
   await goToSearch(page)
   await openAdvancedSearch(page)

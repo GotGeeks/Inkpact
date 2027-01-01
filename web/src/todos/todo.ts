@@ -90,14 +90,14 @@ export function dueDay(iso: string, now: Date, locale: string): string {
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0')
 
-/** A time as a `datetime-local` field holds it: the browser's own date and time to the minute (`2027-03-01T10:30`). */
+/** A time as the browser's own date and time, to the minute (`2027-03-01T10:30`), which the due date dialog works with. */
 export function toLocalInput(iso: string): string {
   const date = new Date(iso)
   return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 /**
- * What a `datetime-local` field holds, as the time the server takes: in UTC, so with its offset (`Z`). Null when it is
+ * A date and a time of the browser, as the time the server takes: in UTC, so with its offset (`Z`). Null when it is
  * not a date and a time this browser can read, or is outside what the server takes (1970 to the year 9999).
  */
 export function fromLocalInput(value: string): string | null {
@@ -108,10 +108,6 @@ export function fromLocalInput(value: string): string | null {
   if (date.getTime() < 0 || date.getUTCFullYear() > 9999) return null
   return date.toISOString()
 }
-
-/** The earliest and latest values the due date field offers. */
-export const DUE_MIN = '1970-01-01T00:00'
-export const DUE_MAX = '9999-12-31T23:59'
 
 /** Whole days from the day of `now` to the day of `when`, in the browser's time zone: 0 is today, 1 tomorrow. */
 export function daysFrom(now: Date, when: Date): number {

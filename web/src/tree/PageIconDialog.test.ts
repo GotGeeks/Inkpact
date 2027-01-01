@@ -35,7 +35,7 @@ async function open(page = plain, locale: 'en' | 'nl' = 'en') {
   const button = (text: string) =>
     [...dialog.querySelectorAll('button')].find((el) => el.textContent?.trim() === text)!
   const save = async (text: string) => {
-    const field = dialog.querySelector<HTMLInputElement>('[data-testid="icon-field"]')!
+    const field = dialog.querySelector<HTMLInputElement>('input')!
     field.value = text
     field.dispatchEvent(new Event('input'))
     dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
@@ -84,11 +84,12 @@ describe('PageIconDialog', () => {
 
     await save('ab')
 
-    const field = dialog.querySelector('[data-testid="icon-field"]')!
+    const field = dialog.querySelector('input')!
     const error = dialog.querySelector('[role="alert"]')!
     expect(error.textContent?.trim()).toBe('Fill in one emoji, and nothing else.')
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(field.getAttribute('aria-describedby')).toBe(error.id)
+    expect(document.activeElement).toBe(field)
     expect(server.writes()).toEqual([])
     expect(mounted.emitted('close')).toBeUndefined()
   })

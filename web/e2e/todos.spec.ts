@@ -56,10 +56,14 @@ test('a page is made a to-do with a due date, ticked in its folder, and is still
   await expect(page.getByTestId('page-todo')).toBeVisible()
   await expect.poll(async () => (await todoOf(page, id)).isTodo).toBe(true)
 
-  // A due date in the past: it is overdue.
+  // A due date in the past: it is overdue. The dialog starts on tomorrow, so the month before that has a 10th that is over.
   await page.getByRole('button', { name: 'Add due date' }).click()
-  await page.getByLabel('Due', { exact: true }).fill('2020-01-06T09:30')
-  await page.getByLabel('Due', { exact: true }).blur()
+  const due = page.getByTestId('due-dialog')
+  await due.getByRole('button', { name: 'Previous month' }).click()
+  await due.locator('[data-value$="-10"]:not([data-outside-view])').click()
+  await due.getByLabel('Time', { exact: true }).fill('09:30')
+  await due.getByRole('button', { name: 'Save' }).click()
+  await expect(due).toBeHidden()
   await expect.poll(async () => (await todoOf(page, id)).dueAt).toBeDefined()
   await expect(page.getByTestId('page-todo')).toContainText('Overdue:')
 
@@ -197,8 +201,8 @@ test('a due date turns the bell on; turned off it stays off after a reload, and 
 
   // A due date reminds the one who set it. This browser shows no reminders, so a line leads to Settings.
   await page.getByRole('button', { name: 'Add due date' }).click()
-  await page.getByLabel('Due', { exact: true }).fill('2099-03-01T09:30')
-  await page.getByLabel('Due', { exact: true }).blur()
+  // Tomorrow morning, as the dialog proposes.
+  await page.getByTestId('due-dialog').getByRole('button', { name: 'Save' }).click()
   await expect(bell).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => reminderOf(page, id)).toBe(true)
   const hint = page.getByTestId('page-todo-device-off')

@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import AppButton from '../components/AppButton.vue'
-import DialogBackdrop from '../components/DialogBackdrop.vue'
-import SubmitButton from '../components/SubmitButton.vue'
+import ConfirmDialog from '../components/ConfirmDialog.vue'
 import { useTreeStore } from '../stores/tree'
 import type { PageNode } from '../tree/types'
 
@@ -14,12 +11,11 @@ import type { PageNode } from '../tree/types'
  * meanwhile is counted once that list is read again. Nothing brings them back.
  */
 const props = defineProps<{ what: PageNode | 'all' | null }>()
-/** `closed`: the question is gone from the screen, and the focus has to go somewhere. */
-const emit = defineEmits<{ close: []; closed: [] }>()
+/** `closed`: the question is gone from the screen. Prevent it to give the focus a place other than where it was. */
+const emit = defineEmits<{ close: []; closed: [event: Event] }>()
 
 const { t, n } = useI18n()
 const tree = useTreeStore()
-const busy = ref(false)
 
 /** The page as the trash has it now; as it was when the question was asked, once it is no longer in the list. */
 const page = computed(() => {
@@ -35,49 +31,29 @@ const count = computed(() =>
   ),
 )
 
-async function confirm() {
-  if (busy.value || props.what === null) return
-  busy.value = true
-  try {
-    if (page.value) await tree.deleteForGood(page.value.id)
-    else await tree.emptyTrash()
-  } finally {
-    busy.value = false
-    emit('close')
-  }
+async function deleteThem() {
+  if (page.value) await tree.deleteForGood(page.value.id)
+  else if (props.what === 'all') await tree.emptyTrash()
 }
 </script>
 
 <template>
-  <!-- While it works the question stays: a large notebook takes a moment, and closing would look like stopping it. -->
-  <DialogRoot
+  <ConfirmDialog
     :open="what !== null"
-    @update:open="(open: boolean) => !open && !busy && emit('close')"
-  >
-    <DialogPortal>
-      <DialogBackdrop />
-      <DialogContent
-        class="fixed start-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md overflow-y-auto rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
-        data-testid="delete-for-good-dialog"
-        @close-auto-focus.prevent="emit('closed')"
-      >
-        <DialogTitle class="text-headline-sm wrap-anywhere">{{
-          page
-            ? t('trash.deleteTitle', { title: page.title || t('tree.untitled') })
-            : t('trash.emptyTitle')
-        }}</DialogTitle>
-        <DialogDescription class="text-body-sm text-on-surface-variant">{{
-          page
-            ? t('trash.deleteQuestion', { n: n(count) }, count)
-            : t('trash.emptyQuestion', { n: n(count) }, count)
-        }}</DialogDescription>
-        <form class="flex flex-wrap justify-end gap-space-sm" @submit.prevent="confirm">
-          <AppButton :disabled="busy" @click="emit('close')">{{ t('trash.cancel') }}</AppButton>
-          <SubmitButton :busy="busy">{{
-            t('trash.deleteConfirm', { n: n(count) }, count)
-          }}</SubmitButton>
-        </form>
-      </DialogContent>
-    </DialogPortal>
-  </DialogRoot>
+    :title="
+      page
+        ? t('trash.deleteTitle', { title: page.title || t('tree.untitled') })
+        : t('trash.emptyTitle')
+    "
+    :description="
+      page
+        ? t('trash.deleteQuestion', { n: n(count) }, count)
+        : t('trash.emptyQuestion', { n: n(count) }, count)
+    "
+    :confirm="t('trash.deleteConfirm', { n: n(count) }, count)"
+    :action="deleteThem"
+    data-testid="delete-for-good-dialog"
+    @close="emit('close')"
+    @closed="emit('closed', $event)"
+  />
 </template>

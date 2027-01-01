@@ -142,6 +142,6 @@ function focusAfter() {
       </ul>
     </template>
 
-    <DeleteForGoodDialog :what="asking" @close="asking = null" @closed="focusAfter" />
+    <DeleteForGoodDialog :what="asking" @close="asking = null" @closed.prevent="focusAfter" />
   </section>
 </template>

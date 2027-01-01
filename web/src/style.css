@@ -120,6 +120,9 @@
   }
 }
 
+/* A screen with little height: a phone on its side, or a page that is zoomed in a lot. */
+@custom-variant short (@media (max-height: 30rem));
+
 /* The system decides, unless the person chose a theme in the app (theme.ts sets data-theme). */
 :root {
   color-scheme: light dark;

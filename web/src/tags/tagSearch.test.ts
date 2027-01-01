@@ -11,20 +11,16 @@ const tags: WorkspaceTag[] = [
 
 describe('findTags', () => {
   it('finds names that contain what was typed, case and accents ignored', () => {
-    expect(findTags(tags, 'wo', new Set()).map((t) => t.name)).toEqual(['Work', 'Workout'])
-    expect(findTags(tags, 'CAFE', new Set()).map((t) => t.name)).toEqual(['café'])
+    expect(findTags(tags, 'wo').map((t) => t.name)).toEqual(['Work', 'Workout'])
+    expect(findTags(tags, 'CAFE').map((t) => t.name)).toEqual(['café'])
   })
 
   it('puts names that start with the query before those that only contain it', () => {
-    expect(findTags(tags, 'work', new Set()).map((t) => t.name)).toEqual(['Work', 'Workout'])
+    expect(findTags(tags, 'work').map((t) => t.name)).toEqual(['Work', 'Workout'])
   })
 
-  it('leaves out excluded ids', () => {
-    expect(findTags(tags, '', new Set(['t1'])).map((t) => t.id)).not.toContain('t1')
-  })
-
-  it('gives the first tags with nothing typed, up to the limit', () => {
-    expect(findTags(tags, '', new Set(), 2)).toHaveLength(2)
+  it('gives all of them in their own order with nothing typed', () => {
+    expect(findTags(tags, ' ')).toEqual(tags)
   })
 })
 

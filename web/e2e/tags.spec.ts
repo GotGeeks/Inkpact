@@ -51,16 +51,22 @@ test('a tag can be added and removed on a page, and a new one is offered to othe
   await expect(page.getByTestId('page-title')).toHaveValue(jex.titles.pictures)
 
   await page.getByTestId('add-tag-button').click()
-  await page.getByTestId('add-tag-field').fill(tagName)
+  await page.getByTestId('tags-field').fill(tagName)
   await page.getByRole('option', { name: `Create tag “${tagName}”` }).click()
+  // Ready for the next one, with a check mark on the one that was made.
+  await expect(page.getByTestId('tags-field')).toHaveValue('')
+  await expect(page.getByRole('option', { name: tagName, selected: true })).toBeVisible()
+  await page.getByTestId('tags-dialog').getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('link', { name: tagName })).toBeVisible()
 
   // Offered on another page right away, from the workspace's tag list, with no reload.
   await (await createPageNamed(page, `Other ${jex.titles.notebook}`)).click()
   await closeDrawer(page)
   await page.getByTestId('add-tag-button').click()
-  await page.getByTestId('add-tag-field').fill(tagName.slice(0, -2))
-  await expect(page.getByRole('option', { name: tagName, exact: true })).toBeVisible()
+  await page.getByTestId('tags-field').fill(tagName.slice(0, -2))
+  await expect(
+    page.getByRole('option', { name: tagName, exact: true, selected: false }),
+  ).toBeVisible()
   await page.keyboard.press('Escape')
 
   // Removed again from the Pictures note.

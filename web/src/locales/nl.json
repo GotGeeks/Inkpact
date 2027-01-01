@@ -55,6 +55,10 @@
     "password": "Wachtwoord",
     "displayName": "Je naam"
   },
+  "dialog": {
+    "cancel": "Annuleren",
+    "close": "Sluiten"
+  },
   "login": {
     "title": "Inloggen",
     "submit": "Inloggen",
@@ -292,7 +296,6 @@
   },
   "search": {
     "open": "Zoeken",
-    "close": "Zoeken sluiten",
     "shortcutMac": "⌘ K",
     "shortcutOther": "Ctrl K",
     "clear": "Zoekopdracht wissen",
@@ -380,7 +383,6 @@
     "noCommands": "Geen opdrachten passen bij “{query}”.",
     "shortcutHelpTitle": "Sneltoetsen",
     "shortcutHelpDescription": "Sneltoetsen om door Inkpact te navigeren en pagina’s te bewerken.",
-    "shortcutHelpClose": "Sneltoetsen sluiten",
     "keys": {
       "newPage": "{commandModifier}+N"
     },
@@ -420,8 +422,7 @@
     "moveDialog": {
       "title": "“{title}” verplaatsen naar",
       "description": "Kies de map waar dit in moet komen. Het komt daar onderaan te staan.",
-      "topLevel": "Bovenste niveau",
-      "cancel": "Annuleren"
+      "topLevel": "Bovenste niveau"
     },
     "share": "Delen…",
     "addPageIn": "Nieuwe pagina",
@@ -451,8 +452,7 @@
     "save": "Opslaan",
     "invalid": "Vul één emoji in, en verder niets.",
     "suggestions": "Emoji om uit te kiezen",
-    "remove": "Pictogram verwijderen",
-    "cancel": "Annuleren"
+    "remove": "Pictogram verwijderen"
   },
   "trash": {
     "navLabel": "Prullenbak",
@@ -476,8 +476,7 @@
     "emptyTitle": "Prullenbak legen?",
     "deleteQuestion": "Dit verdwijnt voor iedereen, met de bestanden. Je kunt dit niet ongedaan maken. | Dit verdwijnt voor iedereen, met de bestanden. Je kunt dit niet ongedaan maken. | {n} pagina’s verdwijnen voor iedereen: deze map en wat erin staat, met hun bestanden. Je kunt dit niet ongedaan maken.",
     "emptyQuestion": "De prullenbak is al leeg. | {n} pagina verdwijnt voor iedereen, met haar bestanden. Je kunt dit niet ongedaan maken. | {n} pagina’s verdwijnen voor iedereen: die in de lijst en wat erin staat, met hun bestanden. Je kunt dit niet ongedaan maken.",
-    "deleteConfirm": "Definitief verwijderen | {n} pagina verwijderen | {n} pagina’s verwijderen",
-    "cancel": "Annuleren"
+    "deleteConfirm": "Definitief verwijderen | {n} pagina verwijderen | {n} pagina’s verwijderen"
   },
   "sync": {
     "status": {
@@ -681,8 +680,6 @@
     "link": "Labels",
     "label": "Labels",
     "add": "Label toevoegen",
-    "addLabel": "Een label toevoegen",
-    "addPlaceholder": "Labelnaam",
     "remove": "Label {name} verwijderen",
     "create": "Label “{name}” maken",
     "title": "Labels",
@@ -698,7 +695,17 @@
     "pagesMany": "Meer dan {count} pagina's",
     "notFound": "Dit label kon niet worden gevonden",
     "backToTags": "Terug naar labels",
-    "nameLabel": "Labelnaam"
+    "nameLabel": "Labelnaam",
+    "dialog": {
+      "title": "Labels van deze pagina",
+      "description": "Kies labels, of typ een nieuw label.",
+      "field": "Labelnaam",
+      "results": "{count} label | {count} labels",
+      "empty": "Er zijn nog geen labels. Typ een naam om het eerste te maken.",
+      "loadFailed": "De labels konden niet worden geladen. Je kunt wel een naam typen.",
+      "added": "Label {name} toegevoegd",
+      "removed": "Label {name} verwijderd"
+    }
   },
   "start": {
     "title": "Welkom",
@@ -939,7 +946,15 @@
     },
     "inNotebook": "in {notebook}",
     "showMore": "Meer tonen",
-    "overdueCount": "{count} te laat | {count} te laat"
+    "overdueCount": "{count} te laat | {count} te laat",
+    "dueDialog": {
+      "title": "Deadline",
+      "description": "Kies een dag en een tijd.",
+      "previousMonth": "Vorige maand",
+      "nextMonth": "Volgende maand",
+      "time": "Tijd",
+      "save": "Opslaan"
+    }
   },
   "favorites": {
     "navLabel": "Favorieten",
@@ -1291,7 +1306,6 @@
     "label": "Werkruimte",
     "heading": "Werkruimtes",
     "choose": "Kies welke werkruimte open is, of maak een nieuwe.",
-    "close": "Sluiten",
     "new": "Nieuwe werkruimte",
     "role": {
       "owner": "Eigenaar",
@@ -1302,8 +1316,7 @@
       "title": "Nieuwe werkruimte",
       "description": "Een aparte plek voor pagina's, voor een huishouden, een club of een project. Jij bent de eigenaar.",
       "name": "Naam",
-      "create": "Werkruimte maken",
-      "cancel": "Annuleren"
+      "create": "Werkruimte maken"
     },
     "sharedHeading": "Met mij gedeeld",
     "sharedRole": "Met jou gedeeld"
@@ -1315,8 +1328,7 @@
     "leave": "Verlaten",
     "leaveLabel": "“{title}” verlaten",
     "leaveTitle": "“{title}” verlaten?",
-    "leaveDescription": "Deze pagina en alles erin verdwijnt uit je zijbalk. {name} kan de pagina opnieuw met je delen.",
-    "cancel": "Annuleren"
+    "leaveDescription": "Deze pagina en alles erin verdwijnt uit je zijbalk. {name} kan de pagina opnieuw met je delen."
   },
   "guest": {
     "openTitle": "De link openen",
@@ -1380,7 +1392,6 @@
     "nowEditor": "{name} mag nu bewerken.",
     "nowViewer": "{name} mag nu alleen lezen.",
     "cancel": "Annuleren",
-    "close": "Sluiten",
     "links": {
       "heading": "Links",
       "description": "Iedereen met een link kan dit en alles erin openen zonder account. Stuur hem zoals je een wachtwoord zou sturen.",

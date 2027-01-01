@@ -775,7 +775,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
     <TrashPageDialog
       :page-id="trashingId"
       @close="trashingId = null"
-      @closed="onTrashQuestionClosed"
+      @closed.prevent="onTrashQuestionClosed"
     />
   </div>
 </template>

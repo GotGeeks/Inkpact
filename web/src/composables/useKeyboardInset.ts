@@ -1,30 +1,45 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 
-const PROPERTY = '--keyboard-inset'
+const PROPERTIES = { editor: '--keyboard-inset', dialog: '--dialog-inset' } as const
+
+/** Who needs which property now: it goes when the last of them stops, as one dialog can lie over another. */
+const users = { editor: new Set<symbol>(), dialog: new Set<symbol>() }
 
 /**
  * How far the on-screen keyboard covers the bottom of the page, in pixels, while `active`. The layout viewport does not
  * shrink when the keyboard opens (on iOS, and on Android Chrome by default), only the visual viewport does, so this is
- * the layout height minus the visual viewport's height and its offset. Written as `--keyboard-inset` on the document
- * element (through the style object, which the strict policy allows) for whatever has to sit above the keyboard, and
- * removed again when the editor loses focus. Zero where there is no visual viewport.
+ * the layout height minus the visual viewport's height and its offset. Written on the document element (through the style
+ * object, which the strict policy allows) for whatever has to sit above the keyboard, and removed again when nobody
+ * needs it. Zero where there is no visual viewport.
+ *
+ * The bar of the editor reads `--keyboard-inset`: on a page that is zoomed in, it follows the part that is on the screen.
+ * A dialog reads `--dialog-inset`, which counts the keyboard alone: zooming in on a dialog must not make it smaller.
  */
-export function useKeyboardInset(active: Ref<boolean>): Ref<number> {
+export function useKeyboardInset(
+  active: Ref<boolean>,
+  purpose: keyof typeof PROPERTIES = 'editor',
+): Ref<number> {
   const inset = ref(0)
+  const property = PROPERTIES[purpose]
+  const me = Symbol(purpose)
   const viewport = typeof window === 'undefined' ? null : (window.visualViewport ?? null)
 
   function update() {
     if (!viewport) return
-    const covered = document.documentElement.clientHeight - viewport.height - viewport.offsetTop
-    inset.value = Math.max(0, Math.round(covered))
-    document.documentElement.style.setProperty(PROPERTY, `${inset.value}px`)
+    const zoomed = purpose === 'dialog' && viewport.scale > 1
+    const onScreen = zoomed
+      ? viewport.height * viewport.scale
+      : viewport.height + viewport.offsetTop
+    inset.value = Math.max(0, Math.round(document.documentElement.clientHeight - onScreen))
+    document.documentElement.style.setProperty(property, `${inset.value}px`)
   }
 
   function stop() {
     viewport?.removeEventListener('resize', update)
     viewport?.removeEventListener('scroll', update)
-    document.documentElement.style.removeProperty(PROPERTY)
     inset.value = 0
+    if (users[purpose].delete(me) && users[purpose].size === 0)
+      document.documentElement.style.removeProperty(property)
   }
 
   watch(
@@ -32,6 +47,7 @@ export function useKeyboardInset(active: Ref<boolean>): Ref<number> {
     (on) => {
       if (!viewport) return
       if (on) {
+        users[purpose].add(me)
         viewport.addEventListener('resize', update)
         viewport.addEventListener('scroll', update)
         update()
