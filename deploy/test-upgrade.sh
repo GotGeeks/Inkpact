@@ -8,6 +8,9 @@
 # the version list. Then TO starts on the same volumes, migrates, and must give the same answers. When TO has migrations
 # FROM lacks, a dump must be in /data/backups.
 #
+# One difference is meant: up to 0.25 an imported notebook was a page, and the upgrade makes a folder of one without text
+# (FolderConversion.cs). See expected_export.
+#
 # Needs Docker with Compose, curl, node 26 (it runs web/e2e/jex.ts) and python3 (it reads the zips).
 set -euo pipefail
 
@@ -112,14 +115,31 @@ record() {
   api GET "/api/workspaces/$workspace/search?q=$(node -p 'encodeURIComponent(process.argv[1])' "$search_word")" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);console.log(JSON.stringify((r.items??r.results??r).map(i=>i.pageId??i.id).sort()))})' >"$into/search.json"
   curl -fsS -b "$jar" "$base/api/attachments/$attachment" -o "$into/attachment.bin"
   curl -fsS -b "$jar" "$base/api/workspaces/$workspace/export?lang=en" -o "$work/export.zip"
-  # The zip's files with their bytes' digests; the README says when it was made, so only its presence counts.
+  # The zip's files with their bytes' digests; the README says when it was made, so only its presence counts. A page with
+  # nothing below its front matter is marked as such.
   "$py" - "$work/export.zip" >"$into/export.txt" <<'PY'
 import hashlib, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     for info in sorted(z.infolist(), key=lambda i: i.filename):
         data = z.read(info)
         digest = "readme" if info.filename.lower().endswith("readme.md") else hashlib.sha256(data).hexdigest()
-        print(info.filename, digest)
+        front, end, text = data.partition(b"\n---\n")
+        empty = info.filename.endswith(".md") and front.startswith(b"---\n") and end and not text.strip()
+        print(info.filename, digest, *(["(no text)"] if empty else []))
+PY
+}
+
+# The export from before the upgrade as it must be after it. The notebooks named here are folders then, so `Name.md` is
+# `Name/`, but only when that page had no text. Every other file must stay as it is, to the byte.
+expected_export() {
+  "$py" - "$@" <<'PY'
+import hashlib, sys
+with open(sys.argv[1]) as export:
+    for line in export.read().splitlines():
+        for notebook in sys.argv[2:]:
+            if line.startswith(notebook + ".md ") and line.endswith(" (no text)"):
+                line = f"{notebook}/ {hashlib.sha256(b'').hexdigest()}"
+        print(line)
 PY
 }
 
@@ -171,6 +191,9 @@ rm -f "$jar"
 curl -fsS -b "$jar" -c "$jar" -X POST "$base/api/auth/login" -H "X-CSRF-Token: $(token)" -H 'Content-Type: application/json' \
   -d "{\"email\":\"$email\",\"password\":\"$password\"}" >/dev/null || fail "signing in after the upgrade"
 record "$work/after"
+notebook="$(field .notebook <"$work/titles.json")"
+expected_export "$work/before/export.txt" "$notebook" "$notebook/$(field .subNotebook <"$work/titles.json")" >"$work/export.txt"
+mv "$work/export.txt" "$work/before/export.txt"
 for answer in pages.json tags.json favorites.json versions.json search.json attachment.bin export.txt; do
   cmp -s "$work/before/$answer" "$work/after/$answer" || {
     diff "$work/before/$answer" "$work/after/$answer" >&2 || true
