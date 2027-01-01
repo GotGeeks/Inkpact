@@ -6,7 +6,7 @@ import { useTreeStore } from '../stores/tree'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import MovePageDialog from './MovePageDialog.vue'
 
-const pages = outline(['A', '  A1', '    A1a', '  A2', 'B', 'C'])
+const pages = outline(['A/', '  A1/', '    A1a', '  A2/', 'B/', 'C'])
 
 let wrapper: VueWrapper | null = null
 
@@ -41,7 +41,7 @@ describe('MovePageDialog', () => {
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
   })
 
-  it('names the page and lists the top level and every page it could go under, indented, without itself or what is below it', async () => {
+  it('names what moves and lists the top level and every folder it could go in, without itself, what is in it, or a page', async () => {
     const { options } = await open('A1')
 
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Move “A1” to')
@@ -50,17 +50,16 @@ describe('MovePageDialog', () => {
       'A',
       'A2',
       'B',
-      'C',
     ])
   })
 
-  it('leaves out a whole branch for its top page', async () => {
+  it('leaves out all that is in a folder that moves', async () => {
     const { options } = await open('A')
 
-    expect(options().map((button) => button.textContent?.trim())).toEqual(['Top level', 'B', 'C'])
+    expect(options().map((button) => button.textContent?.trim())).toEqual(['Top level', 'B'])
   })
 
-  it('moves the page to the chosen one, as its last child, and closes', async () => {
+  it('moves it into the chosen folder, as the last one there, and closes', async () => {
     const { options, server } = await open('A1')
 
     options()

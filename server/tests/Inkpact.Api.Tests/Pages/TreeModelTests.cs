@@ -11,8 +11,8 @@ namespace Inkpact.Api.Tests.Pages;
 /// <summary>
 /// Random sequences of tree operations, applied to the real service (on Postgres) and to a plain in-memory model of
 /// the rules in "Tree and metadata conflicts". After every step the two must agree on the answer, the tree, the trash
-/// and the versions; and the tree must be sound: no cycles, no page lost, sibling keys in strict order, and no row
-/// changed except the page the operation was about.
+/// and the versions; and the tree must be sound: no cycles, no page lost, every parent a folder (run 2.10c), sibling keys in
+/// strict order, and no row changed except the page the operation was about.
 ///
 /// A failing sequence is shrunk to a short one and FsCheck prints the seed, so it can be replayed. Set
 /// INKPACT_PROPERTY_RUNS for a longer run (the default is 100 sequences).
@@ -53,8 +53,11 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
 
     // ---- scripted sequences: the rare outcomes, every time ------------------------------------------------------------
 
+    /// <summary>A folder, so that a script can put things in whatever it made; <see cref="CreatePage"/> for one that holds nothing.</summary>
     private static Func<TreeModel, Operation> Create(int? parent = null, int? after = null, int? before = null) =>
-        model => model.Create(parent, after, before);
+        model => model.Create(parent, after, before, PageKind.Folder);
+
+    private static Func<TreeModel, Operation> CreatePage(int? parent = null) => model => model.Create(parent, null, null, PageKind.Page);
 
     private static Func<TreeModel, Operation> Rename(int page) => model => model.Simple(OperationKind.Rename, page);
 
@@ -82,6 +85,13 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
     [Fact]
     public Task Nothing_can_go_under_a_page_in_the_trash() =>
         ScriptAsync("move parent_in_trash", Create(), Create(), Trash(1), Create(parent: 1), Move(2, parent: 1), Restore(1), Move(2, parent: 1));
+
+    [Fact]
+    public Task Nothing_can_go_into_a_page() =>
+        ScriptAsync(
+            "move parent_not_folder",
+            CreatePage(), Create(parent: 1), Create(), CreatePage(parent: 2), Move(2, parent: 1), Move(1, parent: 1), Move(1, parent: 2), Move(3, parent: 1),
+            Trash(2), Move(3, parent: 1));
 
     [Fact]
     public Task A_page_cannot_be_moved_below_itself() =>
@@ -192,7 +202,7 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
 
     private Task<TreeResult<PageChange>> ApplyAsync(Guid workspaceId, Operation operation) => operation.Kind switch
     {
-        OperationKind.Create => WithTree(tree => tree.CreateAsync(workspaceId, operation.Title, operation.Position)),
+        OperationKind.Create => WithTree(tree => tree.CreateAsync(workspaceId, operation.Title, operation.Position, seed: null, kind: operation.PageKind)),
         OperationKind.Rename => WithTree(tree => tree.RenameAsync(operation.Page, operation.Title, null)),
         OperationKind.Move => WithTree(tree => tree.MoveAsync(operation.Page, operation.Position, null)),
         OperationKind.Trash => WithTree(tree => tree.TrashAsync(operation.Page, null)),
@@ -238,6 +248,9 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
             keys.ShouldAllBe(key => FractionalIndex.IsValid(key), context + ": a key is not valid");
         }
 
+        after.Values.ShouldAllBe(
+            p => p.ParentId == null || after[p.ParentId.Value].Kind == PageKind.Folder, context + ": something is in a page that is not a folder");
+
         // Every page is in the tree, or hidden by a page in the trash: none is lost, and none is in both places.
         var visible = tree.Pages.Select(p => p.Id).ToHashSet();
         foreach (var id in after.Keys)
@@ -261,7 +274,7 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
 
     private static bool Differs(Page x, Page y) =>
         x.ParentId != y.ParentId || x.SortKey != y.SortKey || x.Title != y.Title || x.Version != y.Version
-        || x.DeletedAt != y.DeletedAt || x.UpdatedAt != y.UpdatedAt || x.WorkspaceId != y.WorkspaceId;
+        || x.DeletedAt != y.DeletedAt || x.UpdatedAt != y.UpdatedAt || x.WorkspaceId != y.WorkspaceId || x.Kind != y.Kind;
 
     // ---- the model ---------------------------------------------------------------------------------------------------
 
@@ -274,11 +287,11 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
         Restore,
     }
 
-    private sealed record Operation(OperationKind Kind, Guid Page, string Title, Position Position)
+    private sealed record Operation(OperationKind Kind, Guid Page, string Title, Position Position, PageKind PageKind = PageKind.Page)
     {
         public override string ToString() =>
             Kind == OperationKind.Create
-                ? $"create \"{Title}\" under {Short(Position.ParentId)} after {Short(Position.AfterId)} before {Short(Position.BeforeId)}"
+                ? $"create {PageKind.ToString().ToLowerInvariant()} \"{Title}\" under {Short(Position.ParentId)} after {Short(Position.AfterId)} before {Short(Position.BeforeId)}"
                 : Kind == OperationKind.Move
                     ? $"move {Short(Page)} under {Short(Position.ParentId)} after {Short(Position.AfterId)} before {Short(Position.BeforeId)}"
                     : $"{Kind.ToString().ToLowerInvariant()} {Short(Page)}";
@@ -291,6 +304,8 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
         private sealed class Node(Guid id)
         {
             public Guid Id { get; } = id;
+
+            public bool IsFolder { get; init; }
 
             public Guid? Parent { get; set; }
 
@@ -309,8 +324,8 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
         private Guid? IdOf(int? number) => number is null ? null : _created[number.Value - 1];
 
         /// <summary>A create, naming the pages by the order they were created in (1 is the first).</summary>
-        public Operation Create(int? parent, int? after, int? before) =>
-            new(OperationKind.Create, Guid.Empty, $"page {_created.Count + 1}", new Position(IdOf(parent), IdOf(after), IdOf(before)));
+        public Operation Create(int? parent, int? after, int? before, PageKind kind) =>
+            new(OperationKind.Create, Guid.Empty, $"page {_created.Count + 1}", new Position(IdOf(parent), IdOf(after), IdOf(before)), kind);
 
         public Operation Move(int page, int? parent, int? after, int? before) =>
             new(OperationKind.Move, _created[page - 1], "", new Position(IdOf(parent), IdOf(after), IdOf(before)));
@@ -340,7 +355,7 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
             };
             if (_created.Count == 0)
             {
-                return new Operation(kind, Guid.Empty, "page 1", new Position(null, null, null));
+                return new Operation(kind, Guid.Empty, "page 1", new Position(null, null, null), PageKind.Folder);
             }
 
             var visible = _created.Where(id => !IsHidden(id)).ToList();
@@ -368,7 +383,8 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
             if (kind is OperationKind.Create or OperationKind.Move)
             {
                 var asked = (uint)n[4];
-                var pool = asked % 10 < 7 && visible.Count > 0 ? visible : _created;
+                var folders = visible.Where(id => _nodes[id].IsFolder).ToList();
+                var pool = asked % 10 < 7 && folders.Count > 0 ? folders : _created;
                 parent = asked % 5 == 0 ? null : Choose(pool, asked / 10);
             }
 
@@ -387,7 +403,9 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
                 _ => new Position(parent, null, null),
             };
 
-            return new Operation(kind, page, $"page {_created.Count + 1}", position);
+            // More folders than pages, or the trees stay flat.
+            var pageKind = (uint)n[1] / 5 % 10 < 7 ? PageKind.Folder : PageKind.Page;
+            return new Operation(kind, page, $"page {_created.Count + 1}", position, pageKind);
         }
 
         private static Guid Choose(List<Guid> pool, uint number) => pool[(int)(number % (uint)pool.Count)];
@@ -418,7 +436,7 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
                         }
 
                         var id = actual.Value!.Page.Id;
-                        var node = new Node(id) { Parent = operation.Position.ParentId };
+                        var node = new Node(id) { Parent = operation.Position.ParentId, IsFolder = operation.PageKind == PageKind.Folder };
                         _nodes[id] = node;
                         _created.Add(id);
                         _numbers[id] = _created.Count;
@@ -448,6 +466,11 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
                         }
 
                         var parent = operation.Position.ParentId;
+                        if (parent is { } holder && !_nodes[holder].IsFolder)
+                        {
+                            return "parent_not_folder";
+                        }
+
                         if (parent is { } p && IsHidden(p))
                         {
                             return "parent_in_trash";
@@ -552,6 +575,11 @@ public class TreeModelTests(PostgresFixture postgres, ITestOutputHelper output) 
             if (parent is { } p && !_nodes.ContainsKey(p))
             {
                 return "parent_invalid";
+            }
+
+            if (parent is { } holder && !_nodes[holder].IsFolder)
+            {
+                return "parent_not_folder";
             }
 
             if (parent is { } trashedParent && IsHidden(trashedParent))

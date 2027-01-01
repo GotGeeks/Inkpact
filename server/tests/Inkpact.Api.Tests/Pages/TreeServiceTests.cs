@@ -52,7 +52,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_page_can_be_created_under_another_in_any_place()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var first = await CreateAsync("First", parentId: parent);
         await CreateAsync("Last", parentId: parent);
         await CreateAsync("Middle", parentId: parent, afterId: first);
@@ -86,7 +86,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     public async Task A_parent_from_another_workspace_or_that_does_not_exist_is_invalid()
     {
         var (_, other) = await AddWorkspaceAsync("other@example.com");
-        var foreign = await CreateAsync("Foreign", workspaceId: other);
+        var foreign = await CreateAsync("Foreign", workspaceId: other, folder: true);
 
         var inOther = await Failed(WithTree(tree => tree.CreateAsync(WorkspaceId, "A", new Position(foreign, null, null))));
         var missing = await Failed(WithTree(tree => tree.CreateAsync(WorkspaceId, "A", new Position(Guid.NewGuid(), null, null))));
@@ -107,7 +107,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_parent_in_the_trash_is_refused()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         await Succeeded(WithTree(tree => tree.TrashAsync(parent, null)));
 
         var error = await Failed(WithTree(tree => tree.CreateAsync(WorkspaceId, "Child", new Position(parent, null, null))));
@@ -118,8 +118,8 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_parent_below_a_page_in_the_trash_is_refused_too()
     {
-        var grandparent = await CreateAsync("Grandparent");
-        var parent = await CreateAsync("Parent", parentId: grandparent);
+        var grandparent = await CreateAsync("Grandparent", folder: true);
+        var parent = await CreateAsync("Parent", parentId: grandparent, folder: true);
         await Succeeded(WithTree(tree => tree.TrashAsync(grandparent, null)));
 
         var error = await Failed(WithTree(tree => tree.CreateAsync(WorkspaceId, "Child", new Position(parent, null, null))));
@@ -130,7 +130,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task Neighbours_must_be_live_children_of_the_parent_and_next_to_each_other()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var a = await CreateAsync("A", parentId: parent);
         var b = await CreateAsync("B", parentId: parent);
         var c = await CreateAsync("C", parentId: parent);
@@ -249,7 +249,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_page_below_a_page_in_the_trash_cannot_be_renamed_nor_moved_either()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var child = await CreateAsync("Child", parentId: parent);
         await Succeeded(WithTree(tree => tree.TrashAsync(parent, null)));
 
@@ -283,7 +283,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     public async Task A_page_can_be_nested_under_another_and_back_to_the_top()
     {
         var a = await CreateAsync("A");
-        var b = await CreateAsync("B");
+        var b = await CreateAsync("B", folder: true);
         var c = await CreateAsync("C", parentId: b);
 
         await Succeeded(WithTree(tree => tree.MoveAsync(a, new Position(b, null, c), null)));
@@ -296,10 +296,10 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task Moving_a_page_takes_its_whole_subtree_with_it_and_writes_one_row()
     {
-        var a = await CreateAsync("A");
-        var a1 = await CreateAsync("A1", parentId: a);
+        var a = await CreateAsync("A", folder: true);
+        var a1 = await CreateAsync("A1", parentId: a, folder: true);
         await CreateAsync("A1a", parentId: a1);
-        var b = await CreateAsync("B");
+        var b = await CreateAsync("B", folder: true);
         await CreateAsync("B1", parentId: b);
         var before = await AllRowsAsync();
 
@@ -340,9 +340,9 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_move_into_the_pages_own_subtree_is_refused()
     {
-        var a = await CreateAsync("A");
-        var b = await CreateAsync("B", parentId: a);
-        var c = await CreateAsync("C", parentId: b);
+        var a = await CreateAsync("A", folder: true);
+        var b = await CreateAsync("B", parentId: a, folder: true);
+        var c = await CreateAsync("C", parentId: b, folder: true);
 
         (await Failed(WithTree(tree => tree.MoveAsync(a, new Position(a, null, null), null)))).ShouldBe(new TreeError(409, "move_cycle", "parentId"));
         (await Failed(WithTree(tree => tree.MoveAsync(a, new Position(b, null, null), null)))).Code.ShouldBe("move_cycle");
@@ -354,7 +354,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task Moving_to_the_parent_it_already_has_is_fine()
     {
-        var a = await CreateAsync("A");
+        var a = await CreateAsync("A", folder: true);
         var b = await CreateAsync("B", parentId: a);
         var c = await CreateAsync("C", parentId: a);
 
@@ -367,8 +367,8 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     public async Task Two_moves_one_after_the_other_the_last_one_wins()
     {
         var a = await CreateAsync("A");
-        var b = await CreateAsync("B");
-        var c = await CreateAsync("C");
+        var b = await CreateAsync("B", folder: true);
+        var c = await CreateAsync("C", folder: true);
 
         await Succeeded(WithTree(tree => tree.MoveAsync(a, new Position(b, null, null), expectedVersion: 1)));
         var late = await Succeeded(WithTree(tree => tree.MoveAsync(a, new Position(c, null, null), expectedVersion: 1)));
@@ -381,7 +381,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     public async Task A_move_into_a_parent_in_the_trash_is_refused_and_the_page_stays_where_it_was()
     {
         var a = await CreateAsync("A");
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         await Succeeded(WithTree(tree => tree.TrashAsync(parent, null)));
 
         var error = await Failed(WithTree(tree => tree.MoveAsync(a, new Position(parent, null, null), null)));
@@ -396,7 +396,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     {
         var a = await CreateAsync("A");
         var (_, other) = await AddWorkspaceAsync("other@example.com");
-        var foreign = await CreateAsync("Foreign", workspaceId: other);
+        var foreign = await CreateAsync("Foreign", workspaceId: other, folder: true);
 
         (await Failed(WithTree(tree => tree.MoveAsync(a, new Position(foreign, null, null), null)))).ShouldBe(new TreeError(400, "parent_invalid", "parentId"));
     }
@@ -428,8 +428,8 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task Trashing_a_page_hides_its_subtree_and_marks_only_the_page()
     {
-        var a = await CreateAsync("A");
-        var a1 = await CreateAsync("A1", parentId: a);
+        var a = await CreateAsync("A", folder: true);
+        var a1 = await CreateAsync("A1", parentId: a, folder: true);
         var a1a = await CreateAsync("A1a", parentId: a1);
         await CreateAsync("B");
 
@@ -446,7 +446,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task The_trash_lists_only_the_top_of_what_was_trashed()
     {
-        var a = await CreateAsync("A");
+        var a = await CreateAsync("A", folder: true);
         var a1 = await CreateAsync("A1", parentId: a);
         var b = await CreateAsync("B");
         Clock.Advance(TimeSpan.FromMinutes(1));
@@ -477,7 +477,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task Trashing_something_already_in_the_trash_changes_nothing()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var child = await CreateAsync("Child", parentId: parent);
         var first = await Succeeded(WithTree(tree => tree.TrashAsync(parent, null)));
 
@@ -494,8 +494,8 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task Restoring_a_parent_brings_its_children_back_with_it()
     {
-        var a = await CreateAsync("A");
-        var a1 = await CreateAsync("A1", parentId: a);
+        var a = await CreateAsync("A", folder: true);
+        var a1 = await CreateAsync("A1", parentId: a, folder: true);
         await CreateAsync("A1a", parentId: a1);
         await CreateAsync("A2", parentId: a);
         await Succeeded(WithTree(tree => tree.TrashAsync(a, null)));
@@ -511,7 +511,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_child_trashed_before_its_parent_stays_in_the_trash_when_the_parent_comes_back()
     {
-        var a = await CreateAsync("A");
+        var a = await CreateAsync("A", folder: true);
         var a1 = await CreateAsync("A1", parentId: a);
         await CreateAsync("A2", parentId: a);
         await Succeeded(WithTree(tree => tree.TrashAsync(a1, null)));
@@ -560,7 +560,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_page_restored_into_a_parent_that_is_in_the_trash_goes_to_the_end_of_the_top_level()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var child = await CreateAsync("Child", parentId: parent);
         await CreateAsync("Other");
         await Succeeded(WithTree(tree => tree.TrashAsync(child, null)));
@@ -578,8 +578,8 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_page_whose_parent_is_hidden_by_a_trashed_grandparent_also_goes_to_the_top()
     {
-        var grandparent = await CreateAsync("Grandparent");
-        var parent = await CreateAsync("Parent", parentId: grandparent);
+        var grandparent = await CreateAsync("Grandparent", folder: true);
+        var parent = await CreateAsync("Parent", parentId: grandparent, folder: true);
         var child = await CreateAsync("Child", parentId: parent);
         await Succeeded(WithTree(tree => tree.TrashAsync(child, null)));
         await Succeeded(WithTree(tree => tree.TrashAsync(grandparent, null)));
@@ -593,8 +593,8 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task Restore_versus_move_the_parent_moved_meanwhile_and_the_child_follows_its_parent()
     {
-        var a = await CreateAsync("A");
-        var b = await CreateAsync("B");
+        var a = await CreateAsync("A", folder: true);
+        var b = await CreateAsync("B", folder: true);
         var child = await CreateAsync("Child", parentId: a);
         await Succeeded(WithTree(tree => tree.TrashAsync(child, null)));
         await Succeeded(WithTree(tree => tree.MoveAsync(a, new Position(b, null, null), null)));
@@ -608,7 +608,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task A_page_that_is_only_hidden_by_its_parent_cannot_be_restored_on_its_own()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var child = await CreateAsync("Child", parentId: parent);
         await Succeeded(WithTree(tree => tree.TrashAsync(parent, null)));
 
@@ -678,7 +678,7 @@ public class TreeServiceTests(PostgresFixture postgres) : TreeTestBase(postgres)
     [Fact]
     public async Task One_page_can_be_read_with_whether_it_is_in_the_trash()
     {
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var child = await CreateAsync("Child", parentId: parent);
 
         (await WithTree(tree => tree.GetPageAsync(child)))!.Value.InTrash.ShouldBeFalse();

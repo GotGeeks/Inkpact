@@ -1,6 +1,7 @@
 using System.Text;
 using Inkpact.Api.Crdt;
 using Inkpact.Api.Import;
+using Inkpact.Api.Pages;
 using Inkpact.Api.Tests.Crdt;
 using Inkpact.Api.Tests.Testing;
 
@@ -31,6 +32,14 @@ public sealed class SidecarBuildTests(YjsSidecarFixture yjs)
 
         await ShouldBuildWithTheTextOf(converted);
     }
+
+    /// <summary>
+    /// Pages become folders at the start of the app only when they never held anything, which is told by these bytes (run 2.10c): were they
+    /// not what the sidecar and the clients make, every page would count as written on.
+    /// </summary>
+    [Fact]
+    public async Task An_empty_page_is_the_bytes_that_the_conversion_to_folders_knows() =>
+        (await Codec.BuildAsync("""{"type":"doc"}"""u8.ToArray(), default)).ShouldBe(FolderConversion.FirstParagraph);
 
     private async Task ShouldBuildWithTheTextOf(ConvertedContent converted)
     {

@@ -17,29 +17,10 @@ import {
   visibleRows,
   zoneAt,
 } from './treeModel'
+import { outline } from '../testing/treeFixtures'
 import type { PageNode } from './types'
 
-/** Builds pages from an outline: two spaces of indent per level, in tree order. Ids are the titles. */
-function outline(lines: string[]): PageNode[] {
-  const stack: string[] = []
-  return lines.map((line, i) => {
-    const level = (line.length - line.trimStart().length) / 2
-    const title = line.trim()
-    stack.length = level
-    const parentId = level === 0 ? null : stack[level - 1]!
-    stack[level] = title
-    return {
-      id: title,
-      parentId,
-      title,
-      sortKey: `k${i}`,
-      version: 1,
-      updatedAt: '2026-10-26T10:00:00Z',
-    }
-  })
-}
-
-const sample = outline(['A', '  A1', '    A1a', '  A2', 'B', 'C', '  C1'])
+const sample = outline(['A/', '  A1/', '    A1a', '  A2', 'B', 'C/', '  C1'])
 
 describe('visibleRows', () => {
   it('shows only the top level when nothing is expanded', () => {
@@ -171,12 +152,23 @@ describe('zoneAt', () => {
     [20, 'inside'],
     [31, 'after'],
     [40, 'after'],
-  ])('at %d px of a 40 px row is %s', (offset, zone) => {
-    expect(zoneAt(offset, 40)).toBe(zone)
+  ])('at %d px of a folder’s row of 40 px is %s', (offset, zone) => {
+    expect(zoneAt(offset, 40, true)).toBe(zone)
   })
 
-  it('is the middle of a row with no height', () => {
-    expect(zoneAt(0, 0)).toBe('inside')
+  it('is before or after a page, never inside it', () => {
+    expect([0, 12, 19, 20, 28, 40].map((offset) => zoneAt(offset, 40, false))).toEqual([
+      'before',
+      'before',
+      'before',
+      'after',
+      'after',
+      'after',
+    ])
+  })
+
+  it('is the middle of a folder’s row with no height', () => {
+    expect(zoneAt(0, 0, true)).toBe('inside')
   })
 })
 
@@ -186,8 +178,10 @@ describe('dropPosition', () => {
     expect(dropPosition(sample, 'C', 'A', 'after')).toEqual({ parentId: null, afterId: 'A' })
   })
 
-  it('makes the page the last child for the middle part', () => {
-    expect(dropPosition(sample, 'C', 'B', 'inside')).toEqual({ parentId: 'B' })
+  it('puts it last in a folder for the middle part, and in nothing else', () => {
+    expect(dropPosition(sample, 'B', 'C', 'inside')).toEqual({ parentId: 'C' })
+    expect(dropPosition(sample, 'C', 'B', 'inside')).toBeNull()
+    expect(dropPosition(sample, 'C1', 'A2', 'inside')).toBeNull()
   })
 
   it('works at a deeper level', () => {
@@ -238,9 +232,10 @@ describe('keyboardMove', () => {
     expect(keyboardMove(sample, 'A2', 'down')).toBeNull()
   })
 
-  it('indents into the sibling above as its last child, and not without one', () => {
+  it('indents into the folder just above as the last one in it, and not into a page or without one', () => {
     expect(keyboardMove(sample, 'B', 'indent')).toEqual({ parentId: 'A' })
     expect(keyboardMove(sample, 'A2', 'indent')).toEqual({ parentId: 'A1' })
+    expect(keyboardMove(sample, 'C', 'indent')).toBeNull()
     expect(keyboardMove(sample, 'A', 'indent')).toBeNull()
     expect(keyboardMove(sample, 'A1', 'indent')).toBeNull()
   })
@@ -284,20 +279,17 @@ describe('keyboardMove', () => {
 })
 
 describe('moveTargets', () => {
-  it('lists every page except the one moving and what is below it, expanded and indented', () => {
-    const targets = moveTargets(sample, 'A1')
-
-    expect(targets.map((r) => [r.page.id, r.level])).toEqual([
+  it('lists every folder, expanded and indented, and no page', () => {
+    expect(moveTargets(sample, 'B').map((r) => [r.page.id, r.level])).toEqual([
       ['A', 1],
-      ['A2', 2],
-      ['B', 1],
+      ['A1', 2],
       ['C', 1],
-      ['C1', 2],
     ])
   })
 
-  it('leaves out a whole branch for its root', () => {
-    expect(moveTargets(sample, 'A').map((r) => r.page.id)).toEqual(['B', 'C', 'C1'])
+  it('leaves out the folder that moves and those in it', () => {
+    expect(moveTargets(sample, 'A1').map((r) => r.page.id)).toEqual(['A', 'C'])
+    expect(moveTargets(sample, 'A').map((r) => r.page.id)).toEqual(['C'])
   })
 })
 
@@ -362,7 +354,7 @@ describe('the done to-dos (run 2.10c)', () => {
         ? { ...page, isTodo: true, completedAt: '2026-12-01T10:00:00Z' }
         : { ...page, isTodo: true },
     )
-  const list = done(['1', '3', '3a'], outline(['L', '  1', '  2', '  3', '    3a', '  4', 'M']))
+  const list = done(['1', '3', '3a'], outline(['L/', '  1', '  2', '  3', '    3a', '  4', 'M']))
   const shown = (...open: string[]) => treeLines(list, new Set(open)).map(lineId)
 
   it('stand in one line below the rest of their place, which opens as a branch', () => {
@@ -406,21 +398,17 @@ describe('the done to-dos (run 2.10c)', () => {
   it('are passed over when one that is not done moves with the keyboard', () => {
     expect(keyboardMove(list, '4', 'up')).toEqual({ parentId: 'L', beforeId: '2' })
     expect(keyboardMove(list, '2', 'up')).toBeNull()
-    expect(keyboardMove(list, '4', 'indent')).toEqual({ parentId: '2' })
     expect(keyboardMove(list, '3', 'up')).toEqual({ parentId: 'L', beforeId: '1' })
   })
 
   it('do not take one that is not done beside them in the same place, where nothing would move', () => {
     expect(dropPosition(list, '2', '3', 'before')).toBeNull()
     expect(dropPosition(list, 'M', '3', 'before')).toEqual({ parentId: 'L', beforeId: '3' })
-    expect(dropPosition(list, '2', '3', 'inside')).toEqual({ parentId: '3' })
   })
 })
 
 describe('folders', () => {
-  const list = outline(['F', '  a', 'E', 'P']).map((page) =>
-    page.id === 'F' || page.id === 'E' ? { ...page, kind: 'folder' as const } : page,
-  )
+  const list = outline(['F/', '  a', 'E/', 'P'])
 
   it('open when they are empty too, and say so', () => {
     const lines = treeLines(list, new Set(['F', 'E', 'P']))
@@ -438,9 +426,15 @@ describe('folders', () => {
 })
 
 describe('the filter', () => {
-  const list = outline(['Home', '  Shopping', '    Mílk', '    Bread', '  Garden', 'Milk run']).map(
-    (page) =>
-      page.id === 'Mílk' ? { ...page, isTodo: true, completedAt: '2026-12-01T10:00:00Z' } : page,
+  const list = outline([
+    'Home/',
+    '  Shopping/',
+    '    Mílk',
+    '    Bread',
+    '  Garden',
+    'Milk run',
+  ]).map((page) =>
+    page.id === 'Mílk' ? { ...page, isTodo: true, completedAt: '2026-12-01T10:00:00Z' } : page,
   )
   const ids = (query: string) =>
     filteredLines(list, query).lines.map((line) => [line.page.id, line.level])
@@ -453,6 +447,11 @@ describe('the filter', () => {
       ['Milk run', 1],
     ])
     expect(filteredLines(list, 'milk').found).toBe(2)
+  })
+
+  it('looks for each word by itself, in any order', () => {
+    expect(ids('run  mil')).toEqual([['Milk run', 1]])
+    expect(filteredLines(list, 'milk bread').found).toBe(0)
   })
 
   it('gives each line its place among those that are left', () => {

@@ -32,9 +32,9 @@ public class AccountDeletionTests(PostgresFixture postgres) : LinkTestBase(postg
         return (await response.Content.ReadFromJsonAsync<WorkspaceSummary>())!.Id;
     }
 
-    private static async Task<Guid> PageInAsync(SyncUser by, Guid workspaceId, string title, Guid? parentId = null)
+    private static async Task<Guid> PageInAsync(SyncUser by, Guid workspaceId, string title, Guid? parentId = null, bool folder = false)
     {
-        var response = await by.Http.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title, parentId });
+        var response = await by.Http.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
     }
 
@@ -112,15 +112,15 @@ public class AccountDeletionTests(PostgresFixture postgres) : LinkTestBase(postg
         var link = await MakeLinkAsync(Child, by: robin.User);
         var guest = await BrowserAsync(link);
         await using var samSocket = await sam.User.ConnectAsync();
-        await samSocket.JoinAsync(Child);
+        await samSocket.JoinAsync(Grandchild);
         await using var robinSocket = await robin.User.ConnectAsync();
-        await robinSocket.JoinAsync(Child);
+        await robinSocket.JoinAsync(Grandchild);
         using var guestSocket = await OpenSocketAsync(link.Id, guest.CookieHeader);
 
         (await DeleteAsync(robin.Id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         var told = await samSocket.ReceiveAsync(MessageType.Error);
-        (told.PageId, told.Code).ShouldBe((Child, SyncErrors.PageNotFound));
+        (told.PageId, told.Code).ShouldBe((Grandchild, SyncErrors.PageNotFound));
         await robinSocket.ExpectCloseAsync();
         await ExpectClosedAsync(guestSocket);
         (await guest.Http.GetAsync($"/api/links/{link.Id}/tree")).StatusCode.ShouldNotBe(HttpStatusCode.OK);
@@ -243,12 +243,12 @@ public class AccountDeletionTests(PostgresFixture postgres) : LinkTestBase(postg
         var sam = await PersonAsync("Sam");
         var own = await WorkspaceAsync(robin.User, "Own");
         await PageInAsync(robin.User, own, "Private");
-        var notebook = await PageInAsync(robin.User, own, "Notebook");
-        var section = await PageInAsync(robin.User, own, "Section", notebook);
+        var notebook = await PageInAsync(robin.User, own, "Notebook", folder: true);
+        var section = await PageInAsync(robin.User, own, "Section", notebook, folder: true);
         await PageInAsync(robin.User, own, "Page", section);
-        var trashed = await PageInAsync(robin.User, own, "Trashed", section);
+        var trashed = await PageInAsync(robin.User, own, "Trashed", section, folder: true);
         await PageInAsync(robin.User, own, "Below the trashed one", trashed);
-        var linked = await PageInAsync(robin.User, own, "Linked");
+        var linked = await PageInAsync(robin.User, own, "Linked", folder: true);
         await PageInAsync(robin.User, own, "Below the linked one", linked);
         (await robin.User.Http.PostJsonAsync($"/api/pages/{trashed}/trash", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await robin.User.Http.PostJsonAsync($"/api/pages/{notebook}/shares", new { email = sam.Email, role = "viewer" })).IsSuccessStatusCode.ShouldBeTrue();

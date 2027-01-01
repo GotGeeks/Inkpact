@@ -61,8 +61,8 @@ public abstract class LinkTestBase(PostgresFixture postgres) : IClassFixture<Pos
             disks: Disks, pgDump: PgDump, pushService: PushService);
         Jos = await SyncUser.SetUpAdministratorAsync(Factory);
         WorkspaceId = await UseDbAsync(db => db.Workspaces.Select(w => w.Id).SingleAsync());
-        Notebook = await PageAsync(null, "Household");
-        Child = await PageAsync(Notebook, "Groceries");
+        Notebook = await PageAsync(null, "Household", folder: true);
+        Child = await PageAsync(Notebook, "Groceries", folder: true);
         Grandchild = await PageAsync(Child, "Dairy");
         Sibling = await PageAsync(null, "Private");
     }
@@ -75,9 +75,9 @@ public abstract class LinkTestBase(PostgresFixture postgres) : IClassFixture<Pos
         return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
     }
 
-    protected async Task<Guid> PageAsync(Guid? parentId, string title, SyncUser? by = null)
+    protected async Task<Guid> PageAsync(Guid? parentId, string title, SyncUser? by = null, bool folder = false)
     {
-        var response = await (by ?? Jos).Http.PostJsonAsync($"/api/workspaces/{WorkspaceId}/pages", new { title, parentId });
+        var response = await (by ?? Jos).Http.PostJsonAsync($"/api/workspaces/{WorkspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page.Id;
     }

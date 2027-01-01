@@ -6,23 +6,23 @@ Any page can be a to-do, with a day and a time. Inkpact lists them by when they 
 
 ## Make a to-do
 
-- **A new one:** open **To-dos** in the sidebar and choose **New to-do**. On a phone, the **+** at the bottom of the menu makes one too.
+- **A new one:** choose the **+** above the list of pages and then **To-do**. It goes into the folder that is selected. **New to-do** in the overview, **To-dos** in the sidebar, makes one too.
 - **From a page you have:** choose the square beside its star, at the top of the page.
 
-A to-do is a page like any other. It can have text, pictures and tags, and it stays in its notebook.
+A to-do is a page like any other. It can have text, pictures and tags, and it stays in its folder.
 
 ![A to-do with its due date, and the button for a reminder](../screenshots/desktop-todo-page.webp)
 
 Choose **Add due date** under the title if it has one. Press the date to change it, or the cross in it to take it away. Tick the to-do when it is done: with the box in front of it in the sidebar, or the one in front of its title on its page. Its title opens the page. The sidebar shows the day it is due as well, in red when that has passed.
 
-In the sidebar and in the list of its notebook, a done to-do moves to **Completed**. Choose **Completed** to see them, and untick one to put it back in its old place, for example something that you need to buy again. A list of ten pages or more has a magnifying glass beside **Pages in here**: type a part of the title, and it finds the ones under **Completed** too.
+In the sidebar, a done to-do moves to **Completed**, at the bottom of its folder. Choose **Completed** to see them, and untick one to put it back in its old place. For a long shopping list, choose **Filter the list** above the pages and type a part of the title: it finds the ones under **Completed** too, and you untick them right there.
 
 > [!TIP]
 > For the small steps inside a page, such as a shopping list, use a checklist: type `[ ] ` and a space. Those lines are not in the list of to-dos.
 
 ## The list
 
-**To-dos** in the sidebar shows those of the whole workspace: **Overdue**, **Today**, **Upcoming**, **No due date** and **Completed**. The number beside it counts what is overdue. With **All notebooks** you choose one notebook.
+**To-dos** in the sidebar shows those of the whole workspace: **Overdue**, **Today**, **Upcoming**, **No due date** and **Completed**. The number beside it counts what is overdue. With **All folders** you choose one folder.
 
 ## Reminders
 

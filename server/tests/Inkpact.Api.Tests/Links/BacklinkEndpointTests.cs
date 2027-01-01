@@ -36,9 +36,9 @@ public class BacklinkEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
     }
 
-    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null)
+    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null, bool folder = false)
     {
-        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page;
     }
@@ -61,7 +61,7 @@ public class BacklinkEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
     public async Task It_lists_the_pages_that_link_to_the_page_by_title_with_the_title_of_their_parent()
     {
         var target = await CreateAsync("Target");
-        var notebook = await CreateAsync("Notebook");
+        var notebook = await CreateAsync("Notebook", folder: true);
         var banana = await CreateAsync("banana", notebook.Id);
         var apple = await CreateAsync("Apple");
         var cherry = await CreateAsync("Cherry", notebook.Id);
@@ -99,7 +99,7 @@ public class BacklinkEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         var target = await CreateAsync("Target");
         var trashed = await CreateAsync("Trashed");
-        var parent = await CreateAsync("Parent");
+        var parent = await CreateAsync("Parent", folder: true);
         var below = await CreateAsync("Below", parent.Id);
         var live = await CreateAsync("Live");
         foreach (var source in new[] { trashed, below, live })

@@ -7,7 +7,7 @@ import { useTreeStore } from '../stores/tree'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import SidebarTree from './SidebarTree.vue'
 
-const pages = outline(['A', '  A1', '    A1a', '  A2', 'B', 'C'])
+const pages = outline(['A/', '  A1/', '    A1a', '  A2', 'B', 'C/'])
 
 let wrapper: VueWrapper | null = null
 
@@ -377,7 +377,7 @@ async function choose(kind: 'page' | 'todo' | 'folder') {
 
 describe('SidebarTree: folders', () => {
   const asFolder = (...ids: string[]) =>
-    outline(['Home', '  Milk', '  Attic', 'Empty', 'Page', '  Below']).map((page) =>
+    outline(['Home', '  Milk', '  Attic', 'Empty', 'Page']).map((page) =>
       ids.includes(page.id) ? { ...page, kind: 'folder' as const } : page,
     )
   const list = asFolder('Home', 'Attic', 'Empty')
@@ -711,6 +711,7 @@ describe('SidebarTree: moving with the keyboard', () => {
     ['ArrowUp', 'A'],
     ['ArrowDown', 'C'],
     ['ArrowRight', 'A'],
+    ['ArrowRight', 'C'], // what is above it is a page, which holds nothing
     ['ArrowLeft', 'B'],
   ])('Alt+%s on %s has nowhere to go and asks nothing', async (k, id) => {
     const { key, server } = await mountTree({ open: ['A'] })
@@ -757,31 +758,45 @@ describe('SidebarTree: dragging with a mouse', () => {
     expect(touch.row('B').attributes('draggable')).toBe('false')
   })
 
-  it('moves a page into the one it is dropped on', async () => {
+  it('moves a page into the folder it is dropped on', async () => {
     const { row, server } = await mountTree()
 
-    await row('C').trigger('dragstart')
-    await row('B').trigger('dragover') // jsdom has no layout, so the pointer is in the middle of the row
-    await row('B').trigger('drop')
+    await row('B').trigger('dragstart')
+    await row('C').trigger('dragover') // jsdom has no layout, so the pointer is in the middle of the row
+    await row('C').trigger('drop')
     await flushPromises()
 
     expect(server.writes()).toEqual([
       {
         method: 'POST',
-        path: '/api/pages/C/move',
-        body: { parentId: 'B', afterId: null, beforeId: null, expectedVersion: 1 },
+        path: '/api/pages/B/move',
+        body: { parentId: 'C', afterId: null, beforeId: null, expectedVersion: 1 },
       },
+    ])
+  })
+
+  it('puts it beside a page it is dropped on, not in it', async () => {
+    const { row, server } = await mountTree({ open: ['A'] })
+
+    await row('B').trigger('dragstart')
+    await row('A2').trigger('dragover')
+    expect(row('A2').classes()).not.toContain('outline-primary')
+    await row('A2').trigger('drop')
+    await flushPromises()
+
+    expect(server.writes().map((write) => write.body)).toEqual([
+      { parentId: 'A', afterId: 'A2', beforeId: null, expectedVersion: 1 },
     ])
   })
 
   it('shows where the page would go while it is over a row', async () => {
     const { row } = await mountTree()
 
-    await row('C').trigger('dragstart')
-    await row('B').trigger('dragover')
+    await row('B').trigger('dragstart')
+    await row('C').trigger('dragover')
 
-    expect(row('B').classes()).toContain('outline-primary')
-    expect(row('C').classes()).toContain('opacity-40')
+    expect(row('C').classes()).toContain('outline-primary')
+    expect(row('B').classes()).toContain('opacity-40')
   })
 
   it('does not allow a drop on itself or on something below it', async () => {
@@ -942,23 +957,23 @@ describe('SidebarTree: with a finger', () => {
     expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
   })
 
-  it('moves a page into the one it is let go on', async () => {
+  it('moves a page into the folder it is let go on', async () => {
     const { row, server } = await mountTree()
     await unlock()
 
-    await drag('C', 'B')
-    expect(row('B').classes()).toContain('outline-primary')
-    expect(row('C').classes()).toContain('opacity-40')
+    await drag('B', 'C')
+    expect(row('C').classes()).toContain('outline-primary')
+    expect(row('B').classes()).toContain('opacity-40')
     await lift()
 
     expect(server.writes()).toEqual([
       {
         method: 'POST',
-        path: '/api/pages/C/move',
-        body: { parentId: 'B', afterId: null, beforeId: null, expectedVersion: 1 },
+        path: '/api/pages/B/move',
+        body: { parentId: 'C', afterId: null, beforeId: null, expectedVersion: 1 },
       },
     ])
-    expect(row('C').classes()).not.toContain('opacity-40')
+    expect(row('B').classes()).not.toContain('opacity-40')
   })
 
   it('moves nothing when it is let go outside the list, on itself or below itself', async () => {
@@ -1023,13 +1038,12 @@ describe('SidebarTree: the menu of a row', () => {
     return { ...context, items, item }
   }
 
-  it('opens with the context menu key and lists the eight actions', async () => {
+  it('opens with the context menu key and lists the seven actions of a page', async () => {
     const { items } = await menuOf('B')
 
     expect(items().map((el) => el.textContent?.trim())).toEqual([
       'Rename',
       'Icon…',
-      'Add subpage',
       'Move to…',
       'Add to favorites',
       'Make a to-do',
@@ -1078,7 +1092,7 @@ describe('SidebarTree: the menu of a row', () => {
     await key('B', 'F10', { shiftKey: true })
     await flushPromises()
 
-    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(8)
+    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(7)
   })
 
   it('shows the icon of a page before its title, and sets one from the menu', async () => {
@@ -1110,19 +1124,6 @@ describe('SidebarTree: the menu of a row', () => {
     await flushPromises()
 
     expect(row('B').find('input').exists()).toBe(true)
-  })
-
-  it('adds a subpage under the page, and opens the page', async () => {
-    const { item, server } = await menuOf('B')
-
-    item('Add subpage').click()
-    await flushPromises()
-
-    expect(server.writes()[0]).toMatchObject({
-      method: 'POST',
-      path: '/api/workspaces/w1/pages',
-      body: { title: '', parentId: 'B' },
-    })
   })
 
   it('opens the Move to dialog', async () => {
@@ -1193,13 +1194,20 @@ describe('SidebarTree: with a share (run 2.3)', () => {
     const own = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
       el.textContent?.trim(),
     )
-    expect(own).toEqual(['Rename', 'Icon…', 'Add subpage', 'Add to favorites', 'Make a to-do'])
+    expect(own).toEqual([
+      'New page',
+      'New to-do',
+      'New folder',
+      'Rename',
+      'Icon…',
+      'Add to favorites',
+    ])
   })
 
   it('lets them move and trash what is inside the notebook', async () => {
     const { key } = await mountTree({ ...shared, open: ['A'] })
 
-    await key('A1', 'ContextMenu')
+    await key('A2', 'ContextMenu')
     await flushPromises()
     const inside = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
       el.textContent?.trim(),
@@ -1207,7 +1215,6 @@ describe('SidebarTree: with a share (run 2.3)', () => {
     expect(inside).toEqual([
       'Rename',
       'Icon…',
-      'Add subpage',
       'Move to…',
       'Add to favorites',
       'Make a to-do',
@@ -1267,7 +1274,7 @@ describe('SidebarTree: to-dos (run 2.5)', () => {
     page.id === 'B'
       ? { ...page, isTodo: true }
       : page.id === 'C'
-        ? { ...page, isTodo: true, completedAt: '2026-12-01T10:00:00Z' }
+        ? { ...page, kind: undefined, isTodo: true, completedAt: '2026-12-01T10:00:00Z' }
         : page,
   )
 
@@ -1433,8 +1440,8 @@ describe('SidebarTree: to-dos (run 2.5)', () => {
   })
 
   it('makes a page a to-do from its menu', async () => {
-    const context = await mountTree({ pages: withTodos })
-    await context.key('A', 'ContextMenu')
+    const context = await mountTree({ pages: withTodos, open: ['A'] })
+    await context.key('A2', 'ContextMenu')
     await flushPromises()
     const item = (text: string) =>
       [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
@@ -1445,7 +1452,7 @@ describe('SidebarTree: to-dos (run 2.5)', () => {
     await flushPromises()
 
     expect(context.server.writes()).toEqual([
-      { method: 'PATCH', path: '/api/pages/A/todo', body: { isTodo: true } },
+      { method: 'PATCH', path: '/api/pages/A2/todo', body: { isTodo: true } },
     ])
   })
 

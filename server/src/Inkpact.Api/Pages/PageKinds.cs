@@ -14,6 +14,9 @@ public static class PageKinds
     /// <summary>The code for text, a file, a tag or a to-do field on a folder: it only holds other pages.</summary>
     public const string IsFolder = "page_is_folder";
 
+    /// <summary>The code for putting something in a page: only a folder holds others.</summary>
+    public const string ParentNotFolder = "parent_not_folder";
+
     /// <summary>As answers have it: left out for a page, so that a tree without folders is no larger than before them.</summary>
     public static string? Of(PageKind kind) => kind == PageKind.Folder ? Folder : null;
 

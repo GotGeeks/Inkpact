@@ -43,8 +43,8 @@ public class TreeConcurrencyTests(PostgresFixture postgres) : TreeTestBase(postg
     {
         for (var round = 0; round < 15; round++)
         {
-            var a = await CreateAsync($"A{round}");
-            var b = await CreateAsync($"B{round}");
+            var a = await CreateAsync($"A{round}", folder: true);
+            var b = await CreateAsync($"B{round}", folder: true);
 
             var results = await Task.WhenAll(
                 WithTree(tree => tree.MoveAsync(a, new Position(b, null, null), null)),
@@ -64,7 +64,7 @@ public class TreeConcurrencyTests(PostgresFixture postgres) : TreeTestBase(postg
         for (var round = 0; round < 15; round++)
         {
             var page = await CreateAsync($"Page{round}");
-            var parent = await CreateAsync($"Parent{round}");
+            var parent = await CreateAsync($"Parent{round}", folder: true);
 
             var results = await Task.WhenAll(
                 WithTree(tree => tree.MoveAsync(page, new Position(parent, null, null), null)),
@@ -123,7 +123,7 @@ public class TreeConcurrencyTests(PostgresFixture postgres) : TreeTestBase(postg
     [Fact]
     public async Task Moving_many_pages_to_the_same_place_at_the_same_moment_gives_each_its_own_key()
     {
-        var target = await CreateAsync("Target");
+        var target = await CreateAsync("Target", folder: true);
         var movers = new List<Guid>();
         for (var i = 0; i < 12; i++)
         {

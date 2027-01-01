@@ -31,12 +31,11 @@ public class ReminderMigrationTests(PostgresFixture postgres) : IClassFixture<Po
             VALUES ({userId}, 'old@example.com', 'old@example.com', 'Old', {past}, false)
             """);
         var workspace = new Workspace { Name = "Old", OwnerId = userId, CreatedAt = past };
-        db.Workspaces.Add(workspace);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO workspaces (id, name, owner_id, created_at) VALUES ({workspace.Id}, {workspace.Name}, {userId}, {past})");
         Page Todo(string key, bool isTodo, DateTimeOffset? due) =>
             new() { WorkspaceId = workspace.Id, Title = key, SortKey = key, IsTodo = isTodo, DueAt = due, CreatedAt = past, UpdatedAt = past };
         var (twice, overdue, normal, undated, matching) =
             (Todo("a0", true, future), Todo("a1", true, past), Todo("a2", false, null), Todo("a3", true, null), Todo("a4", true, future));
-        await db.SaveChangesAsync();
         foreach (var page in new[] { twice, overdue, normal, undated, matching })
         {
             await db.Database.ExecuteSqlAsync($"""

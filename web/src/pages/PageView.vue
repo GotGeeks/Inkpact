@@ -34,7 +34,6 @@ import { useHistoryPanel } from '../history/useHistoryPanel'
 import type { RestoreAnswer } from '../history/types'
 import { useNotificationsStore } from '../stores/notifications'
 import BacklinksPanel from './BacklinksPanel.vue'
-import ChildPages from './ChildPages.vue'
 import DeletedPage from './DeletedPage.vue'
 import FavoriteButton from './FavoriteButton.vue'
 import PageTags from './PageTags.vue'
@@ -919,7 +918,6 @@ watch(
       @close="choosingIcon = false"
       @changed="iconChanged"
     />
-    <ChildPages v-if="detail" :page-id="detail.page.id" />
     <PageEditor
       :key="shownId"
       ref="editor"

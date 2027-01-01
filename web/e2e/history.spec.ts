@@ -255,7 +255,8 @@ test('what happened to a page outside its text is in its history: a tick, a due 
   page,
 }, testInfo) => {
   const [title, parent] = [unique(testInfo, 'Active'), unique(testInfo, 'Garden')]
-  const parentId = await newPage(page, parent)
+  await page.goto('/')
+  const parentId = await pageIdOf(await createPageNamed(page, parent, 'folder'))
   const pageId = await newPage(page, title)
   // Changed over the API, as the app does it; the history below is the server's own.
   const headers = await csrf(page)

@@ -109,12 +109,12 @@ public class WorkspaceOwnerTests(PostgresFixture postgres) : LinkTestBase(postgr
         await SecondAsync(Jos);
         var robin = await PersonAsync("Robin", WorkspaceRole.Viewer);
         await using var socket = await robin.User.ConnectAsync();
-        await socket.JoinAsync(Child);
+        await socket.JoinAsync(Grandchild);
 
         (await HandOverAsync(Jos, robin.Id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         var told = await socket.ReceiveAsync(MessageType.Error);
-        (told.PageId, told.Code).ShouldBe((Child, SyncErrors.AccessChanged));
+        (told.PageId, told.Code).ShouldBe((Grandchild, SyncErrors.AccessChanged));
     }
 
     [Fact]

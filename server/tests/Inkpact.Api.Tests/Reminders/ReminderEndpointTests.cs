@@ -45,9 +45,9 @@ public class ReminderEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
 
     private static string Iso(DateTimeOffset time) => time.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
 
-    private async Task<PageDto> CreateAsync(string title = "Plan", bool isTodo = true, Guid? parentId = null)
+    private async Task<PageDto> CreateAsync(string title = "Plan", bool isTodo = true, Guid? parentId = null, bool folder = false)
     {
-        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, isTodo, parentId });
+        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, isTodo, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page;
     }
@@ -206,7 +206,7 @@ public class ReminderEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
     [Fact]
     public async Task Someone_with_a_share_only_may_be_reminded_of_a_shared_to_do()
     {
-        var notebook = await CreateAsync("Notebook", isTodo: false);
+        var notebook = await CreateAsync("Notebook", isTodo: false, folder: true);
         var page = await CreateAsync(parentId: notebook.Id);
         await ChangeTodoAsync(_owner, page.Id, new { dueAt = Iso(Tomorrow) });
         var (guest, guestId) = await PersonAsync(share: (notebook.Id, WorkspaceRole.Viewer));

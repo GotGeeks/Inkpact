@@ -630,6 +630,7 @@ public sealed partial class ImportRunner(
             Id = await NewPageIdAsync(run, db, folder.Id, cancellationToken),
             WorkspaceId = run.WorkspaceId,
             ParentId = parentPage,
+            Kind = PageKind.Folder,
             Title = title,
             Icon = JexIcon.ForPage(folder.Icon),
             SortKey = await NextKeyAsync(run, db, parentPage, cancellationToken),

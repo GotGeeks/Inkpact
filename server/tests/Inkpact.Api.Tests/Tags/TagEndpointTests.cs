@@ -33,9 +33,9 @@ public class TagEndpointTests(PostgresFixture postgres) : IClassFixture<Postgres
         return await action(scope.ServiceProvider.GetRequiredService<InkpactDbContext>());
     }
 
-    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null)
+    private async Task<PageDto> CreateAsync(string title, Guid? parentId = null, bool folder = false)
     {
-        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId });
+        var response = await _owner.PostJsonAsync($"/api/workspaces/{_workspaceId}/pages", new { title, parentId, kind = folder ? "folder" : "page" });
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<PageChange>())!.Page;
     }
@@ -107,7 +107,7 @@ public class TagEndpointTests(PostgresFixture postgres) : IClassFixture<Postgres
     [Fact]
     public async Task The_workspace_list_counts_live_pages_and_a_tags_pages_are_listed_by_title()
     {
-        var notebook = await CreateAsync("Notebook");
+        var notebook = await CreateAsync("Notebook", folder: true);
         var banana = await CreateAsync("banana", notebook.Id);
         var apple = await CreateAsync("Apple");
         await _owner.PostJsonAsync($"/api/pages/{banana.Id}/tags", new { add = new[] { "Fruit" } });

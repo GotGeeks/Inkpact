@@ -332,13 +332,15 @@ public class LogContentTests(PostgresFixture postgres) : IClassFixture<PostgresF
         (await owner.PatchJsonAsync($"/api/pages/{pageId}/todo", new { isTodo = true, completed = true, dueAt = "2027-03-01T09:30:00Z" })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await owner.PatchJsonAsync($"/api/pages/{pageId}/todo", new { dueAt = $"{Marker} tomorrow" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await owner.PostJsonAsync($"/api/pages/{pageId}/tags", new { add = new[] { $"{Marker} tag" }, remove = Array.Empty<Guid>() })).IsSuccessStatusCode.ShouldBeTrue();
-        // Run 2.7b: what changed is recorded, with the tag's name; moved below a page whose title holds the marker, and back.
-        foreach (var parentId in new Guid?[] { presencePageId, null })
+        // Run 2.7b: what changed is recorded, with the tag's name; moved into a folder whose title holds the marker, and back.
+        var folder = await owner.PostJsonAsync($"/api/workspaces/{workspaceId}/pages", new { title = $"{Marker} folder", kind = "folder" });
+        var folderId = (await folder.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("page").GetProperty("id").GetGuid();
+        foreach (var parentId in new Guid?[] { folderId, null })
         {
             (await owner.PostJsonAsync($"/api/pages/{pageId}/move", new { parentId })).StatusCode.ShouldBe(HttpStatusCode.OK);
         }
 
-        (await owner.GetStringAsync($"/api/pages/{pageId}/versions")).ShouldContain($"{Marker} presence");
+        (await owner.GetStringAsync($"/api/pages/{pageId}/versions")).ShouldContain($"{Marker} folder");
         (await owner.GetAsync($"/api/workspaces/{workspaceId}/search?q={Marker}search")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         // Shares (run 2.2): the page shared with the invitee's address, its role changed, listed, taken away, and an address

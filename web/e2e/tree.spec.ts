@@ -44,7 +44,9 @@ test('pages can be created, ordered, moved, trashed and restored through the API
   request,
 }, testInfo) => {
   const client = await api(request)
-  const root = await client.create(`root ${testInfo.project.name} ${Date.now()}`)
+  const root = await client.create(`root ${testInfo.project.name} ${Date.now()}`, {
+    kind: 'folder',
+  })
   const first = await client.create('first', { parentId: root.id })
   const last = await client.create('last', { parentId: root.id })
   const middle = await client.create('middle', {
@@ -75,8 +77,14 @@ test('pages can be created, ordered, moved, trashed and restored through the API
     [...after.map((page) => page.sortKey)].sort(),
   )
 
-  // A page cannot go below itself.
-  const cycle = await client.post(`/api/pages/${root.id}/move`, { parentId: middle.id })
+  // Only a folder holds other things.
+  const intoPage = await client.post(`/api/pages/${last.id}/move`, { parentId: middle.id })
+  expect(intoPage.status()).toBe(409)
+  expect(await intoPage.json()).toEqual({ code: 'parent_not_folder', field: 'parentId' })
+
+  // A folder cannot go below itself.
+  const inner = await client.create('inner', { parentId: root.id, kind: 'folder' })
+  const cycle = await client.post(`/api/pages/${root.id}/move`, { parentId: inner.id })
   expect(cycle.status()).toBe(409)
   expect(await cycle.json()).toEqual({ code: 'move_cycle', field: 'parentId' })
 
@@ -92,7 +100,7 @@ test('pages can be created, ordered, moved, trashed and restored through the API
   expect((await client.post(`/api/pages/${first.id}/restore`)).status()).toBe(409)
   const restored = await client.post(`/api/pages/${root.id}/restore`)
   expect((await restored.json()).restoredTo).toBe('original')
-  expect(await titlesUnderRoot()).toEqual(['last', 'first', 'middle'])
+  expect(await titlesUnderRoot()).toEqual(['last', 'first', 'middle', 'inner'])
 })
 
 test('a stale version is applied and flagged, never refused', async ({ request }, testInfo) => {

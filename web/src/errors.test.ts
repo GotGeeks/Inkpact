@@ -74,6 +74,7 @@ describe('useErrorMessage', () => {
     'kind_invalid',
     'title_invalid',
     'parent_invalid',
+    'parent_not_folder',
     'parent_in_trash',
     'position_invalid',
     'move_cycle',

@@ -44,9 +44,9 @@ public abstract class TreeTestBase(PostgresFixture postgres) : DatabaseTestBase(
     }
 
     /// <summary>Creates a page and returns its id. Fails the test if the page could not be created.</summary>
-    protected async Task<Guid> CreateAsync(string title, Guid? parentId = null, Guid? afterId = null, Guid? beforeId = null, Guid? workspaceId = null)
+    protected async Task<Guid> CreateAsync(string title, Guid? parentId = null, Guid? afterId = null, Guid? beforeId = null, Guid? workspaceId = null, bool folder = false)
     {
-        var result = await WithTree(tree => tree.CreateAsync(workspaceId ?? WorkspaceId, title, new Position(parentId, afterId, beforeId)));
+        var result = await WithTree(tree => tree.CreateAsync(workspaceId ?? WorkspaceId, title, new Position(parentId, afterId, beforeId), seed: null, kind: folder ? PageKind.Folder : PageKind.Page));
         result.Error.ShouldBeNull($"creating {title}");
         return result.Value!.Page.Id;
     }

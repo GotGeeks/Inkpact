@@ -6,9 +6,9 @@ From an empty Inkpact to your first notes, on your computer and on your phone.
 
 ## Make a page
 
-Everything in Inkpact is a **page**. Choose **New page** in the sidebar, type a title and press Enter. Then click below the title and write. On a phone, the button at the top left opens the list of pages, and the **+** at the bottom of it adds a page, a to-do or a folder.
+Choose the **+** above the list of pages and then **Page**. Type a title and press Enter. Then click below the title and write. On a phone, the button at the top left opens the list of pages, and the **+** is at the bottom of it.
 
-A page can hold other pages. That is how you make a notebook: a page called "House", with the pages "Kitchen" and "Boiler" in it. Choose **Add subpage** in the menu (**⋯**) of a page in the sidebar.
+**Folders** keep your pages in order: a folder called "House", for example, with the pages "Kitchen" and "Boiler" in it. Choose the **+** and then **Folder** to make one. While a folder is selected, what you add goes into it. See [Pages and folders](pages.md).
 
 You never have to save. The label at the top right says whether your text has reached the server. On a phone it is a green dot in the bar at the top: filled when everything is saved, open while something is still on its way. When something is wrong, it says so in words.
 

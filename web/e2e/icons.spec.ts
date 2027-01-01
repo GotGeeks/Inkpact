@@ -12,11 +12,16 @@ import { closeDrawer, csrf, openSidebar, rowFor, sharedWorkspaceId } from './hel
 const suffix = (testInfo: TestInfo) =>
   `${testInfo.project.name}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-async function makePage(page: Page, title: string, parentId: string | null = null) {
+async function makePage(
+  page: Page,
+  title: string,
+  parentId: string | null = null,
+  kind: 'page' | 'folder' = 'page',
+) {
   const workspaceId = await sharedWorkspaceId(page.request)
   const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
     headers: await csrf(page),
-    data: { title, parentId },
+    data: { title, parentId, kind },
   })
   expect(made.status()).toBe(201)
   return ((await made.json()) as { page: { id: string } }).page.id
@@ -38,13 +43,13 @@ async function iconOf(page: Page, id: string) {
   return detail.page.icon
 }
 
-test('an icon is set on the page, shown in its notebook and the sidebar, and taken away from its row', async ({
+test('an icon is set on the page, shown in the sidebar, and taken away from its row', async ({
   page,
 }, testInfo) => {
   const title = `Compass-${suffix(testInfo)}`
   await page.goto('/')
-  const notebook = await makePage(page, `Icons-${suffix(testInfo)}`)
-  const id = await makePage(page, title, notebook)
+  const folder = await makePage(page, `Icons-${suffix(testInfo)}`, null, 'folder')
+  const id = await makePage(page, title, folder)
 
   await page.goto(`/p/${id}`)
   await page.getByTestId('add-icon-button').click()
@@ -62,12 +67,9 @@ test('an icon is set on the page, shown in its notebook and the sidebar, and tak
   await expect(page.getByTestId('add-icon-button')).toHaveCount(0)
   expect(await iconOf(page, id)).toBe('🧭')
 
-  // Still there after a reload, in the list of its notebook and in the sidebar.
+  // Still there after a reload, and in the sidebar.
   await page.reload()
   await expect(page.getByTestId('page-icon-button')).toHaveText('🧭')
-  await page.goto(`/p/${notebook}`)
-  await expect(page.getByTestId('child-pages').getByTestId('page-icon')).toHaveText('🧭')
-  await page.goto(`/p/${id}`)
   await openSidebar(page)
   const row = rowFor(page, title)
   await expect(row.getByTestId('page-icon')).toHaveText('🧭')
@@ -88,12 +90,14 @@ test('a link shows the icon of its page, and so does the page of a share link', 
 }, testInfo) => {
   const targetTitle = `Harbour-${suffix(testInfo)}`
   await page.goto('/')
-  const notebook = await makePage(page, `Trip-${suffix(testInfo)}`)
-  const target = await makePage(page, targetTitle, notebook)
-  await setIcon(page, notebook, '🧳')
+  const folder = await makePage(page, `Trip-${suffix(testInfo)}`, null, 'folder')
+  const linkingTitle = `Route-${suffix(testInfo)}`
+  const linking = await makePage(page, linkingTitle, folder)
+  const target = await makePage(page, targetTitle, folder)
+  await setIcon(page, folder, '🧳')
   await setIcon(page, target, '⚓')
 
-  await page.goto(`/p/${notebook}`)
+  await page.goto(`/p/${linking}`)
   const body = page.getByTestId('editor').locator('.ProseMirror')
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
   await body.click()
@@ -111,7 +115,7 @@ test('a link shows the icon of its page, and so does the page of a share link', 
   await expect(body).toContainText('today')
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
 
-  const link = await page.request.post(`/api/pages/${notebook}/links`, {
+  const link = await page.request.post(`/api/pages/${folder}/links`, {
     headers: await csrf(page),
     data: { role: 'viewer' },
   })
@@ -125,6 +129,7 @@ test('a link shows the icon of its page, and so does the page of a share link', 
   await expect(
     guest.getByTestId('guest-tree-page').filter({ hasText: targetTitle }).getByTestId('page-icon'),
   ).toHaveText('⚓️')
+  await guest.getByRole('link', { name: linkingTitle }).click()
   await expect(guest.getByTestId('editor').locator('[data-link-icon]')).toHaveText('⚓️')
   expect(violations, 'CSP violations of the guest').toEqual([])
   expect(errors, 'errors of the guest').toEqual([])

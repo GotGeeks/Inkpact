@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { closeDrawer, openSidebar, rowFor } from './helpers'
+import { closeDrawer, createPageNamed, openSidebar, rowFor } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex } from './jex'
 
@@ -56,8 +56,7 @@ test('a tag can be added and removed on a page, and a new one is offered to othe
   await expect(page.getByRole('link', { name: tagName })).toBeVisible()
 
   // Offered on another page right away, from the workspace's tag list, with no reload.
-  await openSidebar(page)
-  await rowFor(page, jex.titles.notebook).click()
+  await (await createPageNamed(page, `Other ${jex.titles.notebook}`)).click()
   await closeDrawer(page)
   await page.getByTestId('add-tag-button').click()
   await page.getByTestId('add-tag-field').fill(tagName.slice(0, -2))
