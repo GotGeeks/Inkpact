@@ -6,6 +6,7 @@ import {
   createPageNamed,
   csrf,
   openOwnWorkspace,
+  openRowMenu,
   openSidebar,
   openUserMenu,
   pageIdOf,
@@ -19,7 +20,7 @@ const suffix = (testInfo: TestInfo) => `${testInfo.project.name}-${Date.now().to
 
 /** Picks an action from the menu of a row. */
 async function chooseAction(page: Page, row: Locator, action: string) {
-  await row.getByRole('button', { name: /^Actions for / }).click()
+  await openRowMenu(row)
   await page.getByRole('menuitem', { name: action, exact: true }).click()
 }
 
@@ -313,6 +314,44 @@ test.describe('with a mouse', () => {
   // A tree nobody else changes: when the list moves between the press and the drag, the browser drags the row that is
   // then under the pointer.
   test.use({ storageState: SOLO_STATE_FILE })
+
+  test('the right button opens the menu of a page, with its arrow at the row, and goes on to another one', async ({
+    page,
+  }, testInfo) => {
+    const id = suffix(testInfo)
+    await openOwnWorkspace(page, `Right-${id}`, `Start-${id}`)
+    await createPageNamed(page, `Upper-${id}`)
+    await createPageNamed(page, `Lower-${id}`)
+    const address = page.url()
+    const menu = page.getByRole('menu')
+
+    /** The tip of the arrow is under the pointer, at the edge of the row. */
+    const pointsAt = async (row: Locator, x: number) => {
+      const arrow = (await page.getByTestId('menu-arrow').boundingBox())!
+      const box = (await row.boundingBox())!
+      expect(Math.abs(arrow.x + arrow.width / 2 - (box.x + x))).toBeLessThan(2)
+      expect(Math.abs(arrow.y - (box.y + box.height))).toBeLessThan(5)
+    }
+
+    const upper = rowFor(page, `Upper-${id}`)
+    await upper.click({ button: 'right', position: { x: 90, y: 10 } })
+    await expect(menu).toBeVisible()
+    await pointsAt(upper, 90)
+
+    // On another row, while this one's is open.
+    const lower = rowFor(page, `Start-${id}`)
+    const box = (await lower.boundingBox())!
+    await page.mouse.click(box.x + 150, box.y + 10, { button: 'right' })
+    await expect(page.getByRole('menu', { name: `Actions for Start-${id}` })).toBeVisible()
+    await expect(menu).toHaveCount(1)
+    await pointsAt(lower, 150)
+
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(lower).toBeFocused()
+    // None of it opened a page.
+    expect(page.url()).toBe(address)
+  })
 
   test('a page is dragged onto a folder to go into it, and above a page to go before it', async ({
     page,
@@ -692,12 +731,13 @@ test.describe('on a phone', () => {
     const { small, lowLines } = await page.getByRole('dialog').evaluate((drawer) => {
       const shown = (element: Element) => {
         const box = element.getBoundingClientRect()
-        return box.width > 0 && box.height > 0 && element.checkVisibility()
+        // What is only there for a screen reader is one pixel: no finger has to hit that.
+        return box.width > 1 && box.height > 1 && element.checkVisibility()
       }
       const controls = [...drawer.querySelectorAll('button, a, [role="treeitem"]')].filter(shown)
       const lines = [...document.querySelectorAll('[role="treeitem"]')]
       return {
-        // The arrow and the menu button sit inside a 44 px line, so the line is the target; they are 28 px.
+        // The arrow sits inside a 44 px line, so the line is the target; it is 28 px.
         small: controls
           .filter((control) => control.getBoundingClientRect().height < 28)
           .map((control) => control.textContent?.trim() ?? '?'),
@@ -827,9 +867,7 @@ test.describe('on a low screen', () => {
       }
       await openUserMenu(page)
       await pressEnds()
-      await rowFor(page, 'Page 15')
-        .getByRole('button', { name: /^Actions for / })
-        .click()
+      await openRowMenu(rowFor(page, 'Page 15'))
       await pressEnds()
 
       // With room enough only the tree scrolls (in the menu: the one list it is in), and the rest stays where it is.

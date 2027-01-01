@@ -48,3 +48,10 @@ if (typeof document !== 'undefined') {
 if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = function scrollIntoView() {}
 }
+
+/** And nothing in it has a size that changes, which Reka watches of the arrow of a menu. */
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}

@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import {
-  DropdownMenuContent,
-  DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuRoot,
@@ -12,6 +10,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
+import AppMenu from '../components/AppMenu.vue'
+import { menuItem } from '../components/menu'
 import PageIcon from '../components/PageIcon.vue'
 import { vRowKeys } from '../components/rowKeys'
 import { useCurrentPageStore } from '../stores/currentPage'
@@ -101,9 +101,6 @@ async function newTodo() {
 }
 
 const heading = ref<HTMLElement | null>(null)
-
-const menuItem =
-  'flex min-h-11 cursor-pointer items-center gap-space-sm rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
 </script>
 
 <template>
@@ -128,40 +125,33 @@ const menuItem =
             <AppIcon name="chevron" class="shrink-0 rotate-90 text-on-surface-variant" />
           </AppButton>
         </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent
-            side="bottom"
-            align="start"
-            :side-offset="4"
-            class="z-50 max-h-96 min-w-48 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-on-surface shadow-lg"
+        <AppMenu>
+          <DropdownMenuRadioGroup
+            :model-value="notebookId ?? 'all'"
+            @update:model-value="chooseNotebook(String($event))"
           >
-            <DropdownMenuRadioGroup
-              :model-value="notebookId ?? 'all'"
-              @update:model-value="chooseNotebook(String($event))"
+            <DropdownMenuRadioItem value="all" :class="menuItem">
+              <span class="flex-1">{{ t('todos.allNotebooks') }}</span>
+              <AppIcon v-if="!notebookId" name="check" class="shrink-0 text-primary" />
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem
+              v-for="notebook in notebooks"
+              :key="notebook.id"
+              :value="notebook.id"
+              :class="menuItem"
             >
-              <DropdownMenuRadioItem value="all" :class="menuItem">
-                <span class="flex-1">{{ t('todos.allNotebooks') }}</span>
-                <AppIcon v-if="!notebookId" name="check" class="shrink-0 text-primary" />
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem
-                v-for="notebook in notebooks"
-                :key="notebook.id"
-                :value="notebook.id"
-                :class="menuItem"
-              >
-                <PageIcon :icon="notebook.icon" class="me-space-xs" />
-                <span class="min-w-0 flex-1 truncate">{{
-                  notebook.title || t('tree.untitled')
-                }}</span>
-                <AppIcon
-                  v-if="notebook.id === notebookId"
-                  name="check"
-                  class="shrink-0 text-primary"
-                />
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
+              <PageIcon :icon="notebook.icon" class="me-space-xs" />
+              <span class="min-w-0 flex-1 truncate">{{
+                notebook.title || t('tree.untitled')
+              }}</span>
+              <AppIcon
+                v-if="notebook.id === notebookId"
+                name="check"
+                class="shrink-0 text-primary"
+              />
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </AppMenu>
       </DropdownMenuRoot>
       <AppButton v-if="mayCreate" variant="primary" data-testid="todos-new" @click="newTodo">
         <AppIcon name="plus" />

@@ -43,12 +43,12 @@ const rest = (ms = LONG_PRESS_MS) => vi.advanceTimersByTime(ms)
 const press = (init: PointerEventInit = {}, selector = 'li') => send('pointerdown', init, selector)
 
 describe('useLongPress', () => {
-  it('fires for a finger that rests, with what is under it, once', () => {
-    press()
+  it('fires for a finger that rests, with what is under it and where, once', () => {
+    press({ clientX: 40 })
     rest(LONG_PRESS_MS - 1)
     expect(onLongPress).not.toHaveBeenCalled()
     rest(1)
-    expect(onLongPress).toHaveBeenCalledExactlyOnceWith(wrapper.get('li').element)
+    expect(onLongPress).toHaveBeenCalledExactlyOnceWith(wrapper.get('li').element, 40)
     rest()
     expect(onLongPress).toHaveBeenCalledTimes(1)
   })

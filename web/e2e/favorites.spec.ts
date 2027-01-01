@@ -5,6 +5,7 @@ import {
   closeDrawer,
   createPageNamed,
   openOwnWorkspace,
+  openRowMenu,
   openSidebar,
   pageIdOf,
   rowFor,
@@ -19,7 +20,7 @@ const suffix = (testInfo: TestInfo) => `${testInfo.project.name}-${Date.now().to
 
 /** Picks an action from the menu of a row. */
 async function chooseAction(page: Page, row: Locator, action: string) {
-  await row.getByRole('button', { name: /^Actions for / }).click()
+  await openRowMenu(row)
   await page.getByRole('menuitem', { name: action, exact: true }).click()
 }
 

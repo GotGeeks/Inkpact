@@ -1201,10 +1201,64 @@ describe('SidebarTree: the menu of a row', () => {
     ])
   })
 
-  it('has a button on the row with the name of the page, for touch and screen readers', async () => {
+  it('has a button on the row with the name of the page, which only a screen reader finds', async () => {
+    const { row } = await mountTree()
+    const button = row('B').get('button[aria-label="Actions for B"]')
+
+    expect(button.attributes('tabindex')).toBe('-1')
+    expect(button.classes()).toContain('sr-only')
+    await button.trigger('click')
+    await flushPromises()
+    expect(menuName()).toBe('Actions for B')
+  })
+
+  /** What the menu that is open is called. */
+  function menuName() {
+    const menus = document.body.querySelectorAll('[role="menu"]')
+    expect(menus.length).toBeLessThanOrEqual(1)
+    const label = menus[0]?.getAttribute('aria-labelledby')
+    return label ? document.getElementById(label)?.getAttribute('aria-label') : undefined
+  }
+
+  /** The right button of a mouse. Returns whether the browser shows its own menu. */
+  async function rightClick(element: Element) {
+    const shown = element.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 90 }),
+    )
+    await flushPromises()
+    return shown
+  }
+
+  it('opens with the right button, in the place of the menu of the browser', async () => {
     const { row } = await mountTree()
 
-    expect(row('B').get('button[aria-label="Actions for B"]').attributes('tabindex')).toBe('-1')
+    expect(await rightClick(row('B').element)).toBe(false)
+
+    expect(menuName()).toBe('Actions for B')
+    expect(document.body.querySelector('[data-testid="menu-arrow"]')).not.toBeNull()
+  })
+
+  it('goes to another row with the right button, and keeps the focus in that menu', async () => {
+    const { row } = await mountTree()
+    await rightClick(row('A').element)
+    await rightClick(row('B').element)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(menuName()).toBe('Actions for B')
+    expect(document.activeElement?.closest('[role="menu"]')).not.toBeNull()
+  })
+
+  it('leaves the menu of the browser in the title field, and on a page that cannot be changed', async () => {
+    const { key, row } = await mountTree()
+    await key('B', 'F2')
+    await flushPromises()
+    expect(await rightClick(row('B').get('input').element)).toBe(true)
+    wrapper!.unmount()
+    document.body.innerHTML = ''
+
+    const viewer = await mountTree({ role: 'viewer' })
+    expect(await rightClick(viewer.row('B').element)).toBe(true)
+    expect(menuName()).toBeUndefined()
   })
 })
 

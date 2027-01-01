@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import {
-  DropdownMenuContent,
-  DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuRoot,
@@ -13,6 +11,8 @@ import { api, ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppIcon from '../components/AppIcon.vue'
+import AppMenu from '../components/AppMenu.vue'
+import { menuItem } from '../components/menu'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
 import { useErrorMessage } from '../errors'
@@ -214,8 +214,6 @@ async function remove(share: PageShare) {
 }
 
 const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-md last:border-b-0'
-const menuItem =
-  'flex min-h-11 cursor-pointer items-center gap-space-sm rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
 </script>
 
 <template>
@@ -341,33 +339,26 @@ const menuItem =
                   <AppIcon name="chevron" class="shrink-0 rotate-90 text-on-surface-variant" />
                 </AppButton>
               </DropdownMenuTrigger>
-              <DropdownMenuPortal>
-                <DropdownMenuContent
-                  side="bottom"
-                  align="start"
-                  :side-offset="4"
-                  class="z-60 min-w-48 rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-on-surface shadow-lg"
+              <AppMenu class="z-60">
+                <DropdownMenuRadioGroup
+                  :model-value="share.role"
+                  @update:model-value="changeRole(share, $event)"
                 >
-                  <DropdownMenuRadioGroup
-                    :model-value="share.role"
-                    @update:model-value="changeRole(share, $event)"
+                  <DropdownMenuRadioItem
+                    v-for="choice in ['editor', 'viewer'] as const"
+                    :key="choice"
+                    :value="choice"
+                    :class="menuItem"
                   >
-                    <DropdownMenuRadioItem
-                      v-for="choice in ['editor', 'viewer'] as const"
-                      :key="choice"
-                      :value="choice"
-                      :class="menuItem"
-                    >
-                      <span class="flex-1">{{ roleName(choice) }}</span>
-                      <AppIcon
-                        v-if="choice === share.role"
-                        name="check"
-                        class="shrink-0 text-primary"
-                      />
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenuPortal>
+                    <span class="flex-1">{{ roleName(choice) }}</span>
+                    <AppIcon
+                      v-if="choice === share.role"
+                      name="check"
+                      class="shrink-0 text-primary"
+                    />
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </AppMenu>
             </DropdownMenuRoot>
             <AppButton
               v-if="!share.counts"

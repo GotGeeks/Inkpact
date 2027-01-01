@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import {
-  DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuRoot,
@@ -13,6 +10,9 @@ import {
 import { ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import AppMenu from '../components/AppMenu.vue'
+import AppMenuItem from '../components/AppMenuItem.vue'
+import { menuItem, menuLabel, menuSeparator } from '../components/menu'
 import { useTreeStore } from '../stores/tree'
 import NewWorkspaceDialog from './NewWorkspaceDialog.vue'
 import { useWorkspaceChoice } from './useWorkspaceChoice'
@@ -37,9 +37,6 @@ async function choose(id: unknown) {
   if (typeof id !== 'string' || id === tree.workspace?.id) return
   await open(id)
 }
-
-const item =
-  'flex min-h-11 cursor-pointer items-center gap-space-sm rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
 </script>
 
 <template>
@@ -64,53 +61,41 @@ const item =
         <AppIcon name="chevron" class="shrink-0 rotate-90 text-on-surface-variant" />
       </button>
     </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent
-        side="bottom"
-        align="start"
-        :side-offset="4"
-        class="z-50 max-h-[70dvh] min-w-64 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-on-surface shadow-lg"
-      >
-        <DropdownMenuLabel class="px-space-md py-space-xs text-label-xs text-on-surface-variant">{{
-          t('workspaces.heading')
-        }}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup :model-value="tree.workspace?.id" @update:model-value="choose">
-          <!-- The workspaces the person is in, then, under a heading, those where they only have shares (run 2.3). -->
-          <template v-for="group in groups" :key="String(group.shared)">
-            <DropdownMenuLabel
-              v-if="group.shared"
-              class="px-space-md pt-space-sm pb-space-xs text-label-xs text-on-surface-variant"
-              data-testid="workspace-shared-heading"
-              >{{ t('workspaces.sharedHeading') }}</DropdownMenuLabel
-            >
-            <DropdownMenuRadioItem
-              v-for="choice in group.choices"
-              :key="choice.id"
-              :value="choice.id"
-              :class="item"
-              data-testid="workspace-choice"
-            >
-              <span class="flex min-w-0 flex-1 flex-col">
-                <span class="truncate">{{ choice.name }}</span>
-                <span class="text-label-xs text-on-surface-variant">{{
-                  roleName(choice.role)
-                }}</span>
-              </span>
-              <AppIcon
-                v-if="choice.id === tree.workspace?.id"
-                name="check"
-                class="shrink-0 text-primary"
-              />
-            </DropdownMenuRadioItem>
-          </template>
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator class="my-space-xs h-px bg-border-subtle" />
-        <DropdownMenuItem :class="item" data-testid="workspace-new" @select="creating = true">
-          <AppIcon name="plus" />
-          {{ t('workspaces.new') }}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
+    <AppMenu class="min-w-64">
+      <DropdownMenuLabel :class="menuLabel">{{ t('workspaces.heading') }}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup :model-value="tree.workspace?.id" @update:model-value="choose">
+        <!-- The workspaces the person is in, then, under a heading, those where they only have shares (run 2.3). -->
+        <template v-for="group in groups" :key="String(group.shared)">
+          <DropdownMenuLabel
+            v-if="group.shared"
+            class="px-space-md pt-space-sm pb-space-xs text-label-xs text-on-surface-variant"
+            data-testid="workspace-shared-heading"
+            >{{ t('workspaces.sharedHeading') }}</DropdownMenuLabel
+          >
+          <DropdownMenuRadioItem
+            v-for="choice in group.choices"
+            :key="choice.id"
+            :value="choice.id"
+            :class="menuItem"
+            data-testid="workspace-choice"
+          >
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="truncate">{{ choice.name }}</span>
+              <span class="text-label-xs text-on-surface-variant">{{ roleName(choice.role) }}</span>
+            </span>
+            <AppIcon
+              v-if="choice.id === tree.workspace?.id"
+              name="check"
+              class="shrink-0 text-primary"
+            />
+          </DropdownMenuRadioItem>
+        </template>
+      </DropdownMenuRadioGroup>
+      <DropdownMenuSeparator :class="menuSeparator" />
+      <AppMenuItem icon="plus" data-testid="workspace-new" @select="creating = true">
+        {{ t('workspaces.new') }}
+      </AppMenuItem>
+    </AppMenu>
   </DropdownMenuRoot>
 
   <NewWorkspaceDialog v-model:open="creating" @created="open($event.id)" @closed="onDialogClosed" />

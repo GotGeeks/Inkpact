@@ -45,7 +45,7 @@ The owner changes roles under **Settings → Workspace → Members**. **Hand ove
 
 ## Share a page or a folder with someone
 
-1. Open the page and choose **Share**. On a phone this is the icon with three joined dots, in the bar at the top. For a folder, open its menu (**⋯**) in the sidebar and choose **Share…**.
+1. Open the page and choose **Share**. On a phone this is the icon with three joined dots, in the bar at the top. For a folder, click it in the sidebar with the right mouse button, or hold your finger on it on a phone, and choose **Share…**.
 2. Fill in the address of their account on this server.
 3. Choose **View only** or **Edit**, and then **Share**.
 

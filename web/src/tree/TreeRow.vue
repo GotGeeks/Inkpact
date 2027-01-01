@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-} from 'reka-ui'
+import { DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import AppMenu from '../components/AppMenu.vue'
+import AppMenuItem from '../components/AppMenuItem.vue'
+import { menuSeparator } from '../components/menu'
 import PageIcon from '../components/PageIcon.vue'
 import TodoCheckbox from '../todos/TodoCheckbox.vue'
 import { markClass } from '../search/markClass'
@@ -25,6 +22,8 @@ const props = defineProps<{
   tabbable: boolean
   renaming: boolean
   menuOpen: boolean
+  /** Where on the row it was asked for, from the left of the screen. Null: with a key, or by a screen reader. */
+  menuX?: number | null
   /** The person may change this page: rename it, and add something to a folder. Its menu is there for them. */
   canEdit: boolean
   /** The person may also take it out of its place: move it, put it in the trash (editor on its parent too). */
@@ -78,9 +77,6 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 
-const menuItem =
-  'flex min-h-11 cursor-pointer items-center rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
-
 const label = () => props.row.page.title || t('tree.untitled')
 const done = () => isDone(props.row.page)
 const folder = computed(() => isFolder(props.row.page))
@@ -114,6 +110,27 @@ const name = computed(() => {
   // Late is said in words too, not by its colour alone.
   const late = due.value?.overdue ? `, ${t('todos.sections.overdue')}` : ''
   return `${label()}${day}${t('todos.stateOpen')}${late}`
+})
+
+const line = useTemplateRef<HTMLElement>('line')
+
+/** So far from the ends of the row the menu's arrow still fits under it, whichever way the menu had to move. */
+const ARROW_ROOM = 32
+
+/** What the menu opens at, and its arrow points to: the row, at the place that was pressed. */
+const menuAnchor = computed(() => {
+  const element = line.value
+  const x = props.menuX ?? null
+  if (!element || x === null) return element ?? undefined
+  return {
+    // The menu goes along when the list scrolls.
+    contextElement: element,
+    getBoundingClientRect() {
+      const { left, right, top, bottom, height } = element.getBoundingClientRect()
+      const at = Math.max(left + ARROW_ROOM, Math.min(x, right - ARROW_ROOM))
+      return { x: at, left: at, right: at, width: 0, y: top, top, bottom, height }
+    },
+  }
 })
 
 const input = useTemplateRef<HTMLInputElement>('input')
@@ -150,6 +167,7 @@ function cancel() {
 
 <template>
   <li
+    ref="line"
     role="treeitem"
     :aria-level="row.level"
     :aria-setsize="row.setSize"
@@ -164,7 +182,7 @@ function cancel() {
     :data-page-id="row.page.id"
     :data-line-id="row.page.id"
     :class="[
-      'group relative flex min-h-11 cursor-pointer items-center gap-space-xs rounded pe-space-xs text-body-sm md:min-h-8',
+      'relative flex min-h-11 cursor-pointer items-center gap-space-xs rounded pe-space-sm text-body-sm md:min-h-8',
       indentClass(row.level, handles),
       // The page that is open: a bar at the edge of its row. The focus ring is there in the same colour, and takes its place.
       selected
@@ -174,14 +192,14 @@ function cancel() {
           ? 'bg-primary-container/20 text-on-surface'
           : [
               around ? 'text-on-surface-variant' : 'text-on-surface',
-              enters ? 'bg-surface-elevated' : 'hover:bg-surface-elevated',
+              enters || menuOpen ? 'bg-surface-elevated' : 'hover:bg-surface-elevated',
             ],
       'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
       dragging ? 'opacity-40' : '',
       folding ? 'overflow-hidden motion-safe:animate-row-out' : '',
       landed ? 'animate-landed overflow-hidden motion-safe:animate-row-in' : '',
-      // A long press opens the menu, and would select the title as well.
-      'pointer-coarse:select-none',
+      // A long press opens the menu, and on a Mac the right button, and both would select the title as well.
+      renaming ? '' : 'select-none',
       dropZone === 'inside'
         ? 'bg-primary-container/30 outline-2 -outline-offset-2 outline-primary'
         : '',
@@ -270,26 +288,21 @@ function cancel() {
         v-if="enters"
         name="enter"
         class="text-on-surface-variant"
-        :class="canEdit && !selected && !due ? 'group-hover:invisible pointer-fine:-me-6' : ''"
         data-testid="enter-hint"
       />
-      <!-- With a mouse the menu's button comes over it when the row is pointed at, so that the title keeps the room.
-           The space parts it from the title in the text of the row, as in its name; it is not drawn. -->
+      <!-- The space parts it from the title in the text of the row, as in its name; it is not drawn. -->
       <span
         v-if="due"
         aria-hidden="true"
         data-testid="tree-due"
         class="shrink-0 text-label-md"
-        :class="[
-          due.overdue ? 'text-error' : 'text-on-surface-variant',
-          canEdit && !selected && !menuOpen
-            ? 'pointer-fine:-me-7 pointer-fine:group-hover:invisible'
-            : '',
-        ]"
+        :class="due.overdue ? 'text-error' : 'text-on-surface-variant'"
         >{{ ` ${due.day}` }}</span
       >
     </template>
 
+    <!-- The menu opens with the right button of a mouse, a finger that rests on the row, or a key. None of those is something
+         that a screen reader can point out, so for that there is a button too. -->
     <DropdownMenuRoot
       v-if="canEdit && !renaming"
       :open="menuOpen"
@@ -300,64 +313,50 @@ function cancel() {
           type="button"
           tabindex="-1"
           :aria-label="t('tree.actions', { title: label() })"
-          :class="[
-            'flex size-6 pointer-coarse:size-11 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high focus-visible:opacity-100',
-            menuOpen || selected
-              ? 'opacity-100'
-              : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100',
-            // The due date is in its place: a row that the arrow keys come to keeps that.
-            due ? '' : 'group-focus-within:opacity-100',
-          ]"
+          class="sr-only"
           @click.stop
-        >
-          <AppIcon name="dots" />
-        </button>
+        />
       </DropdownMenuTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuContent
-          align="end"
-          :side-offset="4"
-          class="z-50 max-h-(--reka-dropdown-menu-content-available-height) min-w-48 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-body-sm text-on-surface shadow-lg"
-          @close-auto-focus.prevent="emit('menu-closed')"
+      <AppMenu :reference="menuAnchor" @close-auto-focus.prevent="emit('menu-closed')">
+        <!-- First what it is for: putting things in it. -->
+        <template v-if="folder">
+          <AppMenuItem icon="page" @select="emit('menu-add', 'page')">{{
+            t('tree.addPageIn')
+          }}</AppMenuItem>
+          <AppMenuItem icon="todo" @select="emit('menu-add', 'todo')">{{
+            t('tree.addTodoIn')
+          }}</AppMenuItem>
+          <AppMenuItem icon="folder" @select="emit('menu-add', 'folder')">{{
+            t('tree.addFolderIn')
+          }}</AppMenuItem>
+          <DropdownMenuSeparator :class="menuSeparator" />
+        </template>
+        <AppMenuItem icon="pencil" @select="emit('menu-rename')">{{
+          t('tree.rename')
+        }}</AppMenuItem>
+        <AppMenuItem icon="smile" @select="emit('menu-icon')">{{ t('icon.menu') }}</AppMenuItem>
+        <AppMenuItem v-if="canMove" icon="moveTo" @select="emit('menu-move')">{{
+          t('tree.moveTo')
+        }}</AppMenuItem>
+        <AppMenuItem icon="star" @select="emit('menu-favorite')">{{
+          favorite ? t('favorites.remove') : t('favorites.add')
+        }}</AppMenuItem>
+        <AppMenuItem
+          v-if="!folder"
+          :icon="row.page.isTodo ? 'page' : 'todoDone'"
+          @select="emit('menu-todo')"
+          >{{ row.page.isTodo ? t('todos.makeNormal') : t('todos.make') }}</AppMenuItem
         >
-          <!-- First what it is for: putting things in it. -->
-          <template v-if="folder">
-            <DropdownMenuItem :class="menuItem" @select="emit('menu-add', 'page')">{{
-              t('tree.addPageIn')
-            }}</DropdownMenuItem>
-            <DropdownMenuItem :class="menuItem" @select="emit('menu-add', 'todo')">{{
-              t('tree.addTodoIn')
-            }}</DropdownMenuItem>
-            <DropdownMenuItem :class="menuItem" @select="emit('menu-add', 'folder')">{{
-              t('tree.addFolderIn')
-            }}</DropdownMenuItem>
-          </template>
-          <DropdownMenuItem :class="menuItem" @select="emit('menu-rename')">{{
-            t('tree.rename')
-          }}</DropdownMenuItem>
-          <DropdownMenuItem :class="menuItem" @select="emit('menu-icon')">{{
-            t('icon.menu')
-          }}</DropdownMenuItem>
-          <DropdownMenuItem v-if="canMove" :class="menuItem" @select="emit('menu-move')">{{
-            t('tree.moveTo')
-          }}</DropdownMenuItem>
-          <DropdownMenuItem :class="menuItem" @select="emit('menu-favorite')">{{
-            favorite ? t('favorites.remove') : t('favorites.add')
-          }}</DropdownMenuItem>
-          <DropdownMenuItem v-if="!folder" :class="menuItem" @select="emit('menu-todo')">{{
-            row.page.isTodo ? t('todos.makeNormal') : t('todos.make')
-          }}</DropdownMenuItem>
-          <DropdownMenuItem v-if="canShare" :class="menuItem" @select="emit('menu-share')">{{
-            t('tree.share')
-          }}</DropdownMenuItem>
-          <DropdownMenuItem
-            v-if="canMove"
-            :class="[menuItem, 'text-error']"
-            @select="emit('menu-trash')"
-            >{{ t('tree.moveToTrash') }}</DropdownMenuItem
-          >
-        </DropdownMenuContent>
-      </DropdownMenuPortal>
+        <AppMenuItem v-if="canShare" icon="share" @select="emit('menu-share')">{{
+          t('tree.share')
+        }}</AppMenuItem>
+        <template v-if="canMove">
+          <DropdownMenuSeparator :class="menuSeparator" />
+          <AppMenuItem icon="trash" danger @select="emit('menu-trash')">{{
+            t('tree.moveToTrash')
+          }}</AppMenuItem>
+        </template>
+      </AppMenu>
     </DropdownMenuRoot>
   </li>
 </template>

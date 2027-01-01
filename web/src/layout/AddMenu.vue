@@ -1,15 +1,9 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-} from 'reka-ui'
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import AppMenu from '../components/AppMenu.vue'
 import { useTreeStore } from '../stores/tree'
 import type { NewPageKind } from '../tree/types'
 
@@ -74,43 +68,39 @@ function onCloseAutoFocus(event: Event) {
         />
       </button>
     </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent
-        :side="compact ? 'bottom' : 'top'"
-        :align="compact ? 'end' : 'center'"
-        :side-offset="compact ? 4 : 12"
-        :collision-padding="8"
-        class="z-50 max-h-(--reka-dropdown-menu-content-available-height) w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-border-subtle bg-surface-elevated p-space-sm text-on-surface shadow-lg"
-        data-testid="add-menu"
-        @close-auto-focus="onCloseAutoFocus"
+    <AppMenu
+      :side="compact ? 'bottom' : 'top'"
+      :align="compact ? 'end' : 'center'"
+      class="w-72"
+      data-testid="add-menu"
+      @close-auto-focus="onCloseAutoFocus"
+    >
+      <DropdownMenuLabel
+        v-if="tree.selectedFolder"
+        class="truncate px-space-sm pb-space-xs text-label-md text-on-surface-variant"
+        data-testid="add-where"
+        >{{
+          t('add.in', { title: tree.selectedFolder.title || t('tree.untitled') })
+        }}</DropdownMenuLabel
       >
-        <DropdownMenuLabel
-          v-if="tree.selectedFolder"
-          class="truncate px-space-sm pb-space-xs text-label-md text-on-surface-variant"
-          data-testid="add-where"
-          >{{
-            t('add.in', { title: tree.selectedFolder.title || t('tree.untitled') })
-          }}</DropdownMenuLabel
+      <DropdownMenuItem
+        v-for="item in kinds"
+        :key="item.kind"
+        :text-value="item.title"
+        class="flex min-h-14 cursor-pointer items-center gap-space-md rounded px-space-sm outline-none data-[highlighted]:bg-primary/10"
+        :data-testid="`add-${item.kind}`"
+        @select="choose(item.kind)"
+      >
+        <span
+          class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container"
         >
-        <DropdownMenuItem
-          v-for="item in kinds"
-          :key="item.kind"
-          :text-value="item.title"
-          class="flex min-h-14 cursor-pointer items-center gap-space-md rounded px-space-sm outline-none data-[highlighted]:bg-surface-container-high"
-          :data-testid="`add-${item.kind}`"
-          @select="choose(item.kind)"
-        >
-          <span
-            class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container"
-          >
-            <AppIcon :name="item.icon" class="size-5" />
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block text-body-lg">{{ item.title }}</span>
-            <span class="block text-label-md text-on-surface-variant">{{ item.hint }}</span>
-          </span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
+          <AppIcon :name="item.icon" class="size-5" />
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-body-lg">{{ item.title }}</span>
+          <span class="block text-label-md text-on-surface-variant">{{ item.hint }}</span>
+        </span>
+      </DropdownMenuItem>
+    </AppMenu>
   </DropdownMenuRoot>
 </template>

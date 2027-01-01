@@ -7,7 +7,8 @@ How to keep your notes in order: folders, icons, favorites, tags and the trash.
 It works like the folders on your computer. A **page** has your text, and a **folder** holds pages, [to-dos](todos.md) and other folders. You can go as deep as you like.
 
 - **Something new:** choose the **+** above the list of pages, and then **Page**, **To-do** or **Folder**. Type a title and press Enter. On a phone, the **+** is at the bottom of the menu.
-- **In a folder:** choose the folder first. The **+** then says where it goes. Or open the menu (**⋯**) beside the folder and choose **New page**, **New to-do** or **New folder**. On a phone you can also hold your finger on a folder or a page to open its menu.
+- **In a folder:** choose the folder first. The **+** then says where it goes. Or open the menu of the folder and choose **New page**, **New to-do** or **New folder**.
+- **The menu of a page or a folder:** click it with the right mouse button, or hold your finger on it on a phone. It has everything you can do with it.
 - **To open a folder,** choose it. Choose it again to close it. The page you were reading stays open.
 - **Another title:** choose **Rename** in the menu. You can also change the title of a page at the top of the page itself.
 
