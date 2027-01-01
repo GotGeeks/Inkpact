@@ -1,6 +1,6 @@
 // `pnpm icons`: makes every icon file from the mark in src/brand/mark.ts. Run it after a change there, and commit what it
-// writes. Playwright's Chromium draws them (`pnpm --filter web e2e:install`), so no image library is needed.
-import { writeFileSync } from 'node:fs'
+// writes. It also makes the photo in the sample notes (demo/sample.ts) from its drawing. Playwright's Chromium draws them (`pnpm --filter web e2e:install`), so no image library is needed.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from '@playwright/test'
 import {
@@ -80,6 +80,11 @@ const files = {
   'web/public/icons/apple-touch-icon.png': await square(appIconSvg(), 180),
   'web/public/icons/badge-96.png': await square(badgeSvg(), 96),
   'site/assets/social-preview.png': await socialPreview(),
+  'web/demo/fjord.png': await png(
+    readFileSync(resolve(ROOT, 'web/demo/fjord.svg'), 'utf8'),
+    1200,
+    520,
+  ),
 }
 await browser.close()
 

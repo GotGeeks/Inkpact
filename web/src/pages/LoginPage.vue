@@ -5,6 +5,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AuthLayout from '../components/AuthLayout.vue'
+import DemoAccounts from '../components/DemoAccounts.vue'
 import OrDivider from '../components/OrDivider.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
@@ -54,6 +55,13 @@ async function signInAtProvider() {
   }
 }
 
+/** In a demo: as one of the people it is about. */
+async function signInAs(account: string) {
+  email.value = account
+  password.value = auth.demo?.password ?? ''
+  await submit()
+}
+
 async function submit() {
   if (busy.value || oidc.leaving.value) return
   busy.value = true
@@ -91,7 +99,15 @@ async function submit() {
     >
       {{ t('login.accountDeleted') }}
     </p>
-    <form v-if="auth.passwordLogin" class="flex flex-col gap-space-lg" @submit.prevent="submit">
+    <template v-if="auth.demo && auth.passwordLogin">
+      <DemoAccounts :demo="auth.demo" :busy="busy" @sign-in="signInAs" />
+      <OrDivider v-if="auth.demo.ready" />
+    </template>
+    <form
+      v-if="auth.passwordLogin && (!auth.demo || auth.demo.ready)"
+      class="flex flex-col gap-space-lg"
+      @submit.prevent="submit"
+    >
       <TextField
         id="email"
         v-model="email"

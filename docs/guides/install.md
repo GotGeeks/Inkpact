@@ -3,7 +3,7 @@
 You need a computer that stays on and has Docker. In about ten minutes you have a server of your own, with an account to sign in with.
 
 > [!TIP]
-> On Unraid, follow [Inkpact on Unraid](unraid.md) instead: it uses Unraid's own screens. If you already run PostgreSQL and want to use that, see [With a PostgreSQL you already run](own-postgresql.md).
+> Only want to look around? [The demo](demo.md) has made-up notes and nothing to set up. On Unraid, follow [Inkpact on Unraid](unraid.md) instead: it uses Unraid's own screens. If you already run PostgreSQL and want to use that, see [With a PostgreSQL you already run](own-postgresql.md).
 
 ## What you need
 

@@ -109,7 +109,7 @@ The pictures go into this folder. Look at each one before you commit it: a scrip
 
 1. Add a line to [`shots.ts`](../../web/screenshots/shots.ts): its name, for which devices, and whether it is taken in the light theme too.
 2. Under the same name in [`steps.ts`](../../web/screenshots/steps.ts), say what to open and click, and what has to be visible.
-3. Need something in the notes for it? Add that to [`sample.ts`](../../web/screenshots/sample.ts). Everything in there is made up, with addresses at example.com. Never use notes of a real person.
+3. Need something in the notes for it? Add that to [`sample.ts`](../../web/demo/sample.ts). Everything in there is made up, with addresses at example.com. Never use notes of a real person.
 4. Run `pnpm screenshots <name>`, and put the picture on this page and in the guide it belongs to, with a description of what it shows.
 
 `pnpm docs:check` fails on a picture that is missing, is left over, has no description or is not on this page.

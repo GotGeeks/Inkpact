@@ -6,6 +6,7 @@ using Inkpact.Api.Auth.Oidc;
 using Inkpact.Api.Backup;
 using Inkpact.Api.Compaction;
 using Inkpact.Api.Crdt;
+using Inkpact.Api.Demo;
 using Inkpact.Api.Export;
 using Inkpact.Api.Import;
 using Inkpact.Api.Links;
@@ -58,6 +59,8 @@ using (var startupLogs = LoggerFactory.Create(logging => logging.AddConfiguratio
 builder.Services.Configure<JsonConsoleFormatterOptions>(options => options.IncludeScopes = true);
 builder.Services.AddInkpactData(builder.Configuration);
 builder.Services.AddInkpactAuth(builder.Configuration);
+builder.Services.AddSingleton(DemoMode.From(builder.Configuration));
+builder.Services.AddHostedService<DemoAnnouncer>();
 builder.Services.AddInkpactPolicies();
 builder.Services.AddCsrfProtection();
 builder.Services.AddLoginThrottling(builder.Configuration);

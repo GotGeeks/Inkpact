@@ -15,7 +15,7 @@ server/    ASP.NET Core (.NET 11): REST API, WebSocket sync hub, compaction work
   sidecar/ Node process running Yjs, the only decoder of Yjs updates (pnpm package, TypeScript run by Node 26, no build)
 web/       Vue 3 + TypeScript client (Vite, Pinia, TipTap, Tailwind v4, Reka UI)
 desktop/   Electron shell around web/ (phase 3, not yet)
-deploy/    docker-compose.yml, Unraid template
+deploy/    docker-compose.yml, docker-compose.demo.yml (filled by web/demo), Unraid template
 docs/      architecture, design; guides/ (for users and self-hosters, also the pages of the website), screenshots/ (taken by a script)
 site/      builds the website (GitHub Pages) from docs/guides and the screenshots; plain Node, no framework
 ```
@@ -56,6 +56,8 @@ docker compose -f deploy/docker-compose.yml up
 pnpm docs:check                 # seconds: links, pictures, names of menus and settings in the guides, and the site's tests
 pnpm site:dev                   # the website on http://localhost:4173
 pnpm screenshots [name...]      # takes docs/screenshots again (needs Postgres); without a name all of them, ~2 min
+./start-demo.ps1                # Windows, for a person: database, server and web client with made-up notes, in Windows Terminal
+dotnet run --project server/src/Inkpact.Api --launch-profile demo   # the same server by hand; fill it once with `pnpm demo:fill`
 pnpm icons                      # makes the logo's files again after a change to web/src/brand/mark.ts
 
 # Checks, from quick to complete

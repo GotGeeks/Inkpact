@@ -1,15 +1,14 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { tar } from '../e2e/jex'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { tar } from './tar.ts'
 
 /**
- * The notes in the screenshots: a household's notebooks, made up. They go in the way a person's own notes would, as an
+ * The notes in the screenshots and in the demo (seed.ts): a household's notebooks, made up. They go in the way a person's own notes would, as an
  * export of Joplin (a JEX file), so one import makes the pages, tags, to-dos, files and links between them. Nothing in
  * them is about a real person: the addresses end in example.com.
  */
-
-/** In the picture of the setup page. The server makes one of its own; this has the same form. */
-export const SETUP_CODE = 'H7KQ2MXR'
 
 export const PASSWORD = 'a long passphrase for the pictures'
 
@@ -34,7 +33,7 @@ interface Note {
   todo?: { due?: Date; done?: boolean }
 }
 
-interface Notebook {
+export interface Notebook {
   title: string
   icon: string
   notes: Note[]
@@ -232,13 +231,59 @@ Back to [${TRIP}](note:${TRIP}).`,
   },
 ]
 
-/** The titles of the pages that get an icon after the import, with the icon. */
-export const NOTE_ICONS = NOTEBOOKS.flatMap((notebook) => notebook.notes).filter(
-  (note): note is Note & { icon: string } => note.icon !== undefined,
-)
+export const WELCOME_PAGE = 'What to try'
 
-/** The sample as Joplin would export it. `files` are the pictures and documents the notes name (`file:<name>`). */
-export function sampleJex(files: Record<string, Buffer>): Buffer {
+/** Only in the demo, above the other notebooks: where someone who opens it begins. */
+export const WELCOME: Notebook = {
+  title: 'Welcome',
+  icon: '👋',
+  notes: [
+    {
+      title: WELCOME_PAGE,
+      icon: '✨',
+      body: `This is a demo of Inkpact, with the notes of a household that does not exist. Change whatever you like: all of it is gone when the demo stops.
+
+## On your own
+
+- [ ] Tick this box
+- [ ] Type a slash on an empty line, and pick a block
+- [ ] Drag a block to another place by the handle beside it
+- [ ] Search for “train”
+- [ ] Open To-dos in the sidebar, and see what is due
+- [ ] Put a page in the trash, and take it out again
+
+## With two
+
+Sign in as Sam in a private window or in another browser, and put the two windows side by side.
+
+- [ ] Write in this page together
+- [ ] See where the other one is in the text
+
+## With the rest of the world
+
+- [ ] Share [${RECIPE}](note:${RECIPE}) with a link, and open it where you are not signed in
+- [ ] Import your own notes from Joplin
+
+Or have a look at the trip first: [${TRIP}](note:${TRIP}).`,
+    },
+  ],
+}
+
+/** The titles of the pages that get an icon after the import, with the icon. */
+export const noteIcons = (notebooks: Notebook[] = NOTEBOOKS) =>
+  notebooks
+    .flatMap((notebook) => notebook.notes)
+    .filter((note): note is Note & { icon: string } => note.icon !== undefined)
+
+/** The pictures and documents that the notes name (`file:<name>`). The photo is a drawing, so that nobody's photo is needed. */
+const FILES: Record<string, Buffer> = {
+  // Made from fjord.svg by `pnpm icons`.
+  'fjord.png': readFileSync(resolve(import.meta.dirname, 'fjord.png')),
+  'boiler-manual.pdf': Buffer.from('%PDF-1.4\n% the manual of a boiler that does not exist\n'),
+}
+
+/** The sample as Joplin would export it. */
+export function sampleJex(notebooks: Notebook[] = NOTEBOOKS): Buffer {
   const id = (name: string) =>
     createHash('sha256').update(`sample:${name}`).digest('hex').slice(0, 32)
   const entries: { name: string; data: Buffer }[] = []
@@ -253,7 +298,7 @@ export function sampleJex(files: Record<string, Buffer>): Buffer {
   // Made some weeks ago and changed since, each a little after the one before it.
   let made = Date.now() - 40 * 86_400_000
   const tags = new Set<string>()
-  for (const notebook of NOTEBOOKS) {
+  for (const notebook of notebooks) {
     item(`notebook:${notebook.title}`, notebook.title, '', 2, {
       parent_id: '',
       icon: JSON.stringify({ emoji: notebook.icon, name: '', type: 1 }),
@@ -285,7 +330,7 @@ export function sampleJex(files: Record<string, Buffer>): Buffer {
     }
   }
   for (const tag of tags) item(`tag:${tag}`, tag, '', 5, {})
-  for (const [name, data] of Object.entries(files)) {
+  for (const [name, data] of Object.entries(FILES)) {
     const extension = name.slice(name.lastIndexOf('.') + 1)
     item(`file:${name}`, name, '', 4, {
       mime: extension === 'pdf' ? 'application/pdf' : `image/${extension}`,
@@ -297,30 +342,3 @@ export function sampleJex(files: Record<string, Buffer>): Buffer {
   }
   return tar(entries)
 }
-
-/** The photo of the trip: a drawing, so that nobody's photo is needed. The seed takes a picture of it in the browser. */
-export const FJORD_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f7b267"/><stop offset=".45" stop-color="#f4845f"/><stop offset="1" stop-color="#f7cdb0"/>
-    </linearGradient>
-    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#e8987a"/><stop offset=".35" stop-color="#5b7c99"/><stop offset="1" stop-color="#24425c"/>
-    </linearGradient>
-  </defs>
-  <rect width="1200" height="520" fill="url(#sky)"/>
-  <circle cx="610" cy="205" r="46" fill="#ffe8c2"/>
-  <path d="M0 250 130 150 240 215 380 120 520 240 640 190 780 250 900 130 1040 215 1200 110V360H0Z" fill="#c98b86"/>
-  <path d="M0 210 110 120 260 250 360 200 500 330H0ZM1200 160 1060 90 930 230 840 205 700 330H1200Z" fill="#7d6b86"/>
-  <path d="M0 150 90 70 210 210 330 330H0ZM1200 90 1120 40 1000 190 850 330H1200Z" fill="#43506d"/>
-  <path d="m90 70 36 42-24-6-18 14-22-22ZM1120 40l-34 42 22-8 20 16 20-22Z" fill="#f6e9e4"/>
-  <rect y="326" width="1200" height="194" fill="url(#water)"/>
-  <path d="M560 326h100l60 194H500Z" fill="#ffd9ac" opacity=".28"/>
-  <path d="M0 326h330l60 14H0ZM1200 326H850l-50 14h400Z" fill="#2c3a54"/>
-  <path d="M0 452c160-40 300-30 420 24 60 26 90 34 130 44H0Z" fill="#1c2b34"/>
-  <path d="M60 470 100 380 140 470ZM130 478 176 366 222 478ZM214 486 250 402 286 486Z" fill="#16232b"/>
-  <g transform="translate(300 430)"><path d="M0 26 34 0 68 26V60H0Z" fill="#a4372c"/><path d="M-6 28 34-4 74 28 66 32 34 6 2 32Z" fill="#2a1a18"/><path d="M14 34h14v14H14ZM42 34h14v26H42Z" fill="#ffdf9e"/></g>
-  <path d="M690 392h74l-10 18h-54Z" fill="#f6f1ea"/><path d="M712 378h28v14h-28Z" fill="#d9553f"/>
-</svg>`
-
-export const MANUAL_PDF = Buffer.from('%PDF-1.4\n% the manual of a boiler that does not exist\n')

@@ -87,6 +87,14 @@ See [Backup and restore](backup.md) and [Updating](updating.md).
 | `Database__BackupOnMigrate` | `true` | Makes a copy before an update changes the database. Leave this on |
 | `UpdateCheck__Enabled` | `true` | Asks GitHub once a day whether there is a new release |
 
+## The demo
+
+See [Try it first](demo.md).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Demo__Enabled` | `false` | The sign-in page offers the accounts of the demo, and every page says that it is one. Leave this off on a server with your own notes |
+
 ## Logs and numbers
 
 See [Monitoring](monitoring.md).

@@ -17,6 +17,25 @@ dotnet build server
 
 Run `pnpm install` before `dotnet test`: the server tests start the real Yjs sidecar (`server/sidecar`), a Node process that needs its dependencies.
 
+**With notes in it.** An empty app shows little. On Windows, one script starts all of it as [the demo](../docs/guides/demo.md), with made-up notes and a database of its own beside the one you develop with:
+
+```powershell
+./start-demo.ps1          # the database, the server and the web client, with a menu beside them
+./start-demo.ps1 -Fresh   # the same, and the notes as new
+./start-demo.ps1 -Dev     # your own development database instead
+```
+
+It needs PowerShell 7 and a running Docker, and Windows Terminal shows it at its best. `q` in the menu stops what the script started, apart from the database. By hand, or on another system:
+
+```bash
+docker compose -f deploy/docker-compose.dev.yml up -d --wait
+dotnet run --project server/src/Inkpact.Api --launch-profile demo
+pnpm demo:fill           # in a second terminal, once
+pnpm --filter web dev    # and open the address it prints
+```
+
+The notes are in [`web/demo/sample.ts`](../web/demo/sample.ts), and the screenshots show the same ones. A new feature that needs something to show gets it there. To begin again: `docker exec deploy-postgres-1 dropdb -U postgres --force inkpact_demo`. To try the demo in the image: `docker build -t inkpact:local .` and `INKPACT_IMAGE=inkpact:local deploy/test-demo.sh`.
+
 The .NET SDK is pinned to an exact version in `global.json`, so every machine and CI build the same way (and so a broken new release cannot stop the build). Dependabot opens a pull request when a newer SDK is out; CI checks that the build works with it, then you merge it. The `dotnet/sdk` image in the `Dockerfile` must hold the same version: Dependabot opens a second pull request for it (it cannot group two ecosystems), and the image check fails until both are merged.
 
 Use pnpm only, never npm or yarn. Ask in the issue before adding a dependency, and say why it is needed.

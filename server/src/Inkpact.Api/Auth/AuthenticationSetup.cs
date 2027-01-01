@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Inkpact.Api.Auth.Oidc;
+using Inkpact.Api.Demo;
 using Inkpact.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -197,10 +198,16 @@ public sealed class SetupCode
 }
 
 /// <summary>Writes the setup code to the log at startup, but only while there is no account yet.</summary>
-public sealed class SetupCodeAnnouncer(IServiceProvider services, SetupCode code, ILogger<SetupCodeAnnouncer> logger) : IHostedService
+public sealed class SetupCodeAnnouncer(IServiceProvider services, SetupCode code, DemoMode demo, ILogger<SetupCodeAnnouncer> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (demo.Enabled)
+        {
+            // Nobody sets a demo up by hand: what fills it makes the first account.
+            return;
+        }
+
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<InkpactDbContext>();
         if (!await db.Users.AnyAsync(cancellationToken))

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
-import { SETUP_CODE } from './screenshots/sample'
+import { SETUP_CODE } from './screenshots/state'
 
 /**
  * Takes the screenshots of the guides and the website (docs/screenshots) with `pnpm screenshots`: a server of its own with an

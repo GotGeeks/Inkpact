@@ -2,22 +2,19 @@ import type { Browser, Page } from '@playwright/test'
 import { SIGNED_OUT } from '../e2e/credentials'
 import { expect, test } from '../e2e/fixtures'
 import { csrf, expectHome, inviteThroughApi } from '../e2e/helpers'
-import { drawn, keep } from './picture'
 import {
   EDITOR,
-  FJORD_SVG,
   FRIEND,
-  MANUAL_PDF,
-  NOTE_ICONS,
   OWNER,
   PACKING,
   RECIPE,
-  SETUP_CODE,
   TRIP,
   WORKSPACE,
+  noteIcons,
   sampleJex,
-} from './sample'
-import { EDITOR_STATE, OWNER_STATE, keepSample } from './state'
+} from '../demo/sample'
+import { keep } from './picture'
+import { EDITOR_STATE, OWNER_STATE, SETUP_CODE, keepSample } from './state'
 import { allKept } from './versions'
 
 /**
@@ -45,15 +42,11 @@ test('the sample', async ({ page, browser }) => {
   const workspaceId = workspaces[0]!.id
 
   const importId = await test.step('the notes', async () => {
-    const jex = sampleJex({
-      'fjord.png': await drawn(browser, FJORD_SVG),
-      'boiler-manual.pdf': MANUAL_PDF,
-    })
     const started = await page.request.post(
       `/api/workspaces/${workspaceId}/imports/joplin?name=notes.jex&copyTitle=${encodeURIComponent('{title} (Joplin)')}`,
       {
         headers: { ...(await csrf(page)), 'Content-Type': 'application/octet-stream' },
-        data: jex,
+        data: sampleJex(),
       },
     )
     expect(started.ok(), await started.text()).toBe(true)
@@ -72,7 +65,7 @@ test('the sample', async ({ page, browser }) => {
   const pages = Object.fromEntries(tree.map((item) => [item.title, item.id]))
 
   await test.step('icons, favorites and a page in the trash', async () => {
-    for (const note of NOTE_ICONS)
+    for (const note of noteIcons())
       await send(page, 'PATCH', `/api/pages/${pages[note.title]}/icon`, { icon: note.icon })
     for (const title of [TRIP, 'Kitchen', RECIPE])
       await send(page, 'PUT', `/api/pages/${pages[title]}/favorite`)

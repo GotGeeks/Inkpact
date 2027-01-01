@@ -8,6 +8,7 @@
     "check:licenses": "node --test \".github/scripts/*.test.mjs\" && node .github/scripts/check-licenses.mjs",
     "screenshots": "pnpm --filter web screenshots",
     "icons": "pnpm --filter web icons",
+    "demo:fill": "node web/demo/seed.ts",
     "site:build": "node site/build.mjs",
     "site:dev": "node site/serve.mjs",
     "docs:check": "node --test \"site/*.test.mjs\" && node site/build.mjs",

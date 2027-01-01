@@ -90,6 +90,8 @@ WORKDIR /app
 COPY --from=server /out ./
 COPY --from=sidecar /out ./sidecar
 COPY --from=web /src/web/dist ./wwwroot
+# What fills a demo (deploy/docker-compose.demo.yml). The app itself never runs it.
+COPY web/demo/seed.ts web/demo/sample.ts web/demo/tar.ts web/demo/fjord.png ./demo/
 RUN install -d -o app -g app /data
 
 # Kestrel listens on 8080 (the base image sets ASPNETCORE_HTTP_PORTS; a non-root user cannot bind 80). Keys,

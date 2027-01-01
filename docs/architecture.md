@@ -454,7 +454,7 @@ The whole repository is licensed AGPL-3.0, so anyone running a modified version,
 - `server/` — ASP.NET Core API, WebSocket sync hub, EF Core with Npgsql, background compaction worker; `server/sidecar/` is the Node process running Yjs, a pnpm workspace package that Node runs as TypeScript, without a build step
 - `web/` — TypeScript client (Vue 3 + Vite + Pinia), TipTap + Yjs editor, shared by web and desktop
 - `desktop/` — Electron shell around `web/` (phase 3)
-- `deploy/` — `docker-compose.yml` (app, Postgres; Redis joins when something needs it), Unraid template XML
+- `deploy/` — `docker-compose.yml` (app, Postgres; Redis joins when something needs it), `docker-compose.demo.yml` (the same with made-up notes, all in memory; `web/demo/` fills it through the API), Unraid template XML
 - `docs/` — architecture notes, sync protocol (`docs/sync-protocol.md`), guides for users and self-hosters (`docs/guides/`), their screenshots, run cards in `docs/runs/`
 - `site/` — builds the website from the guides and the screenshots (run 2.11a)
 - `CLAUDE.md` — build and test commands, conventions and the run rules, kept short so every run loads it cheaply

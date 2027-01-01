@@ -588,6 +588,7 @@ function retryOfflineStorage() {
         tabindex="-1"
         @focusin="listKey.onMainFocus"
       >
+        <AppNotice v-if="auth.demo" data-testid="demo-notice">{{ t('demo.notice') }}</AppNotice>
         <AppNotice v-if="localOnly">{{ t('offline.limited') }}</AppNotice>
         <AppNotice v-if="offline.evicted > 0">{{ t('offline.evicted') }}</AppNotice>
         <AppNotice v-if="offline.hasFailure" tone="error">

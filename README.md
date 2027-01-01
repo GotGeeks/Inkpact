@@ -70,6 +70,15 @@ The [gallery](docs/screenshots/README.md) has every screen.
 
 ## Quick start
 
+To look around first, [the demo](docs/guides/demo.md) has made-up notes, two people to sign in as, and keeps nothing:
+
+```bash
+curl -fLO https://raw.githubusercontent.com/GotGeeks/Inkpact/main/deploy/docker-compose.demo.yml
+docker compose -f docker-compose.demo.yml up   # http://localhost:8080
+```
+
+For a server of your own:
+
 You need Docker on a 64-bit machine, a Raspberry Pi 4 or 5 included.
 
 ```bash

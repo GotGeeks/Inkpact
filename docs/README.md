@@ -6,6 +6,7 @@ Everything about using Inkpact and running it yourself. New here? Start with [in
 
 | Guide | What is in it |
 | --- | --- |
+| [Try it first](guides/demo.md) | A demo with made-up notes, on your own computer |
 | [Install Inkpact](guides/install.md) | From nothing to your own server, with Docker Compose |
 | [First steps](guides/first-steps.md) | Your first page, and the things to know on the first day |
 | [Unraid](guides/unraid.md) | The same, in Unraid's own screens |
