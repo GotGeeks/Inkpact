@@ -6,6 +6,7 @@ import {
   csrf,
   expectHome,
   inviteThroughApi,
+  openRowMenu,
   openSidebar,
   rowFor,
   sharedWorkspaceId,
@@ -99,8 +100,7 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
   const dialog = admin.getByRole('dialog', { name: `Share “${home.folder}”` })
   const openShares = async () => {
     await openSidebar(admin)
-    await rowFor(admin, home.folder).hover()
-    await admin.getByRole('button', { name: `Actions for ${home.folder}` }).click()
+    await openRowMenu(rowFor(admin, home.folder))
     await admin.getByRole('menuitem', { name: 'Share…' }).click()
     await expect(dialog).toBeVisible()
   }
@@ -163,8 +163,7 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
 
   // They add a page in the folder, and search finds it.
   await openSidebar(anna)
-  await rowFor(anna, home.folder).hover()
-  await anna.getByRole('button', { name: `Actions for ${home.folder}` }).click()
+  await openRowMenu(rowFor(anna, home.folder))
   await anna.getByRole('menuitem', { name: 'New page', exact: true }).click()
   const title = `Recipes ${stamp(testInfo)}`
   const field = anna.getByRole('textbox', { name: 'Page title' })

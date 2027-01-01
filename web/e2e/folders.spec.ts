@@ -4,12 +4,13 @@ import {
   closeDrawer,
   createPageNamed,
   csrf,
+  goToSearch,
+  openRowMenu,
   openSidebar,
   pageIdOf,
   rowFor,
-  sharedWorkspaceId,
-  goToSearch,
   searchField,
+  sharedWorkspaceId,
 } from './helpers'
 
 // Folders that are only folders (run 2.10c): they are pressed, selected and filled in the list, and have no page.
@@ -90,9 +91,7 @@ test('an address of a folder shows it in the list, from a favourite and when the
   await expect(rowFor(page, names.folder)).toHaveAttribute('aria-selected', 'true')
   await expect(page).toHaveURL(/\/$/)
 
-  await rowFor(page, names.folder)
-    .getByRole('button', { name: /^Actions for / })
-    .click()
+  await openRowMenu(rowFor(page, names.folder))
   await page.getByRole('menuitem', { name: 'Add to favorites' }).click()
   const star = page
     .getByRole('navigation', { name: 'Favorites' })

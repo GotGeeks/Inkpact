@@ -236,7 +236,7 @@ Visual depth avoids intense drop shadows, favoring low-contrast borders combined
 
 1. **Base Editor Canvas (`surface-canvas`)**: Flat, non-elevated ground plane. Contains zero drop shadow.
 2. **Fixed Panels & Sidebars (`surface-panel`)**: Offset from the canvas via a single 1px hairline border (`border-subtle`).
-3. **Floating Menus & Popovers (`surface-subtle` / `surface-elevated`)**: Slash command menus (`/`), the recently opened pages under the search field, and block context menus leverage a 1px border (`border-subtle`) paired with a restrained ambient shadow: `0 8px 24px -4px rgba(0, 0, 0, 0.45)`.
+3. **Floating Menus & Popovers (`surface-subtle` / `surface-elevated`)**: Slash command menus (`/`), the recently opened pages under the search field, and block context menus leverage a 1px border (`border-subtle`) paired with a restrained ambient shadow: `0 8px 24px -4px rgba(0, 0, 0, 0.45)`. A menu that opens from a button or a row (`AppMenu`) has `border-strong`, as `border-subtle` cannot be told from its surface, and an arrow in the same colours that points at what it belongs to. Its items have an icon; the one that is pointed at has `primary` at 10% behind it, and one that takes something away is in `error`, last, under a line.
 4. **Presence Cursors & Block Drag Previews**: Cursors sit at maximum z-index with a 1px solid white outline shadow (`0 0 0 1px rgba(0,0,0,0.5)`) to maintain visibility over text, code blocks, and embedded images.
 
 ## Shapes

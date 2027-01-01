@@ -4,23 +4,24 @@ import { expect, test } from './fixtures'
 import { SIGNED_OUT } from './credentials'
 import {
   chooseLanguage,
-  csrf,
   closeDrawer,
   createPageNamed,
+  csrf,
+  goToSearch,
   inviteThroughApi,
+  openAdvancedSearch,
+  openRowMenu,
   openSettings,
   openSidebar,
   openUserMenu,
   pageIdOf,
-  secondPerson,
   rowFor,
+  searchField,
+  secondPerson,
   settingsTab,
   sharedWorkspaceId,
   trashFromMenu,
   workspaceWithPage,
-  goToSearch,
-  openAdvancedSearch,
-  searchField,
 } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex, generateLinkedJex } from './jex'
@@ -341,7 +342,7 @@ test('the sidebar: on a phone the drawer, the tree and a row menu', async ({ pag
   await openSidebar(page)
   await scan(page, testInfo, 'sidebar')
 
-  await row.getByRole('button', { name: /^Actions for / }).click()
+  await openRowMenu(row)
   await expect(page.getByRole('menu')).toBeVisible()
   await scan(page, testInfo, 'row menu')
 })
@@ -553,7 +554,7 @@ test('a page in the trash and the trash', async ({ page }, testInfo) => {
   await page.goto('/')
   const row = await createPageNamed(page, title)
   const id = await pageIdOf(row)
-  await row.getByRole('button', { name: /^Actions for / }).click()
+  await openRowMenu(row)
   await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).click()
   await expect(page.getByTestId('trash-page-dialog')).toBeVisible()
   await scan(page, testInfo, 'the question before the trash')
@@ -737,7 +738,7 @@ test('the move dialog', async ({ page }, testInfo) => {
     await page.goto('/')
     return createPageNamed(page, unique(testInfo, 'Move'))
   })()
-  await row.getByRole('button', { name: /^Actions for / }).click()
+  await openRowMenu(row)
   await page.getByRole('menuitem', { name: 'Move to…', exact: true }).click()
   await expect(page.getByRole('dialog', { name: /Move/ })).toBeVisible()
   await scan(page, testInfo, 'move dialog')

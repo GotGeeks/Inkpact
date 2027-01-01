@@ -163,9 +163,15 @@ export async function createPageNamed(
   return row
 }
 
+/** Opens the menu of a row with the right button. The phones of the tests take that too; a long press is in tree-ui.spec.ts. */
+export async function openRowMenu(row: Locator) {
+  await row.click({ button: 'right' })
+  await expect(row.page().getByRole('menu')).toBeVisible()
+}
+
 /** Picks "Move to trash" in the menu of a row and says yes. The menu of a phone stays open, with the notice in it. */
 export async function trashFromMenu(page: Page, row: Locator) {
-  await row.getByRole('button', { name: /^Actions for / }).click()
+  await openRowMenu(row)
   await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).click()
   const question = page.getByTestId('trash-page-dialog')
   await question.getByRole('button', { name: 'Move to trash', exact: true }).click()

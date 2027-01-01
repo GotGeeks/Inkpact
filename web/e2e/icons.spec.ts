@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test, watchPage } from './fixtures'
-import { closeDrawer, csrf, openSidebar, rowFor, sharedWorkspaceId } from './helpers'
+import { closeDrawer, csrf, openRowMenu, openSidebar, rowFor, sharedWorkspaceId } from './helpers'
 
 /**
  * Page icons (issue 54): set on the page and from its row in the sidebar, shown before the title wherever the page is
@@ -75,7 +75,7 @@ test('an icon is set on the page, shown in the sidebar, and taken away from its 
   await expect(row.getByTestId('page-icon')).toHaveText('🧭')
 
   // Taken away from the menu of its row.
-  await row.getByRole('button', { name: `Actions for ${title}` }).click()
+  await openRowMenu(row)
   await page.getByRole('menuitem', { name: 'Icon…', exact: true }).click()
   await dialog.getByRole('button', { name: 'Remove icon' }).click()
   await expect(row.getByTestId('page-icon')).toHaveCount(0)

@@ -5,7 +5,6 @@ defineProps<{
   name:
     | 'chevron'
     | 'plus'
-    | 'dots'
     | 'trash'
     | 'menu'
     | 'close'
@@ -48,12 +47,20 @@ defineProps<{
     | 'unlock'
     | 'calendar'
     | 'smile'
+    | 'pencil'
+    | 'moveTo'
+    | 'turnInto'
+    | 'copy'
+    | 'arrowUp'
+    | 'arrowDown'
+    | 'shield'
+    | 'signOut'
+    | 'devices'
 }>()
 
 const paths = {
   chevron: 'm9 6 6 6-6 6',
   plus: 'M12 5v14M5 12h14',
-  dots: 'M5 12h.01M12 12h.01M19 12h.01',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
   menu: 'M4 6h16M4 12h16M4 18h16',
   close: 'M6 6l12 12M18 6 6 18',
@@ -99,6 +106,15 @@ const paths = {
   unlock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 7.7-1.5',
   calendar: 'M5 6h14v14H5zM5 10.5h14M9 3.5V6M15 3.5V6',
   smile: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01',
+  pencil: 'M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5zM14 6.5l3 3',
+  moveTo: 'M4 12h11M11 8l4 4-4 4M20 5v14',
+  turnInto: 'M4 8h15M16 5l3 3-3 3M20 16H5M8 13l-3 3 3 3',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  arrowUp: 'M12 19V5M6 11l6-6 6 6',
+  arrowDown: 'M12 5v14M6 13l6 6 6-6',
+  shield: 'm12 3 7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z',
+  signOut: 'M14 4H5v16h9M10 12h10M16 8l4 4-4 4',
+  devices: 'M15 16H3V5h14v3M7 20h5M15 11h6v9h-6z',
 } as const
 </script>
 

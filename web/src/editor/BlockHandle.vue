@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { Editor } from '@tiptap/core'
 import {
-  DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuPortal,
   DropdownMenuRoot,
   DropdownMenuSub,
@@ -13,6 +11,9 @@ import {
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
+import AppMenu from '../components/AppMenu.vue'
+import AppMenuItem from '../components/AppMenuItem.vue'
+import { menuItem, menuPanel } from '../components/menu'
 import {
   deleteBlock,
   duplicateBlock,
@@ -60,11 +61,6 @@ function turnInto(command: BlockCommand) {
     command.run(props.editor)
   })
 }
-
-const item =
-  'flex min-h-9 pointer-coarse:min-h-11 cursor-pointer items-center rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high data-[highlighted]:text-primary'
-const panel =
-  'z-50 min-w-48 rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-on-surface shadow-lg'
 </script>
 
 <template>
@@ -89,51 +85,39 @@ const panel =
           <AppIcon name="grip" class="size-4" />
         </div>
       </DropdownMenuTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuContent
-          side="bottom"
-          align="start"
-          :side-offset="4"
-          :class="panel"
-          data-testid="block-menu"
-          @close-auto-focus.prevent
-        >
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger :class="[item, 'justify-between gap-space-md']">
-              {{ t('editor.handle.turnInto') }}
-              <AppIcon name="chevron" />
-            </DropdownMenuSubTrigger>
-            <DropdownMenuPortal>
-              <DropdownMenuSubContent :class="panel" :side-offset="4">
-                <DropdownMenuItem
-                  v-for="command in turnIntoCommands"
-                  :key="command.id"
-                  :class="[item, 'gap-space-md']"
-                  @select="turnInto(command)"
-                >
-                  <AppIcon :name="command.icon" />
-                  {{ command.label(t) }}
-                </DropdownMenuItem>
-              </DropdownMenuSubContent>
-            </DropdownMenuPortal>
-          </DropdownMenuSub>
-          <DropdownMenuItem :class="item" @select="run((block) => duplicateBlock(editor, block))">
-            {{ t('editor.handle.duplicate') }}
-          </DropdownMenuItem>
-          <DropdownMenuItem :class="item" @select="run((block) => moveBlock(editor, -1, block))">
-            {{ t('editor.handle.moveUp') }}
-          </DropdownMenuItem>
-          <DropdownMenuItem :class="item" @select="run((block) => moveBlock(editor, 1, block))">
-            {{ t('editor.handle.moveDown') }}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            :class="[item, 'text-error']"
-            @select="run((block) => deleteBlock(editor, block))"
-          >
-            {{ t('editor.handle.delete') }}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenuPortal>
+      <AppMenu data-testid="block-menu" @close-auto-focus.prevent>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger :class="menuItem">
+            <AppIcon name="turnInto" class="text-on-surface-variant" />
+            <span class="flex-1">{{ t('editor.handle.turnInto') }}</span>
+            <AppIcon name="chevron" class="text-on-surface-variant" />
+          </DropdownMenuSubTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuSubContent :class="[menuPanel, 'p-space-xs']" :side-offset="4">
+              <AppMenuItem
+                v-for="command in turnIntoCommands"
+                :key="command.id"
+                :icon="command.icon"
+                @select="turnInto(command)"
+              >
+                {{ command.label(t) }}
+              </AppMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuPortal>
+        </DropdownMenuSub>
+        <AppMenuItem icon="copy" @select="run((block) => duplicateBlock(editor, block))">
+          {{ t('editor.handle.duplicate') }}
+        </AppMenuItem>
+        <AppMenuItem icon="arrowUp" @select="run((block) => moveBlock(editor, -1, block))">
+          {{ t('editor.handle.moveUp') }}
+        </AppMenuItem>
+        <AppMenuItem icon="arrowDown" @select="run((block) => moveBlock(editor, 1, block))">
+          {{ t('editor.handle.moveDown') }}
+        </AppMenuItem>
+        <AppMenuItem icon="trash" danger @select="run((block) => deleteBlock(editor, block))">
+          {{ t('editor.handle.delete') }}
+        </AppMenuItem>
+      </AppMenu>
     </DropdownMenuRoot>
   </Teleport>
 </template>

@@ -13,13 +13,13 @@ const LIFT_EVENTS = ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as
 
 /**
  * A long press with a finger, after GarageStack's. Bind the result to a list (`v-bind`): a press that rests for
- * {@link LONG_PRESS_MS} calls `onLongPress` with the element under the finger, unless `accepts` refuses that element. A
- * mouse or a pen never does. Moving or lifting the finger, a scroll, or a second finger ends the press. Once it fired, the
- * click and the context menu that the same press may still bring are swallowed, so that what is under the finger does not
- * open as well.
+ * {@link LONG_PRESS_MS} calls `onLongPress` with the element under the finger and how far from the left of the screen the
+ * finger is, unless `accepts` refuses that element. A mouse or a pen never does. Moving or lifting the finger, a scroll, or
+ * a second finger ends the press. Once it fired, the click and the context menu that the same press may still bring are
+ * swallowed, so that what is under the finger does not open as well.
  */
 export function useLongPress(
-  onLongPress: (pressed: Element) => void,
+  onLongPress: (pressed: Element, x: number) => void,
   accepts: (pressed: Element) => boolean = () => true,
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -78,12 +78,12 @@ export function useLongPress(
 
   function fire() {
     if (!start) return
-    const pressed = start.target
+    const { target: pressed, x } = start
     cancel()
     swallowRestOfPress(pressed)
     // Chrome refuses a vibration before the first tap on the page, and logs it.
     if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(10)
-    onLongPress(pressed)
+    onLongPress(pressed, x)
   }
 
   function onPointerdown(event: PointerEvent) {

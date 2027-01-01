@@ -349,6 +349,13 @@ function tick(id: string) {
 // ---- the menu of a row -------------------------------------------------------------------------------------------------
 
 const menuOpenId = ref<string | null>(null)
+/** Where on its row it was asked for with a mouse or a finger. */
+const menuX = ref<number | null>(null)
+
+function openMenu(id: string, x: number | null = null) {
+  menuOpenId.value = id
+  menuX.value = x
+}
 
 /** The first of the row and the branches it is in that is on the screen: a page can be moved into a folder that is closed. */
 function focusNear(id: string) {
@@ -360,6 +367,8 @@ function focusNear(id: string) {
 function onMenuClosed(id: string) {
   // Said while the menu is still there.
   setTimeout(() => {
+    // The right button went to another row, whose menu is open by now.
+    if (menuOpenId.value) return
     const active = document.activeElement
     if (!active || active === document.body || active.closest('[role="menu"]')) focusNear(id)
   })
@@ -384,16 +393,30 @@ function onMoved(id: string) {
 const pageIdAt = (element: Element | null) =>
   element?.closest<HTMLElement>('[data-page-id]')?.dataset.pageId ?? null
 
-/** A finger that rests on a row opens its menu. In the title field it selects text. */
+/** The page whose menu a press here opens. The title field has none: there it is about the text. */
+function menuPageAt(pressed: Element): string | null {
+  const id = pageIdAt(pressed)
+  return id && tree.canEditPage(id) && !pressed.closest('input') ? id : null
+}
+
+/** A finger that rests on a row opens its menu. */
 const longPress = useLongPress(
-  (pressed) => {
-    menuOpenId.value = pageIdAt(pressed)
+  (pressed, x) => {
+    const id = menuPageAt(pressed)
+    if (id) openMenu(id, x)
   },
-  (pressed) => {
-    const id = pageIdAt(pressed)
-    return id !== null && tree.canEditPage(id) && !pressed.closest('input')
-  },
+  (pressed) => menuPageAt(pressed) !== null,
 )
+
+/** So does the right button of a mouse. A row without a menu leaves the browser's own. */
+function onContextmenu(event: MouseEvent) {
+  // It was the long press, which Android also says this way.
+  if (event.defaultPrevented || !(event.target instanceof Element)) return
+  const id = menuPageAt(event.target)
+  if (!id) return
+  event.preventDefault()
+  openMenu(id, event.clientX)
+}
 
 // ---- keyboard ----------------------------------------------------------------------------------------------------------
 
@@ -509,12 +532,12 @@ function onKeydown(event: KeyboardEvent, line: TreeLine, index: number) {
       break
     case 'ContextMenu':
       event.preventDefault()
-      if (tree.canEditPage(id)) menuOpenId.value = id
+      if (tree.canEditPage(id)) openMenu(id)
       break
     case 'F10':
       if (event.shiftKey && tree.canEditPage(id)) {
         event.preventDefault()
-        menuOpenId.value = id
+        openMenu(id)
       }
       break
   }
@@ -711,6 +734,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
         aria-multiselectable="false"
         class="px-space-xs"
         v-bind="longPress"
+        @contextmenu="onContextmenu"
         @click.self="tree.selectFolder(null)"
         @dragend="clearDrag"
       >
@@ -742,6 +766,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             :tabbable="row.page.id === tabbableId"
             :renaming="renamingId === row.page.id"
             :menu-open="menuOpenId === row.page.id"
+            :menu-x="menuOpenId === row.page.id ? menuX : null"
             :can-edit="tree.canEditPage(row.page.id)"
             :can-move="canMovePage(row.page.id)"
             :can-share="tree.canEdit"
@@ -761,7 +786,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             @open="openRow(row)"
             @toggle="toggleRow(row)"
             @tick="onTick(row.page.id)"
-            @update:menu-open="menuOpenId = $event ? row.page.id : null"
+            @update:menu-open="$event ? openMenu(row.page.id) : (menuOpenId = null)"
             @rename-commit="commitRename(row.page.id, $event)"
             @rename-cancel="cancelRename(row.page.id)"
             @menu-closed="onMenuClosed(row.page.id)"
