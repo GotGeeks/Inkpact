@@ -15,6 +15,7 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png',
+  '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.xml': 'application/xml',
 }
@@ -24,7 +25,7 @@ const build = () => spawnSync(process.execPath, [join(ROOT, 'site/build.mjs'), o
 
 build()
 let waiting
-for (const folder of ['docs', 'site', 'web/src/style.css', 'web/src/components/AppIcon.vue'])
+for (const folder of ['docs', 'site', 'web/src/style.css', 'web/src/components/AppIcon.vue', 'web/src/brand', 'web/public/icons'])
   watch(join(ROOT, folder), { recursive: true }, () => {
     clearTimeout(waiting)
     waiting = setTimeout(build, 200)

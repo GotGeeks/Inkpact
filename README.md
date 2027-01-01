@@ -1,3 +1,5 @@
+<img src="web/public/icons/logo.svg" alt="The logo of Inkpact" width="72" height="72">
+
 # Inkpact
 
 **Your notes, on your own server: write together in real time, on your computer and your phone, also offline.**

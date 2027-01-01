@@ -52,6 +52,9 @@
   --color-border-strong: light-dark(#c3c7d2, #374151);
   --color-sync-active: light-dark(#03704f, #10b981);
   --color-sync-offline: light-dark(#a14a06, #f59e0b);
+  /* The logo without its tile (BrandLogo.vue): the left half of the nib and the right one. */
+  --color-brand-ink: light-dark(#4338ca, #8b84ff);
+  --color-brand-pact: light-dark(#857dff, #c3c0ff);
   --color-presence-cursor-1: #f43f5e;
   --color-presence-cursor-2: #10b981;
   --color-presence-cursor-3: #38bdf8;

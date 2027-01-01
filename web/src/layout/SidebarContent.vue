@@ -3,6 +3,7 @@ import { useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import BrandLogo from '../components/BrandLogo.vue'
 import type { PaletteCommandId } from '../palette/commands'
 import SearchField from '../search/SearchField.vue'
 import { useTreeStore } from '../stores/tree'
@@ -37,7 +38,7 @@ defineExpose({ pages, startSearch: () => field.value?.start() })
     data-testid="sidebar-content"
   >
     <div class="px-space-xs">
-      <p class="px-space-md pb-space-xs text-headline-sm text-on-surface">{{ t('app.name') }}</p>
+      <p class="flex px-space-md pb-space-xs"><BrandLogo /></p>
       <WorkspaceSwitcher />
     </div>
 

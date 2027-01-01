@@ -71,8 +71,11 @@ export function offlineShell(): Plugin {
       const files = [
         '/index.html',
         '/manifest.webmanifest',
+        '/favicon.ico',
+        '/icons/logo.svg',
         '/icons/icon-192.png',
         '/icons/icon-512.png',
+        '/icons/badge-96.png',
         ...assets,
       ]
       const template = await readFile(join(config.root, 'pwa', 'service-worker.js'), 'utf8')

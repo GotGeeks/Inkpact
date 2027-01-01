@@ -10,6 +10,7 @@
     "typecheck": "vue-tsc --noEmit",
     "e2e": "playwright test",
     "screenshots": "node screenshots/run.mjs",
+    "icons": "node scripts/brand-icons.mjs",
     "e2e:install": "playwright install --with-deps chromium webkit"
   },
   "dependencies": {

@@ -16,6 +16,7 @@ import {
 } from '../imports/importApi'
 import { useImportMessages } from '../imports/useImportMessages'
 import { useImportRun } from '../imports/useImportRun'
+import { useActivity } from '../stores/activity'
 import { useTreeStore } from '../stores/tree'
 
 const { t, n, locale } = useI18n()
@@ -71,6 +72,8 @@ const phase = computed<Phase>(() => {
   if (!run.value) return 'loading'
   return hasEnded(run.value) ? 'ended' : 'running'
 })
+// It can take minutes, and the tab's icon then says from behind another tab when it is done.
+useActivity(() => phase.value === 'uploading' || phase.value === 'running')
 
 const entries = computed(() => run.value?.report ?? [])
 const pageSize = 100

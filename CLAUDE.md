@@ -5,6 +5,7 @@ Self-hosted, multi-user notes app with real-time collaborative editing. Replaces
 - Architecture and decisions: `docs/architecture.md` (frozen v1; change it only when implementation proves it wrong, in the same PR)
 - Detail that used to be in the plan: `docs/design-notes/` (import, re-import, links, tags, search, large pages, export, the offline copy). The plan links to each; read a note only when the run touches its subject
 - Designs: `docs/design/` (screenshots + `DESIGN.md` with the design tokens)
+- Style guide: `docs/style-guide.md` (the logo, which token and component to use when, how text is written). Read it before changing anything people see
 - Current phase: **Phase 2 (multi-user and sharing)**. The runs of phases 1A and 1B are done. Manual testing (phone, Unraid behind Traefik, the phase gates) is deferred to one test pass before the first public release (run 2.10b, `docs/test-pass.md`): don't block a run on it; put such checks in the card's "For the test pass" section and add them to `docs/test-pass.md`. Do not build features from later phases unless the issue says so.
 
 ## Repository layout
@@ -55,6 +56,7 @@ docker compose -f deploy/docker-compose.yml up
 pnpm docs:check                 # seconds: links, pictures, names of menus and settings in the guides, and the site's tests
 pnpm site:dev                   # the website on http://localhost:4173
 pnpm screenshots [name...]      # takes docs/screenshots again (needs Postgres); without a name all of them, ~2 min
+pnpm icons                      # makes the logo's files again after a change to web/src/brand/mark.ts
 
 # Checks, from quick to complete
 pnpm check:fast                 # ~1 min: docs:check, lint, types and unit tests of web and sidecar

@@ -6,7 +6,7 @@ import { problems } from './check.mjs'
 import { isGuide, readIndex } from './index.mjs'
 import { icon, layout } from './layout.mjs'
 import { codeBlock, escapeHtml, headings, render, sections, shot, siteLink, sitePath } from './markdown.mjs'
-import { RAW, REPOSITORY, ROOT, SHOTS_FOLDER, SITE, read, tokens } from './repo.mjs'
+import { RAW, REPOSITORY, ROOT, SHOTS_FOLDER, SITE, brandMark, brandName, read, tokens } from './repo.mjs'
 import { deadLinks } from './output.mjs'
 
 export function build(out) {
@@ -53,7 +53,7 @@ function write(out, path, text) {
 
 /**
  * A page of site/pages: HTML that starts with a comment holding its title and description, and has short tags for what the
- * build knows: `{{icon name}}`, `{{shot name | description}}` (`{{hero name | description}}` for one at the top of a page) and
+ * build knows: `{{icon name}}`, `{{logo}}` (the mark and the name), `{{shot name | description}}` (`{{hero name | description}}` for one at the top of a page) and
  * `{{code language}} ... {{/code}}`.
  */
 function written(name) {
@@ -68,6 +68,7 @@ function written(name) {
   const body = source
     .slice(head[0].length)
     .replace(/\{\{icon (\w+)\}\}/g, (_, icons) => icon(icons))
+    .replaceAll('{{logo}}', `<span class="logo">${brandMark()}${brandName()}</span>`)
     .replace(/\{\{(shot|hero) ([\w-]+) \| ([^}]+)\}\}/g, (_, kind, file, alt) => shot(file, alt, { root, eager: kind === 'hero' }))
     .replace(/\{\{code (\w+)\}\}\n([\s\S]*?)\{\{\/code\}\}/g, (_, language, code) => codeBlock(code, language))
     .replaceAll('{{root}}', root)

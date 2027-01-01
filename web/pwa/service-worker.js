@@ -98,7 +98,7 @@ function textsFor(locale) {
 function notificationFor(message) {
   const locale = typeof message?.locale === 'string' ? message.locale : 'en'
   const texts = textsFor(locale)
-  const options = { icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', lang: locale }
+  const options = { icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', lang: locale }
   if (message?.type === 'test') {
     return {
       title: texts.testTitle,

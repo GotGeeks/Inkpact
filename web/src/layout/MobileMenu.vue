@@ -3,6 +3,7 @@ import { useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import BrandLogo from '../components/BrandLogo.vue'
 import type { PaletteCommandId } from '../palette/commands'
 import SearchField from '../search/SearchField.vue'
 import { useSearchStore } from '../stores/search'
@@ -57,7 +58,7 @@ const badge =
     <div
       class="flex min-h-14 shrink-0 items-center border-b border-border-subtle min-[360px]:px-space-sm"
     >
-      <p class="shrink-0 px-space-sm text-headline-sm">{{ t('app.name') }}</p>
+      <p class="flex shrink-0 px-space-sm"><BrandLogo /></p>
       <div class="flex min-w-0 flex-1 justify-end">
         <WorkspacePicker @navigate="emit('navigate')" />
       </div>

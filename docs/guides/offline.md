@@ -41,6 +41,8 @@ What works, and what does not:
 
 Look at the label at the top right of a page. **Offline · saved on this device · not yet synced** means that your text is on the device and waits for a connection. If it says **Not saved on this device**, keep the tab open until you are online again.
 
+The icon in the browser's tab tells it too, also while you are in another tab. It turns amber while something is on its way, such as a large file or an import, and grey without a connection.
+
 Now and then a page changes so much elsewhere that your offline text no longer fits in it: someone deleted the paragraph you were typing in, for example. Inkpact then keeps your text in a copy of the page, and tells you.
 
 ## A lost or shared device

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
+import BrandLogo from '../components/BrandLogo.vue'
 import PageIcon from '../components/PageIcon.vue'
 import LanguageSwitch from '../components/LanguageSwitch.vue'
 import PageEditor from '../editor/PageEditor.vue'
@@ -193,7 +194,7 @@ onBeforeUnmount(() => {
     data-testid="guest-ended"
   >
     <header class="flex flex-col gap-space-sm">
-      <p class="text-label-md text-on-surface-variant">{{ t('app.name') }}</p>
+      <p class="flex pb-space-md"><BrandLogo tile /></p>
       <h1 class="text-headline-xl-mobile md:text-headline-xl">{{ t('guest.endedTitle') }}</h1>
       <p class="text-body-lg text-on-surface-variant">{{ t('guest.ended') }}</p>
     </header>
@@ -219,7 +220,7 @@ onBeforeUnmount(() => {
     <main
       class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-space-lg p-margin md:p-margin-desktop"
     >
-      <p class="text-label-md text-on-surface-variant">{{ t('app.name') }}</p>
+      <p class="flex"><BrandLogo /></p>
 
       <div
         v-if="failure"

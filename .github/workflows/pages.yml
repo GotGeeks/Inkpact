@@ -16,6 +16,7 @@ on:
       - docs/screenshots/**
       - web/src/style.css
       - web/src/components/AppIcon.vue
+      - web/src/brand/**
       - web/public/icons/**
       - pnpm-lock.yaml
       - .github/workflows/pages.yml

@@ -49,4 +49,5 @@ Everything about using Inkpact and running it yourself. New here? Start with [in
 | [Threat model](threat-model.md) | What Inkpact protects against, and what it does not |
 | [Architecture](architecture.md) | How it works, why it was built like this, and the roadmap |
 | [Sync protocol](sync-protocol.md) | What goes over the wire between the browser and the server |
+| [Style guide](style-guide.md) | The logo, the colours, the parts of the app and how its text is written |
 | [Contributing](../.github/CONTRIBUTING.md) | How to build it, test it and send a change |

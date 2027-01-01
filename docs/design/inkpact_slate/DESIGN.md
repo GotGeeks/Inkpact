@@ -61,6 +61,8 @@ colors:
   presence-cursor-3: '#38BDF8'
   presence-cursor-4: '#FBBF24'
   presence-text: '#1B1B24'
+  brand-ink: '#8B84FF'
+  brand-pact: '#C3C0FF'
 typography:
   headline-xl:
     fontFamily: Inter
@@ -154,6 +156,7 @@ The palette is rooted in an ultra-deep charcoal slate (`#090A0F`) that minimizes
   - `sync-active` (`#10B981`): Conveys real-time, non-blocking operational synchronization.
   - `sync-offline` (`#F59E0B`): Flags disconnected, local-cache fallback operations.
   - `presence-cursor-*`: A reserved high-contrast palette assigned dynamically to peer sessions to ensure collaborator pointers remain identifiable against dark editor blocks. The four are the same in both themes.
+  - `brand-ink`, `brand-pact`: the left and the right half of the logo without its tile, 3:1 or more on the page and the sidebar, and for nothing else. How to use the logo is in the [style guide](../../style-guide.md#brand).
   - `presence-text` (`#1B1B24`): The initials and names on a presence colour, in both themes, 4.5:1 or more on all four (run 2.7).
 
 ## Light theme
@@ -205,6 +208,8 @@ Run B.3 added a light theme. Every colour token has two values, written in `web/
 | `border-strong` | `#c3c7d2` | `#374151` |
 | `sync-active` | `#03704f` | `#10b981` |
 | `sync-offline` | `#a14a06` | `#f59e0b` |
+| `brand-ink` | `#4338ca` | `#8b84ff` |
+| `brand-pact` | `#857dff` | `#c3c0ff` |
 
 ## Typography
 
