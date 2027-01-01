@@ -13,7 +13,8 @@ import type { SharedPage } from '../tree/types'
  * the server allows them even when it no longer gives them anything; the person who shared it can share it again.
  */
 const props = defineProps<{ item: SharedPage | null }>()
-const emit = defineEmits<{ close: []; left: [item: SharedPage] }>()
+/** `closed`: the question is gone from the screen, and the focus has to go somewhere. */
+const emit = defineEmits<{ close: []; closed: []; left: [item: SharedPage] }>()
 
 const { t } = useI18n()
 const shared = useSharedStore()
@@ -39,6 +40,7 @@ async function leave() {
       <DialogContent
         class="fixed start-1/2 top-1/2 z-50 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
         data-testid="leave-share-dialog"
+        @close-auto-focus.prevent="emit('closed')"
       >
         <DialogTitle class="text-headline-sm">{{
           t('shared.leaveTitle', { title: item?.title || t('tree.untitled') })

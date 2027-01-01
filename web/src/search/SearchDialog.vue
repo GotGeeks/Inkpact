@@ -31,6 +31,7 @@ import { useTagsStore } from '../stores/tags'
 import { useTreeStore } from '../stores/tree'
 import { availableCommands, findCommands, type PaletteCommandId } from '../palette/commands'
 import { findTags, MAX_TAG_SUGGESTIONS } from '../tags/tagSearch'
+import ShortcutHelp from './ShortcutHelp.vue'
 import type { SearchSegment } from './types'
 
 const emit = defineEmits<{ command: [id: PaletteCommandId] }>()
@@ -60,7 +61,6 @@ let pageListsGeneration = 0
 let pageListsRequest: Promise<void> | null = null
 
 const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
-const modifier = computed(() => (isMac ? '⌘' : 'Ctrl'))
 const commandModifier = computed(() => (isMac ? '⌘+Option' : 'Ctrl+Alt'))
 const scopes = ['pages', 'tags', 'commands'] as const
 const commandTranslations = computed<Record<string, string>>(() => ({
@@ -417,71 +417,7 @@ const markClass = 'rounded-sm bg-primary-container/30 text-inherit'
               {{ t('palette.shortcutHelpBack') }}
             </button>
           </div>
-          <ul class="flex flex-col gap-space-sm overflow-y-auto p-space-md">
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutOpenPages') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.openPages', { modifier }) }}</kbd
-              >
-            </li>
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutOpenCommands') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.openCommands', { commandModifier }) }}</kbd
-              >
-            </li>
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutNewPage') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.newPage', { commandModifier }) }}</kbd
-              >
-            </li>
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutTreeType') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.treeType') }}</kbd
-              >
-            </li>
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutTreeTick') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.treeTick') }}</kbd
-              >
-            </li>
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutTreeRename') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.treeRename') }}</kbd
-              >
-            </li>
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutTreeDelete') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.treeDelete') }}</kbd
-              >
-            </li>
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutTreeMove') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.treeMove') }}</kbd
-              >
-            </li>
-            <li class="flex items-center justify-between gap-space-md">
-              <span>{{ t('palette.shortcutBlockMove') }}</span>
-              <kbd
-                class="shrink-0 rounded-sm bg-surface-container-high px-space-sm text-label-xs"
-                >{{ t('palette.keys.blockMove') }}</kbd
-              >
-            </li>
-          </ul>
+          <ShortcutHelp />
         </template>
 
         <template v-else>

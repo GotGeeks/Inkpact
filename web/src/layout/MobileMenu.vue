@@ -28,7 +28,7 @@ const overdue = useOverdueCount()
 const pages = useTemplateRef('pages')
 /** Where the notices are shown while the menu is open: just above the bar. */
 const notices = useTemplateRef<HTMLElement>('notices')
-defineExpose({ notices })
+defineExpose({ notices, pages })
 
 async function openSearch() {
   // The menu closes first: two dialogs do not share the focus.

@@ -13,13 +13,13 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import PageIcon from '../components/PageIcon.vue'
+import { vRowKeys } from '../components/rowKeys'
 import { useCurrentPageStore } from '../stores/currentPage'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTreeStore } from '../stores/tree'
 import type { PageNode } from '../tree/types'
 import ReminderMark from './ReminderMark.vue'
 import TodoCheckbox from './TodoCheckbox.vue'
-import { keepFocus } from './keepFocus'
 import { isDone } from './todo'
 import { notebookOf, notebooksWithTodos, todoSections, type TodoSections } from './overview'
 import { useDueText } from './useDueText'
@@ -100,9 +100,7 @@ async function newTodo() {
   }
 }
 
-/** The section's next box keeps the focus of a ticked one, or the view's title when the section is gone. */
-const focusAfter = (section: string, index: number) =>
-  keepFocus(`todos-${section}`, index, () => document.getElementById('todos-title'))
+const heading = ref<HTMLElement | null>(null)
 
 const menuItem =
   'flex min-h-11 cursor-pointer items-center gap-space-sm rounded px-space-md text-body-sm outline-none data-[highlighted]:bg-surface-container-high md:min-h-8'
@@ -112,7 +110,7 @@ const menuItem =
   <section class="mx-auto flex max-w-3xl flex-col gap-space-lg p-margin md:p-margin-desktop">
     <header class="flex flex-col gap-space-xs">
       <h1
-        id="todos-title"
+        ref="heading"
         tabindex="-1"
         class="text-headline-xl-mobile outline-none md:text-headline-xl"
       >
@@ -183,58 +181,53 @@ const menuItem =
     </p>
 
     <template v-else>
-      <section
-        v-for="section in open.filter((item) => visible(item.key))"
-        :key="section.key"
-        :aria-labelledby="`todos-${section.key}`"
-        :data-testid="`todos-${section.key}`"
-        class="flex flex-col gap-space-xs"
-      >
-        <h2
-          :id="`todos-${section.key}`"
-          class="text-label-md uppercase"
-          :class="section.key === 'overdue' ? 'text-error' : 'text-on-surface-variant'"
+      <!-- One list for the keyboard: a ticked to-do's focus goes to the next one, also over the edge of a section. -->
+      <div v-row-keys="() => heading" class="contents">
+        <section
+          v-for="section in open.filter((item) => visible(item.key))"
+          :key="section.key"
+          :aria-labelledby="`todos-${section.key}`"
+          :data-testid="`todos-${section.key}`"
+          class="flex flex-col gap-space-xs"
         >
-          {{ section.title }}
-          <span
-            class="rounded-full bg-surface-container-high px-space-sm text-label-xs text-on-surface-variant"
-            >{{ n(sections[section.key].length) }}</span
+          <h2
+            :id="`todos-${section.key}`"
+            class="text-label-md uppercase"
+            :class="section.key === 'overdue' ? 'text-error' : 'text-on-surface-variant'"
           >
-        </h2>
-        <ul class="flex flex-col">
-          <li
-            v-for="(page, index) in sections[section.key]"
-            :key="page.id"
-            class="flex items-center"
-          >
-            <TodoCheckbox
-              :page="page"
-              :read-only="!tree.canEditPage(page.id)"
-              @toggled="focusAfter(section.key, index)"
-            />
-            <RouterLink
-              :to="{ name: 'page', params: { pageId: page.id } }"
-              class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
+            {{ section.title }}
+            <span
+              class="rounded-full bg-surface-container-high px-space-sm text-label-xs text-on-surface-variant"
+              >{{ n(sections[section.key].length) }}</span
             >
-              <PageIcon :icon="page.icon" />
-              <span class="min-w-0 flex-1 truncate">{{ page.title || t('tree.untitled') }}</span>
-              <span
-                v-if="placeOf(page)"
-                class="max-w-full truncate text-label-md text-on-surface-variant"
-                >{{ t('todos.inNotebook', { notebook: placeOf(page) }) }}</span
+          </h2>
+          <ul class="flex flex-col">
+            <li v-for="page in sections[section.key]" :key="page.id" class="flex items-center">
+              <TodoCheckbox :page="page" :read-only="!tree.canEditPage(page.id)" />
+              <RouterLink
+                :to="{ name: 'page', params: { pageId: page.id } }"
+                class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"
               >
-              <span
-                v-if="dueOf(page)"
-                class="shrink-0 text-label-md"
-                :class="section.key === 'overdue' ? 'text-error' : 'text-on-surface-variant'"
-                data-testid="todo-due"
-                >{{ dueOf(page) }}</span
-              >
-              <ReminderMark v-if="page.reminder" />
-            </RouterLink>
-          </li>
-        </ul>
-      </section>
+                <PageIcon :icon="page.icon" />
+                <span class="min-w-0 flex-1 truncate">{{ page.title || t('tree.untitled') }}</span>
+                <span
+                  v-if="placeOf(page)"
+                  class="max-w-full truncate text-label-md text-on-surface-variant"
+                  >{{ t('todos.inNotebook', { notebook: placeOf(page) }) }}</span
+                >
+                <span
+                  v-if="dueOf(page)"
+                  class="shrink-0 text-label-md"
+                  :class="section.key === 'overdue' ? 'text-error' : 'text-on-surface-variant'"
+                  data-testid="todo-due"
+                  >{{ dueOf(page) }}</span
+                >
+                <ReminderMark v-if="page.reminder" />
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
+      </div>
 
       <section
         v-if="visible('completed')"
@@ -258,17 +251,18 @@ const menuItem =
             }}</span>
           </button>
         </h2>
-        <ul v-if="showCompleted" id="todos-completed-list" class="flex flex-col">
+        <ul
+          v-if="showCompleted"
+          id="todos-completed-list"
+          v-row-keys="() => heading"
+          class="flex flex-col"
+        >
           <li
-            v-for="(page, index) in sections.completed.slice(0, completedShown)"
+            v-for="page in sections.completed.slice(0, completedShown)"
             :key="page.id"
             class="flex items-center"
           >
-            <TodoCheckbox
-              :page="page"
-              :read-only="!tree.canEditPage(page.id)"
-              @toggled="focusAfter('completed', index)"
-            />
+            <TodoCheckbox :page="page" :read-only="!tree.canEditPage(page.id)" />
             <RouterLink
               :to="{ name: 'page', params: { pageId: page.id } }"
               class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-space-sm rounded px-space-sm text-body-lg hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-9"

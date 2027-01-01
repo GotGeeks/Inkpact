@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
@@ -13,12 +14,14 @@ import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
 
 /** The sidebar beside the page on a wide screen. A narrow one has MobileMenu. */
 defineProps<{ selectedId: string | null }>()
-const emit = defineEmits<{ open: [id: string]; created: [id: string] }>()
+const emit = defineEmits<{ open: [id: string]; created: [id: string]; leave: [] }>()
 
 const { t, n } = useI18n()
 const tree = useTreeStore()
 const search = useSearchStore()
 const overdue = useOverdueCount()
+const pages = useTemplateRef('pages')
+defineExpose({ pages })
 
 // The shortcut is written as the person's keyboard has it.
 const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
@@ -56,10 +59,12 @@ const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
     <FavoritesList :selected-id="selectedId" />
 
     <SidebarTree
+      ref="pages"
       with-add
       :selected-id="selectedId"
       @open="emit('open', $event)"
       @created="emit('created', $event)"
+      @leave="emit('leave')"
     />
 
     <SharedWithMe :selected-id="selectedId" />

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '../api'
+import { vRowKeys } from '../components/rowKeys'
 import { fold } from '../editor/pageSearch'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTagsStore } from '../stores/tags'
@@ -74,7 +75,7 @@ const filtered = computed(() => {
         {{ t('tags.noMatch', { query: query.trim() }) }}
       </p>
 
-      <ul v-else class="flex flex-col gap-space-sm" data-testid="tags-list">
+      <ul v-else v-row-keys class="flex flex-col gap-space-sm" data-testid="tags-list">
         <li v-for="tag in filtered" :key="tag.id">
           <RouterLink
             :to="{ name: 'tag', params: { tagId: tag.id } }"

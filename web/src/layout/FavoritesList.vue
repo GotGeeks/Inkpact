@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import PageIcon from '../components/PageIcon.vue'
+import { vRowKeys } from '../components/rowKeys'
 import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
 
@@ -30,7 +31,7 @@ const pages = computed(() =>
       {{ t('favorites.title') }}
     </h2>
     <!-- In the phone's menu it is part of the one list that scrolls. -->
-    <ul class="px-space-xs md:max-h-48 md:overflow-y-auto">
+    <ul v-row-keys class="px-space-xs md:max-h-48 md:overflow-y-auto">
       <li v-for="page in pages" :key="page.id">
         <RouterLink
           :to="{ name: 'page', params: { pageId: page.id } }"

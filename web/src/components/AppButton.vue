@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vKeepFocus } from './keepFocus'
+
 /**
  * The app's button, so that its size, focus ring and looks are written once. 44 pixels high on a phone and 36 from
  * the `md` breakpoint. `primary` is the one main action of a screen, `outline` any other action, `text` a quiet one
@@ -20,6 +22,7 @@ const variants = {
 
 <template>
   <button
+    v-keep-focus
     type="button"
     :data-variant="variant"
     class="inline-flex min-h-11 items-center justify-center gap-space-xs rounded px-space-lg text-label-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 md:min-h-9"

@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from 'reka-ui'
-import { ref } from 'vue'
+import { ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import { useTreeStore } from '../stores/tree'
@@ -26,6 +26,12 @@ const tree = useTreeStore()
 const { groups, roleName, open } = useWorkspaceChoice()
 
 const creating = ref(false)
+const button = useTemplateRef<HTMLButtonElement>('button')
+/** The dialog was opened from the menu, which is gone: the focus goes to the button of that menu. */
+function onDialogClosed(event: Event) {
+  event.preventDefault()
+  button.value?.focus()
+}
 
 async function choose(id: unknown) {
   if (typeof id !== 'string' || id === tree.workspace?.id) return
@@ -40,6 +46,7 @@ const item =
   <DropdownMenuRoot>
     <DropdownMenuTrigger as-child>
       <button
+        ref="button"
         type="button"
         class="flex min-h-11 w-full items-center gap-space-sm rounded px-space-md text-start hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         data-testid="workspace-switcher"
@@ -106,5 +113,5 @@ const item =
     </DropdownMenuPortal>
   </DropdownMenuRoot>
 
-  <NewWorkspaceDialog v-model:open="creating" @created="open($event.id)" />
+  <NewWorkspaceDialog v-model:open="creating" @created="open($event.id)" @closed="onDialogClosed" />
 </template>

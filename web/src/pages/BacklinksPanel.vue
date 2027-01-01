@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import PageIcon from '../components/PageIcon.vue'
+import { vRowKeys } from '../components/rowKeys'
 import { useOnTabVisible } from '../composables/onTabVisible'
 import { useTreeStore } from '../stores/tree'
 
@@ -67,7 +68,7 @@ useOnTabVisible(() => void load())
           : t('page.backlinks', { count: n(items.length) }, items.length)
       }}
     </h2>
-    <ul class="flex flex-col">
+    <ul v-row-keys class="flex flex-col">
       <li v-for="item in items" :key="item.id">
         <RouterLink
           :to="{ name: 'page', params: { pageId: item.id } }"

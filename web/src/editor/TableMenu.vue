@@ -3,6 +3,7 @@ import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/d
 import type { Editor } from '@tiptap/core'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { onToolbarKeydown } from './toolbarKeys'
 
 const props = defineProps<{
   editor: Editor
@@ -129,6 +130,7 @@ onBeforeUnmount(() => stopFollowing?.())
         : ['fixed max-w-[calc(100vw-1rem)] rounded-lg shadow-lg', { invisible: !placed }]
     "
     :style="compact ? {} : { left: `${position.left}px`, top: `${position.top}px` }"
+    @keydown="onToolbarKeydown($event, editor)"
   >
     <!-- The mouse must not take the focus from the table, or the caret that says which row goes is lost. Not
          pointerdown: cancelling it stops iOS Safari from sending the click. -->

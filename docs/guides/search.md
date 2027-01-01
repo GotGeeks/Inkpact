@@ -32,19 +32,32 @@ The box has three tabs: **Pages**, **Tags** and **Commands**. Press **Ctrl+Alt+K
 | --- | --- | --- |
 | Everywhere | Ctrl+K | Search. With text selected in a page: make a link |
 | | Ctrl+Alt+K | Commands |
-| | Ctrl+Alt+N | A new page |
-| In a page | Ctrl+B, Ctrl+I | Bold, italic |
+| | Ctrl+Alt+N | A new page, in the selected folder |
+| | F6 | Go to the page list, and back to where you were |
+| In a page | / | Choose a block: a heading, a list, a table, a picture |
+| | Ctrl+B, Ctrl+I | Bold, italic |
 | | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | | Alt+↑, Alt+↓ | Move the block up or down |
-| | Tab, Shift+Tab | In a list: one level deeper, or back |
-| In the page list | ↑, ↓ | Go to another page |
+| | Tab, Shift+Tab | In a list: one level deeper, or back. In a table: the next cell, or the one before |
+| | Alt+F10 | Go to the buttons of the table or link the cursor is in. Esc goes back |
+| In the page list | ↑, ↓, Home, End | Go to another page, or to the first or last |
 | | A letter | Go to the next page that starts with it. Type more of the title for a longer word |
 | | Space | Tick a to-do, or untick it |
 | | →, ← | Open or close a folder |
 | | Enter | Open the page, or open and close the folder |
 | | F2 | Rename |
+| | Shift+F10 | The menu of the page, with everything else you can do |
 | | Alt+↑, Alt+↓ | Move the page up or down |
 | | Alt+→, Alt+← | Put it into the folder above, or take it out |
 | | Delete | Move to the trash |
+| | Esc | Deselect the folder, or go back to the page |
+| In favorites, shared pages, to-dos, tags and the trash | ↑, ↓, Home, End | Go to another row, or to the first or last |
+| | →, ← | Go to the buttons of the row, and back |
+| | Enter | Open it, or press the button |
+| | Space | Tick a to-do, or untick it |
 
-On a Mac, use ⌘ for Ctrl and ⌥ for Alt. The commands list has **Keyboard shortcuts** as well, for when you have no guide at hand.
+F6 works from anywhere, also while you type: it takes you to the page that is open in the list, and brings you back to where the cursor was. In a narrow window it opens and closes the menu. Each list is one stop for the Tab key.
+
+On a Mac, use ⌘ for Ctrl and ⌥ for Alt. On a laptop, F6 may need the Fn key. Safari only takes Tab to text fields, until you turn on **Press Tab to highlight each item on a webpage** in its settings, under Advanced.
+
+The commands list has **Keyboard shortcuts** as well, for when you have no guide at hand.

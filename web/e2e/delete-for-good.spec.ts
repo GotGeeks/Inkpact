@@ -85,12 +85,14 @@ test.describe('in a workspace of their own', () => {
     await dialog(page).getByRole('button', { name: 'Delete 2 pages' }).click()
     await expect(notice(page, '2 pages were deleted for good.')).toBeVisible()
     await expect(line).toHaveCount(0)
-    await expect(page.getByRole('heading', { level: 1, name: 'Trash' })).toBeFocused()
+    // The focus is on the page that took its place: it was the last in the list, so the one before it.
+    await expect(page.getByRole('button', { name: `Delete now: First ${id}` })).toBeFocused()
 
     await page.getByRole('button', { name: 'Empty the trash' }).click()
     await expect(dialog(page)).toContainText('2 pages go for everyone')
     await dialog(page).getByRole('button', { name: 'Delete 2 pages' }).click()
     await expect(page.getByText('The trash is empty.')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Trash' })).toBeFocused()
 
     for (const gone of [notebook, first, second])
       expect((await page.request.get(`/api/pages/${gone}`)).status()).toBe(404)

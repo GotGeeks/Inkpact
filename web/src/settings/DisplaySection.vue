@@ -36,7 +36,8 @@ function chooseTheme(next: Theme) {
 }
 
 const choice = 'flex min-h-11 items-center gap-space-sm text-body-lg md:min-h-9'
-const radio = 'size-5 shrink-0 accent-primary'
+const radio =
+  'size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 </script>
 
 <template>

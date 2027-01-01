@@ -50,6 +50,8 @@ const emit = defineEmits<{
   'update:menuOpen': [open: boolean]
   'rename-commit': [title: string]
   'rename-cancel': []
+  /** The menu is gone from the screen, and the focus with it. */
+  'menu-closed': []
   'menu-rename': []
   'menu-add': [kind: NewPageKind]
   'menu-move': []
@@ -277,7 +279,7 @@ function cancel() {
           align="end"
           :side-offset="4"
           class="z-50 max-h-(--reka-dropdown-menu-content-available-height) min-w-48 overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-space-xs text-body-sm text-on-surface shadow-lg"
-          @close-auto-focus.prevent
+          @close-auto-focus.prevent="emit('menu-closed')"
         >
           <!-- First what it is for: putting things in it. -->
           <template v-if="folder">

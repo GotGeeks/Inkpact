@@ -149,6 +149,25 @@ describe('SharedWithMe', () => {
       'DELETE /api/pages/Agenda/shares/s1',
     ])
     expect(wrapper!.findAll('a').map((a) => a.attributes('href'))).toEqual(['/p/Plans'])
+    // The button that asked went with its row: the focus is on the one that took its place.
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(wrapper!.get('[data-testid="shared-leave"]').element),
+    )
+  })
+
+  it('goes with the arrow keys: up and down from page to page, right to the button of the row', async () => {
+    await section([item(), item({ shareId: 's2', pageId: 'Plans', title: 'Plans' })])
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+
+    wrapper!.get<HTMLElement>('a').element.focus()
+    press('ArrowRight')
+    expect(document.activeElement?.textContent?.trim()).toBe('Leave')
+    press('ArrowLeft')
+    press('ArrowDown')
+    expect(document.activeElement).toBe(wrapper!.findAll('a')[1]!.element)
   })
 
   it('goes to the start page when the page that was left is the one that is open', async () => {

@@ -13,6 +13,8 @@ import type { PageChange, PageNode } from './types'
 const props = defineProps<{ page: Pick<PageNode, 'id' | 'title' | 'icon'> | null }>()
 const emit = defineEmits<{
   close: []
+  /** The dialog is gone from the screen. Prevent it to give the focus a place other than where it was. */
+  closed: [event: Event]
   /** The server's answer, for a page the tree does not hold. */
   changed: [change: PageChange]
 }>()
@@ -57,8 +59,9 @@ function submit() {
     <DialogPortal>
       <DialogBackdrop />
       <DialogContent
-        class="fixed start-1/2 top-1/2 z-50 flex max-h-[80dvh] w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md overflow-y-auto rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
+        class="fixed start-1/2 top-1/2 z-50 flex max-h-[80dvh] w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md scroll-p-space-sm overflow-y-auto rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
         data-testid="icon-dialog"
+        @close-auto-focus="emit('closed', $event)"
       >
         <DialogTitle class="text-headline-sm">{{
           t('icon.title', { title: page?.title || t('tree.untitled') })

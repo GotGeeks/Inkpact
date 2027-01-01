@@ -3,6 +3,7 @@ import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/d
 import type { Editor } from '@tiptap/core'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { onToolbarKeydown } from './toolbarKeys'
 import { linkableRange } from './linkRange'
 import { isAllowedLink, pageIdOfLink } from './links'
 
@@ -93,6 +94,7 @@ onBeforeUnmount(() => stopFollowing?.())
     class="fixed z-40 flex max-w-[calc(100vw-1rem)] rounded-lg border border-border-subtle bg-surface-subtle p-space-xs text-body-sm text-on-surface shadow-lg"
     :class="{ invisible: !placed }"
     :style="{ left: `${position.left}px`, top: `${position.top}px` }"
+    @keydown="onToolbarKeydown($event, editor)"
   >
     <!-- The mouse must not take the focus from the text, or the caret that says which link this is would be lost. -->
     <button

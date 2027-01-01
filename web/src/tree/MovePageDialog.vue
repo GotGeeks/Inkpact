@@ -4,11 +4,13 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DialogBackdrop from '../components/DialogBackdrop.vue'
 import PageIcon from '../components/PageIcon.vue'
+import { vRowKeys } from '../components/rowKeys'
 import { useTreeStore } from '../stores/tree'
 import { isNoMove, moveTargets } from './treeModel'
 
 const props = defineProps<{ pageId: string | null }>()
-const emit = defineEmits<{ close: [] }>()
+/** `closed`: the dialog is gone from the screen. Prevent it to give the focus a place other than where it was. */
+const emit = defineEmits<{ close: []; closed: [event: Event]; moved: [id: string] }>()
 
 const { t } = useI18n()
 const tree = useTreeStore()
@@ -41,7 +43,7 @@ async function moveTo(parentId: string | null) {
   if (!id) return
   const position = { parentId }
   // Moving to where it already is would only raise its version for nothing.
-  if (!isNoMove(tree.pages, id, position)) await tree.move(id, position)
+  if (!isNoMove(tree.pages, id, position) && (await tree.move(id, position))) emit('moved', id)
 }
 
 const option =
@@ -54,6 +56,7 @@ const option =
       <DialogBackdrop />
       <DialogContent
         class="fixed start-1/2 top-1/2 z-50 flex max-h-[80dvh] w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
+        @close-auto-focus="emit('closed', $event)"
       >
         <DialogTitle class="text-headline-sm">{{
           t('tree.moveDialog.title', { title: page?.title || t('tree.untitled') })
@@ -62,7 +65,7 @@ const option =
           t('tree.moveDialog.description')
         }}</DialogDescription>
 
-        <ul class="min-h-0 flex-1 overflow-y-auto" role="list">
+        <ul v-row-keys class="min-h-0 flex-1 overflow-y-auto" role="list">
           <li v-if="tree.canEdit">
             <button
               type="button"

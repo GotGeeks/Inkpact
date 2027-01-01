@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
-import { ADMIN } from './credentials'
+import { ADMIN, SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
+import { csrf, openOwnWorkspace, rowFor } from './helpers'
 
 /**
  * A session without the mouse, on the desktop: every step is reached with Tab, the arrow keys, Enter, Escape and the
@@ -237,4 +238,195 @@ test('the palette with the keyboard alone: its tabs, a command, the shortcut hel
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
+})
+
+test.describe('the list of pages and the text', () => {
+  // A workspace of its own: in the shared one the rows of other tests come and go between these.
+  test.use({ storageState: SOLO_STATE_FILE })
+
+  test('from the text to the list with one key: a to-do ticked, a folder made, the page put in it, and back to the caret', async ({
+    page,
+  }) => {
+    const { workspaceId, pageId } = await openOwnWorkspace(page, unique('Keys'), 'Letter')
+    for (const title of ['Milk', 'Stamps']) {
+      const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+        headers: await csrf(page),
+        data: { title, parentId: null, isTodo: true },
+      })
+      expect(made.status()).toBe(201)
+    }
+    await page.reload()
+    const title = page.getByTestId('page-title')
+    const text = page.getByTestId('editor').locator('.ProseMirror')
+    const letter = rowFor(page, 'Letter')
+    await expect(rowFor(page, 'Stamps')).toBeVisible()
+    await tabTo(page, title)
+    await page.keyboard.press('Enter')
+    await expect(text).toBeFocused()
+    await page.keyboard.type('Dear reader')
+    // The caret between the two words.
+    for (let i = 0; i < 'reader'.length; i++) await page.keyboard.press('ArrowLeft')
+    // The editor learns of the last key from an event that comes a moment later, and no person is as fast as this.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
+
+    // 1. One key to the row of the page that is open.
+    await page.keyboard.press('F6')
+    await expect(letter).toBeFocused()
+    await expectFocusShown(letter)
+
+    // 2. A to-do is ticked in the list; the focus stays in the list, on the one that took its place.
+    await page.keyboard.type('mi')
+    await expect(rowFor(page, 'Milk')).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(rowFor(page, 'Stamps')).toBeFocused()
+    await expect(rowFor(page, 'Milk')).toBeHidden()
+
+    // 3. A folder, made with the + above the list.
+    const add = page.getByTestId('add-menu-button')
+    for (let i = 0; i < 3 && !(await isFocused(add)); i++) await page.keyboard.press('Shift+Tab')
+    await expect(add).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('add-page')).toBeFocused()
+    await page.keyboard.type('Fol')
+    await expect(page.getByTestId('add-folder')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('textbox', { name: 'Page title' })).toBeFocused()
+    await page.keyboard.type('Post')
+    await page.keyboard.press('Enter')
+    const folder = rowFor(page, 'Post')
+    await expect(folder).toBeFocused()
+
+    // 4. The page goes into it, with the menu of its row, and its row has the focus when that is done.
+    await page.keyboard.press('Home')
+    await expect(letter).toBeFocused()
+    await page.keyboard.press('Shift+F10')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.type('Move')
+    await expect(page.getByRole('menuitem', { name: 'Move to…', exact: true })).toBeFocused()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog', { name: /Move/ })
+    await expect(dialog.getByRole('button', { name: 'Top level' })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(dialog.getByRole('button', { name: 'Post' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeHidden()
+    // The folder opens for it, and the focus went along.
+    await expect(letter).toHaveAttribute('aria-level', '2')
+    await expect(letter).toBeFocused()
+
+    // 5. Back to where the caret was, with the same key; and once more with Escape.
+    await page.keyboard.press('F6')
+    await expect(text).toBeFocused()
+    await page.keyboard.type('patient ')
+    await expect(text).toHaveText('Dear patient reader')
+    await page.keyboard.press('F6')
+    await expect(letter).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(text).toBeFocused()
+    await page.keyboard.type('and kind ')
+    await expect(text).toHaveText('Dear patient and kind reader')
+    await expect(page).toHaveURL(new RegExp(pageId))
+
+    // 6. Zoomed in, or in a narrow window, the list is in the menu: the key opens and closes it.
+    await page.setViewportSize({ width: 600, height: 700 })
+    await expect(page.locator('aside')).toHaveCount(0)
+    await text.focus()
+    await page.keyboard.press('F6')
+    await expect(page.getByTestId('mobile-menu')).toBeVisible()
+    await expect(letter).toBeFocused()
+    await page.keyboard.press('F6')
+    await expect(page.getByTestId('mobile-menu')).toBeHidden()
+    await expect(text).toBeFocused()
+  })
+
+  test('the buttons of a table and of a link, from the text and back', async ({ page }) => {
+    await openOwnWorkspace(page, unique('Bars'), 'Plan')
+    const text = page.getByTestId('editor').locator('.ProseMirror')
+    await tabTo(page, page.getByTestId('page-title'))
+    await page.keyboard.press('Enter')
+    await expect(text).toBeFocused()
+
+    await page.keyboard.type('/table')
+    await expect(page.getByRole('option').first()).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(text.locator('tr')).toHaveCount(3)
+    await page.keyboard.press('Alt+F10')
+    const above = page.getByTestId('table-addRowBefore')
+    await expect(above).toBeFocused()
+    await expectFocusShown(above)
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByTestId('table-addRowAfter')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(text.locator('tr')).toHaveCount(4)
+    await expect(text).toBeFocused()
+    await page.keyboard.press('Alt+F10')
+    await page.keyboard.press('End')
+    await expect(page.getByTestId('table-deleteTable')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(text).toBeFocused()
+    await page.keyboard.type('Kept')
+    await expect(text.locator('td, th').filter({ hasText: 'Kept' })).toHaveCount(1)
+  })
+
+  test('the to-dos and the trash with the arrow keys: one stop for Tab, and no lost focus when a row goes', async ({
+    page,
+  }) => {
+    const { workspaceId } = await openOwnWorkspace(page, unique('Lists'), 'Notes')
+    const make = async (data: object) => {
+      const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+        headers: await csrf(page),
+        data: { parentId: null, ...data },
+      })
+      expect(made.status()).toBe(201)
+      return ((await made.json()) as { page: { id: string } }).page.id
+    }
+    for (const title of ['Bread', 'Milk', 'Tea']) await make({ title, isTodo: true })
+    for (const title of ['Old plan', 'Old list', 'Old idea']) {
+      const gone = await page.request.post(`/api/pages/${await make({ title })}/trash`, {
+        headers: await csrf(page),
+        data: {},
+      })
+      expect(gone.ok()).toBe(true)
+    }
+
+    await page.goto('/todos')
+    const main = page.locator('main')
+    const box = (title: string) => main.getByRole('checkbox', { name: `Done: ${title}` })
+    await tabTo(page, box('Bread'))
+    await expectFocusShown(box('Bread'))
+    await page.keyboard.press('ArrowDown')
+    await expect(box('Milk')).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(box('Tea')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId('todos-completed-toggle')).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(box('Tea')).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(main.getByRole('link', { name: 'Tea' })).toBeFocused()
+    await expectFocusShown(main.getByRole('link', { name: 'Tea' }))
+
+    await page.goto('/trash')
+    const rows = main.getByTestId('trash-list').getByRole('listitem')
+    await expect(rows).toHaveCount(3)
+    const first = rows.nth(0).getByRole('button', { name: /^Restore/ })
+    await tabTo(page, first)
+    await page.keyboard.press('ArrowRight')
+    await expect(rows.nth(0).getByRole('button', { name: /^Delete now/ })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(rows.nth(1).getByRole('button', { name: /^Delete now/ })).toBeFocused()
+    // Deleted for good: asked first, and then the focus is on the row that took its place.
+    await page.keyboard.press('Enter')
+    const sure = page.getByRole('dialog').getByRole('button', { name: /^Delete/ })
+    await tabTo(page, sure)
+    await page.keyboard.press('Enter')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.nth(1).getByRole('button', { name: /^Delete now/ })).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Enter')
+    await expect(rows).toHaveCount(1)
+    await expect(first).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(main.getByRole('heading', { level: 1 })).toBeFocused()
+  })
 })

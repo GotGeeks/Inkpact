@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { vKeepFocus } from './keepFocus'
+
 defineProps<{ busy?: boolean }>()
 </script>
 
 <template>
   <button
+    v-keep-focus
     type="submit"
     :disabled="busy"
     :aria-busy="busy ? 'true' : undefined"

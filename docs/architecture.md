@@ -525,7 +525,7 @@ Every feature ships with unit tests, every user-facing string goes through i18n,
 **Accessibility and responsive layout** (run 1.19; a screen added later is added to these)
 
 - `web/e2e/a11y.spec.ts` opens every screen and state on the desktop, a Pixel 7, an iPhone 15 and a 320-pixel phone (the `narrow` project) and fails on any WCAG 2.2 A or AA violation by axe, on sideways scrolling, and, on a touch screen, on a control under 44 by 44 pixels. An exception is written beside the element it is for, with its reason, and never as a rule off for a file
-- `web/e2e/keyboard.spec.ts` runs a session without the mouse (sign in and out, the skip link, a new page, rename, move, search, typing, export, trash, restore) and checks where the focus is and that it shows
+- `web/e2e/keyboard.spec.ts` runs a session without the mouse (sign in and out, the skip link, a new page, rename, move, search, typing, export, trash, restore, F6 to the page list and back to the caret, the arrow keys in the lists) and checks where the focus is and that it shows
 - `web/src/contrast.test.ts` checks the colour pairs the app uses (text 4.5:1, focus rings and field edges 3:1) and fails on the classes that failed before: a focus ring in `primary-container`, a field edge in `border-subtle`, a to-do faded with opacity, and `outline-none` on an element with a focus ring (Tailwind 4 sets the outline style to none and `outline-2` keeps it)
 - The tab's title names the page or screen, a polite live region says which page opened, and a skip link leads past the sidebar
 

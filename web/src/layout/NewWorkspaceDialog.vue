@@ -13,7 +13,8 @@ import type { WorkspaceSummary } from '../tree/types'
 
 /** Asks the name of a new workspace and makes it (run 2.1). A refused name keeps the person where they were. */
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ created: [workspace: WorkspaceSummary] }>()
+/** `closed`: the dialog is gone from the screen. Prevent it to give the focus a place other than where it was. */
+const emit = defineEmits<{ created: [workspace: WorkspaceSummary]; closed: [event: Event] }>()
 
 const { t } = useI18n()
 const message = useErrorMessage()
@@ -54,6 +55,7 @@ async function create() {
       <DialogContent
         class="fixed start-1/2 top-1/2 z-50 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-space-md rounded-lg border border-border-subtle bg-surface-panel p-space-lg text-on-surface shadow-lg"
         data-testid="workspace-new-dialog"
+        @close-auto-focus="emit('closed', $event)"
       >
         <DialogTitle class="text-headline-sm">{{ t('workspaces.newDialog.title') }}</DialogTitle>
         <DialogDescription class="text-body-sm text-on-surface-variant">{{

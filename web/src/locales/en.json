@@ -297,6 +297,49 @@
     "searching": "Searching…",
     "count": "{count} result | {count} results"
   },
+  "shortcuts": {
+    "everywhere": {
+      "title": "Everywhere",
+      "search": "Search. With text selected in a page, or the cursor in a link: make or change the link",
+      "commands": "Commands",
+      "newPage": "A new page, in the selected folder",
+      "pageList": "Go to the page list, and back to where you were"
+    },
+    "page": {
+      "title": "In a page",
+      "blocks": "Choose a block: a heading, a list, a table, a picture",
+      "marks": "Bold, italic",
+      "undo": "Undo, redo",
+      "move": "Move the block up or down",
+      "indent": "In a list: one level deeper, or back. In a table: the next cell, or the one before",
+      "toolbar": "Go to the buttons of the table or link the cursor is in. Esc goes back"
+    },
+    "pageList": {
+      "title": "In the page list",
+      "go": "Go to another page, or to the first or last",
+      "letter": "Go to the next page that starts with what you type",
+      "fold": "Open or close a folder",
+      "open": "Open the page, or open and close the folder",
+      "tick": "Tick a to-do, or untick it",
+      "rename": "Rename",
+      "menu": "Everything else you can do with it",
+      "move": "Move it up or down",
+      "indent": "Put it into the folder above, or take it out",
+      "trash": "Move to the trash",
+      "leave": "Deselect the folder, or go back to the page"
+    },
+    "lists": {
+      "title": "In favorites, shared pages, to-dos, tags and the trash",
+      "go": "Go to another row, or to the first or last",
+      "across": "Go to the buttons of the row, and back",
+      "open": "Open it, or press the button",
+      "tick": "Tick a to-do, or untick it"
+    },
+    "keys": {
+      "rows": "↑, ↓, Home, End",
+      "space": "Space"
+    }
+  },
   "palette": {
     "title": "Quick switcher",
     "description": "Open a page, tag or command. Use the tabs to switch sections.",
@@ -337,25 +380,8 @@
     "shortcutHelpTitle": "Keyboard shortcuts",
     "shortcutHelpDescription": "Shortcuts for navigating Inkpact and editing pages.",
     "shortcutHelpBack": "Back to the palette",
-    "shortcutOpenPages": "Open the page switcher; link selected text or a link in the editor",
-    "shortcutOpenCommands": "Open the command list",
-    "shortcutNewPage": "Create a page at the top level",
-    "shortcutTreeType": "Go to the next page in the tree that starts with it",
-    "shortcutTreeTick": "Tick the focused to-do in the tree",
-    "shortcutTreeRename": "Rename the focused page in the tree",
-    "shortcutTreeDelete": "Move the focused page in the tree to the trash",
-    "shortcutTreeMove": "Move the focused page in the tree",
-    "shortcutBlockMove": "Move the block with the editor cursor",
     "keys": {
-      "openPages": "{modifier}+K",
-      "openCommands": "{commandModifier}+K",
-      "newPage": "{commandModifier}+N",
-      "treeType": "A–Z",
-      "treeTick": "Space",
-      "treeRename": "F2",
-      "treeDelete": "Delete",
-      "treeMove": "Alt+←/→/↑/↓",
-      "blockMove": "Alt+↑/↓"
+      "newPage": "{commandModifier}+N"
     },
     "commands": {
       "newPage": "Create new page",

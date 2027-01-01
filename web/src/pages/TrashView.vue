@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import PageIcon from '../components/PageIcon.vue'
+import { focusPlace, placeIn, vRowKeys, type Place } from '../components/rowKeys'
 import { useTreeStore } from '../stores/tree'
 import type { PageNode } from '../tree/types'
 import DeleteForGoodDialog from './DeleteForGoodDialog.vue'
@@ -27,19 +28,23 @@ function whenItGoes(deletesAt: string): string {
 
 const asking = shallowRef<PageNode | 'all' | null>(null)
 const heading = ref<HTMLElement | null>(null)
-/** The button that asked. Remembered here, as a tap does not focus a button in Safari on an iPhone. */
-let asker: HTMLElement | null = null
+const list = ref<HTMLElement | null>(null)
+/** The button that asked, and where it was. Remembered here, as a tap does not focus a button in Safari on an iPhone. */
+let asker: { button: HTMLElement; place: Place | null } | null = null
 function ask(what: PageNode | 'all', event: MouseEvent) {
-  asker = event.currentTarget as HTMLElement
+  const button = event.currentTarget as HTMLElement
+  asker = { button, place: list.value && placeIn(list.value, button) }
   asking.value = what
   // The number in the question comes from the list, which can be of a while ago.
   void tree.refresh()
 }
-/** The focus goes back to the button that asked; when that went with its page, to the heading. */
+/** The focus goes back to the button that asked; when that went with its page, to the next page, or else to the heading. */
 function focusAfter() {
-  const target = asker?.isConnected ? asker : heading.value
+  const from = asker
   asker = null
-  target?.focus()
+  if (from?.button.isConnected) from.button.focus()
+  else if (!from?.place || !list.value || !focusPlace(list.value, from.place))
+    heading.value?.focus()
 }
 </script>
 
@@ -76,7 +81,12 @@ function focusAfter() {
       >
         {{ t('trash.emptyAll') }}
       </AppButton>
-      <ul class="flex flex-col gap-space-sm" data-testid="trash-list">
+      <ul
+        ref="list"
+        v-row-keys="() => heading"
+        class="flex flex-col gap-space-sm"
+        data-testid="trash-list"
+      >
         <li
           v-for="page in tree.trash"
           :key="page.id"

@@ -109,6 +109,7 @@ At the laptop, with a fresh export from Joplin. Joplin stays as it is.
 
 - [ ] B.6 · On the laptop over HTTPS, install Inkpact if the browser offers it. Open a page online, disconnect the network, edit and reload the same page URL; confirm the text survives with an honest local-only/offline status. Reconnect and confirm a second client receives the edit once.
 - [ ] 1.19 · Keyboard only on the laptop, for a while of real use: anything the automated walk did not cover.
+- [ ] 2.10c · **F6** in Chrome, Firefox and, if available, Safari on a Mac: from the middle of a text to the page list and back, and the cursor is where it was. The browser does not take the key for itself.
 - [ ] B.1b · On the laptop: select a word and press Ctrl+K, link it to a page; press Ctrl+K again with nothing selected: search opens.
 - [ ] B.4 · On the laptop, check Ctrl+K in the editor with and without a selection and with the caret in a link; try the command and new-page shortcuts, including in an input and with a dialog open. Check a non-Latin or AltGraph layout (US-International: Ctrl+Alt+N outside text makes a page, AltGr+N in text still types "ñ") and Cmd/Option on a Mac if available.
 - [ ] B.1b · Link a word to a web address with Ctrl+K, then change it and remove it from the menu under the link.

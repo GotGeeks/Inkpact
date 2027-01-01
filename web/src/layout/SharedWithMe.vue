@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import PageIcon from '../components/PageIcon.vue'
+import { focusPlace, placeIn, vRowKeys, type Place } from '../components/rowKeys'
 import { useSharedStore } from '../stores/shared'
 import { useTreeStore } from '../stores/tree'
 import type { SharedPage } from '../tree/types'
@@ -23,6 +24,23 @@ const route = useRoute()
 const router = useRouter()
 
 const leaving = ref<SharedPage | null>(null)
+const list = ref<HTMLElement | null>(null)
+const mainOfPage = () => document.getElementById('main')
+
+/** The button that asked, and where it was: it goes with the page that was left. */
+let asker: { button: HTMLElement; place: Place | null } | null = null
+function ask(item: SharedPage, event: MouseEvent) {
+  const button = event.currentTarget as HTMLElement
+  asker = { button, place: list.value && placeIn(list.value, button) }
+  leaving.value = item
+}
+/** The focus goes back to the button that asked, or else to the row that took its place. */
+function focusAfter() {
+  const from = asker
+  asker = null
+  if (from?.button.isConnected) from.button.focus()
+  else if (!from?.place || !list.value || !focusPlace(list.value, from.place)) mainOfPage()?.focus()
+}
 
 const roleName = (role: SharedPage['role']) => t(`workspaces.role.${role}`)
 
@@ -40,7 +58,7 @@ async function left(item: SharedPage) {
     <h2 class="px-space-md pb-space-xs text-label-xs text-on-surface-variant uppercase">
       {{ t('shared.label') }}
     </h2>
-    <ul class="px-space-xs md:max-h-48 md:overflow-y-auto">
+    <ul ref="list" v-row-keys="mainOfPage" class="px-space-xs md:max-h-48 md:overflow-y-auto">
       <li v-for="item in shared.items" :key="item.shareId" class="group flex items-center">
         <RouterLink
           :to="{ name: 'page', params: { pageId: item.pageId } }"
@@ -62,7 +80,7 @@ async function left(item: SharedPage) {
           :aria-label="t('shared.leaveLabel', { title: item.title || t('tree.untitled') })"
           class="flex min-h-11 shrink-0 items-center rounded px-space-sm text-label-md text-on-surface-variant hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-primary md:min-h-8"
           data-testid="shared-leave"
-          @click="leaving = item"
+          @click="ask(item, $event)"
         >
           {{ t('shared.leave') }}
         </button>
@@ -70,5 +88,5 @@ async function left(item: SharedPage) {
     </ul>
   </nav>
   <!-- Outside the section: it goes when the last page is left, and the dialog still has to say that it was. -->
-  <LeaveShareDialog :item="leaving" @close="leaving = null" @left="left" />
+  <LeaveShareDialog :item="leaving" @close="leaving = null" @closed="focusAfter" @left="left" />
 </template>

@@ -15,6 +15,7 @@ import { useErrorMessage } from '../errors'
 import { useNotificationsStore } from '../stores/notifications'
 import { isGuestId, linkBase, type GuestTree } from './guest'
 import { createGuestSync, type GuestEditorContext } from './guestSync'
+import { vRowKeys } from '../components/rowKeys'
 import GuestTreeList from './GuestTreeList.vue'
 import { isFolder } from '../tree/treeModel'
 
@@ -207,6 +208,7 @@ onBeforeUnmount(() => {
     >
       <p class="px-space-sm text-label-md text-on-surface-variant">{{ t('guest.pages') }}</p>
       <GuestTreeList
+        v-row-keys
         :pages="tree.pages"
         :parent-id="null"
         :link-id="linkId"
