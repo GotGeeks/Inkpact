@@ -14,7 +14,9 @@ const THREAT_MODEL = 'docs/threat-model.md';
 /** The first rule that fits a file counts. */
 const RULES = [
   [/^docs\/threat-model\.md$/, ['server']], // The server tests check that what it names exists.
-  [/^(docs|site)\/|\.md$/, []], // The guides and the website: the docs job checks them, on every change.
+  // The guides and the website: the docs job checks them, on every change.
+  [/^(docs|site)\//, []],
+  [/\.md$/, []],
   // The image is built, checked and scanned by its own workflow (image.yml). The server tests read these too: every image
   // and action is named by its content, and the compose file and the Unraid template match.
   [/^(Dockerfile$|deploy\/|\.github\/workflows\/image\.yml$)/, ['server']],
