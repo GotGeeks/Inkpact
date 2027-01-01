@@ -18,7 +18,7 @@ export function createSlashState(): SlashState {
 const pluginKey = new PluginKey('slashMenu')
 
 /**
- * `/` at the start of a line or after a space opens a menu of blocks. The trigger, the query and the range to replace
+ * `/` typed at the start of a line or after a space opens a menu of blocks. The trigger, the query and the range to replace
  * are TipTap's; this decides what is listed (`suggestionMenu.ts` makes the keys work). Never in a code block or a
  * read-only editor.
  */

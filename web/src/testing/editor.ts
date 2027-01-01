@@ -1,4 +1,5 @@
 import { Editor } from '@tiptap/core'
+import { Selection } from '@tiptap/pm/state'
 import * as Y from 'yjs'
 import { createExtensions, type EditorExtensionsOptions } from '../editor/extensions'
 import { applyFirstParagraph } from '../editor/firstParagraph'
@@ -33,6 +34,32 @@ export function typeText(editor: Editor, text: string) {
     )
     if (!handled) view.dispatch(view.state.tr.insertText(char, from, to))
   }
+}
+
+/** Two editors on one page that hear nothing from each other until `meet`: two people, each with a browser of their own. */
+export function makeTwoEditors(options: () => Partial<EditorExtensionsOptions> = () => ({})) {
+  const docs = [new Y.Doc(), new Y.Doc()] as const
+  for (const doc of docs) applyFirstParagraph(doc)
+  const [a, b] = [
+    makeEditor({ ...options(), doc: docs[0] }),
+    makeEditor({ ...options(), doc: docs[1] }),
+  ]
+  const pass = (from: Y.Doc, to: Y.Doc) =>
+    Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)))
+  return {
+    a,
+    b,
+    docs,
+    meet() {
+      pass(docs[0], docs[1])
+      pass(docs[1], docs[0])
+    },
+  }
+}
+
+/** Puts the caret at the end of the page, as Control+End does. */
+export function caretToEnd(editor: Editor) {
+  editor.commands.setTextSelection(Selection.atEnd(editor.state.doc).from)
 }
 
 /** Presses a key; true when something in the editor took it. */

@@ -2,7 +2,14 @@ import { flushPromises } from '@vue/test-utils'
 import type { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAppI18n } from '../i18n'
-import { destroyEditors, makeEditor, pressKey, typeText } from '../testing/editor'
+import {
+  caretToEnd,
+  destroyEditors,
+  makeEditor,
+  makeTwoEditors,
+  pressKey,
+  typeText,
+} from '../testing/editor'
 import { createSlashState, SLASH_LISTBOX_ID } from './slashExtension'
 
 /** Types, and waits for the menu: the list of items arrives a moment after the keystroke. */
@@ -22,6 +29,9 @@ function setup(translate = english) {
   editor.commands.focus()
   return { state, editor }
 }
+
+/** The text of each line of the page. */
+const lines = (editor: Editor) => editor.getText({ blockSeparator: '\n' }).split('\n')
 
 const labels = (state: { items: { id: string }[] }) => state.items.map((item) => item.id)
 
@@ -160,5 +170,115 @@ describe('the slash menu', () => {
     await flushPromises()
     expect(state.open).toBe(false)
     expect(editor.getJSON().content).toHaveLength(2)
+  })
+})
+
+// The menu looks at the text before the caret, so it used to open for anyone whose caret came behind a slash. Their Enter,
+// meant for a new line, then chose the first block and took away what was typed there.
+describe('a slash that this person did not just type', () => {
+  /** Two people on one page, each with a slash menu. */
+  function two() {
+    const states = [createSlashState(), createSlashState()] as const
+    let next = 0
+    const editors = makeTwoEditors(() => ({
+      slash: { state: states[next++]!, translate: english },
+    }))
+    return { ...editors, states }
+  }
+
+  it.each(['/', '/head', 'see /tab'])(
+    'opens no menu for somebody else, whose Enter leaves %s alone',
+    async (text) => {
+      const { a, b, states, meet } = two()
+      await typed(a, text)
+      expect(states[0].open).toBe(true)
+
+      meet()
+      caretToEnd(b)
+      await flushPromises()
+      expect(states[1].open).toBe(false)
+
+      pressKey(b, 'Enter')
+      await typed(b, 'mine')
+      meet()
+      for (const editor of [a, b]) expect(lines(editor)).toEqual([text, 'mine'])
+    },
+  )
+
+  it('opens no menu when it arrives where the caret is', async () => {
+    const { a, b, states, meet } = two()
+    await typed(a, 'see ')
+    meet()
+    caretToEnd(b)
+    await typed(a, '/')
+    meet()
+    caretToEnd(b)
+    await flushPromises()
+    expect(states[1].open).toBe(false)
+  })
+
+  it('opens no menu when somebody else goes on typing behind it', async () => {
+    const { a, b, states, meet } = two()
+    await typed(a, '/he')
+    meet()
+    caretToEnd(b)
+    await typed(b, 'a')
+    expect(states[1].open).toBe(false)
+  })
+
+  it('opens no menu when the caret comes back to an old one', async () => {
+    const { editor, state } = setup()
+    await typed(editor, '/tab')
+    pressKey(editor, 'Escape')
+    pressKey(editor, 'Enter')
+    await typed(editor, 'next')
+
+    editor.commands.setTextSelection(5)
+    await flushPromises()
+    expect(state.open).toBe(false)
+    pressKey(editor, 'Enter')
+    expect(lines(editor)).toEqual(['/tab', '', 'next'])
+  })
+
+  it('opens the menu for a new slash on the same line', async () => {
+    const { a, b, states, meet } = two()
+    await typed(a, '/head')
+    meet()
+    caretToEnd(b)
+    await typed(b, ' /')
+    expect(states[1].open).toBe(true)
+    expect(states[1].query).toBe('')
+  })
+
+  it('leaves the menu open while somebody else types on another line', async () => {
+    const { a, b, states, meet } = two()
+    await typed(a, 'first')
+    pressKey(a, 'Enter')
+    meet()
+    caretToEnd(b)
+    await typed(b, '/he')
+
+    a.commands.setTextSelection(1)
+    await typed(a, 'the ')
+    meet()
+    await flushPromises()
+    expect(states[1].open).toBe(true)
+    expect(states[1].query).toBe('he')
+    pressKey(b, 'Enter')
+    meet()
+    expect(a.getJSON().content?.map((node) => node.type)).toContain('heading')
+    expect(lines(a)[0]).toBe('the first')
+  })
+
+  it('closes the menu when the caret goes to an old slash', async () => {
+    const { editor, state } = setup()
+    await typed(editor, '/tab')
+    pressKey(editor, 'Escape')
+    pressKey(editor, 'Enter')
+    await typed(editor, '/')
+    expect(state.open).toBe(true)
+    editor.commands.setTextSelection(5)
+    await flushPromises()
+    expect(state.open).toBe(false)
   })
 })
