@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { nextTick, useTemplateRef } from 'vue'
+import { useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import type { PaletteCommandId } from '../palette/commands'
+import SearchField from '../search/SearchField.vue'
 import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import { useOverdueCount } from '../todos/useOverdueCount'
-import SidebarTree from '../tree/SidebarTree.vue'
 import AddMenu from './AddMenu.vue'
-import FavoritesList from './FavoritesList.vue'
-import SharedWithMe from './SharedWithMe.vue'
+import PanelLists from './PanelLists.vue'
 import UserMenu from './UserMenu.vue'
 import WorkspacePicker from './WorkspacePicker.vue'
 
@@ -19,7 +19,14 @@ import WorkspacePicker from './WorkspacePicker.vue'
  * the page's buttons in that room.
  */
 defineProps<{ selectedId: string | null }>()
-const emit = defineEmits<{ open: [id: string]; created: [id: string]; navigate: [] }>()
+const emit = defineEmits<{
+  open: [id: string]
+  created: [id: string]
+  navigate: []
+  /** A page that was found was opened by its own link: the search stays, for the next one. */
+  found: []
+  command: [id: PaletteCommandId]
+}>()
 
 const { t, n } = useI18n()
 const tree = useTreeStore()
@@ -28,14 +35,14 @@ const overdue = useOverdueCount()
 const pages = useTemplateRef('pages')
 /** Where the notices are shown while the menu is open: just above the bar. */
 const notices = useTemplateRef<HTMLElement>('notices')
-defineExpose({ notices, pages })
+const field = useTemplateRef('field')
+defineExpose({ notices, pages, startSearch: () => field.value?.start() })
 
-async function openSearch() {
-  // The menu closes first: two dialogs do not share the focus.
-  emit('navigate')
-  await nextTick()
-  search.show()
-}
+const list = useTemplateRef<HTMLElement>('list')
+watch(
+  () => search.text,
+  (text) => text && list.value?.scrollTo?.({ top: 0 }),
+)
 
 const iconButton =
   'flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50'
@@ -56,16 +63,6 @@ const badge =
       </div>
       <button
         type="button"
-        :aria-label="t('search.open')"
-        :class="iconButton"
-        data-testid="menu-search"
-        :disabled="!search.available"
-        @click="openSearch"
-      >
-        <AppIcon name="search" class="size-6" />
-      </button>
-      <button
-        type="button"
         :aria-label="t('shell.closeMenu')"
         :class="iconButton"
         data-testid="menu-close"
@@ -75,20 +72,35 @@ const badge =
       </button>
     </div>
 
+    <div class="shrink-0 px-space-md pt-space-md">
+      <SearchField
+        ref="field"
+        in-menu
+        :selected-id="selectedId"
+        :said="pages?.said"
+        @down="pages?.focusFirst()"
+        @enter="pages?.openFirst()"
+        @navigate="emit('navigate')"
+      />
+    </div>
+
     <!-- One list that scrolls, not a list in a list: the favorites, the pages and what others shared. `relative` keeps the
          texts for screen readers inside it: they would make the whole window scroll. -->
     <div
+      ref="list"
       class="relative flex min-h-0 flex-1 flex-col gap-space-md overflow-y-auto overscroll-contain py-space-md"
       data-testid="mobile-menu-list"
     >
-      <FavoritesList :selected-id="selectedId" @navigate="emit('navigate')" />
-      <SidebarTree
+      <PanelLists
         ref="pages"
         :selected-id="selectedId"
         @open="emit('open', $event)"
         @created="emit('created', $event)"
+        @navigate="emit('navigate')"
+        @found="emit('found')"
+        @command="emit('command', $event)"
+        @field="field?.focus()"
       />
-      <SharedWithMe :selected-id="selectedId" @navigate="emit('navigate')" />
     </div>
 
     <div ref="notices" class="relative" data-testid="menu-notices" />

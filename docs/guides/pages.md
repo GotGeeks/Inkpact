@@ -13,7 +13,7 @@ It works like the folders on your computer. A **page** has your text, and a **fo
 
 To-dos that are done stand at the bottom of their folder, folded away under **Completed**.
 
-Looking for something in a long list? Choose **Filter the list**, the three lines beside the **+**, and type a part of the title. You see only what matches, with the folders it is in.
+Looking for something in a long list? Type a part of the title in the field above it. You see only what matches, with the folders it is in. See [Search and shortcuts](search.md).
 
 > [!NOTE]
 > In older versions a page could hold other pages. Such a page became a folder with the update. If it had text of its own, that is now the first page in the folder, with the same title.

@@ -23,7 +23,7 @@ import { ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppNotice from '../components/AppNotice.vue'
-import SearchDialog from '../search/SearchDialog.vue'
+import ShortcutHelpDialog from '../search/ShortcutHelpDialog.vue'
 import { editorTakesSearchShortcut } from '../editor/linkShortcutRegistry'
 import { availableCommands, type PaletteCommandId } from '../palette/commands'
 import { isSearchShortcut } from '../search/shortcut'
@@ -39,7 +39,7 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useOfflineStore } from '../stores/offline'
 import { useRecentStore } from '../stores/recent'
 import { useSharedStore } from '../stores/shared'
-import { useSearchStore } from '../stores/search'
+import { useSearchStore, type SearchScope } from '../stores/search'
 import { useSyncStore } from '../stores/sync'
 import { useTagsStore } from '../stores/tags'
 import { useTreeStore } from '../stores/tree'
@@ -296,29 +296,63 @@ watch(wide, (isWide) => {
   if (isWide) drawerOpen.value = false
 })
 
+// ---- the search --------------------------------------------------------------------------------------------------------
+
+/** The menu opens for the search: the focus starts in its field. */
+let menuForSearch = false
+
+/** From a shortcut or the button of a narrow screen: to the one search field, which is above the lists. */
+function goToSearch(scope: SearchScope = 'pages') {
+  if (!search.available) return
+  search.begin(scope)
+  if (wide.value) sidebar.value?.startSearch()
+  else if (drawerOpen.value) menu.value?.startSearch()
+  else {
+    menuForSearch = true
+    drawerOpen.value = true
+  }
+}
+
+function onMenuOpened(event: Event) {
+  const forSearch = menuForSearch
+  menuForSearch = false
+  if (!forSearch || !menu.value) {
+    listKey.onMenuOpened(event)
+    return
+  }
+  event.preventDefault()
+  menu.value.startSearch()
+}
+
+// Closing the menu ends the search, so that it opens on the whole list. Opening a page that was found does not: it may not be
+// the right one, and the next one is then a press away.
+let openedFound = false
+watch(drawerOpen, (isOpen) => {
+  if (!isOpen && !openedFound) search.clear()
+  openedFound = false
+})
+function closeMenuAfterFinding() {
+  openedFound = drawerOpen.value
+  drawerOpen.value = false
+}
+
 /** Ctrl+K, or Cmd+K on a Mac, from anywhere in the app, also inside the editor. */
-async function onShortcut(event: KeyboardEvent) {
+function onShortcut(event: KeyboardEvent) {
   if (localOnly.value) return
   if (isSearchShortcut(event)) {
     // In the editor, with text selected or the caret in a link, it makes a link (run B.1b): the editor takes the key itself.
     if (editorTakesSearchShortcut()) return
-    if (drawerOpen.value) {
-      event.preventDefault()
-      event.stopPropagation()
-      drawerOpen.value = false
-      await nextTick()
-    } else if (hasPaletteBlocker()) {
-      return
-    }
+    // A dialog or a menu keeps the focus.
+    if (hasOpenDialogOrMenu(notAppMenu)) return
     event.preventDefault()
     event.stopPropagation()
-    search.show('pages')
+    goToSearch()
     return
   }
 
   if (isListKey(event)) {
     // A dialog or a menu keeps the focus.
-    if (hasOpenDialogOrMenu(':not([data-app-menu])')) return
+    if (hasOpenDialogOrMenu(notAppMenu)) return
     event.preventDefault()
     event.stopPropagation()
     listKey.press()
@@ -326,19 +360,12 @@ async function onShortcut(event: KeyboardEvent) {
   }
 
   const inText = isEditableTarget(event.target)
-  // From the editor and from fields too, the palette's own field included: there it switches to Commands.
+  // From the editor and from fields too, the search field included: there it switches to the commands.
   if (isCommandPaletteShortcut(event, inText)) {
-    if (drawerOpen.value) {
-      event.preventDefault()
-      event.stopPropagation()
-      drawerOpen.value = false
-      await nextTick()
-    } else if (hasPaletteBlocker()) {
-      return
-    }
+    if (hasOpenDialogOrMenu(notAppMenu)) return
     event.preventDefault()
     event.stopPropagation()
-    search.show('commands')
+    goToSearch('commands')
     return
   }
 
@@ -352,14 +379,6 @@ async function onShortcut(event: KeyboardEvent) {
   }
 }
 
-function hasPaletteBlocker(): boolean {
-  return (
-    document.querySelector(
-      '[role="dialog"]:not([data-testid="search-dialog"]), [role="alertdialog"], [role="menu"]',
-    ) !== null
-  )
-}
-
 function isEditableTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
@@ -370,6 +389,8 @@ function isEditableTarget(target: EventTarget | null): boolean {
   )
 }
 
+/** The phone's menu is a dialog too, and the one place where the lists and the search are. */
+const notAppMenu = ':not([data-app-menu])'
 function hasOpenDialogOrMenu(but = ''): boolean {
   return (
     document.querySelector(`[role="dialog"]${but}, [role="alertdialog"], [role="menu"]`) !== null
@@ -397,9 +418,10 @@ function createPage(): Promise<void> {
 async function createPageOnce(): Promise<void> {
   if (!tree.workspace || !tree.canEdit) return
   const routeBefore = route.fullPath
-  search.hide()
+  // The new page would not be in a list that is filtered.
+  search.clear()
   await nextTick()
-  // The dialog is opened programmatically, so let its focus restoration finish before tracking the request.
+  // When the menu closed for this, its focus restoration comes first.
   await nextTick()
   const focusBefore = document.activeElement
 
@@ -434,13 +456,11 @@ function commandIsAvailable(id: PaletteCommandId): boolean {
 
 async function dispatchCommand(id: PaletteCommandId) {
   if (!commandIsAvailable(id)) return
-  if (id === 'shortcuts') {
-    search.showHelp()
-    return
-  }
-  search.hide()
+  search.clear()
   drawerOpen.value = false
   await nextTick()
+  // The button that was pressed is gone with the commands.
+  if (wide.value) listKey.goBack()
   switch (id) {
     case 'newPage':
       await createPage()
@@ -461,6 +481,9 @@ async function dispatchCommand(id: PaletteCommandId) {
     case 'import':
       await router.push({ name: 'import' })
       break
+    case 'shortcuts':
+      search.showHelp()
+      break
   }
 }
 
@@ -469,7 +492,7 @@ function show(id: string) {
 }
 
 function open(id: string) {
-  drawerOpen.value = false
+  closeMenuAfterFinding()
   show(id)
 }
 
@@ -524,6 +547,7 @@ function retryOfflineStorage() {
         @open="open"
         @created="show"
         @leave="listKey.goBack"
+        @command="dispatchCommand"
       />
     </aside>
 
@@ -549,7 +573,7 @@ function retryOfflineStorage() {
           class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
           data-testid="search-open"
           :disabled="!search.available"
-          @click="search.show()"
+          @click="goToSearch()"
         >
           <AppIcon name="search" class="size-6" />
         </button>
@@ -596,7 +620,7 @@ function retryOfflineStorage() {
         <DialogContent
           class="fixed inset-0 z-50 bg-surface-panel text-on-surface outline-none supports-backdrop-filter:bg-surface-panel/80 motion-safe:animate-menu-in"
           data-app-menu
-          @open-auto-focus="listKey.onMenuOpened"
+          @open-auto-focus="onMenuOpened"
           @close-auto-focus="listKey.onMenuClosed"
         >
           <DialogTitle class="sr-only">{{ t('shell.sidebar') }}</DialogTitle>
@@ -607,12 +631,14 @@ function retryOfflineStorage() {
             @open="open"
             @created="show"
             @navigate="drawerOpen = false"
+            @found="closeMenuAfterFinding"
+            @command="dispatchCommand"
           />
         </DialogContent>
       </DialogPortal>
     </DialogRoot>
 
-    <SearchDialog v-if="!localOnly" @command="dispatchCommand" />
+    <ShortcutHelpDialog v-if="!localOnly" />
 
     <NoticeToaster :host="noticesHost" />
   </div>

@@ -3,28 +3,29 @@ import { useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
-import { useSearchStore } from '../stores/search'
+import type { PaletteCommandId } from '../palette/commands'
+import SearchField from '../search/SearchField.vue'
 import { useTreeStore } from '../stores/tree'
 import { useOverdueCount } from '../todos/useOverdueCount'
-import SidebarTree from '../tree/SidebarTree.vue'
-import FavoritesList from './FavoritesList.vue'
-import SharedWithMe from './SharedWithMe.vue'
+import PanelLists from './PanelLists.vue'
 import UserMenu from './UserMenu.vue'
 import WorkspaceSwitcher from './WorkspaceSwitcher.vue'
 
 /** The sidebar beside the page on a wide screen. A narrow one has MobileMenu. */
 defineProps<{ selectedId: string | null }>()
-const emit = defineEmits<{ open: [id: string]; created: [id: string]; leave: [] }>()
+const emit = defineEmits<{
+  open: [id: string]
+  created: [id: string]
+  leave: []
+  command: [id: PaletteCommandId]
+}>()
 
 const { t, n } = useI18n()
 const tree = useTreeStore()
-const search = useSearchStore()
 const overdue = useOverdueCount()
 const pages = useTemplateRef('pages')
-defineExpose({ pages })
-
-// The shortcut is written as the person's keyboard has it.
-const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
+const field = useTemplateRef('field')
+defineExpose({ pages, startSearch: () => field.value?.start() })
 </script>
 
 <template>
@@ -41,33 +42,26 @@ const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '')
     </div>
 
     <div class="px-space-xs">
-      <button
-        type="button"
-        class="flex min-h-11 w-full items-center gap-space-sm rounded border border-border-subtle px-space-md text-body-sm text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-50 md:min-h-9"
-        data-testid="search-row"
-        :disabled="!search.available"
-        @click="search.show()"
-      >
-        <AppIcon name="search" />
-        <span class="flex-1 text-start">{{ t('search.link') }}</span>
-        <kbd class="hidden text-label-xs md:inline" aria-hidden="true">{{
-          isMac ? t('search.shortcutMac') : t('search.shortcutOther')
-        }}</kbd>
-      </button>
+      <SearchField
+        ref="field"
+        :selected-id="selectedId"
+        :said="pages?.said"
+        @down="pages?.focusFirst()"
+        @enter="pages?.openFirst()"
+        @leave="emit('leave')"
+      />
     </div>
 
-    <FavoritesList :selected-id="selectedId" />
-
-    <SidebarTree
+    <PanelLists
       ref="pages"
       with-add
       :selected-id="selectedId"
       @open="emit('open', $event)"
       @created="emit('created', $event)"
+      @command="emit('command', $event)"
       @leave="emit('leave')"
+      @field="field?.focus()"
     />
-
-    <SharedWithMe :selected-id="selectedId" />
 
     <nav class="px-space-xs" :aria-label="t('tags.navLabel')">
       <RouterLink

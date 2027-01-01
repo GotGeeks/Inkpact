@@ -50,7 +50,9 @@ describe('PageView', () => {
     // The editor is loaded behind the title.
     await vi.waitFor(() => expect(wrapper!.find('[data-testid="editor"]').exists()).toBe(true))
     // The trash banner is not there; the sync pill is the page's other status.
-    expect(wrapper!.find('[role="status"]:not([data-testid="sync-status"])').exists()).toBe(false)
+    expect(wrapper!.find('main [role="status"]:not([data-testid="sync-status"])').exists()).toBe(
+      false,
+    )
   })
 
   it('offers "Untitled" as the placeholder of a page with no title', async () => {
@@ -79,9 +81,9 @@ describe('PageView', () => {
     })
 
     await vi.waitFor(() =>
-      expect(wrapper!.get('[role="status"]').text()).toContain('This page is in the trash.'),
+      expect(wrapper!.get('main [role="status"]').text()).toContain('This page is in the trash.'),
     )
-    await wrapper!.get('[role="status"] button').trigger('click')
+    await wrapper!.get('main [role="status"] button').trigger('click')
     await flushPromises()
 
     // Opening the page was recorded, then the restore was asked for.
@@ -112,12 +114,12 @@ describe('PageView', () => {
   it('says when only a page above is in the trash, and does not offer to restore this one', async () => {
     await open('/p/Child', { pages: outline(['Parent/', '  Child']), hidden: ['Child'] })
 
-    await vi.waitFor(() => expect(wrapper!.find('[role="status"]').exists()).toBe(true))
+    await vi.waitFor(() => expect(wrapper!.find('main [role="status"]').exists()).toBe(true))
 
-    expect(wrapper!.get('[role="status"]').text()).toContain(
+    expect(wrapper!.get('main [role="status"]').text()).toContain(
       'A folder this page is in is in the trash.',
     )
-    expect(wrapper!.find('[role="status"] button').exists()).toBe(false)
+    expect(wrapper!.find('main [role="status"] button').exists()).toBe(false)
   })
 
   it('offers no restore to a viewer', async () => {
@@ -127,8 +129,8 @@ describe('PageView', () => {
       trash: outline(['Old']).map((p) => ({ ...p, deletedAt: '2026-10-25T10:00:00Z' })),
     })
 
-    await vi.waitFor(() => expect(wrapper!.find('[role="status"]').exists()).toBe(true))
-    expect(wrapper!.find('[role="status"] button').exists()).toBe(false)
+    await vi.waitFor(() => expect(wrapper!.find('main [role="status"]').exists()).toBe(true))
+    expect(wrapper!.find('main [role="status"] button').exists()).toBe(false)
   })
 })
 

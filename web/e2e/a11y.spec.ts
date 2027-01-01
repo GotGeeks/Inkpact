@@ -18,6 +18,9 @@ import {
   sharedWorkspaceId,
   trashFromMenu,
   workspaceWithPage,
+  goToSearch,
+  openAdvancedSearch,
+  searchField,
 } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex, generateLinkedJex } from './jex'
@@ -333,10 +336,9 @@ test('a selected folder in the sidebar, what the + offers for it, and the filter
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('add-menu')).toBeHidden()
 
-  await page.getByTestId('filter-toggle').click()
-  await page.getByTestId('tree-filter').fill(title)
+  await searchField(page).fill(title)
   await expect(folder).toBeHidden()
-  await scan(page, testInfo, 'sidebar with the filter')
+  await scan(page, testInfo, 'sidebar with a search')
   await page.keyboard.press('Escape')
 })
 
@@ -635,70 +637,72 @@ test('a page that is slow to load, and one that fails to load and is tried again
   await expect(title).toHaveValue('Slow and failing')
 })
 
-test('the search dialog, with results and without', async ({ page }, testInfo) => {
+test('the search: the pages opened last, its advanced part, with results and without', async ({
+  page,
+}, testInfo) => {
   const title = unique(testInfo, 'Searchable')
+  const tag = `zt${Date.now().toString(36)}${testInfo.project.name.slice(-4)}`
+  const visit = page.waitForResponse((r) => r.url().endsWith('/visit'))
+  const id = await openNewPage(page, title)
+  await visit
+  await page.request.post(`/api/pages/${id}/tags`, {
+    headers: await csrf(page),
+    data: { add: [tag], remove: [] },
+  })
   await page.goto('/')
-  await createPageNamed(page, title)
-  await closeDrawer(page)
 
-  const open = page.getByTestId('search-open')
-  if (await open.isVisible()) await open.click()
-  else await page.getByTestId('search-row').click()
-  const input = page.getByRole('combobox', { name: 'Search pages' })
-  await expect(input).toBeFocused()
-  await input.fill(title.split(' ')[0]!)
-  await expect(page.getByTestId('search-results').getByRole('option').first()).toBeVisible()
-  await scan(page, testInfo, 'search with results')
+  await goToSearch(page)
+  await expect(page.getByTestId('search-recent')).toBeVisible()
+  await scan(page, testInfo, 'search with the pages opened last')
 
-  await input.fill('qqqqzzzzxxxx')
-  await expect(page.getByTestId('search-dialog')).toContainText('Nothing found')
+  await searchField(page).fill(tag)
+  await expect(page.getByTestId('search-further')).toBeVisible()
+  await scan(page, testInfo, 'search without a title, and the offer to look further')
+  await page.getByTestId('search-further').click()
+  await expect(page.getByTestId('search-hits').getByRole('link')).toHaveCount(1)
+  await scan(page, testInfo, 'search with a result by tag')
+
+  await searchField(page).fill('qqqqzzzzxxxx')
+  await expect(page.getByTestId('search-note')).toHaveText('Nothing else found.')
   await scan(page, testInfo, 'search without results')
 })
 
-test('the palette: pages, tags, commands, the shortcut help and a list that could not be read', async ({
-  page,
-}, testInfo) => {
-  await openNewPage(page, unique(testInfo, 'Palette'))
-  async function openPalette() {
-    const open = page.getByTestId('search-open')
-    if (await open.isVisible()) await open.click()
-    else await page.getByTestId('search-row').click()
-    await expect(page.getByTestId('search-dialog')).toBeVisible()
-  }
-
-  await openPalette()
-  await expect(page.getByRole('group', { name: 'Recently opened' })).toBeVisible()
-  await expect(page.getByTestId('search-results')).not.toHaveAttribute('aria-busy', 'true')
-  await scan(page, testInfo, 'palette pages')
-
-  await page.getByRole('tab', { name: 'Tags' }).click()
-  await expect(page.locator('#palette-tags-results')).not.toHaveAttribute('aria-busy', 'true')
-  await scan(page, testInfo, 'palette tags')
-
-  await page.getByRole('tab', { name: 'Commands' }).click()
-  await expect(page.locator('#palette-commands-results').getByRole('option').first()).toBeVisible()
-  await scan(page, testInfo, 'palette commands')
-
-  await page.getByTestId('palette-shortcut-help').click()
-  await expect(page.getByRole('button', { name: 'Back to the palette' })).toBeVisible()
-  await scan(page, testInfo, 'palette shortcut help')
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('search-dialog')).toBeHidden()
-
-  await page.route('**/api/workspaces/*/favorites', (route) =>
-    route.request().method() === 'GET'
-      ? route.fulfill({
-          status: 500,
-          contentType: 'application/json',
-          body: '{"code":"server_error"}',
-        })
-      : route.continue(),
+test('the search in the texts that fails', async ({ page }, testInfo) => {
+  const title = unique(testInfo, 'Unsearchable')
+  await openNewPage(page, title)
+  await goToSearch(page)
+  await openAdvancedSearch(page)
+  // Without a reload before it: after one the service worker has the page, and WebKit then sends its requests past the route.
+  await page.route('**/api/workspaces/*/search?*', (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: '{"code":"server_error"}',
+    }),
   )
-  await openPalette()
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'Favorites could not be loaded.' }),
-  ).toBeVisible()
-  await scan(page, testInfo, 'palette with a list that could not be read')
+  await searchField(page).fill(title)
+  await expect(page.getByTestId('search-hits').getByRole('alert')).toBeVisible()
+  // What the device knows by itself is still found.
+  await expect(rowFor(page, title)).toBeVisible()
+  await scan(page, testInfo, 'search in the texts failed')
+})
+
+test('the search for tags and commands, and the keyboard shortcuts', async ({ page }, testInfo) => {
+  await openNewPage(page, unique(testInfo, 'Commands'))
+  await goToSearch(page)
+  await openAdvancedSearch(page)
+  await page.getByRole('radio', { name: 'Tags' }).click()
+  await expect(page.getByTestId('search-tags')).not.toContainText('Loading tags…')
+  await scan(page, testInfo, 'search for tags')
+
+  await page.getByRole('radio', { name: 'Commands' }).click()
+  const commands = page.getByTestId('search-commands')
+  await expect(commands.getByRole('button').first()).toBeVisible()
+  await scan(page, testInfo, 'search for commands')
+
+  await commands.getByRole('button', { name: /^Keyboard shortcuts/ }).click()
+  await expect(page.getByTestId('shortcut-dialog')).toBeVisible()
+  await scan(page, testInfo, 'keyboard shortcuts')
 })
 
 test('the move dialog', async ({ page }, testInfo) => {

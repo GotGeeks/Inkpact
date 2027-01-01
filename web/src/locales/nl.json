@@ -284,18 +284,41 @@
     "documentTitle": "{screen} – {app}"
   },
   "search": {
-    "link": "Zoeken",
     "open": "Zoeken",
+    "close": "Zoeken sluiten",
     "shortcutMac": "⌘ K",
     "shortcutOther": "Ctrl K",
-    "close": "Zoeken sluiten",
-    "results": "Zoekresultaten",
-    "hint": "Typ minstens {count} letter om te zoeken. | Typ minstens {count} letters om te zoeken.",
-    "empty": "Niets gevonden voor “{query}”.",
-    "error": "Zoeken heeft een verbinding met de server nodig. Controleer je verbinding en typ opnieuw.",
-    "more": "De eerste {count} resultaat wordt getoond. Typ meer om het te verfijnen. | De eerste {count} resultaten worden getoond. Typ meer om ze te verfijnen.",
+    "clear": "Zoekopdracht wissen",
+    "advanced": "Uitgebreid zoeken",
+    "scopeLabel": "Zoeken in",
+    "scopes": {
+      "pages": "Pagina’s",
+      "tags": "Labels",
+      "commands": "Opdrachten"
+    },
+    "placeholders": {
+      "pages": "Pagina’s zoeken",
+      "texts": "Pagina’s en tekst zoeken",
+      "tags": "Labels zoeken",
+      "commands": "Opdrachten zoeken"
+    },
+    "help": "De lijst verandert terwijl je typt. Enter opent het eerste resultaat, en pijl omlaag gaat naar de resultaten.",
+    "recent": "Onlangs geopend",
+    "found": "{count} gevonden | {count} gevonden",
+    "foundInTexts": "Nog {count} in tekst en labels | Nog {count} in tekst en labels",
+    "noTitles": "Geen titel met “{query}” erin.",
+    "further": "Zoek ook in tekst en labels",
+    "inTexts": "In tekst en labels",
+    "hint": "Typ minstens {count} letter om ook in de tekst te zoeken. | Typ minstens {count} letters om ook in de tekst te zoeken.",
     "searching": "Zoeken…",
-    "count": "{count} resultaat | {count} resultaten"
+    "noTexts": "Verder niets gevonden.",
+    "more": "Er zijn er meer. Typ meer om ze te verfijnen.",
+    "error": "Zoeken in de tekst heeft een verbinding met de server nodig. Controleer je verbinding en typ opnieuw.",
+    "tagsLoading": "Labels laden…",
+    "tagsFailed": "De labels konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "noTags": "Nog geen labels.",
+    "noTagMatches": "Geen labels passen bij “{query}”."
   },
   "shortcuts": {
     "everywhere": {
@@ -304,6 +327,12 @@
       "commands": "Opdrachten",
       "newPage": "Een nieuwe pagina, in de gekozen map",
       "pageList": "Naar de paginalijst, en terug naar waar je was"
+    },
+    "search": {
+      "title": "In het zoekveld",
+      "open": "Open het eerste resultaat",
+      "down": "Naar de resultaten",
+      "leave": "Maak het zoekveld leeg, of ga terug naar de pagina"
     },
     "page": {
       "title": "In een pagina",
@@ -341,45 +370,10 @@
     }
   },
   "palette": {
-    "title": "Snelmenu",
-    "description": "Open een pagina, label of opdracht. Gebruik de tabbladen om te wisselen.",
-    "tabsLabel": "Onderdelen van het snelmenu",
-    "tabs": {
-      "pages": "Pagina’s",
-      "tags": "Labels",
-      "commands": "Opdrachten"
-    },
-    "inputLabels": {
-      "pages": "Pagina’s doorzoeken",
-      "tags": "Labels zoeken",
-      "commands": "Opdrachten zoeken"
-    },
-    "placeholders": {
-      "pages": "Zoek pagina’s of kies een favoriet of onlangs geopende pagina…",
-      "tags": "Een label zoeken…",
-      "commands": "Een opdracht zoeken…"
-    },
-    "close": "Snelmenu sluiten",
-    "favorites": "Favorieten",
-    "recent": "Onlangs geopend",
-    "pagesLoading": "Favorieten en onlangs geopende pagina’s laden…",
-    "favoritesFailed": "De favorieten konden niet worden geladen.",
-    "recentFailed": "Onlangs geopende pagina’s konden niet worden geladen.",
-    "treeFailed": "De paginalijst kon niet worden vernieuwd.",
-    "tagsLoading": "Labels laden…",
-    "tagsFailed": "De labels konden niet worden geladen.",
-    "retry": "Opnieuw proberen",
-    "noPages": "Nog geen favorieten of onlangs geopende pagina’s.",
-    "noFavorites": "Nog geen favorieten.",
-    "noRecent": "Nog geen onlangs geopende pagina’s.",
-    "noTags": "Nog geen labels.",
-    "noTagMatches": "Geen labels passen bij “{query}”.",
-    "moreTags": "Het eerste van {count} passende label wordt getoond. Typ meer om te verfijnen. | De eerste {count} passende labels worden getoond. Typ meer om ze te verfijnen.",
     "noCommands": "Geen opdrachten passen bij “{query}”.",
-    "shortcutHelp": "Sneltoetsen",
     "shortcutHelpTitle": "Sneltoetsen",
     "shortcutHelpDescription": "Sneltoetsen om door Inkpact te navigeren en pagina’s te bewerken.",
-    "shortcutHelpBack": "Terug naar het snelmenu",
+    "shortcutHelpClose": "Sneltoetsen sluiten",
     "keys": {
       "newPage": "{commandModifier}+N"
     },
@@ -395,7 +389,7 @@
     },
     "commandDescriptions": {
       "newPage": "Maak een lege pagina in de gekozen map, en anders op het bovenste niveau.",
-      "favorite": "Bewaar deze pagina bij je favorieten.",
+      "favorite": "Favorieten staan bovenaan de paginalijst.",
       "home": "Open de startpagina.",
       "tags": "Blader door de labels van de werkruimte.",
       "trash": "Open pagina’s in de prullenbak.",
@@ -428,12 +422,7 @@
     "addFolderIn": "Nieuwe map",
     "isFolder": ", map",
     "isEmptyFolder": ", lege map",
-    "emptyFolder": "Leeg",
-    "filter": "De lijst filteren",
-    "filterLabel": "Deel van een titel",
-    "filterClose": "Filter sluiten",
-    "filterNone": "Niets in de lijst heeft dit in de titel.",
-    "filterFound": "{count} gevonden | {count} gevonden"
+    "emptyFolder": "Leeg"
   },
   "add": {
     "button": "Toevoegen",

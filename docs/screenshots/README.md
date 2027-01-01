@@ -24,9 +24,9 @@ Inkpact in pictures, on a computer and on a phone. The notes in them are made up
 
 ## Finding things
 
-![Searching for “train”, with the word marked in the text of four pages](desktop-search.webp)
+![Searching for “train” in the sidebar: the pages with it in their title, and below them the ones with it in their text](desktop-search.webp)
 
-![The list of commands, with their shortcuts](desktop-commands.webp)
+![The commands in the sidebar, in the place of the list of pages](desktop-commands.webp)
 
 ![All tags, each with the number of pages that have it](desktop-tags.webp)
 

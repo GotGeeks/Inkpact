@@ -15,7 +15,7 @@ A to-do is a page like any other. It can have text, pictures and tags, and it st
 
 Choose **Add due date** under the title if it has one. Press the date to change it, or the cross in it to take it away. Tick the to-do when it is done: with the box in front of it in the sidebar, or the one in front of its title on its page. Its title opens the page. The sidebar shows the day it is due as well, in red when that has passed.
 
-In the sidebar, a done to-do moves to **Completed**, at the bottom of its folder. Choose **Completed** to see them, and untick one to put it back in its old place. For a long shopping list, choose **Filter the list** above the pages and type a part of the title: it finds the ones under **Completed** too, and you untick them right there.
+In the sidebar, a done to-do moves to **Completed**, at the bottom of its folder. Choose **Completed** to see them, and untick one to put it back in its old place. For a long shopping list, type a part of the title in the search field above the pages: it finds the ones under **Completed** too, and you untick them right there.
 
 > [!TIP]
 > For the small steps inside a page, such as a shopping list, use a checklist: type `[ ] ` and a space. Those lines are not in the list of to-dos.

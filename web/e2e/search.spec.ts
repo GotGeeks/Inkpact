@@ -1,21 +1,25 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseLanguage, closeDrawer, createPageNamed, openSidebar, pageIdOf } from './helpers'
+import {
+  chooseLanguage,
+  closeDrawer,
+  createPageNamed,
+  csrf,
+  goToSearch,
+  openAdvancedSearch,
+  openSidebar,
+  pageIdOf,
+  rowFor,
+  searchField,
+  trashFromMenu,
+} from './helpers'
 
 // Every project runs at the same moment on the same workspace, so each test searches for a word of its own.
 const word = () => `zq${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-const dialog = (page: Page) => page.getByTestId('search-dialog')
-const input = (page: Page) => page.getByRole('combobox', { name: 'Search pages' })
-
-/** The way a person gets there: the sidebar row on a wide screen, the button in the header on a phone. */
-async function openSearch(page: Page) {
-  const button = page.getByTestId('search-open')
-  if (await button.isVisible()) await button.click()
-  else await page.getByTestId('search-row').click()
-  await expect(dialog(page)).toBeVisible()
-  await expect(input(page)).toBeFocused()
-}
+const rows = (page: Page) => page.getByRole('treeitem')
+/** What was found in texts and tags. */
+const hits = (page: Page) => page.getByTestId('search-hits').getByRole('link')
 
 async function makePage(page: Page, title: string) {
   await page.goto('/')
@@ -27,127 +31,135 @@ async function makePage(page: Page, title: string) {
 
 test('a page is found by its title while typing, marked, and opens with Enter', async ({
   page,
+  isMobile,
 }) => {
   const token = word()
-  const id = await makePage(page, `Alpha ${token} notes`)
+  const title = `Alpha ${token} notes`
+  const id = await makePage(page, title)
+  await page.goto('/')
 
-  await openSearch(page)
-  await input(page).pressSequentially(token)
+  await goToSearch(page)
+  await searchField(page).pressSequentially(token)
 
-  const result = page.locator(`[role="option"][data-page-id="${id}"]`)
-  await expect(result).toBeVisible()
-  await expect(result.locator('mark')).toHaveText(token)
-  await expect(page.getByTestId('search-results').getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rowFor(page, title).locator('mark')).toHaveText(token)
 
-  await input(page).press('Enter')
-  await expect(dialog(page)).toBeHidden()
+  await page.keyboard.press('Enter')
+  if (isMobile) {
+    // It puts the keyboard of the phone away, and the list has the room.
+    await expect(rowFor(page, title)).toBeFocused()
+    await rowFor(page, title).click()
+  }
   await expect(page).toHaveURL(new RegExp(`/p/${id}$`))
-  await expect(page.getByTestId('page-title')).toHaveValue(`Alpha ${token} notes`)
+  await expect(page.getByTestId('page-title')).toHaveValue(title)
 })
 
 test('case and accents do not matter, and half a word is enough', async ({ page }) => {
   const token = word()
-  const id = await makePage(page, `Café ${token}`)
+  await makePage(page, `Café ${token}`)
 
-  await openSearch(page)
-  await input(page).fill(`CAFE ${token.slice(0, 7)}`)
+  await goToSearch(page)
+  await searchField(page).fill(`${token.slice(0, 9).toUpperCase()} CAFE`)
 
-  await expect(page.locator(`[role="option"][data-page-id="${id}"]`)).toBeVisible()
+  await expect(rowFor(page, `Café ${token}`)).toBeVisible()
 })
 
-test('Ctrl+K opens the search from inside the editor, and Escape closes it', async ({
+test('Ctrl+K goes to the search from inside the text, and Escape back to the caret', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'a keyboard shortcut')
-  await makePage(page, `Typing ${word()}`)
-  await openSidebar(page)
+  const title = `Typing ${word()}`
+  await makePage(page, title)
   const editor = page.getByTestId('editor').locator('.ProseMirror')
   await expect(editor).toHaveAttribute('contenteditable', 'true')
   await editor.click()
   await page.keyboard.type('some text')
+  for (let i = 0; i < 'text'.length; i++) await page.keyboard.press('ArrowLeft')
+  // The editor learns of the last key from an event that comes a moment later, and no person is as fast as this.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
 
   await page.keyboard.press('Control+k')
-
-  await expect(dialog(page)).toBeVisible()
-  await expect(input(page)).toBeFocused()
+  await expect(searchField(page)).toBeFocused()
+  await page.keyboard.type(title)
+  await expect(rows(page)).toHaveCount(1)
   await page.keyboard.press('Escape')
-  await expect(dialog(page)).toBeHidden()
-  // Nothing was typed into the page by the shortcut.
-  await expect(editor).toHaveText('some text')
+  await expect(searchField(page)).toHaveValue('')
+  await page.keyboard.press('Escape')
+
+  await expect(editor).toBeFocused()
+  await page.keyboard.type('more ')
+  await expect(editor).toHaveText('some more text')
 })
 
-test('the arrow keys choose a result, and the last search is there when it opens again', async ({
+test('the arrow keys go through what was found, and the search stays for the next page', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'a keyboard')
   const token = word()
-  await makePage(page, `First ${token}`)
+  const first = await makePage(page, `First ${token}`)
+  const second = await makePage(page, `Second ${token}`)
   await page.goto('/')
-  await createPageNamed(page, `Second ${token}`)
-  await closeDrawer(page)
 
-  await openSearch(page)
-  await input(page).fill(token)
-  await expect(page.getByRole('option')).toHaveCount(2)
+  await goToSearch(page)
+  await page.keyboard.type(token)
+  await expect(rows(page)).toHaveCount(2)
+  // Which one Enter opens is shown.
+  await expect(rows(page).first().getByTestId('enter-hint')).toBeVisible()
   await page.keyboard.press('ArrowDown')
-  const second = page.getByRole('option').nth(1)
-  await expect(second).toHaveAttribute('data-highlighted', '')
-  await expect(input(page)).toHaveAttribute(
-    'aria-activedescendant',
-    (await second.getAttribute('id'))!,
-  )
-  const chosen = await page.getByRole('option').nth(1).getAttribute('data-page-id')
+  await expect(rowFor(page, `First ${token}`)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(new RegExp(`/p/${chosen}$`))
+  await expect(page).toHaveURL(new RegExp(`/p/${second}$`))
 
-  await openSearch(page)
-  await expect(input(page)).toHaveValue(token)
-  await expect(page.getByRole('option')).toHaveCount(2)
+  await expect(rows(page)).toHaveCount(2)
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/p/${first}$`))
+  await page.keyboard.press('ArrowUp')
+  await expect(searchField(page)).toBeFocused()
+  await expect(searchField(page)).toHaveValue(token)
 })
 
-test('an empty field offers the page opened last, no page twice, and the saved search comes back', async ({
+test('what no title has is found by its tag, in the advanced part, which says when there is nothing', async ({
   page,
 }) => {
-  const token = word()
-  const visit = page.waitForResponse(
-    (r) => r.url().endsWith('/visit') && r.request().method() === 'POST',
-  )
-  const opened = await makePage(page, `Opened ${token}`)
-  await visit
-  await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
-
-  await openSearch(page)
-  await expect(input(page)).toHaveValue('')
-  const results = page.getByTestId('search-results')
-  await expect(results.getByRole('group', { name: 'Recently opened' })).toBeVisible()
-  await expect(results.locator(`[data-page-id="${opened}"]`)).toHaveCount(1)
-  // Favorites and Recently opened together: a starred page is not listed again among the recent ones.
-  const ids = await results
-    .getByRole('option')
-    .evaluateAll((options) => options.map((option) => option.getAttribute('data-page-id')))
-  expect(new Set(ids).size).toBe(ids.length)
-
-  await input(page).fill(token)
-  await expect(page.getByRole('option')).toHaveCount(1)
-  await expect(results.getByRole('group', { name: 'Recently opened' })).toBeHidden()
-  await input(page).fill('')
-  await expect(results.locator(`[data-page-id="${opened}"]`)).toHaveCount(1)
-})
-
-test('it asks for more letters, and says when nothing is found', async ({ page }) => {
+  const tag = word()
+  const title = `Tagged ${word()}`
+  const id = await makePage(page, title)
+  const tagged = await page.request.post(`/api/pages/${id}/tags`, {
+    headers: await csrf(page),
+    data: { add: [tag], remove: [] },
+  })
+  expect(tagged.ok()).toBe(true)
   await page.goto('/')
-  await openSidebar(page)
-  await closeDrawer(page)
-  await openSearch(page)
 
-  await input(page).fill('x')
-  await expect(page.getByTestId('search-hint')).toHaveText('Type at least 2 letters to search.')
+  await goToSearch(page)
+  await searchField(page).fill(tag)
+  await expect(page.getByTestId('tree-empty')).toContainText('No title has')
+  await page.getByTestId('search-further').click()
+  await expect(searchField(page)).toBeFocused()
+  await expect(hits(page)).toHaveCount(1)
+  await expect(hits(page)).toContainText(title)
 
-  await input(page).fill(`nothing${word()}`)
-  await expect(page.getByTestId('search-empty')).toContainText('Nothing found for')
+  // By its title as well: then it is in the list above, and not twice.
+  await searchField(page).fill(title)
+  await expect(rows(page)).toHaveCount(1)
+  await expect(page.getByTestId('search-note')).toHaveText('Nothing else found.')
+  await searchField(page).fill('z')
+  await expect(page.getByTestId('search-note')).toHaveText(
+    'Type at least 2 letters to search the text too.',
+  )
+
+  // The advanced part is still open after a reload.
+  await page.reload()
+  await goToSearch(page)
+  await searchField(page).fill(tag)
+  await hits(page).click()
+  await expect(page).toHaveURL(new RegExp(`/p/${id}$`))
+  await expect(page.getByTestId('page-title')).toHaveValue(title)
 })
 
-test('a click on Search while the workspace is still loading is not lost', async ({ page }) => {
+test('the field can be used as soon as the workspace is there', async ({ page }) => {
   let answer = () => {}
   const held = new Promise<void>((resolve) => (answer = resolve))
   await page.route('**/api/workspaces', async (route) => {
@@ -155,63 +167,76 @@ test('a click on Search while the workspace is still loading is not lost', async
     await route.continue()
   })
   await page.goto('/')
-  const button = page.getByTestId('search-open').or(page.getByTestId('search-row'))
-  await expect(button).toBeVisible()
-  await expect(button).toBeDisabled()
+  const way = page.getByTestId('search-open').or(searchField(page))
+  await expect(way).toBeVisible()
+  await expect(way).toBeDisabled()
 
-  // The click waits for the button, as a person does who sees it is not ready yet.
-  const opened = openSearch(page)
+  // The click waits for it, as a person does who sees it is not ready yet.
+  const there = goToSearch(page)
   answer()
-  await opened
+  await there
 })
 
-test('a page in the trash is not found, and comes back when it is restored', async ({ page }) => {
+test('a page in the trash is not found, by its title or by its tag', async ({ page }) => {
   const token = word()
-  const id = await makePage(page, `Doomed ${token}`)
-  const state = (await (await page.request.get('/api/auth/state')).json()) as { csrfToken: string }
-  const headers = { 'X-CSRF-Token': state.csrfToken }
+  const title = `Doomed ${token}`
+  const id = await makePage(page, title)
+  const headers = await csrf(page)
+  const tag = `tag${token}`
+  await page.request.post(`/api/pages/${id}/tags`, { headers, data: { add: [tag], remove: [] } })
 
-  await openSearch(page)
-  await input(page).fill(token)
-  await expect(page.locator(`[role="option"][data-page-id="${id}"]`)).toBeVisible()
-  await page.keyboard.press('Escape')
-
-  expect((await page.request.post(`/api/pages/${id}/trash`, { headers, data: {} })).ok()).toBe(true)
-  await openSearch(page)
-  // The last search is shown again, and found again.
-  await expect(page.getByTestId('search-empty')).toBeVisible()
-  await expect(page.locator(`[role="option"][data-page-id="${id}"]`)).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  await goToSearch(page)
+  await openAdvancedSearch(page)
+  await searchField(page).fill(tag)
+  await expect(hits(page)).toHaveCount(1)
+  await searchField(page).fill(title)
+  await trashFromMenu(page, rowFor(page, title))
+  await expect(rows(page)).toHaveCount(0)
+  await searchField(page).fill(tag)
+  await expect(page.getByTestId('search-note')).toHaveText('Nothing else found.')
 
   expect((await page.request.post(`/api/pages/${id}/restore`, { headers, data: {} })).ok()).toBe(
     true,
   )
-  await openSearch(page)
-  await expect(page.locator(`[role="option"][data-page-id="${id}"]`)).toBeVisible()
+  await page.goto('/')
+  await goToSearch(page)
+  await searchField(page).fill(tag)
+  await expect(hits(page)).toHaveCount(1)
 })
 
-test('on a phone the dialog fills the screen, nothing runs off the side and the opened page shows', async ({
+test('on a phone it is in the menu: nothing runs off the side, and it ends when the menu is closed', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name === 'desktop', 'the phone viewports')
   const token = word()
-  const id = await makePage(page, `Phone ${token}`)
+  const title = `Phone ${token}`
+  const id = await makePage(page, title)
+  await page.goto('/')
 
-  await openSearch(page)
-  const box = (await dialog(page).boundingBox())!
-  const viewport = page.viewportSize()!
-  expect(box.width).toBeGreaterThanOrEqual(viewport.width - 1)
-  expect(box.height).toBeGreaterThanOrEqual(viewport.height - 1)
-  await input(page).fill(token)
-  await expect(page.locator(`[role="option"][data-page-id="${id}"]`)).toBeVisible()
+  await goToSearch(page)
+  await openAdvancedSearch(page)
+  await searchField(page).fill(token)
+  await expect(rowFor(page, title)).toBeVisible()
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0)
+  // Safari zooms in on a field with smaller text, and does not zoom out again.
+  expect(
+    await searchField(page).evaluate((field) => parseFloat(getComputedStyle(field).fontSize)),
+  ).toBeGreaterThanOrEqual(16)
 
-  await page.locator(`[role="option"][data-page-id="${id}"]`).click()
-  await expect(dialog(page)).toBeHidden()
+  await rowFor(page, title).click()
+  await expect(page.getByTestId('mobile-menu')).toBeHidden()
   await expect(page).toHaveURL(new RegExp(`/p/${id}$`))
-  await expect(page.getByTestId('page-title')).toHaveValue(`Phone ${token}`)
+
+  // Not the right one? The others are still there.
+  await goToSearch(page)
+  await expect(searchField(page)).toHaveValue(token)
+  await page.getByTestId('menu-close').click()
+  await expect(page.getByTestId('mobile-menu')).toBeHidden()
+  await openSidebar(page)
+  await expect(searchField(page)).toHaveValue('')
+  await expect(searchField(page)).not.toBeFocused()
 })
 
 test('the search is in Dutch for someone who chose Dutch', async ({ page }, testInfo) => {
@@ -221,6 +246,7 @@ test('the search is in Dutch for someone who chose Dutch', async ({ page }, test
 
   await page.keyboard.press('Control+k')
 
-  await expect(page.getByRole('combobox', { name: 'Pagina’s doorzoeken' })).toBeFocused()
-  await expect(page.getByTestId('search-hint')).toHaveText('Typ minstens 2 letters om te zoeken.')
+  await expect(page.getByRole('textbox', { name: 'Pagina’s zoeken' })).toBeFocused()
+  await page.keyboard.type(`niets${word()}`)
+  await expect(page.getByTestId('tree-empty')).toContainText('Geen titel met')
 })

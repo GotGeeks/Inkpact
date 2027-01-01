@@ -11,6 +11,8 @@ import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import PageIcon from '../components/PageIcon.vue'
 import TodoCheckbox from '../todos/TodoCheckbox.vue'
+import { markClass } from '../search/markClass'
+import { markTitle } from '../search/matchTitle'
 import { dueDay, isDone, isOverdue } from '../todos/todo'
 import { indentClass } from './indent'
 import type { NewPageKind } from './types'
@@ -38,6 +40,12 @@ const props = defineProps<{
   favorite?: boolean
   /** The one row that the list has selected: the folder that was pressed, and else the page that is open. */
   marked: boolean
+  /** While the list is filtered: the words that were searched for, to mark in the title. */
+  words?: readonly string[]
+  /** It was not found itself, and is there to say where the rows below it are. */
+  around?: boolean
+  /** Enter in the search field opens this one. */
+  enters?: boolean
   /** The time now, for what is overdue: the list has the clock, so that a hundred rows do not each have one. */
   now: Date
 }>()
@@ -70,6 +78,12 @@ const menuItem =
 const label = () => props.row.page.title || t('tree.untitled')
 const done = () => isDone(props.row.page)
 const folder = computed(() => isFolder(props.row.page))
+/** The title in pieces, when something in it is marked. */
+const pieces = computed(() =>
+  props.words?.length && !props.around && props.row.page.title
+    ? markTitle(props.row.page.title, props.words)
+    : null,
+)
 
 /** The day that an open to-do is due, and whether its time has passed. */
 const due = computed(() => {
@@ -152,7 +166,10 @@ function cancel() {
         : // The folder that new pages go into. The two marks differ, as both can be there at once.
           folder && marked
           ? 'bg-primary-container/20 text-on-surface'
-          : 'text-on-surface hover:bg-surface-elevated',
+          : [
+              around ? 'text-on-surface-variant' : 'text-on-surface',
+              enters ? 'bg-surface-elevated' : 'hover:bg-surface-elevated',
+            ],
       'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
       dragging ? 'opacity-40' : '',
       // A long press opens the menu, and would select the title as well.
@@ -232,8 +249,20 @@ function cancel() {
           done() ? 'line-through' : '',
           done() && !selected ? 'text-outline' : '',
         ]"
-        >{{ label() }}</span
+        ><template v-if="pieces"
+          ><template v-for="(piece, i) in pieces" :key="i"
+            ><mark v-if="piece.match" :class="markClass">{{ piece.text }}</mark
+            ><template v-else>{{ piece.text }}</template></template
+          ></template
+        ><template v-else>{{ label() }}</template></span
       >
+      <AppIcon
+        v-if="enters"
+        name="enter"
+        class="text-on-surface-variant"
+        :class="canEdit && !selected && !due ? 'group-hover:invisible pointer-fine:-me-6' : ''"
+        data-testid="enter-hint"
+      />
       <!-- With a mouse the menu's button comes over it when the row is pointed at, so that the title keeps the room.
            The space parts it from the title in the text of the row, as in its name; it is not drawn. -->
       <span

@@ -22,7 +22,7 @@ Type `/` on an empty line. A menu opens with everything you can add: headings, c
 
 ## Find it again
 
-- Press **Ctrl+K** (**⌘K** on a Mac), or tap the magnifying glass on a phone, and type a word. See [Search and shortcuts](search.md).
+- Type a part of its title in the field above the list of pages. **Ctrl+K** (**⌘K** on a Mac) takes you there, and so does the magnifying glass on a phone. See [Search and shortcuts](search.md).
 - Choose the star at the top of a page to keep it under **Favorites**.
 - Add tags under the title. **Tags** in the sidebar lists them.
 

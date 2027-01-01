@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import PageIcon from '../components/PageIcon.vue'
 import { focusPlace, placeIn, vRowKeys, type Place } from '../components/rowKeys'
+import { hasWords, searchWords } from '../search/matchTitle'
+import { useSearchStore } from '../stores/search'
 import { useSharedStore } from '../stores/shared'
 import { useTreeStore } from '../stores/tree'
 import type { SharedPage } from '../tree/types'
@@ -12,19 +14,32 @@ import LeaveShareDialog from './LeaveShareDialog.vue'
 /**
  * "Shared with me" (run 2.3): the pages other people shared with the person, in workspaces they are not a member of, in
  * every workspace's sidebar. A row opens the page, which opens its workspace; "Leave" gives the share up. Nothing shows
- * when nothing is shared with them.
+ * when nothing is shared with them, and only what has it in its title while the lists are filtered.
  */
 defineProps<{ selectedId: string | null }>()
-const emit = defineEmits<{ navigate: [] }>()
+const emit = defineEmits<{
+  navigate: []
+  /** A key in the list, before the list does anything with it. */
+  rowKey: [event: KeyboardEvent]
+}>()
 
 const { t } = useI18n()
 const shared = useSharedStore()
 const tree = useTreeStore()
+const search = useSearchStore()
 const route = useRoute()
 const router = useRouter()
 
+const items = computed(() => {
+  const words = search.titles ? searchWords(search.text) : []
+  return words.length > 0
+    ? shared.items.filter((item) => hasWords(item.title, words))
+    : shared.items
+})
+
 const leaving = ref<SharedPage | null>(null)
 const list = ref<HTMLElement | null>(null)
+defineExpose({ list })
 const mainOfPage = () => document.getElementById('main')
 
 /** The button that asked, and where it was: it goes with the page that was left. */
@@ -54,12 +69,17 @@ async function left(item: SharedPage) {
 </script>
 
 <template>
-  <nav v-if="shared.items.length > 0" :aria-label="t('shared.label')" data-testid="shared-with-me">
+  <nav
+    v-if="items.length > 0"
+    :aria-label="t('shared.label')"
+    data-testid="shared-with-me"
+    @keydown.capture="emit('rowKey', $event)"
+  >
     <h2 class="px-space-md pb-space-xs text-label-xs text-on-surface-variant uppercase">
       {{ t('shared.label') }}
     </h2>
     <ul ref="list" v-row-keys="mainOfPage" class="px-space-xs md:max-h-48 md:overflow-y-auto">
-      <li v-for="item in shared.items" :key="item.shareId" class="group flex items-center">
+      <li v-for="item in items" :key="item.shareId" class="group flex items-center">
         <RouterLink
           :to="{ name: 'page', params: { pageId: item.pageId } }"
           :aria-current="item.pageId === selectedId ? 'page' : undefined"

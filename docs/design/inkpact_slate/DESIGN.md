@@ -231,7 +231,7 @@ Visual depth avoids intense drop shadows, favoring low-contrast borders combined
 
 1. **Base Editor Canvas (`surface-canvas`)**: Flat, non-elevated ground plane. Contains zero drop shadow.
 2. **Fixed Panels & Sidebars (`surface-panel`)**: Offset from the canvas via a single 1px hairline border (`border-subtle`).
-3. **Floating Menus & Popovers (`surface-subtle` / `surface-elevated`)**: Slash command menus (`/`), quick switchers (`Cmd/Ctrl+K`), and block context menus leverage a 1px border (`border-subtle`) paired with a restrained ambient shadow: `0 8px 24px -4px rgba(0, 0, 0, 0.45)`.
+3. **Floating Menus & Popovers (`surface-subtle` / `surface-elevated`)**: Slash command menus (`/`), the recently opened pages under the search field, and block context menus leverage a 1px border (`border-subtle`) paired with a restrained ambient shadow: `0 8px 24px -4px rgba(0, 0, 0, 0.45)`.
 4. **Presence Cursors & Block Drag Previews**: Cursors sit at maximum z-index with a 1px solid white outline shadow (`0 0 0 1px rgba(0,0,0,0.5)`) to maintain visibility over text, code blocks, and embedded images.
 
 ## Shapes
@@ -250,9 +250,9 @@ The system uses `roundedness: 2` (base 0.5rem / 8px radius) to maintain modern, 
 - **Primary Button**: Solid fill with `primary` (`#4F46E5`), white text, 8px corner radius (`rounded`), height of 36px on desktop and 44px on mobile touch targets. Focus state shows a 2px offset ring in `primary`.
 - **Secondary / Ghost Button**: Transparent background, `border-subtle` stroke, subtle hover shift to `surface-elevated`. Active tap states provide instantaneous 98% scale feedback.
 
-### Input Fields & Quick Switcher
+### Input Fields & Search
 - **Search & Filter Bars**: Inset surface (`surface-canvas`), 1px `border-subtle`, resting placeholder in subdued slate. On focus: border shifts directly to `primary` without layout jump.
-- **Quick Switcher (`Cmd+K`)**: Modal overlay with centered anchor. Search query is rendered in `body-lg` with monospaced keyboard shortcuts (`label-xs`) aligned to the trailing edge.
+- **Search (`Cmd/Ctrl+K`)**: One field above the lists of the sidebar, not a modal: it filters the list in place. The shortcut (`label-xs`) stands at the trailing edge until the field has the focus. The advanced part opens inside the same border, as a row of choices under a 1px `border-subtle`. Matches are marked with `primary-container` at 30%, and the result that Enter opens has the `surface-elevated` background and an enter icon.
 
 ### Editor Block Handles & Slash Menus
 - **Block Handle**: Notion-style 6-dot drag icon rendered in 16x16px frame with low-contrast resting opacity (20%), transitioning to 100% on block hover. Mobile replaces this with an elevated horizontal action bar.

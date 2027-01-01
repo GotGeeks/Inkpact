@@ -141,18 +141,19 @@ export const STEPS: Record<string, Steps> = {
   search: {
     prepare: async (stage) => {
       await openPage(stage, TRIP)
-      // The button in the bar of a phone, or the line at the top of the sidebar.
       const { page } = stage
-      await page.getByTestId('search-open').or(page.getByTestId('search-row')).click()
+      // On a phone the button opens the menu, which has the field.
+      if (stage.device === 'phone') await page.getByTestId('search-open').click()
+      await page.getByTestId('search-advanced').click()
       await page.getByTestId('search-input').fill('train')
-      await expect(page.getByTestId('search-results').getByRole('option').nth(2)).toBeVisible()
+      await expect(page.getByTestId('search-hits').getByRole('link').nth(1)).toBeVisible()
     },
   },
   commands: {
     prepare: async (stage) => {
       await openPage(stage, 'Kitchen')
       await stage.page.keyboard.press('Control+Alt+k')
-      await expect(stage.page.getByTestId('search-dialog')).toBeVisible()
+      await expect(stage.page.getByTestId('search-commands')).toBeVisible()
     },
   },
   tags: {

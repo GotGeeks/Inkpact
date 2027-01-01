@@ -24,6 +24,15 @@ const sections = computed(() => [
     ],
   },
   {
+    id: 'search',
+    title: t('shortcuts.search.title'),
+    rows: [
+      { keys: 'Enter', does: t('shortcuts.search.open') },
+      { keys: '↓', does: t('shortcuts.search.down') },
+      { keys: 'Esc', does: t('shortcuts.search.leave') },
+    ],
+  },
+  {
     id: 'page',
     title: t('shortcuts.page.title'),
     rows: [

@@ -116,6 +116,24 @@ export async function openSettings(page: Page, tab?: SettingsTab) {
   if (tab) await settingsTab(page, tab)
 }
 
+export const searchField = (page: Page) => page.getByTestId('search-input')
+
+/** To the one search field: above the list beside the page, or in the menu that the magnifying glass of a phone opens. */
+export async function goToSearch(page: Page) {
+  const button = page.getByTestId('search-open')
+  await expect(button.or(searchField(page)).first()).toBeVisible()
+  if (await button.isVisible()) await button.click()
+  else await searchField(page).click()
+  await expect(searchField(page)).toBeFocused()
+}
+
+/** Opens the advanced part of the search, which also looks in texts and tags. It stays open. */
+export async function openAdvancedSearch(page: Page) {
+  const button = page.getByTestId('search-advanced')
+  if ((await button.getAttribute('aria-expanded')) === 'false') await button.click()
+  await expect(page.getByTestId('search-scopes')).toBeVisible()
+}
+
 /** The line of the sidebar for a page, found by its title. Titles in the tests are unique. */
 export function rowFor(page: Page, title: string): Locator {
   return page.locator('[role="treeitem"]').filter({ hasText: title }).first()
