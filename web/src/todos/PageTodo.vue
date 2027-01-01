@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
@@ -7,15 +7,15 @@ import DetailButton from '../components/DetailButton.vue'
 import { browserEnvironment, showsReminders } from '../push/devicePush'
 import { useTreeStore } from '../stores/tree'
 import type { PageChange, PageNode, TodoFields } from '../tree/types'
-import { DUE_MAX, DUE_MIN, fromLocalInput, isOverdue, toLocalInput } from './todo'
+import { isOverdue, toLocalInput } from './todo'
 import { useDueText } from './useDueText'
 import { useNow } from './useNow'
 
 /**
  * A to-do's due date (run 2.5), a date and a time, among the details under its title; the box that ticks it stands before
- * the title (`TodoCheckbox`). It is written as the lists write it. Pressing it puts the browser's own field in its place,
- * until the person leaves that. Someone who may only read the page sees the date and does not change it. It comes from the
- * tree, so a change elsewhere shows here at once.
+ * the title (`TodoCheckbox`). It is written as the lists write it. Pressing it opens a dialog with a calendar. Someone who
+ * may only read the page sees the date and does not change it. It comes from the tree, so a change elsewhere shows here at
+ * once.
  *
  * With a due date, the bell (run 2.6) turns the person's own reminder on or off, also for someone who may only read the
  * page. It is shown only where the tree says whether the person has one (`remindable`): not for a page the tree does
@@ -39,18 +39,13 @@ const dueLabel = computed(() => {
   const when = dueText(props.page.dueAt, now.value)
   return overdue.value ? t('todos.overdue', { when }) : when
 })
-const dueError = ref('')
 
-const editing = ref(false)
-const field = useTemplateRef<HTMLInputElement>('field')
+// The calendar is loaded when it is first asked for, and then stays.
+const DueDateDialog = defineAsyncComponent(() => import('./DueDateDialog.vue'))
+const choosing = ref(false)
+const chosenBefore = ref(false)
 const dueButton = useTemplateRef<HTMLButtonElement>('dueButton')
 const addButton = useTemplateRef<InstanceType<typeof DetailButton>>('addButton')
-
-// What the field shows: the due date as this browser's time, until the person picks another.
-const draft = ref('')
-/** What the field held when it was last the page's due date, or was last sent. */
-let saved = ''
-watch(() => props.page.dueAt, resetField)
 
 const reminder = computed(() => props.page.reminder === true)
 /** This device shows no reminders, found when the bell went on; cleared when it goes off. */
@@ -82,68 +77,30 @@ async function send(fields: TodoFields) {
   if (change) emit('changed', change)
 }
 
-/**
- * Saves what the field holds, when that is a whole date and time, or nothing; false when it is half of one, which is said.
- * On the field's own event, so never while the person is still picking, and again each time the field closes: Safari only
- * has that event for a field that loses the focus. What was sent already is not sent twice.
- */
-function saveDue(): boolean {
-  const dueAt = draft.value === '' ? null : fromLocalInput(draft.value)
-  if (field.value?.validity.badInput || (draft.value !== '' && !dueAt)) {
-    dueError.value = t('todos.dueInvalid')
-    return false
-  }
-  dueError.value = ''
-  if (draft.value !== saved) {
-    saved = draft.value
-    void send({ dueAt })
-  }
-  return true
+function chooseDue() {
+  chosenBefore.value = true
+  choosing.value = true
 }
 
-/** The field shows the due date the page has. */
-function resetField() {
-  draft.value = props.page.dueAt ? toLocalInput(props.page.dueAt) : ''
-  saved = draft.value
-  dueError.value = ''
+// A page that can no longer be changed (offline, another role) takes the question away, and does not ask it again later.
+watch(
+  () => props.readOnly,
+  (readOnly) => {
+    if (readOnly) choosing.value = false
+  },
+)
+
+function saveDue(dueAt: string) {
+  choosing.value = false
+  // To the minute, as the dialog has it: a time with seconds is not another one for that.
+  const before = props.page.dueAt
+  if (!before || toLocalInput(before) !== toLocalInput(dueAt)) void send({ dueAt })
 }
 
-async function openField(event: MouseEvent) {
-  resetField()
-  editing.value = true
-  await nextTick()
-  field.value?.focus()
-  // A tap or a click opens the browser's calendar right away. With the keyboard the field alone is quicker: the date can be
-  // typed. Not every browser has it, or allows it here, and the field works without.
-  if (event.detail === 0) return
-  try {
-    field.value?.showPicker()
-  } catch {
-    // The field is there.
-  }
-}
-
-/** Closes the field and gives the focus to what takes its place. */
-async function showDate() {
-  editing.value = false
+/** The button that opened the dialog can be another one by now: a first due date has taken the place of "Add due date". */
+async function focusDue() {
   await nextTick()
   ;(dueButton.value ?? addButton.value)?.focus()
-}
-
-function leaveField() {
-  // The window lost the focus, not the field: a phone's calendar is a window of its own.
-  if (!editing.value || document.activeElement === field.value) return
-  if (saveDue()) editing.value = false
-}
-
-function closeField() {
-  if (saveDue()) void showDate()
-}
-
-/** Escape leaves the field whatever it holds: half a date is dropped. */
-function escapeField() {
-  saveDue()
-  void showDate()
 }
 
 async function clearDue() {
@@ -156,30 +113,9 @@ async function clearDue() {
 
 <template>
   <div class="flex flex-wrap items-center gap-x-space-xs empty:hidden" data-testid="page-todo">
-    <div v-if="editing && !readOnly" class="flex flex-wrap items-center gap-space-sm">
-      <input
-        id="page-todo-due"
-        ref="field"
-        v-model="draft"
-        type="datetime-local"
-        :min="DUE_MIN"
-        :max="DUE_MAX"
-        :aria-label="t('todos.due')"
-        :aria-invalid="dueError ? 'true' : undefined"
-        :aria-describedby="dueError ? 'page-todo-due-error' : undefined"
-        class="min-h-8 rounded border border-outline bg-surface-canvas px-space-sm text-body-sm text-on-surface focus-visible:outline-2 focus-visible:outline-primary aria-[invalid=true]:border-error pointer-coarse:min-h-11 pointer-coarse:text-body-lg"
-        @change="saveDue"
-        @blur="leaveField"
-        @keydown.enter.prevent="closeField"
-        @keydown.esc.prevent="escapeField"
-      />
-      <p v-if="dueError" id="page-todo-due-error" class="text-body-sm text-error">
-        {{ dueError }}
-      </p>
-    </div>
     <!-- Drawn as the pill of a tag is (PageTags): 32 pixels high, and 44 to touch. -->
     <span
-      v-else-if="page.dueAt"
+      v-if="page.dueAt"
       class="relative isolate inline-flex min-h-8 items-center text-label-md before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-surface-container-high pointer-coarse:min-h-11 pointer-coarse:before:inset-y-1.5"
       :class="overdue ? 'text-error' : 'text-on-surface'"
       data-testid="page-todo-due-pill"
@@ -193,10 +129,11 @@ async function clearDue() {
         <button
           ref="dueButton"
           type="button"
+          aria-haspopup="dialog"
           :aria-label="t('todos.changeDue', { when: dueLabel })"
           class="flex min-h-8 items-center gap-1.5 rounded-full ps-space-md pe-space-xs text-start focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
           data-testid="page-todo-due-change"
-          @click="openField"
+          @click="chooseDue"
         >
           <AppIcon name="calendar" />
           {{ dueLabel }}
@@ -216,8 +153,9 @@ async function clearDue() {
       v-else-if="!readOnly"
       ref="addButton"
       icon="calendar"
+      aria-haspopup="dialog"
       data-testid="page-todo-due-add"
-      @click="openField"
+      @click="chooseDue"
     >
       {{ t('todos.addDue') }}
     </DetailButton>
@@ -248,4 +186,12 @@ async function clearDue() {
       >
     </p>
   </div>
+  <DueDateDialog
+    v-if="chosenBefore"
+    :open="choosing"
+    :due-at="page.dueAt"
+    @save="saveDue"
+    @close="choosing = false"
+    @closed.prevent="focusDue"
+  />
 </template>

@@ -496,6 +496,16 @@ watch(shownId, () => (sharing.value = false))
 // The icon's dialog, from the icon before the title, or from "Add icon" below it.
 const choosingIcon = ref(false)
 watch(shownId, () => (choosingIcon.value = false))
+const iconButton = useTemplateRef<HTMLButtonElement>('iconButton')
+const addIconButton = useTemplateRef<InstanceType<typeof DetailButton>>('addIconButton')
+const focusIcon = () => (iconButton.value ?? addIconButton.value)?.focus()
+/** An icon takes the place of "Add icon", and the other way round, and the button that had the focus is gone with that. */
+async function iconSet(change: PageChange) {
+  iconChanged(change)
+  await nextTick()
+  const { activeElement, body } = window.document
+  if (!activeElement || activeElement === body) focusIcon()
+}
 const maySetIcon = computed(
   () => !localOnly.value && canEdit.value && detail.value !== null && !detail.value.inTrash,
 )
@@ -846,6 +856,7 @@ watch(
         />
         <button
           v-if="todoPage?.icon && maySetIcon"
+          ref="iconButton"
           type="button"
           aria-haspopup="dialog"
           :aria-label="t('icon.change', { icon: todoPage.icon })"
@@ -893,6 +904,7 @@ watch(
         <!-- A page that has an icon changes it by pressing it, before the title. -->
         <DetailButton
           v-if="maySetIcon && !todoPage?.icon"
+          ref="addIconButton"
           icon="smile"
           aria-haspopup="dialog"
           data-testid="add-icon-button"
@@ -916,7 +928,8 @@ watch(
       v-if="detail"
       :page="choosingIcon ? todoPage : null"
       @close="choosingIcon = false"
-      @changed="iconChanged"
+      @closed.prevent="focusIcon"
+      @changed="iconSet"
     />
     <PageEditor
       :key="shownId"

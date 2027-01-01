@@ -80,7 +80,7 @@ const sections = computed(() => [
     role="region"
     :aria-label="t('palette.shortcutHelpTitle')"
     tabindex="0"
-    class="flex min-h-0 flex-col gap-space-lg overflow-y-auto p-space-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+    class="flex min-h-0 flex-col gap-space-lg overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
     data-testid="shortcut-help"
   >
     <section

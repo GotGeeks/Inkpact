@@ -224,6 +224,9 @@ importers:
       '@floating-ui/dom':
         specifier: ^1.8.1
         version: 1.8.1
+      '@internationalized/date':
+        specifier: ^3.12.4
+        version: 3.12.4
       '@tiptap/core':
         specifier: ^3.35.3
         version: 3.35.3(@tiptap/pm@3.35.3)

@@ -139,7 +139,7 @@ describe('the link picker', () => {
     await type('zzz')
 
     expect(options()).toEqual([])
-    expect(document.body.querySelector('[data-testid="link-picker-empty"]')!.textContent).toContain(
+    expect(document.body.querySelector('[data-testid="search-list-empty"]')!.textContent).toContain(
       'No pages found',
     )
     expect(document.body.querySelector('[role="status"]')!.textContent).toContain('No pages found')
@@ -274,7 +274,7 @@ describe('the link picker', () => {
     expect(w.emitted('remove')).toHaveLength(1)
   })
 
-  it('says it was left without a choice on Escape and on the close button', async () => {
+  it('says it was left without a choice on Escape and on Cancel', async () => {
     const w = await mountPicker()
 
     document.body
@@ -283,10 +283,10 @@ describe('the link picker', () => {
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
       )
     await flushPromises()
-    document.body.querySelector<HTMLButtonElement>('button[aria-label="Close search"]')!.click()
+    document.body.querySelector<HTMLButtonElement>('[data-testid="dialog-dismiss"]')!.click()
     await flushPromises()
 
-    expect(w.emitted('cancel')!.length).toBeGreaterThanOrEqual(1)
+    expect(w.emitted('cancel')).toHaveLength(2)
     expect(w.emitted('choose')).toBeUndefined()
   })
 

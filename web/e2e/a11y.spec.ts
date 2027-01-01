@@ -758,7 +758,7 @@ test('the dialog for a page’s icon, empty and with an error, and the page with
   // From the keyboard: a pointer left on the button would be scanned in its hover state.
   await dialog.getByLabel('Emoji', { exact: true }).fill('no')
   await dialog.getByLabel('Emoji', { exact: true }).press('Enter')
-  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog.getByText('Fill in one emoji, and nothing else.')).toBeVisible()
   await scan(page, testInfo, 'icon dialog, not an emoji')
 
   await dialog.getByRole('button', { name: '📚' }).click()
@@ -1593,7 +1593,7 @@ test('a page with the pages that link to it, and a link to a page in the trash',
   await scan(page, testInfo, 'a page with a link to a page in the trash')
 })
 
-test('tags: the row with the add field open, the Tags view and a tag’s own page', async ({
+test('tags: the dialog to choose them in, the Tags view and a tag’s own page', async ({
   page,
 }, testInfo) => {
   test.setTimeout(180_000)
@@ -1609,9 +1609,12 @@ test('tags: the row with the add field open, the Tags view and a tag’s own pag
 
   const tagName = unique(testInfo, 'label').replaceAll(' ', '-')
   await page.getByTestId('add-tag-button').click()
-  await page.getByTestId('add-tag-field').fill(tagName)
-  await scan(page, testInfo, 'the tag row with the add field open')
-  await page.getByRole('option', { name: `Create tag “${tagName}”` }).click()
+  await page.getByTestId('tags-field').fill(tagName)
+  await scan(page, testInfo, 'the tags dialog, with a tag to make')
+  // From the keyboard: a pointer left on an option would be scanned in its hover state.
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('option', { name: tagName, selected: true })).toBeVisible()
+  await scan(page, testInfo, 'the tags dialog, with a tag on the page')
   await page.keyboard.press('Escape')
 
   await openSidebar(page)
@@ -1738,7 +1741,7 @@ test('a folder with to-dos in the sidebar, and the overview', async ({ page }, t
   await scan(page, testInfo, 'the to-do overview’s folder menu')
 })
 
-test('a to-do’s page, with its due date under the title, the field that changes it, and without one', async ({
+test('a to-do’s page, with its due date under the title, the calendar that changes it, and without one', async ({
   page,
 }, testInfo) => {
   const workspaceId = await sharedWorkspaceId(page.request)
@@ -1766,10 +1769,14 @@ test('a to-do’s page, with its due date under the title, the field that change
   await bell.click()
   await expect(page.getByTestId('page-todo-device-off')).toBeVisible()
   await scan(page, testInfo, 'a to-do’s page, with its bell')
-  // With the keyboard, which opens the field without the browser's calendar.
   await page.getByTestId('page-todo-due-change').press('Enter')
-  await expect(page.getByLabel('Due', { exact: true })).toBeFocused()
-  await scan(page, testInfo, 'a to-do’s page, with the field of its due date')
+  const due = page.getByTestId('due-dialog')
+  await expect(due.getByRole('button', { name: /March 1, 2099/ })).toBeFocused()
+  await scan(page, testInfo, 'the dialog of a due date')
+  await due.getByLabel('Time', { exact: true }).fill('')
+  await due.getByLabel('Time', { exact: true }).press('Enter')
+  await expect(due.getByText('Choose a whole date and time.')).toBeVisible()
+  await scan(page, testInfo, 'the dialog of a due date, without a time')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('page-todo-due-change')).toBeFocused()
   await page.getByTestId('page-todo-clear').click()

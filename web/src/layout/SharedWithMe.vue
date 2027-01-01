@@ -108,5 +108,10 @@ async function left(item: SharedPage) {
     </ul>
   </nav>
   <!-- Outside the section: it goes when the last page is left, and the dialog still has to say that it was. -->
-  <LeaveShareDialog :item="leaving" @close="leaving = null" @closed="focusAfter" @left="left" />
+  <LeaveShareDialog
+    :item="leaving"
+    @close="leaving = null"
+    @closed.prevent="focusAfter"
+    @left="left"
+  />
 </template>

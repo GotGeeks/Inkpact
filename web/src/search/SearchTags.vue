@@ -19,7 +19,7 @@ const tags = useTagsStore()
 
 /** A workspace from Joplin can have hundreds. */
 const MAX_SHOWN = 50
-const matching = computed(() => findTags(tags.items, search.text, new Set(), tags.items.length))
+const matching = computed(() => findTags(tags.items, search.text))
 const shown = computed(() => matching.value.slice(0, MAX_SHOWN))
 defineExpose({ count: computed(() => matching.value.length) })
 

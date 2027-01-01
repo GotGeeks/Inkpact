@@ -55,6 +55,10 @@
     "password": "Password",
     "displayName": "Your name"
   },
+  "dialog": {
+    "cancel": "Cancel",
+    "close": "Close"
+  },
   "login": {
     "title": "Sign in",
     "submit": "Sign in",
@@ -292,7 +296,6 @@
   },
   "search": {
     "open": "Search",
-    "close": "Close search",
     "shortcutMac": "⌘ K",
     "shortcutOther": "Ctrl K",
     "clear": "Clear the search",
@@ -380,7 +383,6 @@
     "noCommands": "No commands match “{query}”.",
     "shortcutHelpTitle": "Keyboard shortcuts",
     "shortcutHelpDescription": "Shortcuts for navigating Inkpact and editing pages.",
-    "shortcutHelpClose": "Close keyboard shortcuts",
     "keys": {
       "newPage": "{commandModifier}+N"
     },
@@ -420,8 +422,7 @@
     "moveDialog": {
       "title": "Move “{title}” to",
       "description": "Choose the folder it should go in. It becomes the last one there.",
-      "topLevel": "Top level",
-      "cancel": "Cancel"
+      "topLevel": "Top level"
     },
     "share": "Share…",
     "addPageIn": "New page",
@@ -451,8 +452,7 @@
     "save": "Save",
     "invalid": "Fill in one emoji, and nothing else.",
     "suggestions": "Emoji to pick",
-    "remove": "Remove icon",
-    "cancel": "Cancel"
+    "remove": "Remove icon"
   },
   "trash": {
     "navLabel": "Trash",
@@ -476,8 +476,7 @@
     "emptyTitle": "Empty the trash?",
     "deleteQuestion": "It goes for everyone, with its files. You cannot undo this. | It goes for everyone, with its files. You cannot undo this. | {n} pages go for everyone: this folder and what is in it, with their files. You cannot undo this.",
     "emptyQuestion": "The trash is empty already. | {n} page goes for everyone, with its files. You cannot undo this. | {n} pages go for everyone: those in the list and what is in them, with their files. You cannot undo this.",
-    "deleteConfirm": "Delete for good | Delete {n} page | Delete {n} pages",
-    "cancel": "Cancel"
+    "deleteConfirm": "Delete for good | Delete {n} page | Delete {n} pages"
   },
   "sync": {
     "status": {
@@ -681,8 +680,6 @@
     "link": "Tags",
     "label": "Tags",
     "add": "Add tag",
-    "addLabel": "Add a tag",
-    "addPlaceholder": "Tag name",
     "remove": "Remove tag {name}",
     "create": "Create tag “{name}”",
     "title": "Tags",
@@ -698,7 +695,17 @@
     "pagesMany": "More than {count} pages",
     "notFound": "This tag could not be found",
     "backToTags": "Back to tags",
-    "nameLabel": "Tag name"
+    "nameLabel": "Tag name",
+    "dialog": {
+      "title": "Tags of this page",
+      "description": "Choose tags, or type a new one.",
+      "field": "Tag name",
+      "results": "{count} tag | {count} tags",
+      "empty": "There are no tags yet. Type a name to make the first one.",
+      "loadFailed": "The tags could not be loaded. You can still type a name.",
+      "added": "Tag {name} added",
+      "removed": "Tag {name} removed"
+    }
   },
   "start": {
     "title": "Welcome",
@@ -939,7 +946,15 @@
     },
     "inNotebook": "in {notebook}",
     "showMore": "Show more",
-    "overdueCount": "{count} overdue | {count} overdue"
+    "overdueCount": "{count} overdue | {count} overdue",
+    "dueDialog": {
+      "title": "Due date",
+      "description": "Choose a day and a time.",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "time": "Time",
+      "save": "Save"
+    }
   },
   "favorites": {
     "navLabel": "Favorites",
@@ -1291,7 +1306,6 @@
     "label": "Workspace",
     "heading": "Workspaces",
     "choose": "Choose which workspace is open, or make a new one.",
-    "close": "Close",
     "new": "New workspace",
     "role": {
       "owner": "Owner",
@@ -1302,8 +1316,7 @@
       "title": "New workspace",
       "description": "A separate place for pages, for a household, a club or a project. You are its owner.",
       "name": "Name",
-      "create": "Create workspace",
-      "cancel": "Cancel"
+      "create": "Create workspace"
     },
     "sharedHeading": "Shared with me",
     "sharedRole": "Shared with you"
@@ -1315,8 +1328,7 @@
     "leave": "Leave",
     "leaveLabel": "Leave “{title}”",
     "leaveTitle": "Leave “{title}”?",
-    "leaveDescription": "This page and everything in it leave your sidebar. {name} can share it with you again.",
-    "cancel": "Cancel"
+    "leaveDescription": "This page and everything in it leave your sidebar. {name} can share it with you again."
   },
   "guest": {
     "openTitle": "Opening the link",
@@ -1380,7 +1392,6 @@
     "nowEditor": "{name} can edit now.",
     "nowViewer": "{name} can only view now.",
     "cancel": "Cancel",
-    "close": "Close",
     "links": {
       "heading": "Links",
       "description": "Anyone with a link can open this and everything in it without an account. Send it as you would send a password.",
