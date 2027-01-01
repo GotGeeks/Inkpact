@@ -5,6 +5,7 @@ using System.Net.Mail;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Inkpact.Api.Auth.Oidc;
+using Inkpact.Api.Demo;
 using Inkpact.Api.Import;
 using Inkpact.Api.Permissions;
 using Inkpact.Api.Security;
@@ -30,9 +31,12 @@ public sealed record OidcProvider(string? Name);
 
 /// <summary>
 /// Who is signed in, whether the installation still needs its first account, the token for the next state-changing call, the
-/// identity provider when there is one, whether a password signs anyone in, and whether a forgotten one can be replaced by mail.
+/// identity provider when there is one, whether a password signs anyone in, whether a forgotten one can be replaced by mail, and
+/// on a demo with which accounts to get in.
 /// </summary>
-public sealed record AuthState(bool SetupRequired, CurrentUser? User, string? CsrfToken, OidcProvider? Oidc = null, bool PasswordLogin = true, bool PasswordReset = false);
+public sealed record AuthState(
+    bool SetupRequired, CurrentUser? User, string? CsrfToken, OidcProvider? Oidc = null, bool PasswordLogin = true, bool PasswordReset = false,
+    DemoState? Demo = null);
 
 public static class AuthEndpoints
 {
@@ -55,13 +59,16 @@ public static class AuthEndpoints
 
     private static async Task<IResult> GetState(
         HttpContext http, InkpactDbContext db, IAntiforgery antiforgery, OidcOptions oidc, PasswordLogin passwordLogin, PasswordResets resets,
-        CancellationToken cancellationToken)
+        DemoMode demo, CancellationToken cancellationToken)
     {
         var user = await LoadUser(http, db, cancellationToken);
-        var setupRequired = user is null && !await db.Users.AnyAsync(cancellationToken);
+        // Nobody sets a demo up by hand: what fills it makes the first account too.
+        var setupRequired = user is null && !demo.Enabled && !await db.Users.AnyAsync(cancellationToken);
         // The token is made for whoever is signed in right now, so it is asked for again after every login and logout.
         var tokens = antiforgery.GetAndStoreTokens(http);
-        return Results.Ok(new AuthState(setupRequired, user, tokens.RequestToken, oidc.Enabled ? new OidcProvider(oidc.Name) : null, passwordLogin.Enabled, resets.Available));
+        return Results.Ok(new AuthState(
+            setupRequired, user, tokens.RequestToken, oidc.Enabled ? new OidcProvider(oidc.Name) : null, passwordLogin.Enabled, resets.Available,
+            await demo.GetStateAsync(db, cancellationToken)));
     }
 
     private static async Task<IResult> Setup(

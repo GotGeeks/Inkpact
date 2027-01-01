@@ -11,6 +11,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["vite/client", "node"]
   },
   "include": [
@@ -18,6 +19,7 @@
     "src/**/*.vue",
     "e2e/**/*.ts",
     "screenshots/**/*.ts",
+    "demo/**/*.ts",
     "vite.config.ts",
     "playwright.config.ts",
     "playwright.screenshots.config.ts"

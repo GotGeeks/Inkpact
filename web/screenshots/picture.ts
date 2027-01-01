@@ -37,14 +37,3 @@ async function webp(browser: Browser, png: Buffer): Promise<Buffer> {
     await page.close()
   }
 }
-
-/** A PNG of an SVG drawing, for the sample's photo. */
-export async function drawn(browser: Browser, svg: string): Promise<Buffer> {
-  const page = await browser.newPage({ viewport: { width: 1200, height: 520 } })
-  try {
-    await page.setContent(`<body style="margin:0">${svg}</body>`)
-    return await page.screenshot()
-  } finally {
-    await page.close()
-  }
-}

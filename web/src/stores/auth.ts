@@ -15,6 +15,14 @@ export interface OidcProvider {
   name: string | null
 }
 
+/** A server with made-up notes, and the accounts that everyone may sign in with. */
+export interface Demo {
+  /** False while the notes are still being put in. */
+  ready: boolean
+  password: string
+  accounts: { name: string; email: string }[]
+}
+
 export interface AuthState {
   setupRequired: boolean
   user: CurrentUser | null
@@ -25,6 +33,8 @@ export interface AuthState {
   passwordLogin?: boolean
   /** Whether a forgotten password can be replaced with a link by mail (run 2.10). */
   passwordReset?: boolean
+  /** Null, or not there on an older server: this is no demo. */
+  demo?: Demo | null
 }
 
 export interface SetupForm {
@@ -42,6 +52,7 @@ export const useAuthStore = defineStore('auth', () => {
   const oidc = ref<OidcProvider | null>(null)
   const passwordLogin = ref(true)
   const passwordReset = ref(false)
+  const demo = ref<Demo | null>(null)
   const offline = ref(false)
   const offlineUserId = ref<string | null>(null)
   const offlineIdentityFailed = ref(false)
@@ -54,6 +65,7 @@ export const useAuthStore = defineStore('auth', () => {
     oidc.value = state.oidc ?? null
     passwordLogin.value = state.passwordLogin ?? true
     passwordReset.value = state.passwordReset ?? false
+    demo.value = state.demo ?? null
     setCsrfToken(state.csrfToken)
     offlineIdentityFailed.value = !writeOfflineIdentity(state.user?.id ?? null)
     offlineUserId.value = null
@@ -98,6 +110,7 @@ export const useAuthStore = defineStore('auth', () => {
       oidc: oidc.value,
       passwordLogin: passwordLogin.value,
       passwordReset: passwordReset.value,
+      demo: demo.value,
     })
   }
 
@@ -128,6 +141,7 @@ export const useAuthStore = defineStore('auth', () => {
     oidc,
     passwordLogin,
     passwordReset,
+    demo,
     offline,
     offlineUserId,
     offlineIdentityFailed,

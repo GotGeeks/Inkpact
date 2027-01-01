@@ -63,6 +63,13 @@
     "forgot": "Wachtwoord vergeten?",
     "forgotNoMail": "Wachtwoord vergeten? Vraag een nieuw aan wie deze server beheert."
   },
+  "demo": {
+    "intro": "Dit is een demo met verzonnen notities. Kijk rond en verander wat je wilt: alles is weg als de demo stopt.",
+    "signInAs": "Inloggen als {name}",
+    "together": "Om samen te schrijven log je in een privévenster in als de ander.",
+    "filling": "De notities worden klaargezet. Een ogenblik…",
+    "notice": "Dit is een demo. Wat je hier verandert, is weg als hij stopt."
+  },
   "forgot": {
     "title": "Wachtwoord vergeten",
     "intro": "Vul het adres van je account in, dan krijg je een link om een nieuw te kiezen.",

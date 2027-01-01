@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test'
 import { expect } from '../e2e/fixtures'
 import { openSidebar } from '../e2e/helpers'
 import type { Device } from './shots'
-import { PACKING, RECIPE, TRIP } from './sample'
+import { PACKING, RECIPE, TRIP } from '../demo/sample'
 import { EDITOR_STATE, type Sample } from './state'
 import { allKept } from './versions'
 

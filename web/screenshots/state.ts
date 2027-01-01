@@ -3,6 +3,9 @@ import { resolve } from 'node:path'
 
 /** What the seed leaves for the shots: who is signed in where, and the ids of what it made. Not kept in git. */
 
+/** In the picture of the setup page. The server makes one of its own; this has the same form. */
+export const SETUP_CODE = 'H7KQ2MXR'
+
 const folder = resolve(import.meta.dirname, '.state')
 
 export const OWNER_STATE = resolve(folder, 'owner.json')

@@ -63,6 +63,13 @@
     "forgot": "Forgot your password?",
     "forgotNoMail": "Forgot your password? Ask whoever runs this server for a new one."
   },
+  "demo": {
+    "intro": "This is a demo with made-up notes. Look around and change what you like: all of it is gone when the demo stops.",
+    "signInAs": "Sign in as {name}",
+    "together": "To write together, sign in as the other one in a private window.",
+    "filling": "The notes are being put in. One moment…",
+    "notice": "This is a demo. What you change here is gone when it stops."
+  },
   "forgot": {
     "title": "Forgot your password",
     "intro": "Enter the address of your account, and you get a link to choose a new one.",

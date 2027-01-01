@@ -18,6 +18,7 @@ on:
       - Dockerfile
       - .dockerignore
       - deploy/**
+      - web/demo/**
       - .github/workflows/image.yml
       - .github/scripts/image-version.sh
       - .trivyignore
@@ -170,8 +171,12 @@ jobs:
       - name: Backup and restore
         run: |
           set -euo pipefail
-          shellcheck deploy/inkpact.sh deploy/test-backup-restore.sh deploy/test-upgrade.sh .github/scripts/image-version.sh
+          shellcheck deploy/inkpact.sh deploy/test-backup-restore.sh deploy/test-upgrade.sh deploy/test-demo.sh .github/scripts/image-version.sh
           INKPACT_IMAGE="$LOCAL_IMAGE" deploy/test-backup-restore.sh
+
+      # The demo of docs/guides/demo.md: filled, and both of its people can sign in.
+      - name: Demo
+        run: INKPACT_IMAGE="$LOCAL_IMAGE" deploy/test-demo.sh
 
       # The newest release's database and files, taken over by this image: nothing may be lost (run B.8).
       - name: Upgrade from ${{ needs.version.outputs.from }}

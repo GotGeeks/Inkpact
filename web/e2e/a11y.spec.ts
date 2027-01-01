@@ -161,6 +161,33 @@ test.describe('signed out', () => {
     await scan(page, testInfo, 'sign in with an error')
   })
 
+  test('the sign-in page of a demo, while it is filled and after', async ({ page }, testInfo) => {
+    let ready = false
+    await page.route('**/api/auth/state', async (route) => {
+      const answer = await route.fetch()
+      const demo = {
+        ready,
+        password: 'only for the demo',
+        accounts: [
+          { name: 'Noor Visser', email: 'noor@example.com' },
+          { name: 'Sam de Wit', email: 'sam@example.com' },
+        ],
+      }
+      await route.fulfill({
+        response: answer,
+        json: { ...((await answer.json()) as object), demo },
+      })
+    })
+    await page.goto('/login')
+    await expect(page.getByText('The notes are being put in. One moment…')).toBeVisible()
+    await scan(page, testInfo, 'a demo that is being filled')
+
+    // By itself, without opening the page again.
+    ready = true
+    await expect(page.getByRole('button', { name: 'Sign in as Noor Visser' })).toBeVisible()
+    await scan(page, testInfo, 'the sign-in page of a demo')
+  })
+
   test('a forgotten password: asking for a link, and choosing a new one with it', async ({
     page,
   }, testInfo) => {
@@ -743,7 +770,7 @@ test('the share dialog: empty, with an error, with a person, the role menu and t
   page,
   browser,
 }, testInfo) => {
-  const email = `a11y-share-${testInfo.project.name}-${Date.now().toString(36)}@example.com`
+  const email = `a11y-share-${testInfo.project.name}-${testInfo.repeatEachIndex}-${Date.now().toString(36)}@example.com`
   // In the workspace setup made: an account may own only so many workspaces, and the specs share one.
   const workspaceId = await sharedWorkspaceId(page.request)
   const made = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {

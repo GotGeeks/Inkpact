@@ -1,0 +1,68 @@
+# Inkpact to look around in, with made-up notes:
+#   docker compose -f docker-compose.demo.yml up
+# Open http://localhost:8080 and choose who to sign in as. Ctrl+C stops it, and then everything in it is gone: nothing is
+# written to the disk. For your own notes, use docker-compose.yml. See docs/guides/demo.md.
+name: inkpact-demo
+
+services:
+  app:
+    image: ${INKPACT_IMAGE:-ghcr.io/gotgeeks/inkpact:latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Inkpact: Host=postgres;Database=inkpact;Username=inkpact;Password=demo
+      # The sign-in page offers the accounts that `fill` makes, with their password.
+      Demo__Enabled: 'true'
+      Auth__SetupCode: DEMO
+      Backup__Daily: 'false'
+      UpdateCheck__Enabled: 'false'
+    ports:
+      # Only this computer gets in: everyone knows the password.
+      - '127.0.0.1:${INKPACT_PORT:-8080}:8080'
+    read_only: true
+    tmpfs:
+      - /tmp
+      # Of the user that the app runs as.
+      - /data:uid=1654,gid=1654,mode=700
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Waits for the app, puts the notes in, and ends.
+  fill:
+    image: ${INKPACT_IMAGE:-ghcr.io/gotgeeks/inkpact:latest}
+    depends_on:
+      - app
+    entrypoint: ['node', '/app/demo/seed.ts']
+    environment:
+      INKPACT_URL: http://app:8080
+      AUTH_SETUP_CODE: DEMO
+      # The to-dos are due at an hour of the day in this zone.
+      TZ: ${TZ:-Europe/Amsterdam}
+    healthcheck:
+      disable: true
+    read_only: true
+    tmpfs:
+      - /tmp
+      # Not used. Without it, Docker makes a volume for it that stays behind.
+      - /data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  postgres:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_USER: inkpact
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: inkpact
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U inkpact -d inkpact']
+      interval: 2s
+      timeout: 3s
+      retries: 30

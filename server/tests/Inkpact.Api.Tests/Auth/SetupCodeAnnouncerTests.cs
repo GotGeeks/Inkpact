@@ -1,4 +1,5 @@
 using Inkpact.Api.Auth;
+using Inkpact.Api.Demo;
 using Inkpact.Api.Tests.Testing;
 using Inkpact.Data;
 using Inkpact.Data.Entities;
@@ -9,14 +10,14 @@ namespace Inkpact.Api.Tests.Auth;
 
 public class SetupCodeAnnouncerTests(PostgresFixture postgres) : DatabaseTestBase(postgres)
 {
-    private async Task<List<string>> RunAnnouncerAsync()
+    private async Task<List<string>> RunAnnouncerAsync(bool demo = false)
     {
         var services = new ServiceCollection();
         services.AddScoped<InkpactDbContext>(_ => CreateContext());
         await using var provider = services.BuildServiceProvider();
         var logger = new CapturingLogger<SetupCodeAnnouncer>();
 
-        await new SetupCodeAnnouncer(provider, SetupCode.Create("ABCD2345"), logger).StartAsync(default);
+        await new SetupCodeAnnouncer(provider, SetupCode.Create("ABCD2345"), new DemoMode(demo), logger).StartAsync(default);
 
         return logger.Messages;
     }
@@ -27,6 +28,12 @@ public class SetupCodeAnnouncerTests(PostgresFixture postgres) : DatabaseTestBas
         var messages = await RunAnnouncerAsync();
 
         messages.ShouldHaveSingleItem().ShouldContain("ABCD2345");
+    }
+
+    [Fact]
+    public async Task A_demo_gets_its_first_account_by_itself_so_the_log_asks_for_none()
+    {
+        (await RunAnnouncerAsync(demo: true)).ShouldBeEmpty();
     }
 
     [Fact]
