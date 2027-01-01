@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/GotGeeks/Inkpact/compare/v0.28.0...v0.29.0) (2027-01-01)
+
+
+### Features
+
+* **web:** open the menu of a page with the right button, and give all menus one look ([#436](https://github.com/GotGeeks/Inkpact/issues/436)) ([d8c8607](https://github.com/GotGeeks/Inkpact/commit/d8c86075d208982aa99c038d1fb524198b557b9e))
+
 ## [0.28.0](https://github.com/GotGeeks/Inkpact/compare/v0.27.0...v0.28.0) (2027-01-01)
 
 
