@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.27.0](https://github.com/GotGeeks/Inkpact/compare/v0.26.0...v0.27.0) (2027-01-01)
+
+
+### Features
+
+* **web:** a logo, a style guide and a tab icon that shows the status ([#430](https://github.com/GotGeeks/Inkpact/issues/430)) ([18b30c7](https://github.com/GotGeeks/Inkpact/commit/18b30c7e67a0a4e9b6ad1e3406740be275fb6f2c))
+* **web:** one search, which filters the list of pages as you type ([#426](https://github.com/GotGeeks/Inkpact/issues/426)) ([d517ac4](https://github.com/GotGeeks/Inkpact/commit/d517ac47047daf829609e6ae3c1eb36841f326a4))
+
+
+### Fixes
+
+* **ci:** let the upgrade test expect notebooks as folders ([#432](https://github.com/GotGeeks/Inkpact/issues/432)) ([1e31691](https://github.com/GotGeeks/Inkpact/commit/1e3169114a675c409eff0c68634344d8e9c90dd0))
+
 ## [0.26.0](https://github.com/GotGeeks/Inkpact/compare/v0.25.0...v0.26.0) (2027-01-01)
 
 
