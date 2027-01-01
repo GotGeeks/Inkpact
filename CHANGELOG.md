@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.0](https://github.com/GotGeeks/Inkpact/compare/v0.27.0...v0.28.0) (2027-01-01)
+
+
+### Features
+
+* **web:** pick a due date and tags in a dialog, with one frame for all dialogs ([#433](https://github.com/GotGeeks/Inkpact/issues/433)) ([6ed36c2](https://github.com/GotGeeks/Inkpact/commit/6ed36c220b0eb034d7e8bdd81b96d5b0835cf779))
+* **web:** show where a to-do goes when it is ticked in the sidebar ([#435](https://github.com/GotGeeks/Inkpact/issues/435)) ([13ba71d](https://github.com/GotGeeks/Inkpact/commit/13ba71d4cb0417a6c34a2037e855c6792242dda5))
+
 ## [0.27.0](https://github.com/GotGeeks/Inkpact/compare/v0.26.0...v0.27.0) (2027-01-01)
 
 
