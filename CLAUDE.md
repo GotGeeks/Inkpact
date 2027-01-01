@@ -29,7 +29,7 @@ pnpm --filter web test          # Vitest
 pnpm --filter web lint          # ESLint incl. vue-i18n rules + Prettier
 pnpm --filter web typecheck     # vue-tsc
 pnpm --filter web e2e:install   # once: Playwright browsers
-pnpm --filter web e2e           # Playwright against the built bundle and the real server (needs Postgres)
+pnpm --filter web e2e           # Playwright against the built bundle and the real server (needs Postgres); a git worktree gets ports of its own
 
 # Yjs sidecar (server/sidecar)
 pnpm --filter sidecar test      # Vitest
@@ -57,17 +57,21 @@ pnpm site:dev                   # the website on http://localhost:4173
 pnpm screenshots [name...]      # takes docs/screenshots again (needs Postgres); without a name all of them, ~2 min
 
 # Checks, from quick to complete
-pnpm check:fast                 # ~1 min: docs:check, lint, types and unit tests of web and sidecar
-pnpm check:push                 # ~4 min: check:fast, dotnet format and the server tests without the timing tests
+pnpm check:push                 # only what the change touches: ~40 s for the client, 1 to 2 min for most server areas, ~4.5 min for everything
+pnpm check:push --base origin/<branch>   # only what changed since the last push, for a review fix
+pnpm check:push --dry-run       # what it would run
+pnpm check:fast                 # ~1 min: docs:check, lint, types and unit tests of web and sidecar, without caches
 pnpm check                      # ~8 min, Postgres up: everything, with the timing tests and Playwright
+gh workflow run ci.yml --ref <branch>    # everything, on GitHub: 7 to 9 min, and this PC stays free
 ```
 
-**Which tests when.** The full suite is long and grows, so it runs once per PR, not after every change:
+**Which tests when.** Everything runs before a change reaches main, in the merge queue. What runs on this PC is there to find most mistakes quickly, and grows with the change:
 
-- **While working:** the tests of what you change: its server test classes (`--filter "FullyQualifiedName~..."`), `pnpm --filter web exec vitest related <files>`, the Playwright spec of the screen. Run them before saying a task is done.
-- **Before every push** (also the pushes of review fixes): `pnpm check:push`, plus the Playwright spec of any screen you changed.
-- **Before the last push of a PR** (the review done, the fixes in): `pnpm check` with Postgres up, once.
-- **In the merge queue:** CI runs everything the change touches, Dependabot's PRs included. A PR's own CI only runs the quick checks, and so does main after a merge: the queue already tested that exact commit. For a commit that the queue did not pass, main runs everything.
+- **While working:** the tests of what you change: its server test classes (`--filter "FullyQualifiedName~..."`), `pnpm --filter web exec vitest related <files>`, the Playwright spec of the screen on one device (`pnpm --filter web e2e e2e/search.spec.ts --project=desktop`). Name the file with its folder: the filter looks at the whole path, so `search` alone runs all 929 tests in a worktree called `one-search`. Run them before saying a task is done.
+- **Before every push:** `pnpm check:push`. It runs the checks of the parts you touched, and of the server only the tests of the areas you changed, of the areas that use them and the guards (security, logging); all of them when you touch what everything rests on. Plus the Playwright spec of any screen you changed, on every device, once per PR.
+- **Before merging a risky change** (sync, compaction, tree operations, permissions, sanitising, Joplin import, a migration, the CSP, the editor as a whole, the Playwright or CI setup): the full suite on GitHub, `gh workflow run ci.yml --ref <branch>`, once, when the review is done. Any other PR goes to the queue without it.
+- **Not as a routine:** `pnpm check` on this PC. It repeats what the queue does, and slows down the other sessions.
+- **In the merge queue:** CI runs everything the change touches, Dependabot's PRs included. A PR's own CI only runs the quick checks, and so does main after a merge: the queue already tested that exact commit. For a commit that the queue did not pass, main runs everything. When the queue fails, run that test here, fix it or its flakiness, and never just queue again without looking.
 
 Say so if a part could not be run.
 
