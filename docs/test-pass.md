@@ -95,7 +95,7 @@ At the laptop, with a fresh export from Joplin. Joplin stays as it is.
 - [ ] B.1a · With your real library: a note you know other notes link to shows them under "Linked from", on the laptop and on the phone. (Right after the update, give it a minute: the index is made when the server starts.)
 - [ ] 1.17 · Search for a word you know is in an old Joplin note, with and without its accents, and half typed.
 - [ ] 1.17 · Type a new word into a page, wait two minutes, and search for it.
-- [ ] B.4 · With the real Joplin library, search and switch pages quickly, and type in the editor with the palette closed: neither action should feel held up by the palette.
+- [ ] B.4 · With the real Joplin library, type in the search field above the pages: the list keeps up with every letter, also with the advanced part open, and typing in the editor does not feel held up by it.
 - [ ] B.1a · Trash a page that others link to: their links to it are struck through, and "Linked from" on it still lists what links to it. Restore it: the links are whole again.
 - [ ] 1.18 · Export, open the zip on the laptop, and open a few notes in a text editor and in Obsidian (or Joplin's "Import Markdown"): pictures show, links between notes work, nested notebooks are folders.
 - [ ] 1.16 · Re-import: change a note in Joplin, one in Inkpact and one in both. Export, import again, and check the three outcomes and the report.
@@ -110,7 +110,7 @@ At the laptop, with a fresh export from Joplin. Joplin stays as it is.
 - [ ] B.6 · On the laptop over HTTPS, install Inkpact if the browser offers it. Open a page online, disconnect the network, edit and reload the same page URL; confirm the text survives with an honest local-only/offline status. Reconnect and confirm a second client receives the edit once.
 - [ ] 1.19 · Keyboard only on the laptop, for a while of real use: anything the automated walk did not cover.
 - [ ] 2.10c · **F6** in Chrome, Firefox and, if available, Safari on a Mac: from the middle of a text to the page list and back, and the cursor is where it was. The browser does not take the key for itself.
-- [ ] B.1b · On the laptop: select a word and press Ctrl+K, link it to a page; press Ctrl+K again with nothing selected: search opens.
+- [ ] B.1b · On the laptop: select a word and press Ctrl+K, link it to a page; press Ctrl+K again with nothing selected: the cursor is in the search field above the pages.
 - [ ] B.4 · On the laptop, check Ctrl+K in the editor with and without a selection and with the caret in a link; try the command and new-page shortcuts, including in an input and with a dialog open. Check a non-Latin or AltGraph layout (US-International: Ctrl+Alt+N outside text makes a page, AltGr+N in text still types "ñ") and Cmd/Option on a Mac if available.
 - [ ] B.1b · Link a word to a web address with Ctrl+K, then change it and remove it from the menu under the link.
 - [ ] B.1b · Paste a page's address from the address bar into another page: after a few minutes the other page lists it under "Linked from".
@@ -134,13 +134,13 @@ An Android phone with the app installed.
 - [ ] B.3 · Read a long note in the light theme in daylight on the phone, and in the dark theme at night: both comfortable; the editor's toolbar, menus, notices and the import report readable in both.
 - [ ] 1.19 · With the phone's text size at its largest: the drawer, a page, search and the import report still fit without scrolling sideways.
 - [ ] 1.14 · A photo from the phone's camera roll, added from the toolbar, shows on the laptop.
-- [ ] 1.17 · Search on the phone: open, type, open a result, and the keyboard does not cover the results.
+- [ ] 1.17 · Search on the phone: tap the magnifying glass, and the menu opens with the cursor in the field and the keyboard up. Type: the list above the keyboard changes, and its last result can be scrolled into view. Enter on the keyboard puts it away. Open a result, then open the menu again.
 - [ ] B.1b · On the phone, with the on-screen keyboard open: type `[[` in a note and pick a page; the link opens that page. Then select a word, tap the Link button in the toolbar and link it to a page; then tap the Link button with nothing selected: the menu of pages opens.
 - [ ] B.2 · On the phone, with the on-screen keyboard open: add an existing tag and a new one to a note, remove one.
-- [ ] B.4 · On the phone, open the palette with the on-screen keyboard up; switch between pages, tags and commands, scroll the results, open a page and a tag, and check that the keyboard does not cover the chosen item.
+- [ ] B.4 · On the phone, open the advanced part of the search with the on-screen keyboard up; switch between pages, tags and commands, scroll the results, open a page and a tag, and check that the keyboard does not cover the chosen item.
 - [ ] B.3 · Star a page on the laptop: it is at the top of the sidebar on the phone. Open a page on the phone: it is first under "Recently opened" on the laptop.
 - [ ] #54 · **Page icons:** on the phone, choose **Add icon** on a page and pick an emoji from the phone's own keyboard, with the keyboard open: it is before the title there and on the laptop. After an import, your Joplin notebooks have their icons in the sidebar.
-- [ ] B.4 · Star and open pages on one device, then open the palette on the other and clear the Pages field: Favorites and Recent are current, do not repeat a page, and no trashed page is offered.
+- [ ] B.4 · Open pages on one device, then go to the empty search field on the other: the recently opened pages are current, and no trashed page is offered.
 - [ ] 2.5 · **The overview:** on the phone and the laptop, `/todos` shows the to-dos of the open workspace in their sections; a to-do due a minute from now moves to Overdue while the overview is open, and the count beside the sidebar's To-dos goes up. Narrow it to one notebook, reload: it stays narrowed. New to-do makes one in that notebook and opens it with the title to type.
 - [ ] B.6 · Restart the server or switch the phone between Wi-Fi and mobile data while a page is open: the sidebar, header and title stay; only the sync status changes. Typing in a large imported note stays smooth with the network on and off.
 - [ ] 1.21 · The same with the phone as the offline side (airplane mode), on a small note.

@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { useAccountMailStore } from '../stores/accountMail'
 import { RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useSearchStore } from '../stores/search'
 import { jsonResponse, mountAt } from '../testing/helpers'
 import { registerText } from '../editor/textFocusRegistry'
 import { useNotificationsStore } from '../stores/notifications'
@@ -89,9 +90,9 @@ describe('AppShell on a wide screen', () => {
     expect(wrapper!.text()).not.toContain('Offline mode')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="search-dialog"]')).not.toBeNull()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    await flushPromises()
+    expect(wrapper!.get<HTMLInputElement>('[data-testid="search-input"]').element.disabled).toBe(
+      false,
+    )
 
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     window.dispatchEvent(new Event('offline'))
@@ -335,23 +336,30 @@ describe('AppShell while the workspace is still loading', () => {
       await held
       return list ? jsonResponse(200, list) : answers(input, init)
     })
-    wrapper = (await mountAt(RouterView, '/')).wrapper
+    wrapper = (await mountAt(RouterView, '/', 'en', { attach: true })).wrapper
     await flushPromises()
     return answer
   }
-  const searchDialog = () => document.body.querySelector('[data-testid="search-dialog"]')
+  const searchField = () =>
+    document.body.querySelector<HTMLInputElement>('[data-testid="search-input"]')
   const pressSearch = () =>
     window.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }),
     )
 
-  it.each([
-    ['the sidebar', true, 'search-row'],
-    ['the header of a phone', false, 'search-open'],
-  ])('offers the search in %s only once there is a workspace', async (_, wide, testId) => {
-    screen(wide)
+  it('has the search field in the sidebar at once, and lets it be used once there is a workspace', async () => {
+    screen(true)
     const answer = await loadingShell()
-    const button = () => wrapper!.get<HTMLButtonElement>(`[data-testid="${testId}"]`)
+    expect(searchField()!.disabled).toBe(true)
+
+    answer()
+    await vi.waitFor(() => expect(searchField()!.disabled).toBe(false))
+  })
+
+  it('offers the search in the header of a phone only once there is a workspace', async () => {
+    screen(false)
+    const answer = await loadingShell()
+    const button = () => wrapper!.get<HTMLButtonElement>('[data-testid="search-open"]')
     expect(button().element.disabled).toBe(true)
 
     answer()
@@ -359,23 +367,23 @@ describe('AppShell while the workspace is still loading', () => {
     await button().trigger('click')
     await flushPromises()
 
-    expect(searchDialog()).not.toBeNull()
+    expect(searchField()).not.toBeNull()
   })
 
-  it('keeps the shortcut from the browser meanwhile, and opens the search with it afterwards', async () => {
+  it('keeps the shortcut from the browser meanwhile, and goes to the field with it afterwards', async () => {
     screen(true)
     const answer = await loadingShell()
 
     // False: the app took the key, so the browser does not open a search of its own.
     expect(pressSearch()).toBe(false)
     await flushPromises()
-    expect(searchDialog()).toBeNull()
+    expect(document.activeElement).not.toBe(searchField())
 
     answer()
     await vi.waitFor(() => expect(useTreeStore().workspace).not.toBeNull())
     pressSearch()
     await flushPromises()
-    expect(searchDialog()).not.toBeNull()
+    expect(document.activeElement).toBe(searchField())
   })
 
   it('does not offer the search to someone without any workspace', async () => {
@@ -386,9 +394,7 @@ describe('AppShell while the workspace is still loading', () => {
     await vi.waitFor(() => expect(useTreeStore().listedIds).toEqual([]))
     await flushPromises()
 
-    expect(wrapper!.get<HTMLButtonElement>('[data-testid="search-row"]').element.disabled).toBe(
-      true,
-    )
+    expect(searchField()!.disabled).toBe(true)
   })
 })
 
@@ -898,15 +904,26 @@ describe('the key that goes to the list of pages and back', () => {
 
   it('stays where it is in a dialog, and leaves F6 with Ctrl, Alt or Cmd alone', async () => {
     await open(true, '/')
-    await press('k', { ctrlKey: true })
-    const field = document.activeElement
-    expect(field?.closest('[data-testid="search-dialog"]')).not.toBeNull()
+    useSearchStore().showHelp()
+    await vi.waitFor(() =>
+      expect(document.activeElement?.closest('[data-testid="shortcut-dialog"]')).not.toBeNull(),
+    )
+    const inDialog = document.activeElement
     expect(await press('F6')).toBe(false)
-    expect(document.activeElement).toBe(field)
+    expect(document.activeElement).toBe(inDialog)
     await press('Escape')
 
     for (const modifier of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }])
       expect(await press('F6', modifier)).toBe(false)
+  })
+
+  it('goes from the search to the list, and brings that back when tags are looked for', async () => {
+    await open(true, '/p/Ideas')
+    await press('k', { ctrlKey: true, altKey: true, code: 'KeyK' })
+    expect(document.querySelector('[data-testid="search-commands"]')).not.toBeNull()
+    await press('F6')
+    await vi.waitFor(() => expect(row()).toBe('Ideas'))
+    expect(document.querySelector('[data-testid="search-commands"]')).toBeNull()
   })
 
   it('opens the menu on a narrow screen, on the page that is open, and closes it', async () => {

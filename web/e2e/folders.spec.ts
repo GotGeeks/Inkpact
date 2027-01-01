@@ -8,6 +8,8 @@ import {
   pageIdOf,
   rowFor,
   sharedWorkspaceId,
+  goToSearch,
+  searchField,
 } from './helpers'
 
 // Folders that are only folders (run 2.10c): they are pressed, selected and filled in the list, and have no page.
@@ -118,8 +120,7 @@ test('the filter finds a done to-do in a closed folder, and unticks it there', a
   await openSidebar(page)
   await expect(rowFor(page, names.folder)).toBeVisible()
 
-  await page.getByTestId('filter-toggle').click()
-  await page.getByTestId('tree-filter').fill(names.inside.replace('è', 'e').toUpperCase())
+  await searchField(page).fill(names.inside.replace('è', 'e').toUpperCase())
   const row = rowFor(page, names.inside)
   await expect(row).toBeVisible()
   await expect(rowFor(page, names.folder)).toBeVisible()
@@ -136,18 +137,21 @@ test('a folder chosen in the search is selected in the list, with the focus on i
 }, testInfo) => {
   test.skip(isMobile, 'On a phone the menu opens on the folder, as in the test of its address')
   const names = { folder: unique(testInfo, 'Sought'), inside: unique(testInfo, 'Within') }
-  const { folderId, pageId } = await folderWithPage(page, names.folder, names.inside)
+  const { pageId } = await folderWithPage(page, names.folder, names.inside)
   await page.goto(`/p/${pageId}`)
   await expect(titleField(page)).toHaveValue(names.inside)
 
-  await page.getByTestId('search-row').click()
-  await page.getByRole('combobox', { name: 'Search pages' }).fill(names.folder)
-  await expect(page.locator(`[role="option"][data-page-id="${folderId}"]`)).toBeVisible()
+  await goToSearch(page)
+  await searchField(page).fill(names.folder)
+  await expect(rowFor(page, names.folder)).toBeVisible()
+  await expect(rowFor(page, names.inside)).toBeHidden()
   await page.keyboard.press('Enter')
 
   const folder = rowFor(page, names.folder)
-  await expect(page.getByTestId('search-dialog')).toBeHidden()
   await expect(folder).toBeFocused()
+  // In the whole list again, with what is in it.
+  await expect(searchField(page)).toHaveValue('')
+  await expect(rowFor(page, names.inside)).toBeVisible()
   await expect(folder).toHaveAttribute('aria-selected', 'true')
   // It has no page: the one that is open stays.
   await expect(page).toHaveURL(new RegExp(pageId))

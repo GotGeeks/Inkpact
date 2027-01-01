@@ -1,4 +1,4 @@
-import { fold } from '../editor/pageSearch'
+import { hasWords, searchWords } from '../search/matchTitle'
 import { isDone } from '../todos/todo'
 import type { PageNode, Position, Role, TreeShare } from './types'
 
@@ -130,21 +130,21 @@ export function treeLines(pages: readonly PageNode[], expanded: ReadonlySet<stri
 }
 
 /**
- * The lines whose title has every one of these words in it ("tomato can" also finds "Can of tomatoes"), each below what it is in, and how many were found. The done to-dos stand at
- * their own place in the order and not under Completed, so that a tick in a list that is filtered moves nothing.
+ * The lines whose title has every word of the search in it, each below what it is in, and the ids of those that were found: the
+ * other lines are only there to say where. The done to-dos stand at their own place in the order and not under Completed, so
+ * that a tick in a list that is filtered moves nothing.
  */
 export function filteredLines(
   pages: readonly PageNode[],
   query: string,
-): { lines: Row[]; found: number } {
-  const words = fold(query).split(/\s+/).filter(Boolean)
+): { lines: Row[]; found: Set<string> } {
+  const words = searchWords(query)
   const byId = new Map(pages.map((page) => [page.id, page]))
   const shown = new Set<string>()
-  let found = 0
+  const found = new Set<string>()
   for (const page of pages) {
-    const title = fold(page.title)
-    if (!words.every((word) => title.includes(word))) continue
-    found++
+    if (!hasWords(page.title, words)) continue
+    found.add(page.id)
     for (let at: PageNode | undefined = page; at && !shown.has(at.id);) {
       shown.add(at.id)
       at = at.parentId === null ? undefined : byId.get(at.parentId)

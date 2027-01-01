@@ -446,12 +446,12 @@ describe('the filter', () => {
       ['Mílk', 3],
       ['Milk run', 1],
     ])
-    expect(filteredLines(list, 'milk').found).toBe(2)
+    expect(filteredLines(list, 'milk').found.size).toBe(2)
   })
 
   it('looks for each word by itself, in any order', () => {
     expect(ids('run  mil')).toEqual([['Milk run', 1]])
-    expect(filteredLines(list, 'milk bread').found).toBe(0)
+    expect(filteredLines(list, 'milk bread').found.size).toBe(0)
   })
 
   it('gives each line its place among those that are left', () => {
@@ -466,6 +466,6 @@ describe('the filter', () => {
       ['Home', 1],
       ['Shopping', 2],
     ])
-    expect(filteredLines(list, 'nothing')).toEqual({ lines: [], found: 0 })
+    expect(filteredLines(list, 'nothing')).toEqual({ lines: [], found: new Set() })
   })
 })

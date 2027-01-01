@@ -132,12 +132,11 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
   await page.keyboard.press('ControlOrMeta+k')
-  const search = page.getByRole('combobox', { name: 'Search pages' })
+  const search = page.getByRole('textbox', { name: 'Search pages' })
   await expect(search).toBeFocused()
   await page.keyboard.type(renamed.split(' ')[1]!)
-  await expect(page.getByTestId('search-results').getByRole('option').first()).toBeVisible()
+  await expect(page.getByTestId('enter-hint')).toBeVisible()
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('search-dialog')).toBeHidden()
   await expect(page).toHaveURL(/\/p\//)
   // The focus is on its row in the sidebar, and a screen reader hears which page opened.
   await expect(renamedRow).toBeFocused()
@@ -202,42 +201,44 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   await expect(page.locator('[role="treeitem"]').filter({ hasText: renamed })).toHaveCount(1)
 })
 
-test('the palette with the keyboard alone: its tabs, a command, the shortcut help, and the focus back where it was', async ({
+test('the search with the keyboard alone: its advanced part, a command, the shortcuts, and the focus back where it was', async ({
   page,
 }) => {
   await page.goto('/')
-  const opener = page.getByTestId('search-row')
-  await expect(opener).toBeVisible()
-  await tabTo(page, opener)
+  const field = page.getByTestId('search-input')
+  await expect(field).toBeEnabled()
+  await tabTo(page, field)
+  await expectFocusShown(page.getByTestId('search-box'))
+
+  // From the field to its advanced part, where the arrow keys go along the choices.
+  const advanced = page.getByRole('button', { name: 'Advanced search' })
+  await tabTo(page, advanced, 2)
+  await expectFocusShown(advanced)
   await page.keyboard.press('Enter')
-  const dialog = page.getByTestId('search-dialog')
-  await expect(page.getByRole('combobox', { name: 'Search pages' })).toBeFocused()
-
-  // Back from the field to the tabs, which the arrow keys move between.
-  const pagesTab = page.getByRole('tab', { name: 'Pages' })
-  for (let i = 0; i < 5 && !(await isFocused(pagesTab)); i++) await page.keyboard.press('Shift+Tab')
-  await expect(pagesTab).toBeFocused()
-  await expectFocusShown(pagesTab)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('radio', { name: 'Pages' })).toBeFocused()
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('tab', { name: 'Tags' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('search-tags')).toBeVisible()
   await page.keyboard.press('ArrowRight')
-  const commandsTab = page.getByRole('tab', { name: 'Commands' })
-  await expect(commandsTab).toHaveAttribute('aria-selected', 'true')
+  const commands = page.getByTestId('search-commands')
+  await expect(commands).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Commands' })).toBeFocused()
+  await expectFocusShown(
+    page.getByTestId('search-scopes').locator('label').filter({ hasText: 'Commands' }),
+  )
 
-  const commands = page.getByRole('combobox', { name: 'Search commands' })
-  await tabTo(page, commands, 5)
+  for (let i = 0; i < 3 && !(await isFocused(field)); i++) await page.keyboard.press('Shift+Tab')
+  await expect(field).toBeFocused()
   await page.keyboard.type('shortcut')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(commands.getByRole('button')).toHaveCount(1)
+  await page.keyboard.press('ArrowDown')
+  await expectFocusShown(commands.getByRole('button'))
   await page.keyboard.press('Enter')
-  const back = page.getByRole('button', { name: 'Back to the palette' })
-  await expect(back).toBeFocused()
+  const dialog = page.getByTestId('shortcut-dialog')
   await expect(dialog).toContainText('Ctrl+Alt+N')
-  await page.keyboard.press('Enter')
-  await expect(commands).toBeFocused()
-
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
-  await expect(opener).toBeFocused()
+  await expect(page.locator('#main')).toBeFocused()
 })
 
 test.describe('the list of pages and the text', () => {

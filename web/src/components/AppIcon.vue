@@ -13,7 +13,8 @@ defineProps<{
     | 'page'
     | 'folder'
     | 'folderOpen'
-    | 'filter'
+    | 'sliders'
+    | 'enter'
     | 'user'
     | 'check'
     | 'text'
@@ -61,7 +62,9 @@ const paths = {
   folder: 'M4 6a1 1 0 0 1 1-1h4.5l2 2.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z',
   folderOpen:
     'M4 18V6a1 1 0 0 1 1-1h4.5l2 2.5H18a1 1 0 0 1 1 1V11M4 18l2.6-6.3a1 1 0 0 1 .9-.7H21l-2.7 7.3a1 1 0 0 1-.9.7H5a1 1 0 0 1-1-1z',
-  filter: 'M4 6h16M7 12h10M10 18h4',
+  sliders:
+    'M4 8h7M17 8h3M14 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M4 16h3M13 16h7M10 13a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+  enter: 'M19 6v5a2 2 0 0 1-2 2H6M10 9l-4 4 4 4',
   check: 'm5 12 5 5 9-10',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0',
   text: 'M5 6V5h14v1M12 5v14M9 19h6',

@@ -1,30 +1,43 @@
 # Search and shortcuts
 
-One box finds every page, opens your favorites and knows the commands. It is the fastest way around Inkpact.
+The search is one field, above the list of pages. It filters that list while you type, and its advanced part looks further: in the text of your pages, in tags and in the commands.
 
 ## Find a page
 
-Press **Ctrl+K** (**⌘K** on a Mac), choose **Search** in the sidebar, or tap the magnifying glass on a phone. Type at least two letters.
+Click in the field and type a part of the title. Or press **Ctrl+K** (**⌘K** on a Mac) from anywhere. On a phone the field is at the top of the menu, and the magnifying glass takes you straight to it.
 
-![Searching for “train”: four pages, with the word marked in their text](../screenshots/desktop-search.webp)
+The list changes with every letter. You see only the pages that match, with the folders they are in. To-dos that are done are found as well.
 
-- **It looks everywhere:** in titles, tags and the text of the pages of this workspace.
 - **Half a word is enough:** `gard` finds "garden".
 - **Capitals and accents do not matter:** `cafe` finds "Café".
 - **More words** find the pages that have all of them.
 
+**Enter** opens the first page, which is marked. With **↓** you go into the list to choose another. What you typed stays, so the next result is one press away. The cross in the field, or **Esc**, brings the whole list back.
+
 On a computer, the page that you choose has the focus in the sidebar as well, so the keys of the page list work from there: Space ticks the to-do you just found.
 
-Before you type, the box shows your favorites and the pages you opened last, so it is a quick way back as well.
+Before you type, the field offers the pages you opened last, so it is a quick way back as well.
+
+## Look further
+
+Choose **Advanced search**, the sliders at the end of the field. It opens in the same box, and stays open until you close it, also the next time.
+
+![Searching for “train” in the sidebar: the pages with it in their title, and below them the ones with it in their text](../screenshots/desktop-search.webp)
+
+Below the pages with your words in their title you now get **In text and tags**: the other pages that have them, with the line they are in. This starts at two letters, and needs a connection to the server.
+
+No title with your words in it? Then the list offers **Search in text and tags too**, and Enter does the same.
+
+With **Tags** you look for a tag, and choose it to see its pages.
 
 > [!NOTE]
 > A title or tag is found at once. The text of a page is found about two minutes after someone last typed in it. Pages in the trash are not found. Of a very long page, about the first hundred printed pages are searched.
 
 ## Commands
 
-The box has three tabs: **Pages**, **Tags** and **Commands**. Press **Ctrl+Alt+K** (**⌘⌥K** on a Mac) to go to the commands right away.
+The advanced part has **Commands** too, such as making a page or opening the trash. Press **Ctrl+Alt+K** (**⌘⌥K** on a Mac) to go to them right away. Esc brings the list of pages back.
 
-![The list of commands, such as making a page and opening the trash](../screenshots/desktop-commands.webp)
+![The commands in the sidebar, in the place of the list of pages](../screenshots/desktop-commands.webp)
 
 ## Keyboard shortcuts
 
@@ -34,6 +47,9 @@ The box has three tabs: **Pages**, **Tags** and **Commands**. Press **Ctrl+Alt+K
 | | Ctrl+Alt+K | Commands |
 | | Ctrl+Alt+N | A new page, in the selected folder |
 | | F6 | Go to the page list, and back to where you were |
+| In the search | Enter | Open the first result |
+| | ↓ | Go to the results |
+| | Esc | Clear the search, or go back to the page |
 | In a page | / | Choose a block: a heading, a list, a table, a picture |
 | | Ctrl+B, Ctrl+I | Bold, italic |
 | | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |

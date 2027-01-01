@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAppI18n } from '../i18n'
 import { useNotificationsStore } from '../stores/notifications'
+import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import SidebarTree from './SidebarTree.vue'
@@ -509,35 +510,35 @@ describe('SidebarTree: folders', () => {
     expect(tree.folderToShow).toBeNull()
   })
 
-  // ---- the filter
+  // ---- while it is filtered: the field is not in the list (search.test.ts)
   async function filter(text: string) {
-    await wrapper!.get('[data-testid="filter-toggle"]').trigger('click')
-    await wrapper!.get('[data-testid="tree-filter"]').setValue(text)
+    useSearchStore().setQuery(text)
+    await flushPromises()
   }
 
-  it('filters the list, and says how many were found', async () => {
-    const { titles } = await mountTree({ pages: list })
+  it('has what the search found, with the folders around it quieter', async () => {
+    const { titles, row } = await mountTree({ pages: list })
     await filter('milk')
-    expect(document.activeElement).toBe(wrapper!.get('[data-testid="tree-filter"]').element)
     expect(titles()).toEqual(['Home', 'Milk'])
-    expect(wrapper!.get('[role="status"]').text()).toBe('1 found')
+    expect(row('Home').classes()).toContain('text-on-surface-variant')
+    expect(row('Milk').classes()).not.toContain('text-on-surface-variant')
+    expect(row('Milk').get('mark').text()).toBe('Milk')
 
-    await wrapper!.get('[data-testid="tree-filter"]').setValue('zzz')
-    expect(wrapper!.text()).toContain('Nothing in the list has this in its title.')
+    await filter('zzz')
+    expect(wrapper!.text()).toContain('No title has “zzz” in it.')
+    await filter('')
+    expect(titles()).toEqual(['Home', 'Empty', 'Page'])
   })
 
-  it('goes from the field into the list with Down, and back out with Escape', async () => {
-    const { titles } = await mountTree({ pages: list })
+  it('brings the page that is open into view when it is whole again', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    await mountTree({ pages: list, selectedId: 'Page' })
     await filter('milk')
-    const field = wrapper!.get('[data-testid="tree-filter"]')
-    await field.trigger('keydown', { key: 'ArrowDown' })
-    await flushPromises()
-    expect((document.activeElement as HTMLElement).dataset.pageId).toBe('Home')
-
-    await field.trigger('keydown', { key: 'Escape' })
-    await flushPromises()
-    expect(titles()).toEqual(['Home', 'Empty', 'Page'])
-    expect(document.activeElement).toBe(wrapper!.get('[data-testid="filter-toggle"]').element)
+    expect(scroll).not.toHaveBeenCalled()
+    await filter('')
+    expect(scroll).toHaveBeenCalledOnce()
+    expect((scroll.mock.contexts[0] as HTMLElement).dataset.pageId).toBe('Page')
   })
 
   it('leads from a folder that was found to all that is in it', async () => {
@@ -546,7 +547,7 @@ describe('SidebarTree: folders', () => {
     await row('Home').trigger('click')
     await flushPromises()
 
-    expect(wrapper!.find('[data-testid="tree-filter"]').exists()).toBe(false)
+    expect(useSearchStore().query).toBe('')
     expect(titles()).toEqual(['Home', 'Milk', 'Attic', 'Empty', 'Page'])
     expect(tree.selectedFolder?.id).toBe('Home')
   })

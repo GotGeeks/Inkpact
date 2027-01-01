@@ -166,11 +166,10 @@ test.describe('Ctrl+K on selected text', () => {
     await selectBack(page, 5)
 
     await page.keyboard.press('ControlOrMeta+Alt+k')
-    await expect(page.getByTestId('search-dialog')).toBeVisible()
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('Commands')
+    await expect(page.getByTestId('search-commands')).toBeVisible()
     await expect(page.getByTestId('link-picker')).toBeHidden()
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('search-dialog')).toBeHidden()
+    await expect(page.getByTestId('search-commands')).toBeHidden()
     await expect(editorBody(page)).toHaveText('hello world')
     expect(await linksOf(page)).toEqual([])
   })
@@ -186,11 +185,10 @@ test.describe('Ctrl+K on selected text', () => {
 
     // Nothing selected: search, as everywhere.
     await page.keyboard.press('ControlOrMeta+k')
-    await expect(page.getByTestId('search-dialog')).toBeVisible()
+    await expect(page.getByTestId('search-input')).toBeFocused()
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('search-dialog')).toBeHidden()
-    // Back in the text (the dialog gave the focus back to the page, not to the caret).
-    await editorBody(page).click()
+    // Back at the caret.
+    await expect(editorBody(page)).toBeFocused()
     await page.keyboard.press('End')
 
     // "world" selected: the picker, to a page.
@@ -198,7 +196,7 @@ test.describe('Ctrl+K on selected text', () => {
     await page.keyboard.press('ControlOrMeta+k')
     const picker = page.getByTestId('link-picker')
     await expect(picker).toBeVisible()
-    await expect(page.getByTestId('search-dialog')).toBeHidden()
+    await expect(page.getByTestId('search-input')).not.toBeFocused()
     await page.getByTestId('link-picker-input').fill(targetTitle)
     await expect(picker.getByRole('option', { name: targetTitle, exact: true })).toBeVisible()
     await page.keyboard.press('Enter')

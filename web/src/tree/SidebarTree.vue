@@ -7,7 +7,9 @@ import { useLongPress } from '../composables/useLongPress'
 import { useMediaQuery } from '../composables/useMediaQuery'
 import { useTouchDrag } from '../composables/useTouchDrag'
 import SharePageDialog from '../sharing/SharePageDialog.vue'
+import { searchWords } from '../search/matchTitle'
 import { useFavoritesStore } from '../stores/favorites'
+import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import MovePageDialog from './MovePageDialog.vue'
 import PageIconDialog from './PageIconDialog.vue'
@@ -16,14 +18,12 @@ import { useNow } from '../todos/useNow'
 import CompletedLine from './CompletedLine.vue'
 import { indentClass } from './indent'
 import TrashPageDialog from './TrashPageDialog.vue'
-import TreeFilter from './TreeFilter.vue'
 import TreeRow from './TreeRow.vue'
 import { createTypeAhead, typesLetter } from './typeAhead'
 import {
   ancestorIds,
   descendantIds,
   dropPosition,
-  filteredLines,
   isCompletedRow,
   isFolder,
   keyboardMove,
@@ -49,37 +49,39 @@ const emit = defineEmits<{
   created: [id: string]
   /** Escape, with nothing left to undo here: back to where the person was. */
   leave: []
+  /** Past the first or the last line that was found: to the search field, or to what else was found. */
+  past: [edge: 'first' | 'last']
 }>()
 
-const { t, n } = useI18n()
+const { t } = useI18n()
 const tree = useTreeStore()
 const favorites = useFavoritesStore()
+const search = useSearchStore()
 
 const now = useNow()
 
-// ---- the filter (run 2.10c): only what has this in its title, with the folders around it -------------------------------
+// ---- the search: only what has this in its title, with the folders around it. The field is above all the lists -----------
 
-const filterOpen = ref(false)
-const filterText = ref('')
-const filtered = computed(() =>
-  filterOpen.value && filterText.value.trim() ? filteredLines(tree.pages, filterText.value) : null,
+const filtered = computed(() => search.titles)
+const words = computed(() => (filtered.value ? searchWords(search.text) : []))
+/** The first one that was found: the lines above it only say where it is. */
+const firstFound = computed(
+  () => filtered.value?.lines.find((line) => filtered.value?.found.has(line.page.id)) ?? null,
 )
-const filterButton = useTemplateRef<HTMLButtonElement>('filterButton')
 
-function closeFilter() {
-  filterOpen.value = false
-  filterText.value = ''
-}
-
-/** With the key or the cross: the focus goes back to the button that opened it. */
-function leaveFilter() {
-  closeFilter()
-  void nextTick(() => filterButton.value?.focus())
-}
-
-function intoList() {
-  const first = lines.value[0]
-  if (first) focusRow(lineId(first))
+const scroller = useTemplateRef<HTMLElement>('scroller')
+watch(
+  () => search.text,
+  (text, before) => {
+    if (text) scroller.value?.scrollTo?.({ top: 0 })
+    // The whole list is back: the page that is open would be somewhere in it, out of sight.
+    else if (before) void nextTick(showOpenPage)
+  },
+)
+function showOpenPage() {
+  list.value
+    ?.querySelector<HTMLElement>('[aria-current="page"]')
+    ?.scrollIntoView?.({ block: 'nearest' })
 }
 
 /** What the list shows: the pages, and a line for the done to-dos of each place. */
@@ -213,7 +215,7 @@ async function add(
   )
   if (!change) return
   const id = change.page.id
-  closeFilter()
+  search.clear()
   tree.reveal(id)
   // A folder has no page to open: the page that is open stays.
   if (kind !== 'folder') emit('created', id)
@@ -226,9 +228,9 @@ async function add(
 /** Pressing a folder: it is the one that things go into from now on, and it opens or closes. The open page stays. */
 function pressFolder(row: Row) {
   const id = row.page.id
-  // Among what the filter found nothing can fold: there it leads to the folder in the whole list, with all that is in it.
+  // Among what was found nothing can fold: there it leads to the folder in the whole list, with all that is in it.
   if (filtered.value) {
-    closeFilter()
+    search.clear()
     tree.showFolder(id)
     return
   }
@@ -256,7 +258,7 @@ watch(
   (id) => {
     if (!id) return
     tree.folderToShow = null
-    closeFilter()
+    search.clear()
     // The focus brings it into view, and says to a screen reader where one is.
     focusRow(id)
   },
@@ -390,10 +392,12 @@ function walk(event: KeyboardEvent, line: TreeLine, index: number): boolean {
 
   switch (event.key) {
     case 'ArrowDown':
-      goTo(all[index + 1])
+      if (filtered.value && index === all.length - 1) emit('past', 'last')
+      else goTo(all[index + 1])
       break
     case 'ArrowUp':
-      goTo(all[index - 1])
+      if (filtered.value && index === 0) emit('past', 'first')
+      else goTo(all[index - 1])
       break
     case 'Home':
       goTo(all[0])
@@ -458,6 +462,12 @@ function onKeydown(event: KeyboardEvent, line: TreeLine, index: number) {
       else openRow(row)
       break
     case 'Escape':
+      if (filtered.value) {
+        event.preventDefault()
+        event.stopPropagation()
+        emit('past', 'first')
+        break
+      }
       // Not in the phone's menu, which closes with this key.
       if (!props.withAdd) break
       event.preventDefault()
@@ -594,14 +604,31 @@ function focusOpenPage(): boolean {
     focusRow(id)
     return true
   }
-  // Nothing in it yet, or nothing found: to what makes the first page, or to the filter.
+  // Nothing in it yet, or nothing found: to what makes the first page.
   const button = root.value?.querySelector('button')
   button?.focus()
   return Boolean(button)
 }
 const hasFocus = () => root.value?.contains(document.activeElement) === true
 
-defineExpose({ add, hasFocus, focusOpenPage })
+/** From the search field, or from what else was found, into the list. False when there is no line in it. */
+function focusEdge(edge: 'first' | 'last'): boolean {
+  const line = lines.value.at(edge === 'first' ? 0 : -1)
+  if (line) focusRow(lineId(line))
+  return Boolean(line)
+}
+
+/** Enter in the search field: as a press on the first one that was found, and the focus goes there. */
+function openFirst(): boolean {
+  const row = firstFound.value
+  if (!row) return false
+  // A folder takes the focus itself, in the whole list.
+  if (!isFolder(row.page)) focusRow(row.page.id)
+  openRow(row)
+  return true
+}
+
+defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
 </script>
 
 <template>
@@ -635,118 +662,107 @@ defineExpose({ add, hasFocus, focusOpenPage })
       >
         <AppIcon :name="unlocked ? 'unlock' : 'lock'" />
       </button>
-      <button
-        v-if="tree.pages.length > 0"
-        ref="filterButton"
-        type="button"
-        :aria-label="t('tree.filter')"
-        :aria-expanded="filterOpen"
-        data-testid="filter-toggle"
-        :class="[
-          'flex shrink-0 items-center justify-center rounded hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
-          withAdd ? 'size-8' : '-my-space-sm -me-space-xs size-11',
-          filterOpen ? 'text-primary' : 'text-on-surface-variant',
-        ]"
-        @click="filterOpen ? leaveFilter() : (filterOpen = true)"
-      >
-        <AppIcon name="filter" />
-      </button>
       <AddMenu v-if="withAdd && tree.canEdit" compact @add="add($event)" />
     </div>
 
-    <TreeFilter
-      v-if="filterOpen"
-      v-model="filterText"
-      :found="filtered && n(filtered.found)"
-      :count="filtered?.found ?? 0"
-      @close="leaveFilter"
-      @down="intoList"
-    />
-
-    <!-- Only once the tree is read: until then nobody knows that there are none. -->
-    <p
-      v-if="rows.length === 0 && tree.treeRead"
-      class="px-space-md text-body-sm text-on-surface-variant"
-    >
-      {{ filtered ? t('tree.filterNone') : t('tree.empty') }}
-    </p>
-
-    <ul
-      v-else-if="rows.length > 0"
-      ref="list"
-      role="tree"
-      aria-labelledby="pages-label"
-      aria-multiselectable="false"
-      class="px-space-xs md:min-h-0 md:flex-1 md:overflow-y-auto"
-      v-bind="longPress"
+    <!-- What else a search finds comes below the list, and scrolls with it. -->
+    <div
+      ref="scroller"
+      class="md:min-h-0 md:flex-1 md:overflow-y-auto"
+      data-testid="tree-scroller"
       @click.self="tree.selectFolder(null)"
-      @dragend="clearDrag"
     >
-      <template v-for="(row, index) in lines" :key="lineId(row)">
-        <CompletedLine
-          v-if="isCompletedRow(row)"
-          :row="row"
-          :tabbable="row.completed === tabbableId"
-          :handles="handles"
-          @focusin="focusedId = row.completed"
-          @keydown="onKeydown($event, row, index)"
-          @dragover="noTarget"
-          @toggle="tree.setExpanded(row.completed, !row.expanded)"
-        />
-        <TreeRow
-          v-else
-          :ref="
-            (component) => (rowRefs[row.page.id] = component as InstanceType<typeof TreeRow> | null)
-          "
-          :row="row"
-          :now="now"
-          :selected="row.page.id === selectedId"
-          :marked="row.page.id === (tree.selectedFolder?.id ?? selectedId)"
-          :tabbable="row.page.id === tabbableId"
-          :renaming="renamingId === row.page.id"
-          :menu-open="menuOpenId === row.page.id"
-          :can-edit="tree.canEditPage(row.page.id)"
-          :can-move="canMovePage(row.page.id)"
-          :can-share="tree.canEdit"
-          :drop-zone="hint?.id === row.page.id ? hint.zone : null"
-          :dragging="draggingId === row.page.id"
-          :draggable="canDrag && canMovePage(row.page.id)"
-          :favorite="favorites.has(row.page.id)"
-          :handles="handles"
-          @handle-press="onHandlePress($event, row)"
-          @focusin="focusedId = row.page.id"
-          @keydown="onKeydown($event, row, index)"
-          @dragstart="onDragStart($event, row)"
-          @dragover="onDragOver($event, row)"
-          @drop="onDrop($event, row)"
-          @open="openRow(row)"
-          @toggle="toggleRow(row)"
-          @update:menu-open="menuOpenId = $event ? row.page.id : null"
-          @rename-commit="commitRename(row.page.id, $event)"
-          @rename-cancel="cancelRename(row.page.id)"
-          @menu-closed="onMenuClosed(row.page.id)"
-          @menu-rename="startRename(row.page.id)"
-          @menu-add="add($event, row.page.id)"
-          @menu-icon="iconId = row.page.id"
-          @menu-move="movingId = row.page.id"
-          @menu-share="sharingId = row.page.id"
-          @menu-favorite="favorites.toggle(row.page.id)"
-          @menu-todo="tree.setTodo(row.page.id, { isTodo: !row.page.isTodo })"
-          @menu-trash="askTrash(row.page.id)"
-        />
-        <!-- Why nothing appears below a folder that opens. It is no line of the tree: the folder's own name says it too. -->
-        <li
-          v-if="!isCompletedRow(row) && row.empty && row.expanded"
-          role="none"
-          aria-hidden="true"
-          data-testid="folder-empty"
-          class="flex min-h-8 items-center text-body-sm text-on-surface-variant italic"
-          :class="indentClass(row.level + 1, handles)"
-        >
-          <span class="ps-7 pointer-coarse:ps-12">{{ t('tree.emptyFolder') }}</span>
-        </li>
-      </template>
-    </ul>
+      <!-- Only once the tree is read: until then nobody knows that there are none. -->
+      <p
+        v-if="rows.length === 0 && tree.treeRead"
+        class="px-space-md text-body-sm break-words text-on-surface-variant md:px-space-sm"
+        data-testid="tree-empty"
+      >
+        {{ filtered ? t('search.noTitles', { query: search.text }) : t('tree.empty') }}
+      </p>
+
+      <ul
+        v-else-if="rows.length > 0"
+        ref="list"
+        role="tree"
+        aria-labelledby="pages-label"
+        aria-multiselectable="false"
+        class="px-space-xs"
+        v-bind="longPress"
+        @click.self="tree.selectFolder(null)"
+        @dragend="clearDrag"
+      >
+        <template v-for="(row, index) in lines" :key="lineId(row)">
+          <CompletedLine
+            v-if="isCompletedRow(row)"
+            :row="row"
+            :tabbable="row.completed === tabbableId"
+            :handles="handles"
+            @focusin="focusedId = row.completed"
+            @keydown="onKeydown($event, row, index)"
+            @dragover="noTarget"
+            @toggle="tree.setExpanded(row.completed, !row.expanded)"
+          />
+          <TreeRow
+            v-else
+            :ref="
+              (component) =>
+                (rowRefs[row.page.id] = component as InstanceType<typeof TreeRow> | null)
+            "
+            :row="row"
+            :now="now"
+            :words="words"
+            :around="filtered !== null && !filtered.found.has(row.page.id)"
+            :enters="search.enterOpens && row === firstFound"
+            :selected="row.page.id === selectedId"
+            :marked="row.page.id === (tree.selectedFolder?.id ?? selectedId)"
+            :tabbable="row.page.id === tabbableId"
+            :renaming="renamingId === row.page.id"
+            :menu-open="menuOpenId === row.page.id"
+            :can-edit="tree.canEditPage(row.page.id)"
+            :can-move="canMovePage(row.page.id)"
+            :can-share="tree.canEdit"
+            :drop-zone="hint?.id === row.page.id ? hint.zone : null"
+            :dragging="draggingId === row.page.id"
+            :draggable="canDrag && canMovePage(row.page.id)"
+            :favorite="favorites.has(row.page.id)"
+            :handles="handles"
+            @handle-press="onHandlePress($event, row)"
+            @focusin="focusedId = row.page.id"
+            @keydown="onKeydown($event, row, index)"
+            @dragstart="onDragStart($event, row)"
+            @dragover="onDragOver($event, row)"
+            @drop="onDrop($event, row)"
+            @open="openRow(row)"
+            @toggle="toggleRow(row)"
+            @update:menu-open="menuOpenId = $event ? row.page.id : null"
+            @rename-commit="commitRename(row.page.id, $event)"
+            @rename-cancel="cancelRename(row.page.id)"
+            @menu-closed="onMenuClosed(row.page.id)"
+            @menu-rename="startRename(row.page.id)"
+            @menu-add="add($event, row.page.id)"
+            @menu-icon="iconId = row.page.id"
+            @menu-move="movingId = row.page.id"
+            @menu-share="sharingId = row.page.id"
+            @menu-favorite="favorites.toggle(row.page.id)"
+            @menu-todo="tree.setTodo(row.page.id, { isTodo: !row.page.isTodo })"
+            @menu-trash="askTrash(row.page.id)"
+          />
+          <!-- Why nothing appears below a folder that opens. It is no line of the tree: the folder's own name says it too. -->
+          <li
+            v-if="!isCompletedRow(row) && row.empty && row.expanded"
+            role="none"
+            aria-hidden="true"
+            data-testid="folder-empty"
+            class="flex min-h-8 items-center text-body-sm text-on-surface-variant italic"
+            :class="indentClass(row.level + 1, handles)"
+          >
+            <span class="ps-7 pointer-coarse:ps-12">{{ t('tree.emptyFolder') }}</span>
+          </li>
+        </template>
+      </ul>
+      <slot name="found" />
+    </div>
 
     <PageIconDialog :page="iconPage" @close="iconId = null" @closed="onDialogClosed" />
     <MovePageDialog

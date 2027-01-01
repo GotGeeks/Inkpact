@@ -836,7 +836,7 @@ test.describe('on a low screen', () => {
       await page.setViewportSize({ width, height: 1000 })
       expect(await overlapping(page)).toEqual([])
       expect(await scrolls(sidebar(page))).toBe(0)
-      const list = width < 768 ? page.getByTestId('mobile-menu-list') : page.getByRole('tree')
+      const list = page.getByTestId(width < 768 ? 'mobile-menu-list' : 'tree-scroller')
       expect(await scrolls(list)).toBeGreaterThan(0)
       await expect(page.getByTestId('user-name')).toBeInViewport({ ratio: 1 })
     })

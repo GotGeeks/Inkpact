@@ -284,18 +284,41 @@
     "documentTitle": "{screen} – {app}"
   },
   "search": {
-    "link": "Search",
     "open": "Search",
+    "close": "Close search",
     "shortcutMac": "⌘ K",
     "shortcutOther": "Ctrl K",
-    "close": "Close search",
-    "results": "Search results",
-    "hint": "Type at least {count} letter to search. | Type at least {count} letters to search.",
-    "empty": "Nothing found for “{query}”.",
-    "error": "Search needs a connection to the server. Check your connection and type again.",
-    "more": "Showing the first {count} result. Type more to narrow it down. | Showing the first {count} results. Type more to narrow them down.",
+    "clear": "Clear the search",
+    "advanced": "Advanced search",
+    "scopeLabel": "Search in",
+    "scopes": {
+      "pages": "Pages",
+      "tags": "Tags",
+      "commands": "Commands"
+    },
+    "placeholders": {
+      "pages": "Search pages",
+      "texts": "Search pages and text",
+      "tags": "Search tags",
+      "commands": "Search commands"
+    },
+    "help": "The list changes as you type. Enter opens the first result, and the down arrow goes to the results.",
+    "recent": "Recently opened",
+    "found": "{count} found | {count} found",
+    "foundInTexts": "{count} more in text and tags | {count} more in text and tags",
+    "noTitles": "No title has “{query}” in it.",
+    "further": "Search in text and tags too",
+    "inTexts": "In text and tags",
+    "hint": "Type at least {count} letter to search the text too. | Type at least {count} letters to search the text too.",
     "searching": "Searching…",
-    "count": "{count} result | {count} results"
+    "noTexts": "Nothing else found.",
+    "more": "There are more. Type more to narrow them down.",
+    "error": "Searching the text needs a connection to the server. Check your connection and type again.",
+    "tagsLoading": "Loading tags…",
+    "tagsFailed": "Tags could not be loaded.",
+    "retry": "Try again",
+    "noTags": "No tags yet.",
+    "noTagMatches": "No tags match “{query}”."
   },
   "shortcuts": {
     "everywhere": {
@@ -304,6 +327,12 @@
       "commands": "Commands",
       "newPage": "A new page, in the selected folder",
       "pageList": "Go to the page list, and back to where you were"
+    },
+    "search": {
+      "title": "In the search",
+      "open": "Open the first result",
+      "down": "Go to the results",
+      "leave": "Clear the search, or go back to the page"
     },
     "page": {
       "title": "In a page",
@@ -341,45 +370,10 @@
     }
   },
   "palette": {
-    "title": "Quick switcher",
-    "description": "Open a page, tag or command. Use the tabs to switch sections.",
-    "tabsLabel": "Quick switcher sections",
-    "tabs": {
-      "pages": "Pages",
-      "tags": "Tags",
-      "commands": "Commands"
-    },
-    "inputLabels": {
-      "pages": "Search pages",
-      "tags": "Search tags",
-      "commands": "Search commands"
-    },
-    "placeholders": {
-      "pages": "Search pages, or pick a favorite or recent page…",
-      "tags": "Find a tag…",
-      "commands": "Find a command…"
-    },
-    "close": "Close quick switcher",
-    "favorites": "Favorites",
-    "recent": "Recently opened",
-    "pagesLoading": "Loading favorites and recently opened pages…",
-    "favoritesFailed": "Favorites could not be loaded.",
-    "recentFailed": "Recently opened pages could not be loaded.",
-    "treeFailed": "The page list could not be refreshed.",
-    "tagsLoading": "Loading tags…",
-    "tagsFailed": "Tags could not be loaded.",
-    "retry": "Try again",
-    "noPages": "No favorites or recently opened pages yet.",
-    "noFavorites": "No favorites yet.",
-    "noRecent": "No recently opened pages yet.",
-    "noTags": "No tags yet.",
-    "noTagMatches": "No tags match “{query}”.",
-    "moreTags": "Showing the first {count} matching tag. Type more to narrow it down. | Showing the first {count} matching tags. Type more to narrow them down.",
     "noCommands": "No commands match “{query}”.",
-    "shortcutHelp": "Keyboard shortcuts",
     "shortcutHelpTitle": "Keyboard shortcuts",
     "shortcutHelpDescription": "Shortcuts for navigating Inkpact and editing pages.",
-    "shortcutHelpBack": "Back to the palette",
+    "shortcutHelpClose": "Close keyboard shortcuts",
     "keys": {
       "newPage": "{commandModifier}+N"
     },
@@ -395,7 +389,7 @@
     },
     "commandDescriptions": {
       "newPage": "Create a blank page in the selected folder, or else at the top level.",
-      "favorite": "Save this page in your favorites.",
+      "favorite": "Favorites are at the top of the page list.",
       "home": "Open the start page.",
       "tags": "Browse the workspace tags.",
       "trash": "Open pages in the trash.",
@@ -428,12 +422,7 @@
     "addFolderIn": "New folder",
     "isFolder": ", folder",
     "isEmptyFolder": ", empty folder",
-    "emptyFolder": "Empty",
-    "filter": "Filter the list",
-    "filterLabel": "Part of a title",
-    "filterClose": "Close the filter",
-    "filterNone": "Nothing in the list has this in its title.",
-    "filterFound": "{count} found | {count} found"
+    "emptyFolder": "Empty"
   },
   "add": {
     "button": "Add",

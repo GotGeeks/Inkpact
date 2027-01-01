@@ -25,6 +25,7 @@ describe('ShortcutHelp', () => {
   it('names every key, by the place where it works', async () => {
     expect(await help('Windows')).toEqual([
       { title: 'Everywhere', keys: ['Ctrl+K', 'Ctrl+Alt+K', 'Ctrl+Alt+N', 'F6'] },
+      { title: 'In the search', keys: ['Enter', '↓', 'Esc'] },
       {
         title: 'In a page',
         keys: [
@@ -60,7 +61,7 @@ describe('ShortcutHelp', () => {
   })
 
   it('has the keys of a Mac on a Mac, and Dutch for a Dutch reader', async () => {
-    const [everywhere, , pageList] = await help('Macintosh; Intel Mac OS X', 'nl')
+    const [everywhere, , , pageList] = await help('Macintosh; Intel Mac OS X', 'nl')
     expect(everywhere).toEqual({
       title: 'Overal',
       keys: ['⌘+K', '⌘+Option+K', '⌘+Option+N', 'F6'],

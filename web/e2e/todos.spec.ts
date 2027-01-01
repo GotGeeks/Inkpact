@@ -1,7 +1,15 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { csrf, openOwnWorkspace, openSidebar, rowFor, sharedWorkspaceId } from './helpers'
+import {
+  csrf,
+  openOwnWorkspace,
+  openSidebar,
+  rowFor,
+  sharedWorkspaceId,
+  goToSearch,
+  searchField,
+} from './helpers'
 
 // Every project runs these at the same moment in the same workspace, so each test works with pages of its own, found by a
 // title no other test uses.
@@ -348,14 +356,21 @@ test('a done to-do that is found with the search has the focus in the sidebar', 
   await expect(row).toHaveCount(0)
 
   const find = async () => {
-    await page.getByTestId('search-row').click()
-    await page.getByRole('combobox', { name: 'Search pages' }).fill(`Lamp-${id}`)
-    return page.locator(`[role="option"][data-page-id="${todo}"]`)
+    await goToSearch(page)
+    await searchField(page).fill(`Lamp-${id}`)
+    await expect(row).toHaveCount(1)
   }
-  await (await find()).click()
+  await find()
+  await row.click()
   await expect(page).toHaveURL(new RegExp(`/p/${todo}$`))
   await expect(page.getByTestId('page-title')).toHaveValue(`Lamp-${id}`)
   await expect(row).toBeFocused()
+  await expect(row).toBeInViewport()
+
+  // In the whole list it is at its own place, in the branches that it opened.
+  await goToSearch(page)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('treeitem', { name: /^Completed/ }).first()).toBeVisible()
   await expect(row).toBeInViewport()
 
   // Again with the keyboard, while the page is open already and its list was closed.
@@ -363,7 +378,7 @@ test('a done to-do that is found with the search has the focus in the sidebar', 
     .getByRole('button', { name: `Collapse Found-${id}` })
     .click()
   await expect(row).toHaveCount(0)
-  await expect(await find()).toBeVisible()
+  await find()
   await page.keyboard.press('Enter')
   await expect(row).toBeFocused()
 
