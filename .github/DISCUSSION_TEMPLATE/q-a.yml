@@ -1,0 +1,34 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [guides](https://gotgeeks.github.io/Inkpact/guides/) have a search box, and [troubleshooting](https://gotgeeks.github.io/Inkpact/guides/troubleshooting.html) has the usual problems. Everyone can read this: leave out passwords and the setup code.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to know?
+      description: And what you tried already, if there is something.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It is in the app under Settings → About. Leave it empty if you have not installed it yet.
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker Compose
+        - Unraid
+        - Another way with Docker
+        - From source
+        - Someone else runs it for me
+        - Not yet
+  - type: textarea
+    id: details
+    attributes:
+      label: Settings and log
+      description: For a question about installing, the part of your compose file or proxy it is about, and the lines of the log.
+      render: text

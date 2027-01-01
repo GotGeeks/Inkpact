@@ -1,0 +1,77 @@
+title: 'Feedback: '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling how Inkpact works for you. Nothing here is required: skip what you do not use. For something that is broken, [open an issue](https://github.com/GotGeeks/Inkpact/issues/new/choose), so that it is not forgotten.
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who do you use it with?
+      options:
+        - Only me
+        - My family or the people I live with
+        - A club or a team
+        - I am still trying it out
+  - type: dropdown
+    id: before
+    attributes:
+      label: What did you use before?
+      options:
+        - Joplin
+        - Obsidian
+        - Notion
+        - Evernote or OneNote
+        - Another app that I run myself
+        - Something else
+        - I still use it, beside Inkpact
+  - type: dropdown
+    id: device
+    attributes:
+      label: Where do you use it most?
+      options:
+        - On a computer
+        - On a phone, as an installed app
+        - On a phone, in the browser
+        - On a tablet
+  - type: dropdown
+    id: install
+    attributes:
+      label: How was installing it?
+      options:
+        - Easy
+        - It took some searching
+        - Hard
+        - Someone else did it
+  - type: checkboxes
+    id: parts
+    attributes:
+      label: What do you use?
+      options:
+        - label: Writing in the same page at the same time
+        - label: Sharing pages or links
+        - label: To-dos and reminders
+        - label: Tags
+        - label: Version history
+        - label: Reading and writing offline
+        - label: The import from Joplin
+        - label: Single sign-on
+  - type: textarea
+    id: best
+    attributes:
+      label: What do you like most?
+  - type: textarea
+    id: worst
+    attributes:
+      label: What gets in your way?
+      description: Something slow, unclear, or different from what you expected.
+  - type: textarea
+    id: missing
+    attributes:
+      label: What do you miss?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Helping
+      options:
+        - label: I would like to try new things before they are released

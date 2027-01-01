@@ -1,11 +1,16 @@
 name: Feature request
-description: Suggest an improvement
+description: Suggest something new or better
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Is it still a rough idea, or do you want to hear what others think? [Start it as a discussion](https://github.com/GotGeeks/Inkpact/discussions/new?category=ideas). What is already planned is in the [roadmap](https://github.com/GotGeeks/Inkpact/blob/main/docs/architecture.md).
   - type: textarea
     id: problem
     attributes:
       label: What problem do you want to solve?
+      description: What you were doing, and what was hard or not possible.
     validations:
       required: true
   - type: textarea
@@ -15,4 +20,12 @@ body:
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives you considered
+      label: What do you do now?
+      description: Another app that does it well, or a way around it.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Helping
+      options:
+        - label: I would like to build this
+        - label: I would like to try it before it is released

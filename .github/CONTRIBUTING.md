@@ -1,6 +1,6 @@
 # Contributing to Inkpact
 
-Inkpact is a self-hosted notes app with real-time collaboration, licensed AGPL-3.0 with no paid features. Contributions are welcome. Please open an issue before starting anything large, so we can agree on the approach first.
+Inkpact is a self-hosted notes app with real-time collaboration, licensed AGPL-3.0 with no paid features. Contributions are welcome. Please open an issue before starting anything large, so we can agree on the approach first. A rough idea or a question goes in the [discussions](https://github.com/GotGeeks/Inkpact/discussions). Everyone keeps to the [code of conduct](CODE_OF_CONDUCT.md).
 
 Read `docs/architecture.md` for the design and `CLAUDE.md` for the conventions; they apply to people as well as to the coding assistant.
 

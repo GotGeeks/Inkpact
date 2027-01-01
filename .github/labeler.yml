@@ -1,0 +1,39 @@
+# The area labels of a pull request, by the files it changes (.github/workflows/labeler.yml). It gets every label that fits.
+
+area:server:
+  - changed-files:
+      - any-glob-to-any-file: [server/src/**, server/tests/**, Dockerfile, deploy/**]
+
+area:sync:
+  - changed-files:
+      - any-glob-to-any-file:
+          - server/sidecar/**
+          - server/src/Inkpact.Api/{Sync,Compaction,Crdt}/**
+          - web/src/{sync,offline}/**
+          - docs/sync-protocol.md
+
+area:web:
+  - changed-files:
+      - any-glob-to-any-file: [web/**]
+
+area:import:
+  - changed-files:
+      - any-glob-to-any-file: [server/src/Inkpact.Api/Import/**, web/src/imports/**]
+
+area:security:
+  - changed-files:
+      - any-glob-to-any-file:
+          - server/src/Inkpact.Api/{Auth,Permissions,Security,ShareLinks}/**
+          - web/src/editor/{sanitize,links}.ts
+          - docs/threat-model.md
+          - .github/SECURITY.md
+
+area:docs:
+  - changed-files:
+      - any-glob-to-any-file: [docs/**, site/**, '*.md', .github/*.md]
+
+area:ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/{workflows,actions,scripts,codeql}/**
+          - .github/{dependabot,labeler}.yml

@@ -1,0 +1,23 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas may be rough here. Someone may have had yours before: a vote on that one says more than a new one. What is already planned is in the [roadmap](https://github.com/GotGeeks/Inkpact/blob/main/docs/architecture.md).
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is your idea?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: When would you use it?
+      description: A real moment says more than a list of features.
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Where did you see it done well?
+      description: Another app, a screenshot, a link.

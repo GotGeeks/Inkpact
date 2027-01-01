@@ -1,7 +1,10 @@
 blank_issues_enabled: false
 contact_links:
+  - name: A question
+    url: https://github.com/GotGeeks/Inkpact/discussions/new?category=q-a
+    about: How something works, or help with installing it. Others can find the answer later.
   - name: The guides
-    url: https://github.com/GotGeeks/Inkpact/blob/main/docs/README.md
+    url: https://gotgeeks.github.io/Inkpact/guides/
     about: How to use Inkpact and run it yourself, with a page on what to do when something does not work.
   - name: Security vulnerability
     url: https://github.com/GotGeeks/Inkpact/security/advisories/new

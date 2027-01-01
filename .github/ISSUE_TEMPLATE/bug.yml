@@ -1,7 +1,13 @@
 name: Bug report
-description: Something does not work as expected
+description: Something does not work as it should
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this. Only the fields with a star are needed.
+
+        [Troubleshooting](https://gotgeeks.github.io/Inkpact/guides/troubleshooting.html) has the usual causes, and may be quicker. Everyone can read this issue: leave out passwords, the setup code, and what is in your notes.
   - type: textarea
     id: what
     attributes:
@@ -13,20 +19,66 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
+      description: If it happened once and you cannot make it happen again, say so.
+      placeholder: |
+        1. Open a page on two devices
+        2. ...
     validations:
       required: true
-  - type: input
-    id: version
-    attributes:
-      label: Version or commit
-  - type: input
-    id: environment
-    attributes:
-      label: Browser and device
-      description: For example Firefox 150 on Windows 11, or Chrome on Android 16.
   - type: checkboxes
     id: data
     attributes:
       label: Data
       options:
-        - label: This bug lost or corrupted data
+        - label: This bug lost or damaged something I wrote
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It is in the app under Settings → About.
+      placeholder: 0.26.0
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is it?
+      options:
+        - Writing a page
+        - Working together, syncing, offline
+        - Folders, the list of pages, the trash
+        - Search and shortcuts
+        - To-dos and reminders
+        - Sharing, workspaces, invites
+        - Importing from Joplin, exporting
+        - Signing in, my account
+        - Administration, backups
+        - Installing or updating
+        - Somewhere else
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker Compose
+        - Unraid
+        - Another way with Docker
+        - From source
+        - Someone else runs it for me
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device
+      description: And whether you use it as an installed app.
+      placeholder: Firefox 150 on Windows 11, or the installed app on Android 16
+  - type: textarea
+    id: log
+    attributes:
+      label: The log of the server
+      description: The lines from around that moment, from `docker compose logs app`. They hold no titles or text of your notes. Before there is an account they can hold the setup code, so take that out.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Screenshots, or what is special about your setup, such as a reverse proxy, single sign-on or a PostgreSQL of your own.
