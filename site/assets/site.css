@@ -151,8 +151,10 @@ pre {
   text-decoration: none;
 }
 
-.brand img {
-  border-radius: 0.4rem;
+/* The name in its two tones, as BrandLogo.vue has it in the app. */
+.brand .brand-accent,
+.logo .brand-accent {
+  color: var(--color-primary);
 }
 
 .top nav {
@@ -192,6 +194,10 @@ pre {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem 3rem;
+}
+
+.foot .brand {
+  margin-bottom: 0.75rem;
 }
 
 .foot ul {
@@ -398,6 +404,95 @@ a.card:hover {
     grid-template-columns: 2fr 3fr;
     align-items: start;
   }
+}
+
+/* ── Brand: the logo, its colours and its files ─────────────────────────── */
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  font-size: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.brand-mark {
+  width: auto;
+  height: 1.1em;
+  fill: var(--color-brand-ink);
+}
+
+.brand-mark path + path {
+  fill: var(--color-brand-pact);
+}
+
+/* What the logo stands on: the page's own theme, or always one of the two. */
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  min-height: 11rem;
+  margin-bottom: 0.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 0.5rem;
+  background: var(--color-surface-canvas);
+  color: var(--color-on-surface);
+}
+
+.stage-row {
+  gap: 1rem;
+}
+
+.stage-light {
+  color-scheme: light;
+}
+
+.stage-dark {
+  color-scheme: dark;
+}
+
+/* A card makes every text in it small and grey. */
+.stage .logo {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+.stage .logo span {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.stage .logo > span {
+  color: var(--color-on-surface);
+}
+
+/* Four of them in one row, where there is room. */
+.cards-four {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
+.swatch {
+  height: 4.5rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 0.5rem;
+}
+
+.swatch-tile {
+  background: var(--color-primary-container);
+}
+
+.swatch-ink {
+  background: var(--color-brand-ink);
+}
+
+.swatch-pact {
+  background: var(--color-brand-pact);
 }
 
 /* ── Features: a picture beside each text ───────────────────────────────── */

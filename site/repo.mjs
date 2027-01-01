@@ -2,6 +2,7 @@
 // size of a screenshot.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { MARK_VIEW_BOX, MIRROR, NAME_PARTS, TINE } from '../web/src/brand/mark.ts'
 
 export const ROOT = resolve(import.meta.dirname, '..')
 export const REPOSITORY = 'https://github.com/GotGeeks/Inkpact'
@@ -43,6 +44,13 @@ export function icon(name, source = read('web/src/components/AppIcon.vue')) {
   if (!path) throw new Error(`There is no icon called ${name}`)
   return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`
 }
+
+/** The name in its two tones, in one span, so that it stays one word in a row with gaps. */
+export const brandName = () => `<span>${NAME_PARTS[0]}<span class="brand-accent">${NAME_PARTS[1]}</span></span>`
+
+/** The mark without its tile, in the colours of the theme. */
+export const brandMark = () =>
+  `<svg class="brand-mark" aria-hidden="true" viewBox="${MARK_VIEW_BOX}"><path d="${TINE}"/><path transform="${MIRROR}" d="${TINE}"/></svg>`
 
 /** Every English text of the app, without the placeholders' names, to check what a guide calls a button or a menu. */
 export function appTexts(messages = JSON.parse(read('web/src/locales/en.json'))) {

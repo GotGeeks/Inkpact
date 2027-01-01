@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
+import BrandLogo from '../components/BrandLogo.vue'
 import { useVersionStore } from '../stores/version'
 
 /**
@@ -45,6 +46,7 @@ const composeCommand = 'docker compose pull && docker compose up -d'
       {{ t('settings.loading') }}
     </p>
     <template v-else-if="versions.info">
+      <p class="flex"><BrandLogo tile /></p>
       <p class="text-body-lg" data-testid="app-version">{{ versionText }}</p>
 
       <div

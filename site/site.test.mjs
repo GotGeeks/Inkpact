@@ -11,7 +11,7 @@ import { isGuide, readIndex } from './index.mjs'
 import { layout } from './layout.mjs'
 import { anchors, headings, render, siteLink, slug } from './markdown.mjs'
 import { deadLinks } from './output.mjs'
-import { appTabs, appTexts, icon, plainText, tokens, webpSize } from './repo.mjs'
+import { appTabs, appTexts, brandMark, icon, plainText, read, tokens, webpSize } from './repo.mjs'
 
 const GUIDE = { file: 'docs/guides/x.md', root: '../' }
 
@@ -142,10 +142,19 @@ test('the colours and icons are those of the app', () => {
   assert.throws(() => icon('no-such-icon'))
 })
 
+test('the brand page names the colours that the logo has', () => {
+  const source = tokens() + read('web/src/brand/mark.ts')
+  const named = read('site/pages/brand.html').match(/#[0-9a-f]{6}/g)
+  assert.ok(named.length >= 7)
+  assert.deepEqual(named.filter((colour) => !source.includes(colour)), [])
+  assert.match(brandMark(), /<path d="M[^"]+"\/><path transform="matrix/)
+})
+
 test('a page loads nothing from elsewhere, and has no script or style in it', () => {
   const html = layout({ title: 'T', description: 'A "quote"', path: 'guides/x.html', nav: 'guides', body: '<h1>T</h1>' })
   assert.match(html, /default-src 'none'/)
   assert.match(html, /content="A &quot;quote&quot;"/)
+  assert.match(html, />Ink<span class="brand-accent">pact<\/span>/)
   assert.doesNotMatch(html, /<style|\sstyle=|\son\w+=/)
   assert.doesNotMatch(html, /<(?:script|img|link rel="(?:icon|stylesheet|apple-touch-icon)")[^>]*(?:src|href)="https?:/)
   assert.match(html, /<a href="\.\.\/guides\/index\.html" aria-current="page">Guides<\/a>/)

@@ -103,6 +103,12 @@ describe.each(themes)('contrast of the design tokens, %s theme (WCAG 2.2 AA)', (
     expect(ratio(foreground, background, theme)).toBeGreaterThanOrEqual(4.5)
   })
 
+  // The logo is a picture: 3:1 (1.4.11). It stands on the page and in the sidebar.
+  it.each(['brand-ink', 'brand-pact'])('the %s half of the logo is at least 3:1', (half) => {
+    for (const surface of ['surface-canvas', 'surface-panel'])
+      expect(ratio(half, surface, theme), surface).toBeGreaterThanOrEqual(3)
+  })
+
   // The page shines through the phone's menu: whatever is on it (a white or a black picture at worst), also in a browser that
   // says it blurs and does not.
   it.each(['#000000', '#ffffff'])('the menu of a narrow screen is readable over %s', (behind) => {

@@ -9,6 +9,7 @@ import { ApiError } from '../api'
 import type { OfflineDocument } from '../offline/offlineDocument'
 import { useKeyboardInset } from '../composables/useKeyboardInset'
 import { useMediaQuery } from '../composables/useMediaQuery'
+import { useActivity } from '../stores/activity'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
 import { useSyncStore } from '../stores/sync'
@@ -331,6 +332,7 @@ function keepCaretAboveToolbar(view: EditorView): boolean {
 
 /** Files on their way to the server; they go into the page once they are there. */
 const uploading = ref(0)
+useActivity(() => uploading.value > 0)
 const router = useRouter()
 const openAnyLink = openLinkIn(router)
 /** A guest's link to a page opens it in the guest view when it is in the subtree; any other page is not theirs. */

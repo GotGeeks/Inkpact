@@ -2,7 +2,7 @@
 
 Inkpact is a self-hosted notes app with real-time collaboration, licensed AGPL-3.0 with no paid features. Contributions are welcome. Please open an issue before starting anything large, so we can agree on the approach first. A rough idea or a question goes in the [discussions](https://github.com/GotGeeks/Inkpact/discussions). Everyone keeps to the [code of conduct](CODE_OF_CONDUCT.md).
 
-Read `docs/architecture.md` for the design and `CLAUDE.md` for the conventions; they apply to people as well as to the coding assistant.
+Read `docs/architecture.md` for the design and `CLAUDE.md` for the conventions; they apply to people as well as to the coding assistant. Before you change something that people see, read the [style guide](../docs/style-guide.md): the logo, the colours, the parts to build with, and how the text is written.
 
 ## Setup
 
@@ -68,6 +68,15 @@ pnpm screenshots   # takes the pictures again
 `pnpm docs:check` finds links that lead nowhere, pictures that are missing or have no description, and menus and settings that the app does not have. The website is published after a merge to main (`.github/workflows/pages.yml`).
 
 **Set up once:** in the repository's Settings → Pages, choose *GitHub Actions* under *Source*. Without it, `pages.yml` builds the website, publishes nothing and says so in its run.
+
+## The logo and the icons
+
+The logo is drawn in one place, [`web/src/brand/mark.ts`](../web/src/brand/mark.ts). After a change there, run `pnpm icons`, which makes every icon file again with Playwright's Chromium (`pnpm --filter web e2e:install`, once), and commit what it writes. [What each file is for](../docs/style-guide.md#the-files).
+
+**Set up once:** GitHub takes two things only by hand.
+
+1. Settings → General → *Social preview*: upload `site/assets/social-preview.png`, and again when the logo changes.
+2. Discussions → the pencil beside *Categories*: add one called *Feedback*, with the format *Open-ended discussion*. Its form is `.github/DISCUSSION_TEMPLATE/feedback.yml`, and GitHub shows it only when the category has that name.
 
 ## Rules that are not negotiable
 
