@@ -429,13 +429,6 @@ describe('SidebarTree: folders', () => {
     expect(tree.selectedFolder).toBeNull()
   })
 
-  it('leaves Escape to the phone’s menu, which closes with it', async () => {
-    const { tree, row, key } = await mountTree({ pages: list, withAdd: false })
-    await row('Home').trigger('click')
-    await key('Home', 'Escape')
-    expect(tree.selectedFolder?.id).toBe('Home')
-  })
-
   it('says that it is a folder, and that it is empty', async () => {
     const { row } = await mountTree({ pages: list })
     expect(row('Home').attributes('aria-label')).toBe('Home, folder')
@@ -585,7 +578,7 @@ describe('SidebarTree: creating', () => {
     expect(row('new').find('input').exists()).toBe(true)
   })
 
-  it('has a button with a name, unless the phone’s menu has it in its bar', async () => {
+  it('has a button with a name, unless the phone has it in its bar', async () => {
     await mountTree()
     expect(wrapper!.get('[data-testid="add-menu-button"]').attributes('aria-label')).toBe('Add')
     wrapper!.unmount()

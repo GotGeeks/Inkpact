@@ -8,7 +8,7 @@ import type {
   WebSocketRoute,
 } from '@playwright/test'
 import { expect } from './fixtures'
-import { closeDrawer, createPageNamed, pageIdOf } from './helpers'
+import { backToPage, createPageNamed, pageIdOf } from './helpers'
 
 /**
  * Two browsers of the same person on one page, for the specs that need a client to lose its connection: each client has
@@ -79,8 +79,13 @@ export async function openClient(
 export async function newPage(page: Page, title: string): Promise<string> {
   await page.goto('/')
   const id = await pageIdOf(await createPageNamed(page, title))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
+  // Live comes a moment before the text can be typed in.
+  await expect(page.getByTestId('editor').locator('.ProseMirror')).toHaveAttribute(
+    'contenteditable',
+    'true',
+  )
   return id
 }
 

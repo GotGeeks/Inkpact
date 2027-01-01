@@ -49,14 +49,13 @@ async function section(
     ],
   })
   await router.push(options.path ?? '/')
-  const onNavigate = vi.fn()
   wrapper = mount(SharedWithMe, {
-    props: { selectedId: options.selectedId ?? null, onNavigate },
+    props: { selectedId: options.selectedId ?? null },
     global: { plugins: [pinia, router, createAppI18n(options.locale ?? 'en')] },
     attachTo: document.body,
   })
   await flushPromises()
-  return { server, onNavigate }
+  return { server }
 }
 
 const dialogButton = (text: string) =>
@@ -110,14 +109,6 @@ describe('SharedWithMe', () => {
     expect(wrapper!.get('h2').text()).toBe('Met mij gedeeld')
     expect(wrapper!.get('a').text()).toContain('Zonder titel')
     expect(wrapper!.get('a').text()).toContain('Gedeeld door Mira · Lezer')
-  })
-
-  it('closes the drawer when a page is opened', async () => {
-    const { onNavigate } = await section([item()])
-
-    await wrapper!.get('a').trigger('click')
-
-    expect(onNavigate).toHaveBeenCalled()
   })
 
   it('asks before leaving, and does nothing when the person cancels', async () => {

@@ -344,7 +344,7 @@ test('a done to-do that is found with the search has the focus in the sidebar', 
   page,
   isMobile,
 }, testInfo) => {
-  test.skip(isMobile, 'The menu of a phone is closed while a page is open')
+  test.skip(isMobile, 'A phone shows the list or the page, and not both')
   const id = suffix(testInfo)
   await page.goto('/')
   const list = await makePage(page, `Found-${id}`, null, 'folder')

@@ -4,18 +4,16 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import AppMenu from '../components/AppMenu.vue'
-import { useTreeStore } from '../stores/tree'
-import type { NewPageKind } from '../tree/types'
+import type { NewPageKind, PageNode } from '../tree/types'
 
 /**
- * The button that asks what to add, and says into which folder when one is selected (run 2.10c). In the bar of the phone's menu
- * it is round and opens upwards, close to the thumb; `compact` is the small one above the list in the sidebar.
+ * The button that asks what to add, and says into which folder, if any (run 2.10c). In the bar of a phone it is round and opens
+ * upwards, close to the thumb; `compact` is the small one above the list in the sidebar.
  */
-defineProps<{ compact?: boolean }>()
+defineProps<{ compact?: boolean; into: PageNode | null }>()
 const emit = defineEmits<{ add: [kind: NewPageKind] }>()
 
 const { t } = useI18n()
-const tree = useTreeStore()
 
 const kinds = computed(() => [
   { kind: 'page' as const, icon: 'page' as const, title: t('add.page'), hint: t('add.pageHint') },
@@ -76,12 +74,10 @@ function onCloseAutoFocus(event: Event) {
       @close-auto-focus="onCloseAutoFocus"
     >
       <DropdownMenuLabel
-        v-if="tree.selectedFolder"
+        v-if="into"
         class="truncate px-space-sm pb-space-xs text-label-md text-on-surface-variant"
         data-testid="add-where"
-        >{{
-          t('add.in', { title: tree.selectedFolder.title || t('tree.untitled') })
-        }}</DropdownMenuLabel
+        >{{ t('add.in', { title: into.title || t('tree.untitled') }) }}</DropdownMenuLabel
       >
       <DropdownMenuItem
         v-for="item in kinds"

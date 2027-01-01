@@ -282,10 +282,8 @@
   },
   "shell": {
     "sidebar": "Navigation",
-    "sidebarDescription": "Your pages, the trash and your account.",
-    "openMenu": "Open the page list",
-    "closeMenu": "Close the page list",
-    "bar": "Tags, to-dos, trash and account",
+    "back": "Back",
+    "bar": "Pages, to-dos, tags and account",
     "loadFailed": "The pages could not be loaded.",
     "retry": "Try again"
   },

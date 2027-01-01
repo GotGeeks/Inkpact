@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, openSidebar, pageIdOf, rowFor } from './helpers'
+import { backToPage, createPageNamed, openSidebar, pageIdOf, rowFor } from './helpers'
 
 const pill = (page: Page) => page.getByTestId('sync-status')
 const editorBody = (page: Page) => page.getByTestId('editor').locator('.ProseMirror')
@@ -8,7 +8,7 @@ const editorBody = (page: Page) => page.getByTestId('editor').locator('.ProseMir
 async function openNewPage(page: Page, title: string) {
   await page.goto('/')
   const id = await pageIdOf(await createPageNamed(page, title))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   await expect(editorBody(page)).toHaveAttribute('contenteditable', 'true')
   return id

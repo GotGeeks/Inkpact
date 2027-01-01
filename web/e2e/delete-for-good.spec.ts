@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { AUTH_STATE_FILE, SOLO_STATE_FILE } from './credentials'
 import { expect, test, watchPage } from './fixtures'
 import {
-  closeDrawer,
+  backToPage,
   csrf,
   openOwnWorkspace,
   openSidebar,
@@ -133,7 +133,7 @@ test.describe('in a workspace of their own', () => {
     await openSidebar(page)
     await expect(rowFor(page, `Start ${id}`)).toBeVisible()
     await expect(rowFor(page, jex.titles.notebook)).toHaveCount(0)
-    await closeDrawer(page)
+    await backToPage(page)
 
     await again(true)
     await openSidebar(page)

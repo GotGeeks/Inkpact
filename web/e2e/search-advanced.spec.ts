@@ -1,12 +1,6 @@
 import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import {
-  closeDrawer,
-  goToSearch,
-  openAdvancedSearch,
-  openOwnWorkspace,
-  searchField,
-} from './helpers'
+import { goToSearch, openAdvancedSearch, openOwnWorkspace, searchField } from './helpers'
 
 // Every test here has a workspace of its own: its tags and the pages opened last are listed, and the commands act on it.
 test.use({ storageState: SOLO_STATE_FILE })
@@ -15,6 +9,7 @@ const unique = (project: string) => `advanced-${project}-${Date.now().toString(3
 
 test('the field offers the pages opened last until something is typed', async ({
   page,
+  isMobile,
 }, testInfo) => {
   const title = unique(testInfo.project.name)
   const visit = page.waitForResponse(
@@ -24,12 +19,14 @@ test('the field offers the pages opened last until something is typed', async ({
   await visit
   const recent = page.getByTestId('search-recent')
   const opened = recent.locator(`[data-page-id="${pageId}"]`)
-  // Not the page that is open already.
   await goToSearch(page)
   await expect(page.getByTestId('search-scopes')).toBeHidden()
-  await expect(recent).toBeHidden()
+  // Not the page that is open already. On a phone the list took its place, and it is offered as a way back.
+  if (isMobile) await expect(opened).toBeVisible()
+  else await expect(recent).toBeHidden()
   await page.goto('/')
-  await expect(page.getByTestId('recent-pages')).toBeVisible()
+  // The start page of a wide screen; a phone has the list there.
+  await expect(page.getByTestId('recent-pages').or(page.getByTestId('home-list'))).toBeVisible()
   await goToSearch(page)
   await expect(opened).toBeVisible()
 
@@ -42,8 +39,7 @@ test('the field offers the pages opened last until something is typed', async ({
   await expect(recent).toBeHidden()
 
   // Coming back to it offers them again, and a press on one opens it.
-  await closeDrawer(page)
-  await page.getByRole('heading', { level: 1 }).click()
+  await searchField(page).blur()
   await goToSearch(page)
   await opened.click()
   await expect(page).toHaveURL(new RegExp(`/p/${pageId}$`))

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, pageIdOf } from './helpers'
+import { backToPage, createPageNamed, pageIdOf } from './helpers'
 import { refusingSocket } from './refusingSocket'
 
 /**
@@ -20,7 +20,8 @@ test('a change refused for the page size can be copied, then discarded to go on 
     await createPageNamed(page, `Full-${testInfo.project.name}-${Date.now().toString(36)}`),
   )
   socket.pageId = pageId
-  await closeDrawer(page)
+  await backToPage(page)
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true')
   const editor = editorOf(page)
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   await editor.click()
@@ -66,7 +67,8 @@ test('the notice of a refused change is in view at the end of a long page too', 
   socket.pageId = await pageIdOf(
     await createPageNamed(page, `Long-${testInfo.project.name}-${Date.now().toString(36)}`),
   )
-  await closeDrawer(page)
+  await backToPage(page)
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true')
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   const editor = editorOf(page)
   await editor.click()
@@ -102,7 +104,8 @@ test('on a low screen the notice of a refused change scrolls away, and does not 
   socket.pageId = await pageIdOf(
     await createPageNamed(page, `Low-${testInfo.project.name}-${Date.now().toString(36)}`),
   )
-  await closeDrawer(page)
+  await backToPage(page)
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true')
   // A phone on its side, or a page at 400% zoom.
   await page.setViewportSize({ width: 740, height: 340 })
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
@@ -136,7 +139,8 @@ test('a refused change stays after a reload until it is discarded', async ({ pag
     await createPageNamed(page, `Stays-${testInfo.project.name}-${Date.now().toString(36)}`),
   )
   socket.pageId = pageId
-  await closeDrawer(page)
+  await backToPage(page)
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true')
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   await editorOf(page).click()
   socket.armed = true
@@ -160,7 +164,8 @@ test('a refused change cannot be discarded offline', async ({ page, context }, t
   socket.pageId = await pageIdOf(
     await createPageNamed(page, `Offline-${testInfo.project.name}-${Date.now().toString(36)}`),
   )
-  await closeDrawer(page)
+  await backToPage(page)
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true')
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   await editorOf(page).click()
   socket.armed = true
@@ -183,7 +188,6 @@ async function secondTab(page: Page, pageId: string) {
   const socket = await refusingSocket(other)
   socket.pageId = pageId
   await other.goto(`/p/${pageId}`)
-  await closeDrawer(other)
   await expect(pill(other)).toHaveAttribute('data-state', 'live')
   return { other, socket }
 }
@@ -197,7 +201,8 @@ test('a discard in one tab discards the same refused change in another, and the 
     await createPageNamed(page, `Tabs-${testInfo.project.name}-${Date.now().toString(36)}`),
   )
   socket.pageId = pageId
-  await closeDrawer(page)
+  await backToPage(page)
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true')
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   await editorOf(page).click()
   await page.keyboard.type('kept')
@@ -241,7 +246,8 @@ test('a discard in one tab leaves another tab its own unsaved edits', async ({
     await createPageNamed(page, `Keep-${testInfo.project.name}-${Date.now().toString(36)}`),
   )
   socket.pageId = pageId
-  await closeDrawer(page)
+  await backToPage(page)
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true')
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   await editorOf(page).click()
   await page.keyboard.type('kept')
@@ -273,7 +279,6 @@ test('a discard in one tab leaves another tab its own unsaved edits', async ({
   await other.close()
   const third = await page.context().newPage()
   await third.goto(`/p/${pageId}`)
-  await closeDrawer(third)
   await expect(editorOf(third)).toHaveText('kept theirs')
   await expect(editorOf(page)).toHaveText('kept theirs')
   await third.close()

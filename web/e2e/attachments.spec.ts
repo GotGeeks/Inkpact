@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import type { BrowserContextOptions, FileChooser, Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, pageIdOf } from './helpers'
+import { backToPage, createPageNamed, pageIdOf } from './helpers'
 
 /** A PNG of one pixel. */
 const PNG = Buffer.from(
@@ -17,7 +17,7 @@ const unique = (project: string, name: string) => `${name}-${project}-${Date.now
 async function openNewPage(page: Page, title: string) {
   await page.goto('/')
   const id = await pageIdOf(await createPageNamed(page, title))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
   await expect(editorBody(page)).toHaveAttribute('contenteditable', 'true')
   return id

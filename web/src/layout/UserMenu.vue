@@ -18,9 +18,8 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useVersionStore } from '../stores/version'
 import { useSignOut } from './signOut'
 
-/** `barItem`: the classes of an entry in the bar of the phone's menu, where the button is one: an icon over the name. */
+/** `barItem`: the classes of an entry in the bar of a phone, where the button is one: an icon over the name. */
 defineProps<{ barItem?: string }>()
-const emit = defineEmits<{ navigate: [] }>()
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -42,16 +41,8 @@ onMounted(() => {
 })
 const update = computed(() => (auth.user?.isAdmin ? (versions.info?.update ?? null) : null))
 
-async function openSettings() {
-  // On a phone the menu sits in the drawer, which has to make way for the page.
-  emit('navigate')
-  await router.push({ name: 'settings' })
-}
-
-async function openAdmin() {
-  emit('navigate')
-  await router.push({ name: 'admin' })
-}
+const openSettings = () => router.push({ name: 'settings' })
+const openAdmin = () => router.push({ name: 'admin' })
 
 async function leave(everywhere: boolean) {
   const { signedOut, error } = await signOut(everywhere)

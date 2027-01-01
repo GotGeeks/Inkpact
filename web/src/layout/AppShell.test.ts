@@ -57,7 +57,7 @@ describe('AppShell on a wide screen', () => {
     ).toEqual(['Notes', 'Work'])
     expect(wrapper!.find('a[href="/trash"]').exists()).toBe(true)
     expect(wrapper!.get('[data-testid="user-name"]').text()).toBe('Jos')
-    expect(wrapper!.find('[aria-label="Open the page list"]').exists()).toBe(false)
+    expect(wrapper!.find('[data-testid="bottom-bar"]').exists()).toBe(false)
   })
 
   it('shows the start page, which asks for a page to be picked', async () => {
@@ -229,11 +229,8 @@ describe('AppShell and the address of a folder (run 2.10c)', () => {
   const list = pages.map((page) =>
     page.id === 'Notes' ? { ...page, kind: 'folder' as const } : page,
   )
-  // The sidebar is in the app, the menu of a narrow screen beside it.
   const row = (id: string) =>
-    [wrapper!.element.parentElement, document.body]
-      .map((host) => host?.querySelector(`[data-page-id="${id}"]`))
-      .find(Boolean) ?? null
+    wrapper!.element.parentElement!.querySelector(`[data-page-id="${id}"]`)
 
   it('shows it in the list, and leaves what is open', async () => {
     screen(true)
@@ -247,14 +244,16 @@ describe('AppShell and the address of a folder (run 2.10c)', () => {
     expect(row('Ideas')).not.toBeNull()
   })
 
-  it('opens the menu for it on a narrow screen', async () => {
+  it('goes to the list for it on a narrow screen, and back to the page with the link', async () => {
     screen(false)
-    const { router } = await shell('/', { pages: list })
+    const { router } = await shell('/p/Work', { pages: list })
     expect(row('Notes')).toBeNull()
 
     await router.push('/p/Notes')
     await vi.waitFor(() => expect(row('Ideas')).not.toBeNull())
 
+    expect(router.currentRoute.value.name).toBe('home')
+    expect(row('Notes')!.getAttribute('aria-selected')).toBe('true')
     expect(useTreeStore().selectedFolder?.id).toBe('Notes')
   })
 
@@ -326,7 +325,7 @@ describe('AppShell when the pages cannot be loaded', () => {
 
 describe('AppShell while the workspace is still loading', () => {
   /** The shell with the list of workspaces held back until `answer` is called. */
-  async function loadingShell(list?: unknown[]) {
+  async function loadingShell(list?: unknown[], path = '/') {
     const server = fakeTree({ pages })
     const answers = server.fetch.getMockImplementation()!
     let answer = () => {}
@@ -336,7 +335,7 @@ describe('AppShell while the workspace is still loading', () => {
       await held
       return list ? jsonResponse(200, list) : answers(input, init)
     })
-    wrapper = (await mountAt(RouterView, '/', 'en', { attach: true })).wrapper
+    wrapper = (await mountAt(RouterView, path, 'en', { attach: true })).wrapper
     await flushPromises()
     return answer
   }
@@ -358,16 +357,14 @@ describe('AppShell while the workspace is still loading', () => {
 
   it('offers the search in the header of a phone only once there is a workspace', async () => {
     screen(false)
-    const answer = await loadingShell()
+    const answer = await loadingShell(undefined, '/tags')
     const button = () => wrapper!.get<HTMLButtonElement>('[data-testid="search-open"]')
     expect(button().element.disabled).toBe(true)
 
     answer()
     await vi.waitFor(() => expect(button().element.disabled).toBe(false))
     await button().trigger('click')
-    await flushPromises()
-
-    expect(searchField()).not.toBeNull()
+    await vi.waitFor(() => expect(document.activeElement).toBe(searchField()))
   })
 
   it('keeps the shortcut from the browser meanwhile, and goes to the field with it afterwards', async () => {
@@ -399,124 +396,236 @@ describe('AppShell while the workspace is still loading', () => {
 })
 
 describe('AppShell on a narrow screen', () => {
-  const menu = () => document.body.querySelector<HTMLElement>('[role="dialog"]')
-  const inMenu = <T extends HTMLElement>(selector: string) => menu()!.querySelector<T>(selector)
-  async function openMenu(options?: Parameters<typeof shell>[1]) {
+  const at = <T extends HTMLElement>(testId: string) =>
+    wrapper!.find<T>(`[data-testid="${testId}"]`)
+  const row = (id: string) => wrapper!.find<HTMLElement>(`[data-page-id="${id}"]`)
+  const rows = () =>
+    wrapper!.findAll('[role="treeitem"]').map((el) => el.attributes('data-page-id'))
+  /** The list stays in the app once it was there: out of sight while another screen is open. */
+  const listShown = () => at('home-list').exists() && !at('home-list').classes('hidden')
+  const withFolder = pages.map((page) =>
+    page.id === 'Notes' ? { ...page, kind: 'folder' as const } : page,
+  )
+  function phone(path = '/', options?: Parameters<typeof shell>[1]) {
     screen(false)
-    const mounted = await shell('/', options)
-    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
+    return shell(path, options, 'en', true)
+  }
+  async function press(testId: string) {
+    await at(testId).trigger('click')
     await flushPromises()
-    return mounted
   }
 
-  it('closes the menu with its close button', async () => {
-    const { router } = await openMenu()
+  it('has the list of pages as its home screen, with the workspace and the app’s name above it', async () => {
+    await phone()
 
-    inMenu('button[aria-label="Close the page list"]')!.click()
-    await flushPromises()
-
-    expect(menu()).toBeNull()
-    expect(router.currentRoute.value.name).toBe('home')
+    expect(listShown()).toBe(true)
+    expect(rows()).toEqual(['Notes', 'Work'])
+    expect(wrapper!.get('main h1').text()).toBe('Pages')
+    expect(wrapper!.find('aside').exists()).toBe(false)
+    expect(wrapper!.get('header').text()).toContain('Inkpact')
+    expect(wrapper!.find('header [data-testid="workspace-switcher"]').exists()).toBe(true)
+    // There is nothing to go back to, and the search field is in sight.
+    expect(at('back').exists()).toBe(false)
+    expect(at('search-open').exists()).toBe(false)
   })
 
-  it('starts on the menu itself, so that no button shows a focus ring', async () => {
-    await openMenu()
+  it('opens a page in the place of the list, and goes back to the list with the arrow', async () => {
+    const { router } = await phone()
+    const before = row('Work').element
 
-    expect(document.activeElement).toBe(menu())
+    await row('Work').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('Work'))
+    await vi.waitFor(() =>
+      expect((at('page-title').element as HTMLTextAreaElement).value).toBe('Work'),
+    )
+    expect(listShown()).toBe(false)
+    expect(wrapper!.get('header').text()).not.toContain('Inkpact')
+    expect(at('back').attributes('aria-label')).toBe('Back')
+
+    await press('back')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    expect(listShown()).toBe(true)
+    // The same list, and not one that is made again.
+    expect(row('Work').element).toBe(before)
   })
 
-  /** Presses + in the bar and picks one of what it offers. */
-  async function add(kind: 'page' | 'todo' | 'folder') {
-    inMenu('nav [data-testid="add-menu-button"]')!.click()
+  it('shows the list as it was left: its open branches, its search and its place', async () => {
+    const { router } = await phone()
+    await wrapper!.get('[data-page-id="Notes"] button').trigger('click')
+    expect(rows()).toEqual(['Notes', 'Ideas', 'Work'])
+    at('home-list-scroller').element.scrollTop = 120
+
+    await row('Work').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('page'))
+    // As a browser does with what is out of sight.
+    at('home-list-scroller').element.scrollTop = 0
+    await press('back')
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+
+    expect(rows()).toEqual(['Notes', 'Ideas', 'Work'])
+    expect(at('home-list-scroller').element.scrollTop).toBe(120)
+
+    await at('search-input').setValue('ide')
     await flushPromises()
-    document.body.querySelector<HTMLElement>(`[data-testid="add-${kind}"]`)!.click()
-  }
-
-  it('offers a page, a to-do and a folder at the + in the bar', async () => {
-    await openMenu()
-
-    inMenu('nav [aria-label="Add"]')!.click()
-    await flushPromises()
-
-    const items = [...document.body.querySelectorAll('[role="menuitem"]')]
-    expect(items.map((el) => el.textContent?.trim())).toEqual([
-      'PageText, lists and pictures',
-      'To-doWith a due date and a reminder',
-      'FolderTo put other pages in',
-    ])
+    await row('Ideas').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('Ideas'))
+    await press('back')
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+    expect(at<HTMLInputElement>('search-input').element.value).toBe('ide')
   })
 
   it.each([
-    ['todo', { isTodo: true }],
-    ['folder', { kind: 'folder' }],
-  ] as const)('makes a %s, and lets it be named in the open menu', async (kind, extra) => {
-    const { server } = await openMenu()
-    server.setPages([
-      ...pages,
-      { id: 'new', parentId: null, title: '', sortKey: 'z', version: 1, updatedAt: '' },
-    ])
+    ['/', 'bar-pages', 'page', false],
+    ['/p/Notes', 'bar-pages', 'true', true],
+    ['/trash', 'bar-pages', 'true', true],
+    ['/todos', 'todos', 'page', false],
+    ['/tags', 'tags', 'page', false],
+    ['/settings', null, null, true],
+  ] as const)(
+    'has the bar on %s, which says where that is, and an arrow only where there is a way back',
+    async (path, entry, says, arrow) => {
+      await phone(path)
 
-    await add(kind)
-    await vi.waitFor(() => expect(inMenu('[data-page-id="new"] input')).not.toBeNull())
+      const marked = at('bottom-bar').findAll('[aria-current]')
+      expect(marked.map((el) => el.attributes('aria-current'))).toEqual(says ? [says] : [])
+      if (entry === 'bar-pages') expect(marked[0]!.attributes('data-testid')).toBe(entry)
+      else if (entry) expect(marked[0]!.attributes('href')).toBe(`/${entry}`)
+      expect(at('back').exists()).toBe(arrow)
+    },
+  )
 
-    // Without the visit that the page view records once the page is open.
-    const [created, ...rest] = server.writes().filter((w) => !w.path.endsWith('/visit'))
-    expect(created).toEqual({
-      method: 'POST',
-      path: '/api/workspaces/w1/pages',
-      body: { title: '', parentId: null, afterId: null, beforeId: null, ...extra },
-    })
-    expect(rest).toEqual([])
+  it('goes to the list with Pages from any screen, and in the list to its start', async () => {
+    const { router } = await phone('/tags')
+    expect(listShown()).toBe(false)
+
+    await press('bar-pages')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    expect(listShown()).toBe(true)
+
+    await at('search-input').setValue('work')
+    await flushPromises()
+    expect(rows()).toEqual(['Work'])
+    await press('bar-pages')
+    expect(rows()).toEqual(['Notes', 'Work'])
   })
 
-  it('makes a page from the bar at the bottom, and lets it be named in the open menu', async () => {
-    const { server } = await openMenu()
-    server.setPages([
-      ...pages,
-      { id: 'new', parentId: null, title: '', sortKey: 'z', version: 1, updatedAt: '' },
-    ])
-
-    await add('page')
-    await vi.waitFor(() => expect(inMenu('[data-page-id="new"] input')).not.toBeNull())
-
-    expect(server.writes()).toContainEqual({
-      method: 'POST',
-      path: '/api/workspaces/w1/pages',
-      body: { title: '', parentId: null, afterId: null, beforeId: null },
-    })
-  })
-
-  it('does not offer to create pages to a viewer', async () => {
-    await openMenu({ pages, role: 'viewer' })
-
-    expect(inMenu('[data-testid="add-menu-button"]')).toBeNull()
-    expect(menu()!.textContent).not.toContain('New page')
-  })
-
-  it('has the lists and the person in the bar, with how many to-dos are overdue and pages in the trash', async () => {
+  it('has the lists and the person in the bar, with how many to-dos are overdue', async () => {
     const [first, ...rest] = pages
-    await openMenu({
+    await phone('/', {
       pages: [{ ...first!, isTodo: true, dueAt: '2020-01-06T09:30:00Z' }, ...rest],
-      trash: outline(['Old', 'Older']),
     })
 
-    const bar = inMenu('nav[aria-label="Tags, to-dos, trash and account"]')!
-    expect([...bar.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
-      '/tags',
+    const bar = at('bottom-bar')
+    expect(bar.attributes('aria-label')).toBe('Pages, to-dos, tags and account')
+    expect(bar.findAll('a').map((link) => link.attributes('href'))).toEqual([
+      '/',
       '/todos',
-      '/trash',
+      '/tags',
     ])
-    expect(bar.querySelector('[data-testid="todos-overdue-count"]')!.textContent).toBe('1')
-    expect(bar.querySelector('a[href="/todos"] .sr-only')!.textContent).toContain('1')
-    expect(bar.querySelector('[data-testid="trash-count"]')!.textContent).toBe('2')
-    expect(bar.querySelector('[data-testid="user-name"]')!.textContent).toBe('Jos')
+    expect(bar.get('[data-testid="todos-overdue-count"]').text()).toBe('1')
+    expect(bar.get('a[href="/todos"] .sr-only').text()).toContain('1')
+    expect(bar.get('[data-testid="user-name"]').text()).toBe('Jos')
   })
 
-  it('has the app’s name in the menu, and not in the bar above the page', async () => {
-    await openMenu()
+  it('has the trash at the end of the list, with how many pages are in it', async () => {
+    const { router } = await phone('/', { pages, trash: outline(['Old', 'Older']) })
 
-    expect(inMenu('[data-testid="mobile-menu"] p')!.textContent).toBe('Inkpact')
-    expect(wrapper!.get('header').text()).not.toContain('Inkpact')
+    const link = wrapper!.get('[data-testid="home-list"] a[href="/trash"]')
+    expect(link.get('[data-testid="trash-count"]').text()).toBe('2')
+    await link.trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('trash'))
+    await flushPromises()
+
+    expect(listShown()).toBe(false)
+  })
+
+  describe('the + in the bar', () => {
+    const made = { id: 'new', title: '', sortKey: 'z', version: 1, updatedAt: '' }
+    async function add(kind: 'page' | 'todo' | 'folder') {
+      await press('add-menu-button')
+      document.body.querySelector<HTMLElement>(`[data-testid="add-${kind}"]`)!.click()
+      await flushPromises()
+    }
+    /** Without the visit that the page view records once the page is open. */
+    const created = (server: ReturnType<typeof fakeTree>) =>
+      server.writes().filter((write) => !write.path.endsWith('/visit'))
+
+    it('offers a page, a to-do and a folder', async () => {
+      await phone()
+      await press('add-menu-button')
+
+      const items = [...document.body.querySelectorAll('[role="menuitem"]')]
+      expect(items.map((el) => el.textContent?.trim())).toEqual([
+        'PageText, lists and pictures',
+        'To-doWith a due date and a reminder',
+        'FolderTo put other pages in',
+      ])
+    })
+
+    it.each([
+      ['page', {}],
+      ['todo', { isTodo: true }],
+    ] as const)('makes a %s and opens it, to type its title', async (kind, extra) => {
+      const { server, router } = await phone()
+      server.setPages([...pages, { ...made, parentId: null }])
+
+      await add(kind)
+      await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('new'))
+      await vi.waitFor(() => expect(document.activeElement).toBe(at('page-title').element))
+
+      expect(created(server)).toEqual([
+        {
+          method: 'POST',
+          path: '/api/workspaces/w1/pages',
+          body: { title: '', parentId: null, afterId: null, beforeId: null, ...extra },
+        },
+      ])
+    })
+
+    it.each(['/', '/p/Work'])('makes a folder from %s, and names it in the list', async (path) => {
+      const { server, router } = await phone(path)
+      server.setPages([...pages, { ...made, parentId: null, kind: 'folder' }])
+
+      await add('folder')
+      await vi.waitFor(() => expect(row('new').find('input').exists()).toBe(true))
+
+      expect(router.currentRoute.value.name).toBe('home')
+      expect(listShown()).toBe(true)
+      expect(document.activeElement).toBe(row('new').get('input').element)
+      expect(created(server)).toMatchObject([{ body: { parentId: null, kind: 'folder' } }])
+    })
+
+    it('puts it in the folder that is selected in the list, and from a page beside that page', async () => {
+      const { server, router } = await phone('/', { pages: withFolder })
+      useTreeStore().selectFolder('Notes')
+      await flushPromises()
+      server.setPages([...withFolder, { ...made, parentId: 'Notes' }])
+      await add('page')
+      await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('new'))
+
+      await router.push('/p/Ideas')
+      await flushPromises()
+      await add('page')
+      await vi.waitFor(() => expect(created(server)).toHaveLength(2))
+      expect(created(server).map((write) => write.body)).toMatchObject([
+        { parentId: 'Notes' },
+        { parentId: 'Notes' },
+      ])
+
+      // A page at the top level has no folder around it.
+      await router.push('/p/Work')
+      await flushPromises()
+      await add('todo')
+      await vi.waitFor(() => expect(created(server)).toHaveLength(3))
+      expect(created(server)[2]!.body).toMatchObject({ parentId: null, isTodo: true })
+    })
+
+    it('is not there for a viewer', async () => {
+      await phone('/', { pages, role: 'viewer' })
+
+      expect(at('add-menu-button').exists()).toBe(false)
+      expect(wrapper!.text()).not.toContain('New page')
+    })
   })
 
   describe('the open page’s buttons', () => {
@@ -603,13 +712,12 @@ describe('AppShell on a narrow screen', () => {
       ...dialog()!.querySelectorAll<HTMLElement>('[data-testid="workspace-choice"]'),
     ]
     async function openPicker() {
-      const mounted = await openMenu({ pages, otherWorkspaces: [club] })
-      inMenu('[data-testid="workspace-switcher"]')!.click()
-      await flushPromises()
+      const mounted = await phone('/', { pages, otherWorkspaces: [club] })
+      await press('workspace-switcher')
       return mounted
     }
 
-    it('is a button in the menu, which opens a dialog with all of them', async () => {
+    it('is a button above the list, which opens a dialog with all of them', async () => {
       await openPicker()
 
       expect(choices().map((el) => el.textContent?.replace(/\s+/g, ''))).toEqual([
@@ -619,24 +727,25 @@ describe('AppShell on a narrow screen', () => {
       expect(choices().map((el) => el.getAttribute('aria-current'))).toEqual([null, 'true'])
     })
 
-    it('opens another one, and closes the menu', async () => {
+    it('opens another one, and shows its pages', async () => {
       await openPicker()
 
       choices()[0]!.click()
 
       await vi.waitFor(() => expect(useTreeStore().workspace?.id).toBe('w2'))
       await flushPromises()
-      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+      expect(dialog()).toBeNull()
+      expect(rows()).toEqual(['Agenda'])
     })
 
-    it('leaves the menu open when the open one is chosen again', async () => {
+    it('changes nothing when the open one is chosen again', async () => {
       await openPicker()
 
       choices()[1]!.click()
       await flushPromises()
 
       expect(dialog()).toBeNull()
-      expect(document.body.querySelector('[data-testid="mobile-menu"]')).not.toBeNull()
+      expect(listShown()).toBe(true)
       expect(useTreeStore().workspace?.id).toBe('w1')
     })
 
@@ -656,106 +765,35 @@ describe('AppShell on a narrow screen', () => {
     })
   })
 
-  it('has a menu button instead of the sidebar, and opens the page list in a drawer', async () => {
-    screen(false)
-    await shell()
+  it('shows the notice of a page that was trashed above the bar, and puts it back with Undo', async () => {
+    const { server } = await phone()
 
-    expect(wrapper!.find('aside').exists()).toBe(false)
-    expect(wrapper!.find('[role="tree"]').exists()).toBe(false)
-
-    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
-    await flushPromises()
-
-    const drawer = document.body.querySelector('[role="dialog"]')
-    expect(drawer).not.toBeNull()
-    expect(drawer!.querySelector('[role="tree"]')).not.toBeNull()
-    expect(drawer!.querySelector('[data-page-id="Work"]')).not.toBeNull()
-  })
-
-  it('closes the drawer when a page is chosen, and shows it', async () => {
-    screen(false)
-    const { router } = await shell()
-    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
-    await flushPromises()
-
-    ;(document.body.querySelector('[role="dialog"] [data-page-id="Work"]') as HTMLElement).click()
-    await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('Work'))
-    await flushPromises()
-
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
-    await vi.waitFor(() =>
-      expect(
-        (wrapper!.get('[data-testid="page-title"]').element as HTMLTextAreaElement).value,
-      ).toBe('Work'),
-    )
-  })
-
-  it('closes the drawer when the trash is opened from it', async () => {
-    screen(false)
-    const { router } = await shell()
-    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
-    await flushPromises()
-
-    ;(document.body.querySelector('[role="dialog"] a[href="/trash"]') as HTMLElement).click()
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('trash'))
-    await flushPromises()
-
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
-  })
-
-  it('stays open when a page is trashed, and shows the notice with Undo inside it', async () => {
-    screen(false)
-    const { server } = await shell()
-    const notices = useNotificationsStore()
-    const noticed = () => [...document.body.querySelectorAll('[data-notice-id]')]
-    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
-    await flushPromises()
-
-    notices.post({ type: 'trashed', pageId: 'Work', title: 'Work' })
-    await flushPromises()
-
-    expect(menu()).not.toBeNull()
-    expect(noticed()).toHaveLength(1)
-    // Outside the dialog it could not be pressed, and a screen reader would not find it.
-    expect(menu()!.contains(noticed()[0]!)).toBe(true)
-    const undo = [...menu()!.querySelectorAll('button')].find(
-      (el) => el.textContent?.trim() === 'Undo',
-    )!
-    undo.click()
-    await flushPromises()
-    expect(server.writes()).toEqual([{ method: 'POST', path: '/api/pages/Work/restore', body: {} }])
-    expect(menu()).not.toBeNull()
-  })
-
-  it('keeps the notices when it closes, and takes over those that were there when it opens', async () => {
-    screen(false)
-    await shell()
-    // The shell is not in the document here; the menu is.
-    const inShell = () => wrapper!.element.querySelectorAll('[data-notice-id]').length
-    const inMenu = () => menu()?.querySelectorAll('[data-notice-id]').length
     useNotificationsStore().post({ type: 'trashed', pageId: 'Work', title: 'Work' })
     await flushPromises()
-    expect(inShell()).toBe(1)
-
-    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
+    const notice = wrapper!.get('[data-notice-id]')
+    await notice
+      .findAll('button')
+      .find((button) => button.text() === 'Undo')!
+      .trigger('click')
     await flushPromises()
-    expect([inShell(), inMenu()]).toEqual([0, 1])
 
-    document.body.querySelector<HTMLElement>('[data-testid="menu-close"]')!.click()
-    await flushPromises()
-    expect(menu()).toBeNull()
-    expect(inShell()).toBe(1)
+    expect(server.writes()).toEqual([{ method: 'POST', path: '/api/pages/Work/restore', body: {} }])
+    expect(listShown()).toBe(true)
   })
 
-  it('names the dialog for assistive technology', async () => {
-    screen(false)
-    await shell()
-
-    await wrapper!.get('button[aria-label="Open the page list"]').trigger('click')
+  it('has no list and no bar without a connection, and has them again after it', async () => {
+    await phone()
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
     await flushPromises()
+    expect(at('home-list').exists()).toBe(false)
+    expect(at('bottom-bar').exists()).toBe(false)
 
-    const dialog = document.body.querySelector('[role="dialog"]')!
-    expect(dialog.textContent).toContain('Navigation')
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+    expect(at('bottom-bar').exists()).toBe(true)
+    vi.restoreAllMocks()
   })
 })
 
@@ -926,24 +964,17 @@ describe('the key that goes to the list of pages and back', () => {
     expect(document.querySelector('[data-testid="search-commands"]')).toBeNull()
   })
 
-  it('opens the menu on a narrow screen, on the page that is open, and closes it', async () => {
+  it('goes to the list on a narrow screen, to the page that was open, and back to that page', async () => {
     await open(false, '/p/Ideas')
-    const title = wrapper!.get<HTMLElement>('main [data-testid="page-title"]').element
-    title.focus()
+    const path = () => wrapper!.vm.$route.path
 
     await press('F6')
     await vi.waitFor(() => expect(row()).toBe('Ideas'))
+    expect(path()).toBe('/')
     await press('F6')
-    await vi.waitFor(() => expect(document.activeElement).toBe(title))
-    expect(document.querySelector('[data-testid="mobile-menu"]')).toBeNull()
-
-    // Opened with its button, it starts on the menu itself, as before.
-    const button = wrapper!.get<HTMLElement>('[aria-label="Open the page list"]')
-    button.element.focus()
-    await button.trigger('click')
-    await vi.waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('dialog'))
-    await press('Escape')
-    await vi.waitFor(() => expect(document.activeElement).toBe(button.element))
+    await vi.waitFor(() => expect(path()).toBe('/p/Ideas'))
+    // What had the focus is out of sight. The next Tab starts at the page.
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('main'))
   })
 })
 

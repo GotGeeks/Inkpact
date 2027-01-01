@@ -6,7 +6,7 @@ How to keep your notes in order: folders, icons, favorites, tags and the trash.
 
 It works like the folders on your computer. A **page** has your text, and a **folder** holds pages, [to-dos](todos.md) and other folders. You can go as deep as you like.
 
-- **Something new:** choose the **+** above the list of pages, and then **Page**, **To-do** or **Folder**. Type a title and press Enter. On a phone, the **+** is at the bottom of the menu.
+- **Something new:** choose the **+** above the list of pages, and then **Page**, **To-do** or **Folder**. Type a title and press Enter. On a phone, the **+** is in the bar at the bottom of every screen. From a page, it adds to the folder that page is in.
 - **In a folder:** choose the folder first. The **+** then says where it goes. Or open the menu of the folder and choose **New page**, **New to-do** or **New folder**.
 - **The menu of a page or a folder:** click it with the right mouse button, or hold your finger on it on a phone. It has everything you can do with it.
 - **To open a folder,** choose it. Choose it again to close it. The page you were reading stays open.
@@ -19,10 +19,16 @@ Looking for something in a long list? Type a part of the title in the field abov
 > [!NOTE]
 > In older versions a page could hold other pages. Such a page became a folder with the update. If it had text of its own, that is now the first page in the folder, with the same title.
 
+## On a phone
+
+The list of pages is the home screen. Choose a page, and it takes the place of the list. To go back, use the arrow at the top left or your phone's own back gesture. The list is as you left it: at the same place, with the same folders open and the search you typed.
+
+The bar at the bottom is on every screen. **Pages** takes you to the list from anywhere. Press it again there, and the list goes back to its start. The trash is at the end of the list.
+
 ## Moving pages
 
 - **With a mouse,** drag a page in the sidebar. Drop it between two pages, or on a folder to put it inside.
-- **On a phone,** tap the lock above the list of pages first. Then drag a page by the six dots in front of it. Hold it at the top or the bottom of the list to scroll. Tap the lock again when you are done; closing the menu locks the list too.
+- **On a phone,** tap the lock above the list of pages first. Then drag a page by the six dots in front of it. Hold it at the top or the bottom of the list to scroll. Tap the lock again when you are done; opening a page locks the list too.
 - **When it has to go far,** open its menu and choose **Move to…**.
 - **With the keyboard,** see [the shortcuts](search.md#keyboard-shortcuts).
 

@@ -6,10 +6,10 @@ Postgres full-text search (run 1.17). The text search configuration `inkpact_sea
 
 ## In the client
 
-One field (`web/src/search/SearchField.vue`) above the lists of the sidebar and of the phone's menu, and its results in the place of those lists (`web/src/layout/PanelLists.vue`). The state is in `web/src/stores/search.ts`.
+One field (`web/src/search/SearchField.vue`) above the lists of the sidebar and of the phone's home screen, and its results in the place of those lists (`web/src/layout/PanelLists.vue`). The state is in `web/src/stores/search.ts`.
 
 - **By title, always:** `filteredLines` (`web/src/tree/treeModel.ts`) filters the tree the tab has, from the first letter and without the server. Matching pages keep the folders they are in, and done to-dos are found too. What others shared is filtered the same way.
 - **In texts and tags, in the advanced part:** the endpoint above, 150 ms after the last key and from two letters. A page that the filtered list shows already is left out. A new search cancels the one before it, and only the answer to the newest text is shown. When it fails the titles still work, and a line says why.
 - **Tags and commands** come in the place of the lists, filtered in the browser.
 - **The keyboard** sees one list: the arrow keys go from the field through the titles, the texts and the shared pages, and back. Enter in the field opens the first result; on a touch screen it goes into the list, which puts the phone's keyboard away.
-- **What stays:** the search stays after a result is opened, as it may not be the right one. Closing the phone's menu ends it. Whether the advanced part is open is kept in `localStorage`, per device; what was typed is not kept.
+- **What stays:** the search stays after a result is opened, as it may not be the right one. On a phone, **Pages** in the bar ends it when it is pressed in the list. Whether the advanced part is open is kept in `localStorage`, per device; what was typed is not kept.

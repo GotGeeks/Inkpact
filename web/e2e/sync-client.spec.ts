@@ -1,7 +1,15 @@
 import type { Page, WebSocketRoute } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { ADMIN, SIGNED_OUT } from './credentials'
-import { createPageNamed, openSidebar, pageIdOf, signInThroughTheForm, signOut } from './helpers'
+import {
+  backToPage,
+  createPageNamed,
+  expectHome,
+  openSidebar,
+  pageIdOf,
+  signInThroughTheForm,
+  signOut,
+} from './helpers'
 
 /**
  * The sync client in a real browser against the real server, under the strict policy: the page shows what the
@@ -46,6 +54,7 @@ const pill = (page: Page) => page.getByTestId('sync-status')
 async function openNewPage(page: Page, title: string) {
   await page.goto('/')
   const id = await pageIdOf(await createPageNamed(page, title))
+  await backToPage(page)
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   return id
 }
@@ -109,9 +118,7 @@ test.describe('a session that ends', () => {
     const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
     const first = await context.newPage()
     await signInThroughTheForm(first)
-    await expect(
-      first.getByRole('heading', { level: 1, name: 'Welcome', exact: true }),
-    ).toBeVisible()
+    await expectHome(first)
     const id = await pageIdOf(await createPageNamed(first, `Ended-${Date.now().toString(36)}`))
     await expect(pill(first)).toHaveAttribute('data-state', 'live')
 

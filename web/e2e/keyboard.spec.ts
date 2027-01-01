@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { ADMIN, SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { csrf, openOwnWorkspace, rowFor } from './helpers'
+import { csrf, expectHome, openOwnWorkspace, rowFor } from './helpers'
 
 /**
  * A session without the mouse, on the desktop: every step is reached with Tab, the arrow keys, Enter, Escape and the
@@ -55,7 +55,7 @@ test('signing in, and out again, with the keyboard alone', async ({ browser }) =
   await expect(password).toBeFocused()
   await page.keyboard.type(ADMIN.password)
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
 
   // The account menu opens with Enter on its button, and its items are reached by typing their first letters.
   const account = page.getByRole('button', { name: /account menu$/ })
@@ -76,7 +76,7 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   const title = unique('Walk')
   const renamed = unique('Renamed')
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
 
   // 1. The first Tab is the skip link; it shows where the focus is and takes it to the page.
   await page.keyboard.press('Tab')
@@ -130,7 +130,7 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
 
   // 5. Search with the shortcut, from the start page (as after a reload): the field has the focus, Enter opens the page.
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
   await page.keyboard.press('ControlOrMeta+k')
   const search = page.getByRole('textbox', { name: 'Search pages' })
   await expect(search).toBeFocused()
@@ -328,16 +328,17 @@ test.describe('the list of pages and the text', () => {
     await expect(text).toHaveText('Dear patient and kind reader')
     await expect(page).toHaveURL(new RegExp(pageId))
 
-    // 6. Zoomed in, or in a narrow window, the list is in the menu: the key opens and closes it.
+    // 6. Zoomed in, or in a narrow window, the list is a screen of its own: the key goes there and back.
     await page.setViewportSize({ width: 600, height: 700 })
     await expect(page.locator('aside')).toHaveCount(0)
     await text.focus()
     await page.keyboard.press('F6')
-    await expect(page.getByTestId('mobile-menu')).toBeVisible()
+    await expect(page.getByTestId('home-list')).toBeVisible()
     await expect(letter).toBeFocused()
     await page.keyboard.press('F6')
-    await expect(page.getByTestId('mobile-menu')).toBeHidden()
-    await expect(text).toBeFocused()
+    await expect(page.getByTestId('home-list')).toBeHidden()
+    await expect(text).toHaveText('Dear patient and kind reader')
+    await expect(page.locator('#main')).toBeFocused()
   })
 
   test('the buttons of a table and of a link, from the text and back', async ({ page }) => {

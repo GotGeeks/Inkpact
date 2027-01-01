@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseDisplay } from './helpers'
+import { chooseDisplay, expectHome } from './helpers'
 
 /** The colour of the canvas (the body), as the browser computed it. */
 const canvas = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
@@ -13,7 +13,7 @@ test('the app follows the system: light when it is light, dark when it is dark',
 }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
   expect(await canvas(page)).toBe(WHITE)
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/)
 
@@ -40,13 +40,13 @@ test('a theme chosen in the settings wins over the system and stays after a relo
     'not all',
   )
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
   expect(await canvas(page)).toBe(WHITE)
 
   await chooseDisplay(page, 'System')
   expect(await canvas(page)).toBe(DARK)
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
   expect(await canvas(page)).toBe(DARK)
 
   // Dark against a light system.

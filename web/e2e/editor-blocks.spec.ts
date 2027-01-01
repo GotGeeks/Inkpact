@@ -1,6 +1,6 @@
 import type { BrowserContextOptions, Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseLanguage, closeDrawer, createPageNamed, pageIdOf } from './helpers'
+import { chooseLanguage, backToPage, createPageNamed, pageIdOf } from './helpers'
 
 const pill = (page: Page) => page.getByTestId('sync-status')
 const editorBody = (page: Page) => page.getByTestId('editor').locator('.ProseMirror')
@@ -10,7 +10,7 @@ const toolbar = (page: Page) => page.getByTestId('editor-toolbar')
 async function openNewPage(page: Page, title: string) {
   await page.goto('/')
   const id = await pageIdOf(await createPageNamed(page, title))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(pill(page)).toHaveAttribute('data-state', 'live')
   await expect(editorBody(page)).toHaveAttribute('contenteditable', 'true')
   return id
@@ -261,10 +261,12 @@ test.describe('on a phone', () => {
     await page.keyboard.type(' strong')
     await expect(body.locator('strong')).toHaveText('strong')
 
-    // At the bottom of the screen without a keyboard.
+    // Without a keyboard at the bottom of the screen: above the bar that is there, which can be pressed as well.
     const viewportHeight = page.viewportSize()!.height
-    const resting = await toolbar(page).boundingBox()
-    expect(Math.round(resting!.y + resting!.height)).toBe(viewportHeight)
+    const resting = (await toolbar(page).boundingBox())!
+    const bar = (await page.getByTestId('bottom-bar').boundingBox())!
+    expect(Math.round(resting.y + resting.height)).toBe(Math.round(bar.y))
+    expect(Math.round(bar.y + bar.height)).toBe(viewportHeight)
 
     // With the keyboard up, it moves up by as much as the keyboard covers.
     await page.evaluate(() =>

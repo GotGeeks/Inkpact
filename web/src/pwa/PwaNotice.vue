@@ -35,9 +35,10 @@ const showUpdate = computed(() => pwaState.updateReady && !updateLater.value)
 </script>
 
 <template>
+  <!-- Above the bar at the bottom of a narrow screen, so that both can be pressed. -->
   <div
     v-if="showUpdate || pwaState.registrationFailed || auth.offlineIdentityFailed || insecure"
-    class="fixed inset-x-space-md bottom-space-md z-50 mx-auto flex max-w-xl flex-col gap-space-sm rounded border border-border-strong bg-surface-elevated p-space-md text-body-sm text-on-surface shadow-lg"
+    class="fixed inset-x-space-md bottom-17 z-50 mx-auto flex max-w-xl flex-col gap-space-sm rounded border border-border-strong bg-surface-elevated p-space-md text-body-sm text-on-surface shadow-lg md:bottom-space-md"
   >
     <p v-if="auth.offlineIdentityFailed" role="alert">{{ t('pwa.identityFailed') }}</p>
     <p v-if="pwaState.registrationFailed" role="alert">{{ t('pwa.registrationFailed') }}</p>

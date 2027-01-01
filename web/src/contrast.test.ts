@@ -45,18 +45,6 @@ function ratioOf(a: string, b: string): number {
 /** WCAG's contrast ratio of two colours in one theme. */
 const ratio = (a: string, b: string, theme: Theme) => ratioOf(token(a, theme), token(b, theme))
 
-/** What a colour drawn over another shows, with `percent` of its own. */
-function over(top: string, percent: number, below: string): string {
-  const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16)
-  return `#${[1, 3, 5]
-    .map((i) =>
-      Math.round((channel(top, i) * percent + channel(below, i) * (100 - percent)) / 100)
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('')}`
-}
-
 // The surfaces things are drawn on: the page, the sidebar, menus and dialogs, rows on hover, raised chips.
 const surfaces = [
   'surface-canvas',
@@ -107,22 +95,6 @@ describe.each(themes)('contrast of the design tokens, %s theme (WCAG 2.2 AA)', (
   it.each(['brand-ink', 'brand-pact'])('the %s half of the logo is at least 3:1', (half) => {
     for (const surface of ['surface-canvas', 'surface-panel'])
       expect(ratio(half, surface, theme), surface).toBeGreaterThanOrEqual(3)
-  })
-
-  // The page shines through the phone's menu: whatever is on it (a white or a black picture at worst), also in a browser that
-  // says it blurs and does not.
-  it.each(['#000000', '#ffffff'])('the menu of a narrow screen is readable over %s', (behind) => {
-    const shell = sources['./layout/AppShell.vue']!
-    const share = (pattern: RegExp) => Number(pattern.exec(shell)![1])
-    const overlay = share(/bg-surface-canvas\/(\d+) backdrop-blur/)
-    const panel = share(/supports-backdrop-filter:bg-surface-panel\/(\d+)/)
-    const background = over(
-      token('surface-panel', theme),
-      panel,
-      over(token('surface-canvas', theme), overlay, behind),
-    )
-    for (const text of ['on-surface', 'on-surface-variant', 'primary', 'outline'])
-      expect(ratioOf(token(text, theme), background), text).toBeGreaterThanOrEqual(4.5)
   })
 })
 

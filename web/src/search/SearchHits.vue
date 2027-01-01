@@ -18,7 +18,6 @@ defineProps<{
   /** Enter in the search field opens the first one. */
   enters: boolean
 }>()
-const emit = defineEmits<{ found: [] }>()
 
 const { t, n } = useI18n()
 const errorMessage = useErrorMessage()
@@ -81,7 +80,6 @@ const note = computed(() => {
           class="flex min-h-11 items-start gap-space-sm rounded px-space-md py-space-sm text-on-surface hover:bg-surface-elevated aria-[current=page]:bg-surface-container-high focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:px-space-sm"
           :class="enters && index === 0 ? 'bg-surface-elevated' : ''"
           :data-page-id="hit.id"
-          @click="emit('found')"
         >
           <PageIcon :icon="hit.page?.icon" :kind="hit.page?.kind" fallback />
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">

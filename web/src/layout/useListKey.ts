@@ -16,15 +16,15 @@ export const isListKey = (event: KeyboardEvent) =>
 
 /**
  * The key that goes to the list of pages and back to where the person was, from anywhere (run 2.10c, decision 13). On a
- * narrow screen, or a page that is zoomed in, the list is in the menu: the key opens and closes it.
+ * narrow screen, or a page that is zoomed in, the list is a screen of its own, and `switchScreen` goes there and back.
  */
 export function useListKey(options: {
   main: Readonly<Ref<HTMLElement | null>>
   list: () => PageList | null | undefined
   wide: Readonly<Ref<boolean>>
-  menuOpen: Ref<boolean>
+  switchScreen: () => void
 }) {
-  const { main, list, wide, menuOpen } = options
+  const { main, list, wide, switchScreen } = options
   const route = useRoute()
 
   /** What had the focus last beside the list, and on which page. Also when a click took it to the list. */
@@ -45,32 +45,14 @@ export function useListKey(options: {
     if (!focusText()) main.value?.focus({ preventScroll: true })
   }
 
-  /** The menu was opened with the key, so closing it goes back, and not to the button that opens it. */
-  let menuByKey = false
-
   function press() {
-    if (wide.value) {
-      const pages = list()
-      if (pages?.hasFocus()) goBack()
-      else pages?.focusOpenPage()
+    if (!wide.value) {
+      switchScreen()
       return
     }
-    if (!menuOpen.value) menuByKey = true
-    menuOpen.value = !menuOpen.value
-  }
-
-  /** The focus starts on the menu itself, which says what it is, and not on its first button, which would show a ring. */
-  function onMenuOpened(event: Event) {
-    event.preventDefault()
-    if (menuByKey && list()?.focusOpenPage()) return
-    ;(event.target as HTMLElement).focus()
-  }
-
-  function onMenuClosed(event: Event) {
-    if (!menuByKey) return
-    menuByKey = false
-    event.preventDefault()
-    goBack()
+    const pages = list()
+    if (pages?.hasFocus()) goBack()
+    else pages?.focusOpenPage()
   }
 
   // A link opened with Enter goes away with the view it is in. The next Tab starts at the page that came, and not at the top
@@ -88,5 +70,5 @@ export function useListKey(options: {
     { flush: 'post' },
   )
 
-  return { press, goBack, onMainFocus, onMenuOpened, onMenuClosed }
+  return { press, goBack, onMainFocus }
 }

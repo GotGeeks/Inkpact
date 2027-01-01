@@ -2,7 +2,6 @@ import type { Page, TestInfo } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test, watchPage } from './fixtures'
 import {
-  closeDrawer,
   expectHome,
   expectLoginPage,
   inviteThroughApi,
@@ -105,7 +104,6 @@ test('someone new takes an invite with the button and is in the shared workspace
   await openUserMenu(cas)
   await cas.keyboard.press('Escape')
   await expect(cas.getByTestId('workspace-name')).toHaveText('E2E workspace')
-  await closeDrawer(cas)
   // No password, so the link cannot go and there is none to change.
   await openSettings(cas)
   await expect(cas.getByTestId('sign-in-methods')).toContainText(

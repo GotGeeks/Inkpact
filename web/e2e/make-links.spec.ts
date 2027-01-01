@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { closeDrawer, createPageNamed, openSidebar, pageIdOf, rowFor } from './helpers'
+import { backToPage, createPageNamed, openSidebar, pageIdOf, rowFor } from './helpers'
 
 /**
  * Making links from the editor (run B.1b): `[[`, the slash menu, Ctrl+K on selected text, and the phone's toolbar button.
@@ -19,17 +19,16 @@ const editorBody = (page: Page) => page.getByTestId('editor').locator('.ProseMir
 async function newPage(page: Page, title: string) {
   await page.goto('/')
   const id = await pageIdOf(await createPageNamed(page, title))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
   await expect(editorBody(page)).toHaveAttribute('contenteditable', 'true')
   return id
 }
 
-/** Opens another page from the sidebar (on a phone the drawer closes behind it). */
+/** Opens another page from the list of pages. */
 async function openPage(page: Page, title: string) {
   await openSidebar(page)
   await rowFor(page, title).click()
-  await closeDrawer(page)
   await expect(page.getByTestId('page-title')).toHaveValue(title)
 }
 

@@ -3,8 +3,9 @@ import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { SIGNED_OUT } from './credentials'
 import {
+  expectHome,
   chooseLanguage,
-  closeDrawer,
+  backToPage,
   createPageNamed,
   csrf,
   goToSearch,
@@ -138,7 +139,7 @@ async function scan(page: Page, testInfo: TestInfo, name: string) {
 async function openNewPage(page: Page, title: string) {
   await page.goto('/')
   const id = await pageIdOf(await createPageNamed(page, title))
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
   await expect(page.getByTestId('editor').locator('.ProseMirror')).toHaveAttribute(
     'contenteditable',
@@ -239,7 +240,7 @@ test.describe('signed out', () => {
 
 test('the start page', async ({ page }, testInfo) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
   await scan(page, testInfo, 'start page')
 })
 
@@ -299,12 +300,13 @@ test('a cached page remains accessible while offline', async ({ page }, testInfo
 
 test('the sidebar with favorites, and the start page with recently opened pages', async ({
   page,
+  isMobile,
 }, testInfo) => {
   const title = unique(testInfo, 'Starred')
   await page.goto('/')
   const row = await createPageNamed(page, title)
   const id = await pageIdOf(row)
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByTestId('page-title')).toHaveValue(title)
   await page.getByRole('button', { name: 'Favorite', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Favorite', exact: true })).toHaveAttribute(
@@ -318,7 +320,7 @@ test('the sidebar with favorites, and the start page with recently opened pages'
     page.getByRole('navigation', { name: 'Favorites' }).getByRole('link', { name: title }),
   ).toBeVisible()
   await scan(page, testInfo, 'sidebar with favorites')
-  await closeDrawer(page)
+  await backToPage(page)
 
   // The visit is recorded when the page opens; the start page lists it once the server has it.
   await expect
@@ -331,11 +333,15 @@ test('the sidebar with favorites, and the start page with recently opened pages'
     })
     .toBe(true)
   await page.goto('/')
+  // A phone has the list of pages there, which was scanned above.
+  if (isMobile) return
   await expect(page.getByRole('heading', { level: 2, name: 'Recently opened' })).toBeVisible()
   await scan(page, testInfo, 'start page with recently opened pages')
 })
 
-test('the sidebar: on a phone the drawer, the tree and a row menu', async ({ page }, testInfo) => {
+test('the list of pages, on a phone the home screen, and a row menu', async ({
+  page,
+}, testInfo) => {
   const title = unique(testInfo, 'Tree')
   await page.goto('/')
   const row = await createPageNamed(page, title)
@@ -399,7 +405,7 @@ test('a deep branch of the tree keeps room for its titles, on every screen', asy
   const row = page.locator(`[role="treeitem"][data-page-id="${deepest}"]`)
   await expect(row).toBeVisible()
   await scan(page, testInfo, 'deep tree')
-  // The title keeps at least a third of the drawer (or sidebar) even five levels down.
+  // The title keeps at least a third of the list even five levels down.
   const [title, rowWidth] = await row.evaluate((el) => [
     el.querySelector('span.truncate')?.getBoundingClientRect().width ?? 0,
     el.getBoundingClientRect().width,
@@ -625,14 +631,14 @@ test('a page that is slow to load, and one that fails to load and is tried again
 }, testInfo) => {
   await page.goto('/')
   await createPageNamed(page, 'Slow and failing')
-  await closeDrawer(page)
+  await backToPage(page)
   const title = page.getByRole('textbox', { name: 'Title', exact: true })
   await expect(title).toHaveValue('Slow and failing')
   const id = new URL(page.url()).pathname.split('/').pop()!
   // Back and forward inside the app, never a reload: after a reload the service worker has the page, and WebKit
   // then sends the page's requests past the route below.
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(page)
 
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -787,7 +793,7 @@ test('the share dialog: empty, with an error, with a person, the role menu and t
   await guest.getByLabel('Your name').fill('Mira')
   await guest.getByLabel('Password').fill('a long passphrase for the invitee')
   await guest.getByLabel('Password').press('Enter')
-  await expect(guest.getByRole('heading', { level: 1, name: 'Welcome', exact: true })).toBeVisible()
+  await expectHome(guest)
 
   await page.goto(`/p/${pageId}`)
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
@@ -1111,7 +1117,7 @@ test('a change refused for the page size, and the question before it is discarde
   socket.pageId = await pageIdOf(
     await createPageNamed(page, `A11y full ${testInfo.project.name} ${Date.now().toString(36)}`),
   )
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'live')
   await page.getByTestId('editor').locator('.ProseMirror').click()
   socket.armed = true
@@ -1150,7 +1156,6 @@ test('the account section, its device list and a confirmation', async ({ page },
   await page.goto('/')
   await openUserMenu(page)
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
   await expect(page.getByTestId('device')).toHaveCount(2)
   await scan(page, testInfo, 'account section')
 
@@ -1207,7 +1212,6 @@ test('the account menu and the settings screen while a newer release is out', as
   await scan(page, testInfo, 'account menu with a newer release')
 
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await closeDrawer(page)
   await expect(page.getByTestId('account')).toBeVisible()
   await scan(page, testInfo, 'settings with a dot at About')
   await settingsTab(page, 'About')
@@ -1327,7 +1331,6 @@ test('the administrator’s page: its link with a dot, and its four parts', asyn
   await scan(page, testInfo, 'account menu while something needs the administrator')
 
   await page.getByRole('menuitem', { name: 'Administration', exact: true }).click()
-  await closeDrawer(page)
   const parts = page.getByRole('navigation', { name: 'Parts of the administration' })
   await expect(page.getByTestId('attention')).toHaveCount(4)
   await expect(page.getByTestId('person')).toHaveCount(3)
@@ -1453,9 +1456,7 @@ test('the members of a workspace, the question before a removal and the one befo
   await member.getByLabel('Your name').fill('Mira')
   await member.getByLabel('Password').fill('a long passphrase for the invitee')
   await member.getByLabel('Password').press('Enter')
-  await expect(
-    member.getByRole('heading', { level: 1, name: 'Welcome', exact: true }),
-  ).toBeVisible()
+  await expectHome(member)
 
   await page.goto(`/p/${pageId}`)
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeVisible()
@@ -1522,9 +1523,7 @@ test('the invite page in each state', async ({ page, browser }, testInfo) => {
 
   await invitee.getByLabel('Password').fill('a long passphrase for the invitee')
   await invitee.getByLabel('Password').press('Enter')
-  await expect(
-    invitee.getByRole('heading', { level: 1, name: 'Welcome', exact: true }),
-  ).toBeVisible()
+  await expectHome(invitee)
 
   await invitee.goto(firstLink)
   await expect(invitee.getByRole('heading', { name: 'This invite has been used' })).toBeVisible()
@@ -1573,7 +1572,6 @@ test('a page with the pages that link to it, and a link to a page in the trash',
     .getByRole('button', { name: `Expand ${jex.titles.notebook}` })
     .click()
   await rowFor(page, jex.titles.second).click()
-  await closeDrawer(page)
   await expect(page.getByTestId('page-title')).toHaveValue(jex.titles.second)
 
   // The server indexes the links when it compacts the page, a few seconds after the import (see playwright.config.ts).
@@ -1589,7 +1587,7 @@ test('a page with the pages that link to it, and a link to a page in the trash',
   await openSidebar(page)
   const row = rowFor(page, jex.titles.first)
   await trashFromMenu(page, row)
-  await closeDrawer(page)
+  await backToPage(page)
   await expect(page.locator('[data-broken-link="trash"]')).toBeVisible()
   await scan(page, testInfo, 'a page with a link to a page in the trash')
 })
@@ -1605,7 +1603,6 @@ test('tags: the dialog to choose them in, the Tags view and a tag’s own page',
   // A page of its own, not a note of the import: it has no attachment, which axe scans separately (editor-blocks.spec.ts).
   const title = unique(testInfo, 'Tagged')
   await (await createPageNamed(page, title)).click()
-  await closeDrawer(page)
   await expect(page.getByTestId('page-title')).toHaveValue(title)
 
   const tagName = unique(testInfo, 'label').replaceAll(' ', '-')
@@ -1620,7 +1617,6 @@ test('tags: the dialog to choose them in, the Tags view and a tag’s own page',
 
   await openSidebar(page)
   await page.getByRole('link', { name: 'Tags', exact: true }).click()
-  await closeDrawer(page)
   await scan(page, testInfo, 'the Tags view')
 
   await page.getByRole('link', { name: tagName }).click()
@@ -1630,7 +1626,7 @@ test('tags: the dialog to choose them in, the Tags view and a tag’s own page',
 test('the same screens in Dutch have names too', async ({ page }, testInfo) => {
   await page.goto('/')
   await chooseLanguage(page, 'Nederlands')
-  await expect(page.getByRole('heading', { level: 1, name: 'Welkom', exact: true })).toBeVisible()
+  await expectHome(page, 'nl')
   await scan(page, testInfo, 'start page in Dutch')
   await openSidebar(page)
   await scan(page, testInfo, 'sidebar in Dutch')

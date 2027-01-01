@@ -6,7 +6,7 @@ From an empty Inkpact to your first notes, on your computer and on your phone.
 
 ## Make a page
 
-Choose the **+** above the list of pages and then **Page**. Type a title and press Enter. Then click below the title and write. On a phone, the button at the top left opens the list of pages, and the **+** is at the bottom of it.
+Choose the **+** above the list of pages and then **Page**. Type a title and press Enter. Then click below the title and write. On a phone, the list of pages is the first thing you see, and the **+** is in the bar at the bottom.
 
 **Folders** keep your pages in order: a folder called "House", for example, with the pages "Kitchen" and "Boiler" in it. Choose the **+** and then **Folder** to make one. While a folder is selected, what you add goes into it. See [Pages and folders](pages.md).
 
@@ -22,7 +22,7 @@ Type `/` on an empty line. A menu opens with everything you can add: headings, c
 
 ## Find it again
 
-- Type a part of its title in the field above the list of pages. **Ctrl+K** (**⌘K** on a Mac) takes you there, and so does the magnifying glass on a phone. See [Search and shortcuts](search.md).
+- Type a part of its title in the field above the list of pages. **Ctrl+K** (**⌘K** on a Mac) takes you there, and so does the magnifying glass on a phone, from any page. See [Search and shortcuts](search.md).
 - Choose the star at the top of a page to keep it under **Favorites**.
 - Add tags under the title. **Tags** in the sidebar lists them.
 
@@ -40,4 +40,4 @@ Go to **Settings → Workspace → Invite someone** and make a link for them. Th
 
 ## Choose the language and colours
 
-Go to **Settings → Display**. Settings are in the account menu: your name, at the bottom of the sidebar. Inkpact speaks English and Dutch, and follows the light or dark theme of your device until you choose one.
+Go to **Settings → Display**. Settings are in the account menu: your name, at the bottom of the sidebar, or at the bottom right on a phone. Inkpact speaks English and Dutch, and follows the light or dark theme of your device until you choose one.

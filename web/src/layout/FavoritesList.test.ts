@@ -28,13 +28,12 @@ async function list(favorites: string[], selectedId: string | null = null) {
     history: createMemoryHistory(),
     routes: [{ path: '/p/:pageId', name: 'page', component: { template: '<div />' } }],
   })
-  const onNavigate = vi.fn()
   wrapper = mount(FavoritesList, {
-    props: { selectedId, onNavigate },
+    props: { selectedId },
     global: { plugins: [pinia, router, createAppI18n('en')] },
   })
   await flushPromises()
-  return { tree, onNavigate }
+  return { tree }
 }
 
 describe('FavoritesList', () => {
@@ -72,13 +71,5 @@ describe('FavoritesList', () => {
     await list(['gone', 'B'])
 
     expect(wrapper!.findAll('a').map((a) => a.text())).toEqual(['B'])
-  })
-
-  it('tells the drawer to make way when a favorite is opened', async () => {
-    const { onNavigate } = await list(['B'])
-
-    await wrapper!.get('a').trigger('click')
-
-    expect(onNavigate).toHaveBeenCalledOnce()
   })
 })

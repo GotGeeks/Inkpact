@@ -6,7 +6,7 @@ Inkpact in pictures, on a computer and on a phone. The notes in them are made up
 
 ![A page about a trip, with tags, a photo and a table, and the page list beside it](desktop-page.webp)
 
-<img src="phone-page.webp" alt="The same page on a phone, with its buttons in the bar at the top" width="260"> <img src="phone-sidebar.webp" alt="The page list on a phone, with the workspace at the top, favorites and folders, and below it tags, to-dos, a new page, the trash and the account" width="260">
+<img src="phone-page.webp" alt="The same page on a phone, with its buttons in the bar at the top" width="260"> <img src="phone-sidebar.webp" alt="The home screen on a phone: the search, favorites and folders, and a bar with pages, to-dos, a new page, tags and the account" width="260">
 
 ![Two people in one page: the other one's cursor has their name on it](desktop-together.webp)
 

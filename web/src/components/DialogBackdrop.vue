@@ -3,7 +3,7 @@ import { DialogOverlay } from 'reka-ui'
 
 /**
  * What lies between a dialog and the screen behind it, which stays there as a blur. On the same level as the dialogs
- * (z-50) and before them in the document, so that it also covers the phone's menu when a dialog opens from there.
+ * (z-50) and before them in the document, so that it also covers a dialog that another one opens from.
  */
 </script>
 

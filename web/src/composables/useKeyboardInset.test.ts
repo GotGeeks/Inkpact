@@ -16,12 +16,12 @@ class FakeViewport extends EventTarget {
 
 const wrappers: VueWrapper[] = []
 
-function setup(active: Ref<boolean>, purpose?: 'editor' | 'dialog') {
+function setup(active: Ref<boolean>, purpose?: 'editor' | 'dialog', atLeast?: () => number) {
   let inset!: Ref<number>
   const wrapper = mount(
     defineComponent({
       setup() {
-        inset = useKeyboardInset(active, purpose)
+        inset = useKeyboardInset(active, purpose, atLeast)
         return () => null
       },
     }),
@@ -49,6 +49,18 @@ function stubViewport(layoutHeight = 800) {
 }
 
 describe('useKeyboardInset', () => {
+  it('leaves room for the bar at the bottom of the app, which the keyboard lies over when it is open', () => {
+    const viewport = stubViewport()
+    const { inset } = setup(ref(true), 'editor', () => 57)
+    expect(inset()).toBe(57)
+    expect(property()).toBe('57px')
+
+    viewport.change(500)
+    expect(property()).toBe('300px')
+    viewport.change(800)
+    expect(property()).toBe('57px')
+  })
+
   it('is zero without a keyboard, and follows it up and down', async () => {
     const viewport = stubViewport()
     const active = ref(true)

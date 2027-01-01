@@ -8,6 +8,7 @@ import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
 import { typeText } from '../testing/editor'
 import { FakeSyncHub } from '../testing/fakeSyncHub'
+import { bottomBarKey } from '../layout/pageBar'
 import { FIELD } from './firstParagraph'
 import PageEditor from './PageEditor.vue'
 
@@ -45,11 +46,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-async function mountEditor(locale: 'en' | 'nl' = 'en', readOnly = false) {
+/** `bar` is how high the app's own bar is at the bottom of a narrow screen. */
+async function mountEditor(locale: 'en' | 'nl' = 'en', readOnly = false, bar = 0) {
   wrapper = mount(PageEditor, {
     props: { pageId, readOnly },
     attachTo: document.body,
-    global: { plugins: [createAppI18n(locale)] },
+    global: { plugins: [createAppI18n(locale)], provide: { [bottomBarKey]: () => bar } },
   })
   await settle()
   return wrapper
@@ -406,21 +408,35 @@ describe('the mobile toolbar', () => {
     expect(button('link').getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('sits above the keyboard, and the page leaves room for it', async () => {
+  it.each([
+    ['at the bottom', 0],
+    ['above the bar of the app', 57],
+  ])('sits %s, and above the keyboard when that is open', async (_, bar) => {
     const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 })
     vi.stubGlobal('visualViewport', viewport)
     Object.defineProperty(document.documentElement, 'clientHeight', {
       value: 800,
       configurable: true,
     })
-    const w = await mountEditor()
+    const inset = () => document.documentElement.style.getPropertyValue('--keyboard-inset')
+    const w = await mountEditor('en', false, bar)
     await focusEditor(w)
-    expect(document.documentElement.style.getPropertyValue('--keyboard-inset')).toBe('0px')
+    expect(toolbar()!.className).toContain('bottom-[var(--keyboard-inset,0px)]')
+    expect(inset()).toBe(`${bar}px`)
+    // The page ends above the bar, so below the text only the toolbar needs room. With the bar counted as well, the text
+    // jumped when a notice came in above it (page-limit.spec.ts).
+    expect(w.element.className).toContain('pb-14')
 
     viewport.height = 500
     viewport.dispatchEvent(new Event('resize'))
-    expect(document.documentElement.style.getPropertyValue('--keyboard-inset')).toBe('300px')
-    expect(toolbar()!.className).toContain('bottom-[var(--keyboard-inset,0px)]')
+    await settle()
+    expect(inset()).toBe('300px')
     expect(w.element.className).toContain('pb-[calc(3.5rem+var(--keyboard-inset,0px))]')
+
+    viewport.height = 800
+    viewport.dispatchEvent(new Event('resize'))
+    await settle()
+    expect(inset()).toBe(`${bar}px`)
+    expect(w.element.className).toContain('pb-14')
   })
 })
