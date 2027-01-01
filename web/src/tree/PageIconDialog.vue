@@ -71,6 +71,7 @@ function submit() {
       v-model="draft"
       :label="t('icon.field')"
       autocomplete="off"
+      announce-error
       :error="invalid ? t('icon.invalid') : undefined"
       @update:model-value="invalid = false"
     />

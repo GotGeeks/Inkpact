@@ -110,13 +110,13 @@ describe('DueDateDialog', () => {
     await setTime('')
     await save()
     expect(mounted.emitted('save')).toBeUndefined()
-    expect(dialog().querySelector('#due-time-error')!.textContent!.trim()).toBe(
-      'Choose a whole date and time.',
-    )
+    const error = dialog().querySelector('[role="alert"]')!
+    expect(error.textContent!.trim()).toBe('Choose a whole date and time.')
+    expect(time().getAttribute('aria-describedby')).toBe(error.id)
     expect(document.activeElement).toBe(time())
 
     await setTime('12:00')
-    expect(dialog().querySelector('#due-time-error')).toBeNull()
+    expect(dialog().querySelector('[role="alert"]')).toBeNull()
     await save()
     expect(mounted.emitted('save')).toHaveLength(1)
   })

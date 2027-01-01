@@ -758,7 +758,7 @@ test('the dialog for a page’s icon, empty and with an error, and the page with
   // From the keyboard: a pointer left on the button would be scanned in its hover state.
   await dialog.getByLabel('Emoji', { exact: true }).fill('no')
   await dialog.getByLabel('Emoji', { exact: true }).press('Enter')
-  await expect(dialog.getByText('Fill in one emoji, and nothing else.')).toBeVisible()
+  await expect(dialog.getByRole('alert')).toBeVisible()
   await scan(page, testInfo, 'icon dialog, not an emoji')
 
   await dialog.getByRole('button', { name: '📚' }).click()
@@ -1775,7 +1775,7 @@ test('a to-do’s page, with its due date under the title, the calendar that cha
   await scan(page, testInfo, 'the dialog of a due date')
   await due.getByLabel('Time', { exact: true }).fill('')
   await due.getByLabel('Time', { exact: true }).press('Enter')
-  await expect(due.getByText('Choose a whole date and time.')).toBeVisible()
+  await expect(due.getByRole('alert')).toBeVisible()
   await scan(page, testInfo, 'the dialog of a due date, without a time')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('page-todo-due-change')).toBeFocused()

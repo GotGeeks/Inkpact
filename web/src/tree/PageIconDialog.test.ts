@@ -85,7 +85,7 @@ describe('PageIconDialog', () => {
     await save('ab')
 
     const field = dialog.querySelector('input')!
-    const error = dialog.querySelector('#page-icon-error')!
+    const error = dialog.querySelector('[role="alert"]')!
     expect(error.textContent?.trim()).toBe('Fill in one emoji, and nothing else.')
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(field.getAttribute('aria-describedby')).toBe(error.id)

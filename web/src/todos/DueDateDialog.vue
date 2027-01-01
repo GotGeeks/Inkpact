@@ -153,6 +153,7 @@ const step =
       inline
       required
       :label="t('todos.dueDialog.time')"
+      announce-error
       :error="incomplete ? t('todos.dueInvalid') : undefined"
       @update:model-value="incomplete = false"
     />

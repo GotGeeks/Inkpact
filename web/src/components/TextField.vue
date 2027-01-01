@@ -8,6 +8,11 @@ defineProps<{
   autocomplete?: string
   hint?: string
   error?: string
+  /**
+   * A screen reader says the error when it comes. For a field that keeps the focus then, as with Enter in the only field of
+   * a dialog: what belongs to a field is read when someone comes to it, and nobody does.
+   */
+  announceError?: boolean
   required?: boolean
   /** Shown, not changed: the address an invite is for. */
   readonly?: boolean
@@ -43,7 +48,14 @@ defineExpose({ focus: () => input.value?.focus() })
       autocapitalize="none"
       class="min-h-11 rounded border border-outline bg-surface-canvas px-space-md text-body-lg text-on-surface read-only:bg-surface-container-high read-only:text-on-surface-variant focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-[invalid=true]:border-error md:min-h-9"
     />
-    <p v-if="error" :id="`${id}-error`" class="basis-full text-body-sm text-error">{{ error }}</p>
+    <p
+      v-if="error"
+      :id="`${id}-error`"
+      :role="announceError ? 'alert' : undefined"
+      class="basis-full text-body-sm text-error"
+    >
+      {{ error }}
+    </p>
     <p v-else-if="hint" :id="`${id}-hint`" class="text-body-sm text-on-surface-variant">
       {{ hint }}
     </p>
