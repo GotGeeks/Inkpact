@@ -352,8 +352,10 @@ test.describe('the list of pages and the text', () => {
     await expect(page.getByRole('option').first()).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(text.locator('tr')).toHaveCount(3)
-    await page.keyboard.press('Alt+F10')
+    // The buttons come two frames after the table, and no person is as fast as this.
     const above = page.getByTestId('table-addRowBefore')
+    await expect(above).toBeVisible()
+    await page.keyboard.press('Alt+F10')
     await expect(above).toBeFocused()
     await expectFocusShown(above)
     await page.keyboard.press('ArrowRight')
