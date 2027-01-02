@@ -85,6 +85,17 @@ const { t, locale } = useI18n()
 const label = () => props.row.page.title || t('tree.untitled')
 const done = () => isDone(props.row.page)
 const folder = computed(() => isFolder(props.row.page))
+/**
+ * A row has a column for the arrow, one for the icon and one for the title, and leaves one empty rather than move the title. A
+ * to-do's box has the column of the icon, or that of the arrow when the to-do has an icon too.
+ */
+const boxAt = computed(() => (props.row.page.icon ? 'arrow' : 'icon'))
+const first = computed(() => {
+  const { page, hasChildren } = props.row
+  if (hasChildren) return 'arrow'
+  if (page.isTodo && page.icon) return 'box'
+  return page.isTodo || page.icon ? 'icon' : 'title'
+})
 /** The title in pieces, when something in it is marked. */
 const pieces = computed(() =>
   props.words?.length && !props.around && props.row.page.title
@@ -215,7 +226,12 @@ function cancel() {
     @click="emit('open')"
     @dblclick.prevent="canEdit && $emit('menu-rename')"
   >
-    <TreeGuides :guides="guides" :long="!row.hasChildren && !row.page.isTodo" :handles="handles" />
+    <TreeGuides
+      :guides="guides"
+      :to="first"
+      :open="row.hasChildren && row.expanded"
+      :handles="handles"
+    />
     <!-- For a finger only, and so hidden for a screen reader: "Move to…" in the menu does the same. The touch is the drag's:
          Chrome takes a finger that lifts while it moves for a flick, and then drops a tap in the next half second. -->
     <span
@@ -248,17 +264,20 @@ function cancel() {
       class="size-6 pointer-coarse:size-11 shrink-0"
       aria-hidden="true"
     />
-    <!-- In the place of the arrow, so that the titles stay in line. All of it is the box's: a finger beside the box ticks it
-         and does not open the page. -->
+    <!-- All of its column is the box's: a finger beside the box ticks it and does not open the page. -->
     <TodoCheckbox
       v-if="row.page.isTodo"
       :page="row.page"
       :read-only="!canEdit"
-      in-tree
+      :in-tree="boxAt"
       @press="emit('tick')"
       @click.stop
       @dblclick.stop
     />
+
+    <span v-if="row.page.icon || !row.page.isTodo" class="flex w-5 shrink-0 justify-center">
+      <PageIcon :icon="row.page.icon" :kind="row.page.kind" :open="row.expanded" />
+    </span>
 
     <input
       v-if="renaming"
@@ -277,8 +296,8 @@ function cancel() {
       @blur="commit"
     />
     <template v-else>
-      <PageIcon :icon="row.page.icon" :kind="row.page.kind" :open="row.expanded" />
       <span
+        data-testid="tree-title"
         class="min-w-0 flex-1 truncate"
         :class="[
           row.page.title ? '' : 'text-on-surface-variant italic',

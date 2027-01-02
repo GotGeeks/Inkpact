@@ -177,7 +177,7 @@ export function filteredLines(
 }
 
 /**
- * For each line, what the dotted lines in front of it need to know: per level, from the second to its own, whether something
+ * For each line, what the lines in front of it need to know: per level, from the second to its own, whether something
  * else in that same place comes further down.
  */
 export function guidesOf(lines: readonly TreeLine[]): boolean[][] {

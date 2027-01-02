@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from '@playwright/test'
+import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
 import {
   backToPage,
@@ -156,4 +156,60 @@ test('a folder chosen in the search is selected in the list, with the focus on i
   // It has no page: the one that is open stays.
   await expect(page).toHaveURL(new RegExp(pageId))
   await expect(titleField(page)).toHaveValue(names.inside)
+})
+
+test('on one level all titles start at the same place, and a line goes from the arrow to each', async ({
+  page,
+}, testInfo) => {
+  const id = unique(testInfo, '')
+  const { folderId } = await folderWithPage(page, `Columns${id}`, `Plain${id}`)
+  const workspaceId = await sharedWorkspaceId(page.request)
+  const headers = await csrf(page)
+  const make = async (title: string, parentId: string, more: object = {}) => {
+    const response = await page.request.post(`/api/workspaces/${workspaceId}/pages`, {
+      headers,
+      data: { title: title + id, parentId, ...more },
+    })
+    expect(response.status()).toBe(201)
+    return ((await response.json()) as { page: { id: string } }).page.id
+  }
+  const change = async (path: string, data: object) =>
+    expect((await page.request.patch(`/api/pages/${path}`, { headers, data })).status()).toBe(200)
+
+  await change(`${await make('Picture', folderId)}/icon`, { icon: '🧭' })
+  await change(`${await make('Task', folderId)}/todo`, { isTodo: true })
+  const both = await make('Both', folderId)
+  await change(`${both}/todo`, { isTodo: true })
+  await change(`${both}/icon`, { icon: '🧭' })
+  const inner = await make('Inner', folderId, { kind: 'folder' })
+  const deep = await make('Deep', inner)
+  await change(`${await make('Chore', inner)}/todo`, { isTodo: true })
+  const ready = await make('Ready', folderId)
+  await change(`${ready}/todo`, { isTodo: true })
+  await change(`${ready}/todo`, { completed: true })
+
+  await page.goto(`/p/${deep}`)
+  await openSidebar(page)
+  await expect(rowFor(page, `Deep${id}`)).toBeVisible()
+  const completed = page.locator(`[data-line-id="completed:${folderId}"]`)
+  await expect(completed).toBeVisible()
+
+  const start = (row: Locator) =>
+    row.getByTestId('tree-title').evaluate((title) => title.getBoundingClientRect().left)
+  const starts = (names: string[]) =>
+    Promise.all(names.map((name) => start(rowFor(page, name + id))))
+  const [plain, ...others] = await starts(['Plain', 'Picture', 'Task', 'Both', 'Inner'])
+  for (const other of [...others, await start(completed)]) expect(other).toBe(plain)
+  const [nested, chore] = await starts(['Deep', 'Chore'])
+  expect(chore).toBe(nested)
+  expect(nested).toBe(plain! + 16)
+
+  // The line begins at the point of the arrow, and has a branch to every row.
+  const folder = rowFor(page, `Columns${id}`)
+  const arrow = (await folder.locator('svg').first().boundingBox())!
+  const line = (await folder.getByTestId('guide-begin').boundingBox())!
+  expect(Math.abs(line.x + line.width / 2 - (arrow.x + arrow.width / 2))).toBeLessThan(1)
+  expect(Math.abs(line.y - (arrow.y + arrow.height * 0.625))).toBeLessThan(1)
+  for (const name of ['Plain', 'Picture', 'Task', 'Both', 'Inner', 'Deep', 'Chore'])
+    await expect(rowFor(page, name + id).getByTestId('guide-branch')).toHaveCount(1)
 })

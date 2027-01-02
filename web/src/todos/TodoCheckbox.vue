@@ -14,10 +14,10 @@ const props = defineProps<{
   page: PageNode
   readOnly?: boolean
   /**
-   * In the sidebar: as large as the arrow of a branch, whose place it has, and no stop for the Tab key, as the row has the
-   * space bar. A click leaves the focus where it was, so that the arrow keys go on from there.
+   * In the sidebar, the column that it has: that of the icon, or that of the arrow. It is no stop for the Tab key there, as
+   * the row has the space bar. A click leaves the focus where it was, so that the arrow keys go on from there.
    */
-  inTree?: boolean
+  inTree?: 'icon' | 'arrow'
   /** In front of the title on the to-do's own page: larger, as the title is, with its edge in line with the text below. */
   onPage?: boolean
 }>()
@@ -47,13 +47,16 @@ async function toggle(event: Event) {
   <!-- The label is the target, 44 px for a finger on a phone; the box itself stays small, and stands under the icons
        of the rows without one. -->
   <label
-    class="flex shrink-0 cursor-pointer items-center justify-center"
+    class="flex shrink-0 cursor-pointer items-center"
     :class="
-      inTree
-        ? 'size-6 pointer-coarse:size-11'
-        : onPage
-          ? '-ml-1.5 size-9 md:-ml-space-sm md:size-10 pointer-coarse:-ml-2.5 pointer-coarse:size-11'
-          : '-ml-space-xs size-11 md:ml-0 md:size-9'
+      inTree === 'icon'
+        ? // Wider than the column of the icon, so it takes a part of the empty one of the arrow, with the box at its end.
+          'ms-6 size-6 justify-end pe-0.5 pointer-coarse:size-11 pointer-coarse:pe-px'
+        : inTree === 'arrow'
+          ? 'size-6 justify-center pointer-coarse:size-11'
+          : onPage
+            ? '-ml-1.5 size-9 justify-center md:-ml-space-sm md:size-10 pointer-coarse:-ml-2.5 pointer-coarse:size-11'
+            : '-ml-space-xs size-11 justify-center md:ml-0 md:size-9'
     "
     @mousedown="inTree && $event.preventDefault()"
   >
@@ -65,7 +68,7 @@ async function toggle(event: Event) {
         :aria-label="t('todos.doneLabel', { title: page.title || t('tree.untitled') })"
         :tabindex="inTree ? -1 : undefined"
         class="peer cursor-pointer appearance-none rounded-sm border-2 border-outline bg-surface-canvas checked:border-primary checked:bg-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:hover:border-outline"
-        :class="inTree ? 'size-4 pointer-coarse:size-5' : onPage ? 'size-6' : 'size-5'"
+        :class="inTree ? 'size-4 pointer-coarse:size-4.5' : onPage ? 'size-6' : 'size-5'"
         :data-testid="onPage ? 'page-todo-done' : 'todo-checkbox'"
         @change="toggle"
       />
