@@ -4,6 +4,7 @@ import {
   chooseLanguage,
   expectHome,
   expectLoginPage,
+  openSettings,
   signInThroughTheForm,
   signOut,
 } from './helpers'
@@ -153,6 +154,38 @@ test.describe('signed out', () => {
     await expectLoginPage(page)
     await page.goto('/')
     await expectLoginPage(page)
+  })
+
+  // The server ends the sync socket as it signs the person out, and its answer to the request can come after that. The next to sign in
+  // may be someone else, so the page that was open must not be in the address of the login page, not even for a moment.
+  test('signing out forgets the page that was open, also when the socket closes first', async ({
+    page,
+  }) => {
+    const connected = page.waitForEvent('websocket')
+    await signInThroughTheForm(page)
+    await expectHome(page)
+    const closed = (await connected).waitForEvent('close')
+    await openSettings(page)
+    await expect(page).toHaveURL(/\/settings\/account$/)
+    await page.route('**/api/auth/logout', async (route) => {
+      const response = await route.fetch()
+      await closed
+      // Time for the app to act on the closed socket, which is what it must not do.
+      await page.waitForTimeout(500)
+      await route.fulfill({ response })
+    })
+    const addresses: string[] = []
+    page.on('framenavigated', (frame) => addresses.push(new URL(frame.url()).search))
+
+    await signOut(page)
+    await expectLoginPage(page)
+    await expect(page).toHaveURL(/\/login$/)
+    expect(addresses.filter((search) => search !== '')).toEqual([])
+
+    await page.getByLabel('Email').fill(ADMIN.email)
+    await page.getByLabel('Password').fill(ADMIN.password)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expectHome(page)
   })
 
   test('signing out in one browser leaves the other signed in', async ({ page, browser }) => {

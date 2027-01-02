@@ -180,6 +180,66 @@ describe('auth store', () => {
     },
   )
 
+  it.each([
+    ['logout', (auth: ReturnType<typeof useAuthStore>) => auth.logout()],
+    ['logoutEverywhere', (auth: ReturnType<typeof useAuthStore>) => auth.logoutEverywhere()],
+    ['deleteAccount', (auth: ReturnType<typeof useAuthStore>) => auth.deleteAccount('secret')],
+  ])('%s is signing out from the request on, until someone signs in again', async (_, leave) => {
+    const auth = useAuthStore()
+    auth.acceptState({ ...signedIn, csrfToken: null })
+    let answer!: (response: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockReturnValueOnce(new Promise<Response>((resolve) => (answer = resolve)))
+        .mockImplementation(() => Promise.resolve(jsonResponse(200, signedOut))),
+    )
+    expect(auth.signingOut).toBe(false)
+
+    const leaving = leave(auth)
+    expect(auth.signingOut).toBe(true)
+    // A state that was asked for before, and still names the person.
+    auth.acceptState({ ...signedIn, csrfToken: null })
+    expect(auth.signingOut).toBe(true)
+
+    answer(new Response(null, { status: 204 }))
+    await leaving
+    expect(auth.signingOut).toBe(true)
+
+    auth.acceptState({ ...signedIn, csrfToken: null })
+    expect(auth.signingOut).toBe(false)
+  })
+
+  it('is not signing out any more when the server refused', async () => {
+    const auth = useAuthStore()
+    auth.acceptState({ ...signedIn, csrfToken: null })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+
+    await expect(auth.logout()).rejects.toMatchObject({ code: 'network_error' })
+
+    expect(auth.user).not.toBeNull()
+    expect(auth.signingOut).toBe(false)
+  })
+
+  it('leaves the login page to the app when the answer to deleting the account was lost', async () => {
+    const auth = useAuthStore()
+    auth.acceptState({ ...signedIn, csrfToken: null })
+    let lose!: (error: Error) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockReturnValue(new Promise<Response>((_, reject) => (lose = reject))),
+    )
+
+    const deleting = auth.deleteAccount('secret')
+    // What the app hears once the server closed the socket: nobody is signed in any more.
+    auth.acceptState({ ...signedOut, csrfToken: null })
+    lose(new TypeError('offline'))
+
+    await expect(deleting).rejects.toMatchObject({ code: 'network_error' })
+    expect(auth.signingOut).toBe(false)
+  })
+
   it('hands the token of every new state to the API calls', async () => {
     setCsrfToken(null)
     const fetchMock = stubApi([
