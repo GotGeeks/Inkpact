@@ -10,9 +10,11 @@ import { FIELD } from '../editor/firstParagraph'
  * the same place in the new block when there is one with the same text, and otherwise as a block of its own after it.
  *
  * One device does it, so that nothing comes back twice:
- * - In an update from somebody else, the device that typed the text (`applyAndPutBack`).
+ * - In an update from somebody else, the device that typed the text (`applyFromOthers`).
  * - In a Sync, the device whose own changes, made without a connection, deleted the block (`putBackAfterSync`). What it then
  *   sends lists the text as deleted, so for the one who typed it there is nothing left to put back.
+ *
+ * The caret goes the same way: it is in the old block too (`changeBeingApplied`, `editor/caretFollowsText.ts`).
  *
  * Text typed without a connection into a block that is gone by the time it arrives is not handled here: that is kept in a
  * copy of the page (`onEditsLost` in the sync client).
@@ -39,6 +41,8 @@ export const BLOCKS = new Set([
   'horizontalRule',
   'image',
 ])
+/** The blocks with text in them. */
+export const TEXT_BLOCKS = new Set(['paragraph', 'heading', 'codeBlock'])
 /** What stands in a line of text. */
 export const INLINE = new Set(['hardBreak', 'attachment'])
 /** What is worth keeping without any text in it. */
@@ -87,7 +91,7 @@ function without([start, end]: Range, taken: Stretches = []): Range[] {
 interface Moment {
   doc: Y.Doc
   /** Items that went, among which may be some that nobody saw. */
-  candidates: Iterable<Y.Item>
+  candidates: Y.Item[]
   /** The part of an item that went without having been seen. */
   unseen: (item: Y.Item) => Range[]
   /** The part of a deleted item that was there until its block went, and was not deleted by itself before. */
@@ -120,42 +124,100 @@ function deletedBy(update: Uint8Array): DeleteSet | null {
 }
 
 /**
- * Applies an update from somebody else (`apply`), and puts back what this device typed and its maker had not seen. What to put
- * back is worked out within the update's transaction, as Yjs throws the content away at the end of it. It is written in one of
- * its own: new items of this device in a transaction from elsewhere look to Yjs like somebody with the same client id, and it
- * would give the document another one.
+ * A change from somebody else while it is being applied, for the caret: `follow` says where the character before a position is
+ * now, when its text went with its block.
  */
-export function applyAndPutBack(
+export class ChangeFromOthers {
+  /** The selection from before the change, kept here by the editor for when text is put back after it. */
+  selection: unknown = null
+  /** What was put back: the characters it was, and where they are now. */
+  readonly putBack: PutBack[] = []
+  private readonly doc: Y.Doc
+  private readonly moment: () => Moment | null
+  private readonly found = new Map<Y.RelativePosition, Y.RelativePosition | null>()
+
+  constructor(doc: Y.Doc, moment: () => Moment | null) {
+    this.doc = doc
+    this.moment = moment
+  }
+
+  /** The same position when its text is still there. Null when that went, and nothing took it over. */
+  follow(position: Y.RelativePosition): Y.RelativePosition | null {
+    const { item: id } = position
+    for (const { client, start, end, text, at } of id ? this.putBack : [])
+      if (id!.client === client && start <= id!.clock && id!.clock < end)
+        return Y.createRelativePositionFromTypeIndex(text, at + id!.clock - start + 1, -1)
+    if (!this.found.has(position))
+      this.found.set(position, whereNow(position, this.doc, this.moment))
+    return this.found.get(position)!
+  }
+}
+
+const applying = new WeakMap<Y.Doc, ChangeFromOthers>()
+
+/** The change from somebody else that is being applied to a document right now. */
+export const changeBeingApplied = (doc: Y.Doc): ChangeFromOthers | null => applying.get(doc) ?? null
+
+/**
+ * Applies an update from somebody else (`apply`). With `mayPutBack`, what this device typed and its maker had not seen is put
+ * back. What to put back is worked out within the update's transaction, as Yjs throws the content away at the end of it. It is
+ * written in one of its own: new items of this device in a transaction from elsewhere look to Yjs like somebody with the same
+ * client id, and it would give the document another one.
+ */
+export function applyFromOthers(
   doc: Y.Doc,
   update: Uint8Array,
   apply: () => void,
   remoteOrigin: unknown,
+  mayPutBack: boolean,
 ) {
-  let write: (() => void) | null = null
-  doc.transact((transaction) => {
-    apply()
-    const own = transaction.deleteSet.clients.get(doc.clientID)
-    if (!own) return
-    const went = new Set<Y.Item>()
-    Y.iterateDeletedStructs(transaction, transaction.deleteSet, (struct) => {
-      if (struct instanceof Y.Item) went.add(struct)
-    })
-    const mine = [...went].filter((item) => item.id.client === doc.clientID)
-    if (!mine.some((item) => holder(item)?.deleted)) return
-    const seen = deletedBy(update)
-    if (!seen) return
-    write = putBack({
+  let write: ((made: PutBack[]) => void) | null = null
+  let moment: Moment | null | undefined
+  let transaction: Y.Transaction
+  const change = new ChangeFromOthers(doc, () => (moment ??= momentOf(doc, transaction, update)))
+  applying.set(doc, change)
+  try {
+    Y.transact(
       doc,
-      candidates: mine,
-      unseen: (item) =>
-        item.id.client === doc.clientID && went.has(item)
-          ? without(rangeOf(item), seen.clients.get(item.id.client))
-          : [],
-      wentWithBlock: (item) => (went.has(item) ? [rangeOf(item)] : []),
-      madeSince: clockIn(transaction.beforeState),
-    })
-  }, remoteOrigin)
-  if (write) doc.transact(write, putBackOrigin)
+      (current) => {
+        transaction = current
+        apply()
+        if (!mayPutBack || !current.deleteSet.clients.has(doc.clientID)) return
+        const all = momentOf(doc, current, update)
+        if (!all) return
+        const mine = all.candidates.filter((item) => item.id.client === doc.clientID)
+        if (!mine.some((item) => holder(item)?.deleted)) return
+        write = putBack({
+          ...all,
+          candidates: mine,
+          unseen: (item) => (item.id.client === doc.clientID ? all.unseen(item) : []),
+        })
+      },
+      remoteOrigin,
+      false,
+    )
+    if (write) doc.transact(() => write!(change.putBack), putBackOrigin)
+  } finally {
+    applying.delete(doc)
+  }
+}
+
+/** What an update that is being applied took away. Null when it took nothing, or cannot be read. */
+function momentOf(doc: Y.Doc, transaction: Y.Transaction, update: Uint8Array): Moment | null {
+  const went = new Set<Y.Item>()
+  Y.iterateDeletedStructs(transaction, transaction.deleteSet, (struct) => {
+    if (struct instanceof Y.Item) went.add(struct)
+  })
+  const seen = went.size > 0 ? deletedBy(update) : null
+  if (!seen) return null
+  return {
+    doc,
+    candidates: [...went],
+    unseen: (item) =>
+      went.has(item) ? without(rangeOf(item), seen.clients.get(item.id.client)) : [],
+    wentWithBlock: (item) => (went.has(item) ? [rangeOf(item)] : []),
+    madeSince: clockIn(transaction.beforeState),
+  }
 }
 
 /**
@@ -187,11 +249,20 @@ export function putBackAfterSync(
       item.deleted ? without(rangeOf(item), blocks.erased(item.id.client)) : [],
     madeSince: clockIn(serverVector),
   })
-  if (write) doc.transact(write, putBackOrigin)
+  if (write) doc.transact(() => write([]), putBackOrigin)
 }
 
-/** What is to be written to put everything back that went unseen, or null when there is nothing. */
-function putBack(moment: Moment): (() => void) | null {
+/** Characters that were put back: the clocks they had, and the text they are in now, from `at` on. */
+interface PutBack {
+  client: number
+  start: number
+  end: number
+  text: Y.XmlText
+  at: number
+}
+
+/** What is to be written to put everything back that went unseen, or null when there is nothing. It notes what came where. */
+function putBack(moment: Moment): ((made: PutBack[]) => void) | null {
   const { doc, unseen } = moment
   const fragment = doc.getXmlFragment(FIELD)
   // A text that was seen and has something unseen in it, or the outermost thing that was not seen at all.
@@ -206,24 +277,34 @@ function putBack(moment: Moment): (() => void) | null {
   }
   if (places.size === 0) return null
 
-  const writes: (() => void)[] = []
+  const writes: Write[] = []
   for (const block of itemsOf(fragment)) {
     for (const place of inOrder(block, places)) {
-      const text = unseen(place).length === 0 ? (typeOf(place) as Y.XmlText) : null
-      const inNewBlock = text && putInNewBlock(text, moment)
+      const type = typeOf(place)
+      const inNewBlock = type instanceof Y.XmlText && putInNewBlock(type, moment)
       if (inNewBlock) {
         writes.push(...inNewBlock)
         continue
       }
-      const blocks = text ? [looseText(text, moment)] : blocksOf(place, moment)
+      const copied: PutBack[] = []
+      const blocks =
+        unseen(place).length === 0
+          ? [looseText(type as Y.XmlText, moment, copied)]
+          : blocksOf(place, moment, copied)
       const found = blocks.filter((made) => made !== null)
       const after = block.id
-      if (found.length > 0) writes.push(() => fragment.insert(indexAfter(fragment, after), found))
+      if (found.length > 0)
+        writes.push((made) => {
+          fragment.insert(indexAfter(fragment, after), found)
+          made.push(...copied)
+        })
     }
   }
   if (writes.length === 0) return null
-  return () => writes.forEach((write) => write())
+  return (made) => writes.forEach((write) => write(made))
 }
+
+type Write = (made: PutBack[]) => void
 
 /** The places inside a block (or the block itself), from the top of the page down. */
 function* inOrder(item: Y.Item, places: Set<Y.Item>): Generator<Y.Item> {
@@ -248,75 +329,293 @@ function indexAfter(fragment: Y.XmlFragment, { client, clock }: Y.ID): number {
   return index
 }
 
-/** The characters of a deleted text that were there until its block went, in pieces that were seen and not, by turns. */
-function pieces(text: Y.XmlText, { unseen, wentWithBlock }: Moment) {
-  const found: { characters: string; unseen: boolean }[] = []
+/** Characters next to each other in a deleted text, all from one client. */
+interface Stretch {
+  client: number
+  start: number
+  end: number
+  characters: string
+  unseen: boolean
+}
+
+/** The characters of a deleted text that were there until its block went, in order. */
+function* stretches(text: Y.XmlText, { unseen, wentWithBlock }: Moment): Generator<Stretch> {
   for (const item of itemsOf(text)) {
     if (!(item.content instanceof Y.ContentString)) continue
     const { str } = item.content
-    const add = (from: number, to: number, isUnseen: boolean) => {
-      const characters = str.slice(from - item.id.clock, to - item.id.clock)
-      const last = found.at(-1)
-      if (characters === '') return
-      if (last?.unseen === isUnseen) last.characters += characters
-      else found.push({ characters, unseen: isUnseen })
+    const { client, clock } = item.id
+    const stretch = (start: number, end: number, isUnseen: boolean): Stretch[] => {
+      const characters = str.slice(start - clock, end - clock)
+      return characters === '' ? [] : [{ client, start, end, characters, unseen: isUnseen }]
     }
     const never = unseen(item)
     for (const [start, end] of wentWithBlock(item)) {
       let from = start
       for (const [first, last] of never) {
         if (last <= from || first >= end) continue
-        add(from, first, false)
-        add(first, last, true)
+        yield* stretch(from, first, false)
+        yield* stretch(first, last, true)
         from = last
       }
-      add(from, end, false)
+      yield* stretch(from, end, false)
     }
+  }
+}
+
+interface Piece {
+  characters: string
+  unseen: boolean
+  parts: Stretch[]
+}
+
+/** The same in pieces that were seen and not, by turns. */
+function pieces(text: Y.XmlText, moment: Moment): Piece[] {
+  const found: Piece[] = []
+  for (const part of stretches(text, moment)) {
+    const last = found.at(-1)
+    if (last?.unseen === part.unseen) {
+      last.characters += part.characters
+      last.parts.push(part)
+    } else found.push({ characters: part.characters, unseen: part.unseen, parts: [part] })
   }
   return found
 }
 
-/** Puts the unseen characters of a text into the one place that took over the rest of it. Null when there is none. */
-function putInNewBlock(text: Y.XmlText, moment: Moment): (() => void)[] | null {
-  const all = pieces(text, moment)
-  const seen = all
-    .filter((piece) => !piece.unseen)
-    .map((piece) => piece.characters)
+/** The characters of a deleted text that whoever changed its block had. */
+const seenIn = (text: Y.XmlText, moment: Moment) =>
+  pieces(text, moment)
+    .filter(({ unseen }) => !unseen)
+    .map(({ characters }) => characters)
     .join('')
-  if (seen === '') return null
-  const runs = newRuns(moment).map((run) => ({ ...run, gone: goneFrom(seen, run.characters) }))
-  const same = runs.filter(({ characters }) => characters === seen)
-  const found = same.length > 0 ? same : runs.filter(({ gone }) => gone !== null)
-  const [run] = found
-  if (!run?.gone || found.length !== 1) return null
-  const { text: into, at } = run
-  const [start, end] = run.gone
-  const writes: (() => void)[] = []
+
+/** Notes that the characters of a piece are in `text` now, from `at` on. */
+function note(made: PutBack[], { parts }: Piece, text: Y.XmlText, at: number) {
+  for (const { client, start, end } of parts) {
+    made.push({ client, start, end, text, at })
+    at += end - start
+  }
+}
+
+/** Puts the unseen characters of a text into the one place that took over the rest of it. Null when there is none. */
+function putInNewBlock(text: Y.XmlText, moment: Moment): Write[] | null {
+  const successor = successorOf(text, moment)
+  if (!successor) return null
+  const { into } = successor
+  if (into instanceof Y.XmlElement) {
+    const copied: PutBack[] = []
+    const copy = copyText(text, moment, copied)
+    return [
+      (made) => {
+        into.insert(0, [copy])
+        made.push(...copied)
+      },
+    ]
+  }
+  const writes: Write[] = []
   let passed = 0
-  for (const piece of all) {
+  for (const piece of pieces(text, moment)) {
     if (!piece.unseen) {
       passed += piece.characters.length
       continue
     }
-    const offset = passed <= start ? passed : Math.max(start, passed - (end - start))
     // Right behind the character it came after, wherever that is by then.
-    const place = Y.createRelativePositionFromTypeIndex(into, at + offset, -1)
-    writes.push(() => {
+    const place = Y.createRelativePositionFromTypeIndex(into, successor.index(passed), -1)
+    writes.push((all) => {
       const found = Y.createAbsolutePositionFromRelativePosition(place, moment.doc)
+      if (!found) return
       // Without attributes the characters take the formatting of the place they come in.
-      if (found) into.insert(found.index, piece.characters)
+      into.insert(found.index, piece.characters)
+      note(all, piece, into, found.index)
     })
   }
   return writes
 }
 
+/** What took a deleted text over. */
+interface Successor {
+  /** The text, or the block without one yet when there was nothing in it that was seen. */
+  into: Y.XmlText | Y.XmlElement
+  /** The place in it behind a number of the characters that were seen. */
+  index: (seen: number) => number
+}
+
 /**
- * The part of a text that is gone from the new one: nothing (an empty part) when they are the same, or what somebody typed to
- * change the block. Null when they differ in any other way.
+ * Where the text of a block that went is now: the one piece of new text that is the same, or the same but for what was typed
+ * to change the block. Of several that are the same (two items "milk" in a list) the one at the same turn, when none of them
+ * went or came. Otherwise the one that came in its place and has all of it, with something more typed in it. Null when there
+ * is none.
+ *
+ * Of a text that is still there it is about the characters that left it: Enter takes the rest of a line to the next one, and
+ * the last block of a page stays, empty, when it is made something else. Only what came beside it counts then, as the same
+ * characters anywhere else may have been typed there.
  */
+function successorOf(text: Y.XmlText, moment: Moment): Successor | null {
+  const seen = seenIn(text, moment)
+  if (seen === '') return emptySuccessorOf(text, moment)
+  const changed = new Set(changedWith(holder(text._item!)!, moment))
+  const beside = (run: Run) => changed.has(topOf(run.text._item!))
+  const runs = newRuns(moment).filter((run) => text._item!.deleted || beside(run))
+  const at = (run: Run, index: Successor['index']) => ({
+    into: run.text,
+    index: (count: number) => run.at + index(count),
+  })
+
+  const same = runs.filter(({ characters }) => characters === seen)
+  if (same.length === 1) return at(same[0]!, (count) => count)
+  if (same.length > 1) {
+    const order = [...allTexts(itemsOf(moment.doc.getXmlFragment(FIELD)))]
+    const twins = order.filter((each) => seenIn(each, moment) === seen)
+    if (twins.length !== same.length) return null
+    same.sort((a, b) => order.indexOf(a.text) - order.indexOf(b.text) || a.at - b.at)
+    return at(same[twins.indexOf(text)]!, (count) => count)
+  }
+
+  const shorter = runs.flatMap((run) => {
+    const gone = goneFrom(seen, run.characters)
+    return gone ? [{ run, gone }] : []
+  })
+  if (shorter.length > 1) return null
+  if (shorter[0]) {
+    const [start, end] = shorter[0].gone
+    return at(shorter[0].run, (count) =>
+      count <= start ? count : Math.max(start, count - (end - start)),
+    )
+  }
+
+  const longer = runs.flatMap((run) => {
+    const before = startOfMore(seen, run.characters)
+    return before !== null && beside(run) ? [{ run, before }] : []
+  })
+  if (longer.length !== 1) return null
+  const [{ run, before }] = longer as [(typeof longer)[number]]
+  const more = run.characters.length - seen.length
+  return at(run, (count) => (count <= before ? count : count + more))
+}
+
+/** Where the one addition starts that makes a text the longer one, or null when more is different. */
+function startOfMore(text: string, longer: string): number | null {
+  if (longer.length <= text.length) return null
+  let start = 0
+  while (start < text.length && text[start] === longer[start]) start++
+  return longer.endsWith(text.slice(start)) ? start : null
+}
+
+/** The block at the top of the page that an item is in, or the item itself. */
+function topOf(item: Y.Item): Y.Item {
+  for (let up = holder(item); up !== null; up = holder(item)) item = up
+  return item
+}
+
+const isNew = ({ id }: Y.Item, moment: Moment) => id.clock >= moment.madeSince(id.client)
+
+/**
+ * What changed together with a block: what went and came around it at the top of the page, with the blocks that stayed on both
+ * sides, which may have taken its text.
+ */
+function changedWith(block: Y.Item, moment: Moment): Y.Item[] {
+  const top = topOf(block)
+  const stayed = (item: Y.Item) => !item.deleted && !isNew(item, moment)
+  const changed = [top]
+  for (let item = top.left; item; item = item.left) {
+    changed.unshift(item)
+    if (stayed(item)) break
+  }
+  for (let item = top.right; item; item = item.right) {
+    changed.push(item)
+    if (stayed(item)) break
+  }
+  return changed
+}
+
+/** For a block without text that was seen: the empty one that came in its place, at the same turn among what changed there. */
+function emptySuccessorOf(text: Y.XmlText | Y.XmlElement, moment: Moment): Successor | null {
+  const block = text instanceof Y.XmlText ? holder(text._item!) : text._item
+  if (!block) return null
+  const old: Y.Item[] = []
+  const made: Y.XmlElement[] = []
+  for (const item of allTextBlocks(changedWith(block, moment))) {
+    const element = typeOf(item) as Y.XmlElement
+    if (wentNow(element, moment)) {
+      if ([...allTexts(itemsOf(element))].every((each) => seenIn(each, moment) === ''))
+        old.push(item)
+    } else if (!item.deleted && isNew(item, moment) && element.length === 0) made.push(element)
+  }
+  const into = old.length === made.length ? made[old.indexOf(block)] : undefined
+  return into ? { into, index: () => 0 } : null
+}
+
+/** Whether a block or text went with the change, and not before it. */
+const wentNow = (type: Y.XmlElement | Y.XmlText, moment: Moment) =>
+  type._item!.deleted && moment.wentWithBlock(type._item!).length > 0
+
+/** The texts inside some items, in order, also those that are deleted. */
+function* allTexts(items: Iterable<Y.Item>): Generator<Y.XmlText> {
+  for (const item of items) {
+    const type = typeOf(item)
+    if (type instanceof Y.XmlText) yield type
+    else if (type) yield* allTexts(itemsOf(type))
+  }
+}
+
+/** The same for the blocks that text is in. */
+function* allTextBlocks(items: Iterable<Y.Item>): Generator<Y.Item> {
+  for (const item of items) {
+    const type = typeOf(item)
+    if (!(type instanceof Y.XmlElement)) continue
+    if (TEXT_BLOCKS.has(type.nodeName)) yield item
+    else yield* allTextBlocks(itemsOf(type))
+  }
+}
+
+/**
+ * Where a position is after a change: behind the same character, also when that is in another text now. What the change took is
+ * only looked up when it matters: that reads the whole update, and a page can come as one of many MB.
+ */
+function whereNow(
+  position: Y.RelativePosition,
+  doc: Y.Doc,
+  taken: () => Moment | null,
+): Y.RelativePosition | null {
+  const id = position.item ?? position.type
+  if (!id) return null
+  const item = Y.getItem(doc.store, id)
+  if (!(item instanceof Y.Item)) return null
+  const type = position.item ? item.parent : typeOf(item)
+  const stayed = type instanceof Y.AbstractType && !type._item?.deleted ? position : null
+  if (type instanceof Y.XmlElement && TEXT_BLOCKS.has(type.nodeName) && item.deleted) {
+    const moment = position.item ? null : taken()
+    const into = moment && emptySuccessorOf(type, moment)?.into
+    return into ? inEmpty(into) : stayed
+  }
+  if (!(type instanceof Y.XmlText)) return stayed
+  // At the start of a line there is no character before the caret: then it goes with the first one.
+  const first = position.item ? item : [...itemsOf(type)].find((each) => each.countable)
+  const moment = (first ?? type._item!).deleted ? taken() : null
+  if (!moment) return stayed
+  const went = (each: Y.Item) => each.deleted && moment.wentWithBlock(each).length > 0
+  const character = position.item
+    ? item
+    : [...itemsOf(type)].find((each) => each.countable && (!each.deleted || went(each)))
+  const successor = went(character ?? type._item!) ? successorOf(type, moment) : null
+  if (!successor) return stayed
+  if (!(successor.into instanceof Y.XmlText)) return inEmpty(successor.into)
+  let seen = 0
+  for (const { client, start, end, unseen } of position.item ? stretches(type, moment) : []) {
+    const last = id.client === client && start <= id.clock && id.clock < end
+    if (!unseen) seen += (last ? id.clock + 1 : end) - start
+    if (last) break
+  }
+  return Y.createRelativePositionFromTypeIndex(successor.into, successor.index(seen), -1)
+}
+
+/** The position in a block without text, as the editor's binding gives it. */
+const inEmpty = (block: Y.XmlText | Y.XmlElement) =>
+  new Y.RelativePosition(block._item!.id, null, null, -1)
+
+/** The part of a text that is gone from the new one: what somebody typed to change the block. Null for any other difference. */
 function goneFrom(text: string, left: string): Range | null {
   const length = text.length - left.length
-  if (length <= 0) return text === left ? [0, 0] : null
+  if (length <= 0) return null
   for (let start = 0; start <= left.length; start++) {
     const end = start + length
     if (text.startsWith(left.slice(start), end) && TRIGGER.test(text.slice(start, end)))
@@ -326,8 +625,14 @@ function goneFrom(text: string, left: string): Range | null {
   return null
 }
 
+interface Run {
+  text: Y.XmlText
+  at: number
+  characters: string
+}
+
 /** The characters that were put into the page since the block went, by stretch, with where each starts in its text. */
-function newRuns({ doc, madeSince }: Moment) {
+function newRuns({ doc, madeSince }: Moment): Run[] {
   const texts = new Set<Y.XmlText>()
   for (const item of itemsSince(doc, madeSince))
     if (
@@ -337,10 +642,10 @@ function newRuns({ doc, madeSince }: Moment) {
     )
       texts.add(item.parent)
 
-  const runs: { text: Y.XmlText; at: number; characters: string }[] = []
+  const runs: Run[] = []
   for (const text of texts) {
     let at = 0
-    let run: (typeof runs)[number] | null = null
+    let run: Run | null = null
     for (const item of itemsOf(text)) {
       if (item.deleted || !item.countable) continue
       const old = Math.min(Math.max(madeSince(item.id.client) - item.id.clock, 0), item.length)
@@ -356,13 +661,15 @@ function newRuns({ doc, madeSince }: Moment) {
 }
 
 /** The unseen characters of a text whose block has no successor, as a block of their own. */
-function looseText(text: Y.XmlText, moment: Moment): Y.XmlElement | null {
-  const characters = pieces(text, moment)
-    .filter((piece) => piece.unseen)
-    .map((piece) => piece.characters)
-    .reduce((all, next) => all + (/\s$/.test(all) || /^\s/.test(next) ? '' : ' ') + next)
-  if (characters.trim() === '') return null
+function looseText(text: Y.XmlText, moment: Moment, copied: PutBack[]): Y.XmlElement | null {
   const copy = new Y.XmlText()
+  let characters = ''
+  for (const piece of pieces(text, moment).filter(({ unseen }) => unseen)) {
+    if (characters && !/\s$/.test(characters) && !/^\s/.test(piece.characters)) characters += ' '
+    note(copied, piece, copy, characters.length)
+    characters += piece.characters
+  }
+  if (characters.trim() === '') return null
   copy.insert(0, characters)
   const block = holder(text._item!)
   const name = block && (typeOf(block) as Y.XmlElement).nodeName
@@ -376,14 +683,14 @@ function element(name: string, children: (Y.XmlElement | Y.XmlText)[]): Y.XmlEle
 }
 
 /** Something nobody saw, as blocks that can stand in the page by themselves. */
-function blocksOf(item: Y.Item, moment: Moment): Y.XmlElement[] {
+function blocksOf(item: Y.Item, moment: Moment, copied: PutBack[]): Y.XmlElement[] {
   const type = typeOf(item)
   if (!type || !holdsSomething(item, moment)) return []
-  if (type instanceof Y.XmlText) return [element('paragraph', [copyText(type, moment)])]
+  if (type instanceof Y.XmlText) return [element('paragraph', [copyText(type, moment, copied)])]
   if (!(type instanceof Y.XmlElement)) return []
-  if (BLOCKS.has(type.nodeName)) return [copyElement(type, moment)]
-  if (INLINE.has(type.nodeName)) return [element('paragraph', [copyElement(type, moment)])]
-  return [...itemsOf(type)].flatMap((child) => blocksOf(child, moment))
+  if (BLOCKS.has(type.nodeName)) return [copyElement(type, moment, copied)]
+  if (INLINE.has(type.nodeName)) return [element('paragraph', [copyElement(type, moment, copied)])]
+  return [...itemsOf(type)].flatMap((child) => blocksOf(child, moment, copied))
 }
 
 function holdsSomething(item: Y.Item, moment: Moment): boolean {
@@ -396,13 +703,13 @@ function holdsSomething(item: Y.Item, moment: Moment): boolean {
 }
 
 // Yjs' own `clone` leaves out what is deleted, which all of this is.
-function copyElement(type: Y.XmlElement, moment: Moment): Y.XmlElement {
+function copyElement(type: Y.XmlElement, moment: Moment, copied: PutBack[]): Y.XmlElement {
   const children: (Y.XmlElement | Y.XmlText)[] = []
   for (const item of itemsOf(type)) {
     const child = typeOf(item)
     if (!child || moment.unseen(item).length === 0) continue
-    if (child instanceof Y.XmlText) children.push(copyText(child, moment))
-    else if (child instanceof Y.XmlElement) children.push(copyElement(child, moment))
+    if (child instanceof Y.XmlText) children.push(copyText(child, moment, copied))
+    else if (child instanceof Y.XmlElement) children.push(copyElement(child, moment, copied))
   }
   const copy = element(type.nodeName, children)
   for (const [name, item] of type._map)
@@ -411,9 +718,10 @@ function copyElement(type: Y.XmlElement, moment: Moment): Y.XmlElement {
   return copy
 }
 
-function copyText(type: Y.XmlText, moment: Moment): Y.XmlText {
+function copyText(type: Y.XmlText, moment: Moment, copied: PutBack[]): Y.XmlText {
   const copy = new Y.XmlText()
   const attributes: Record<string, unknown> = {}
+  let length = 0
   const delta: { insert: string; attributes: Record<string, unknown> }[] = []
   for (const item of itemsOf(type)) {
     const ranges = moment.unseen(item)
@@ -423,11 +731,14 @@ function copyText(type: Y.XmlText, moment: Moment): Y.XmlText {
       if (value === null) delete attributes[key]
       else attributes[key] = value
     } else if (item.content instanceof Y.ContentString) {
-      for (const [start, end] of ranges)
+      for (const [start, end] of ranges) {
+        copied.push({ client: item.id.client, start, end, text: copy, at: length })
+        length += end - start
         delta.push({
           insert: item.content.str.slice(start - item.id.clock, end - item.id.clock),
           attributes: { ...attributes },
         })
+      }
     }
   }
   copy.applyDelta(delta)

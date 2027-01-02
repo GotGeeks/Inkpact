@@ -14,7 +14,7 @@ import {
   type IncomingFrame,
 } from './protocol'
 import { remoteOrigin } from '../offline/offlineDocument'
-import { applyAndPutBack, DeletedBlocks, putBackAfterSync } from './unseenText'
+import { applyFromOthers, DeletedBlocks, putBackAfterSync } from './unseenText'
 
 /** The socket, as far as the client uses it: the browser's WebSocket, or a fake in a test. */
 export interface SocketLike {
@@ -720,13 +720,14 @@ export class SyncClient {
 
   /** An update that somebody else just made. */
   private applyUpdate(page: Page, update: Uint8Array) {
+    // What this person typed and the other had not seen goes back into the page, and to the server.
+    const mayPutBack = page.state === 'synced' && !page.readOnly
+    page.blocks.whileRemote(() => this.applyOne(page, update, mayPutBack))
+  }
+
+  private applyOne(page: Page, update: Uint8Array, mayPutBack = false) {
     const apply = () => applyStored(page.doc, update, remoteOrigin)
-    page.blocks.whileRemote(() => {
-      // What this person typed and the other had not seen goes back into the page, and to the server.
-      if (page.state === 'synced' && !page.readOnly)
-        applyAndPutBack(page.doc, update, apply, remoteOrigin)
-      else apply()
-    })
+    applyFromOthers(page.doc, update, apply, remoteOrigin, mayPutBack)
   }
 
   private handleSync(page: Page, serverStateVector: Uint8Array, updates: Uint8Array[]) {
@@ -761,7 +762,7 @@ export class SyncClient {
     // In diff mode one update, in log mode the stored ones, each in its own apply (one transaction can lose a deletion,
     // run 0.5).
     const apply = () => {
-      for (const update of updates) applyStored(page.doc, update, remoteOrigin)
+      for (const update of updates) this.applyOne(page, update)
     }
     if (mayPutBack) {
       const arrivedFrom = Y.decodeStateVector(Y.encodeStateVector(page.doc))
