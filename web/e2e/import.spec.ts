@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseLanguage, backToPage, openSidebar, rowFor } from './helpers'
+import { backToPage, caretToStart, chooseLanguage, openSidebar, rowFor } from './helpers'
 import { importJex, openImportPage } from './importHelpers'
 import { generateJex, generateLargeJex, generateLinkedJex, NOTEBOOK_ICON } from './jex'
 
@@ -247,8 +247,10 @@ test('a note of about 6 MB imports as content, opens with a notice, and stays in
   await page.waitForTimeout(20_000)
   await expect(status).toHaveAttribute('data-state', 'live')
   await editorBody(page).click()
-  await page.keyboard.press('Control+Home')
+  await caretToStart(page, editorBody(page))
   await page.keyboard.type('Saved: ')
+  // At its place before the reload, so that when it is missing after it, it was really lost.
+  await expect(editorBody(page)).toContainText('Saved: Line 0')
   await expect(status).toHaveAttribute('data-state', 'live')
   await page.waitForTimeout(2_000)
   await page.reload()
