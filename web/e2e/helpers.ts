@@ -53,6 +53,18 @@ export async function showBar(page: Page) {
   }).toPass({ timeout: 10_000 })
 }
 
+/**
+ * Presses a button of the bar. More than once if need be: the app scrolls as well, to a message that it gives the focus (such as
+ * after an account is linked). That can take the bar away between the look and the press, which then waits for a bar that
+ * nobody brings back.
+ */
+async function pressInBar(page: Page, button: Locator) {
+  await expect(async () => {
+    await showBar(page)
+    await button.click({ timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
+}
+
 /** The list of pages: beside the page on a wide screen, and a screen of its own on a phone, which Pages in the bar goes to. */
 export async function openSidebar(page: Page) {
   // The app may still be starting. The account menu is always there, and the tree only once there is a page. Late in a full
@@ -62,10 +74,7 @@ export async function openSidebar(page: Page) {
   if (!(await pages.isVisible())) return
   const list = page.getByTestId('home-list')
   // In the list itself it would take the search away.
-  if (!(await list.isVisible())) {
-    await showBar(page)
-    await pages.click()
-  }
+  if (!(await list.isVisible())) await pressInBar(page, pages)
   await expect(list).toBeVisible({ timeout: 15_000 })
 }
 
@@ -78,9 +87,8 @@ export async function backToPage(page: Page) {
 }
 
 export async function openUserMenu(page: Page) {
-  await showBar(page)
   // By its test id and not its name, which is different in Dutch.
-  await page.getByTestId('user-name').click()
+  await pressInBar(page, page.getByTestId('user-name'))
 }
 
 export async function signOut(page: Page, everywhere = false) {
