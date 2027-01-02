@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.30.0](https://github.com/GotGeeks/Inkpact/compare/v0.29.0...v0.30.0) (2027-01-02)
+
+
+### Features
+
+* **web:** let the bar of a phone make room for the page ([#442](https://github.com/GotGeeks/Inkpact/issues/442)) ([39671e1](https://github.com/GotGeeks/Inkpact/commit/39671e11d7f343eb36802c7f05e9a4a04d83b9b8))
+* **web:** let the bar of a phone make room for the page ([#442](https://github.com/GotGeeks/Inkpact/issues/442)) ([e7fe98a](https://github.com/GotGeeks/Inkpact/commit/e7fe98ad5de0dff3e71104073d7f06f89027b332))
+* **web:** make the list of pages the home screen of a phone ([#439](https://github.com/GotGeeks/Inkpact/issues/439)) ([bc8018e](https://github.com/GotGeeks/Inkpact/commit/bc8018ea66a55940a18928b21233121815d67440))
+* **web:** show the pages opened last on the home screen of a phone ([#443](https://github.com/GotGeeks/Inkpact/issues/443)) ([e449ff5](https://github.com/GotGeeks/Inkpact/commit/e449ff52ac165ea6dd53c718192c018f05dbc7be))
+
+
+### Fixes
+
+* **editor:** keep the caret in a line that someone else changes ([#445](https://github.com/GotGeeks/Inkpact/issues/445)) ([a73c5af](https://github.com/GotGeeks/Inkpact/commit/a73c5af44c747212ec04a9d6ea50638016751a92))
+* **editor:** open the slash menu only for the person who types the slash ([#438](https://github.com/GotGeeks/Inkpact/issues/438)) ([998d6c1](https://github.com/GotGeeks/Inkpact/commit/998d6c1f1b9d30271bd96c22d24367d902db40ed))
+* **sync:** keep text typed into a block that someone else changes ([#441](https://github.com/GotGeeks/Inkpact/issues/441)) ([f9429a5](https://github.com/GotGeeks/Inkpact/commit/f9429a53fa9adccba59f2d4e475ca8d3938f8e42))
+
 ## [0.29.0](https://github.com/GotGeeks/Inkpact/compare/v0.28.0...v0.29.0) (2027-01-01)
 
 
