@@ -46,6 +46,14 @@ function notice(page: Page, text: string) {
   return page.getByRole('region', { name: /Notifications/ }).getByText(text, { exact: true })
 }
 
+/** Opens the lock above the list: only then pages are dragged. */
+async function unlockList(page: Page) {
+  const lock = page.getByRole('button', { name: 'Reorder pages', exact: true })
+  await expect(lock).toHaveAttribute('aria-pressed', 'false')
+  await lock.click()
+  await expect(lock).toHaveAttribute('aria-pressed', 'true')
+}
+
 async function levelOf(row: Locator) {
   return Number(await row.getAttribute('aria-level'))
 }
@@ -362,6 +370,7 @@ test.describe('with a mouse', () => {
     await createPageNamed(page, `Dragged-${id}`)
     await createPageNamed(page, `Other-${id}`)
     const dragged = () => rowFor(page, `Dragged-${id}`)
+    await unlockList(page)
 
     // The middle of a folder: into it.
     await dragged().dragTo(rowFor(page, `Anchor-${id}`))
@@ -374,6 +383,12 @@ test.describe('with a mouse', () => {
     const [moved, other] = await positionsOf(page, [`Dragged-${id}`, `Other-${id}`])
     expect(moved).toBeLessThan(other!)
     expect(other! - moved!).toBe(1)
+
+    // By the dots in front of it too.
+    await dragged()
+      .getByTestId('drag-handle')
+      .dragTo(rowFor(page, `Anchor-${id}`))
+    await expect(dragged()).toHaveAttribute('aria-level', '2')
   })
 
   test('a folder cannot be dropped on something in it', async ({ page }, testInfo) => {
@@ -385,18 +400,25 @@ test.describe('with a mouse', () => {
     await page.keyboard.press('Enter')
     await expect(rowFor(page, `Leaf-${id}`)).toBeVisible()
 
+    await unlockList(page)
     await rowFor(page, `Branch-${id}`).dragTo(rowFor(page, `Leaf-${id}`))
 
     await expect(rowFor(page, `Branch-${id}`)).toHaveAttribute('aria-level', '1')
     await expect(rowFor(page, `Leaf-${id}`)).toHaveAttribute('aria-level', '2')
   })
 
-  test('rows are draggable by mouse only for people who may edit', async ({ page }, testInfo) => {
+  test('rows are draggable by mouse only while the list is unlocked', async ({
+    page,
+  }, testInfo) => {
     const title = `Drag-${suffix(testInfo)}`
     await openOwnWorkspace(page, title, title)
     const row = rowFor(page, title)
+    await expect(row).toHaveAttribute('draggable', 'false')
+    await expect(row.getByTestId('drag-handle')).toHaveCount(0)
 
+    await unlockList(page)
     await expect(row).toHaveAttribute('draggable', 'true')
+    await expect(row.getByTestId('drag-handle')).toBeVisible()
   })
 })
 

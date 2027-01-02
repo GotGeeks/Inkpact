@@ -198,20 +198,29 @@ test('on one level all titles start at the same place, and a line goes from the 
     row.getByTestId('tree-title').evaluate((title) => title.getBoundingClientRect().left)
   const starts = (names: string[]) =>
     Promise.all(names.map((name) => start(rowFor(page, name + id))))
-  const [plain, ...others] = await starts(['Plain', 'Picture', 'Task', 'Both', 'Inner'])
-  for (const other of [...others, await start(completed)]) expect(other).toBe(plain)
-  const [nested, chore] = await starts(['Deep', 'Chore'])
-  expect(chore).toBe(nested)
-  expect(nested).toBe(plain! + 16)
-
-  // The line begins at the point of the arrow, and has a branch to every row.
   const folder = rowFor(page, `Columns${id}`)
-  const chevron = folder.locator('svg').first()
-  await chevron.evaluate((svg) => Promise.all(svg.getAnimations().map((turn) => turn.finished)))
-  const arrow = (await chevron.boundingBox())!
-  const line = (await folder.getByTestId('guide-begin').boundingBox())!
-  expect(Math.abs(line.x + line.width / 2 - (arrow.x + arrow.width / 2))).toBeLessThan(1)
-  expect(Math.abs(line.y - (arrow.y + arrow.height * 0.625))).toBeLessThan(1)
+  const expectInLine = async () => {
+    const [plain, ...others] = await starts(['Plain', 'Picture', 'Task', 'Both', 'Inner'])
+    for (const other of [...others, await start(completed)]) expect(other).toBe(plain)
+    const [nested, chore] = await starts(['Deep', 'Chore'])
+    expect(chore).toBe(nested)
+    expect(nested).toBe(plain! + 16)
+
+    // The line begins at the point of the arrow.
+    const chevron = folder.getByRole('button', { name: /^Collapse/ }).locator('svg')
+    await chevron.evaluate((svg) => Promise.all(svg.getAnimations().map((turn) => turn.finished)))
+    const arrow = (await chevron.boundingBox())!
+    const line = (await folder.getByTestId('guide-begin').boundingBox())!
+    expect(Math.abs(line.x + line.width / 2 - (arrow.x + arrow.width / 2))).toBeLessThan(1)
+    expect(Math.abs(line.y - (arrow.y + arrow.height * 0.625))).toBeLessThan(1)
+  }
+  await expectInLine()
+  // So it does with the handles in front of it.
+  await page.getByTestId('reorder-toggle').click()
+  await expect(folder.getByTestId('drag-handle')).toBeVisible()
+  await expectInLine()
+
+  // And it has a branch to every row.
   for (const name of ['Plain', 'Picture', 'Task', 'Both', 'Inner', 'Deep', 'Chore'])
     await expect(rowFor(page, name + id).getByTestId('guide-branch')).toHaveCount(1)
 })

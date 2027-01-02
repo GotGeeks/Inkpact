@@ -736,12 +736,33 @@ describe('SidebarTree: moving with the keyboard', () => {
 })
 
 describe('SidebarTree: dragging with a mouse', () => {
-  it('can be dragged only by those who may edit and use a mouse', async () => {
-    const { row } = await mountTree()
-    expect(row('B').attributes('draggable')).toBe('true')
-    wrapper!.unmount()
+  const lock = () => wrapper!.find('[data-testid="reorder-toggle"]')
+  async function mountUnlocked(options: Parameters<typeof mountTree>[0] = {}) {
+    const mounted = await mountTree(options)
+    await lock().trigger('click')
+    return mounted
+  }
 
+  it('drags the rows, and shows their handles, only while the list is unlocked', async () => {
+    const { row } = await mountTree()
+    const handles = () => wrapper!.findAll('[data-testid="drag-handle"]')
+    expect(lock().attributes('aria-pressed')).toBe('false')
+    expect(row('B').attributes('draggable')).toBe('false')
+    expect(handles()).toHaveLength(0)
+
+    await lock().trigger('click')
+    expect(lock().attributes('aria-pressed')).toBe('true')
+    expect(row('B').attributes('draggable')).toBe('true')
+    expect(handles()).toHaveLength(3)
+
+    await lock().trigger('click')
+    expect(row('B').attributes('draggable')).toBe('false')
+    expect(handles()).toHaveLength(0)
+  })
+
+  it('has no lock for who may only read, nor without anything to point with', async () => {
     const viewer = await mountTree({ role: 'viewer' })
+    expect(lock().exists()).toBe(false)
     expect(viewer.row('B').attributes('draggable')).toBe('false')
     wrapper!.unmount()
 
@@ -750,12 +771,29 @@ describe('SidebarTree: dragging with a mouse', () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }))
-    const touch = await mountTree()
-    expect(touch.row('B').attributes('draggable')).toBe('false')
+    const keysOnly = await mountTree()
+    expect(lock().exists()).toBe(false)
+    expect(keysOnly.row('B').attributes('draggable')).toBe('false')
+  })
+
+  it('leaves a press on the handle to the browser, but for a finger on the same screen', async () => {
+    const { row } = await mountUnlocked()
+    const press = (pointerType: string) =>
+      row('B')
+        .get('[data-testid="drag-handle"]')
+        .element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType }))
+
+    press('mouse')
+    await flushPromises()
+    expect(row('B').classes()).not.toContain('opacity-40')
+
+    press('touch')
+    await flushPromises()
+    expect(row('B').classes()).toContain('opacity-40')
   })
 
   it('moves a page into the folder it is dropped on', async () => {
-    const { row, server } = await mountTree()
+    const { row, server } = await mountUnlocked()
 
     await row('B').trigger('dragstart')
     await row('C').trigger('dragover') // jsdom has no layout, so the pointer is in the middle of the row
@@ -772,7 +810,7 @@ describe('SidebarTree: dragging with a mouse', () => {
   })
 
   it('puts it beside a page it is dropped on, not in it', async () => {
-    const { row, server } = await mountTree({ open: ['A'] })
+    const { row, server } = await mountUnlocked({ open: ['A'] })
 
     await row('B').trigger('dragstart')
     await row('A2').trigger('dragover')
@@ -786,7 +824,7 @@ describe('SidebarTree: dragging with a mouse', () => {
   })
 
   it('shows where the page would go while it is over a row', async () => {
-    const { row } = await mountTree()
+    const { row } = await mountUnlocked()
 
     await row('B').trigger('dragstart')
     await row('C').trigger('dragover')
@@ -796,7 +834,7 @@ describe('SidebarTree: dragging with a mouse', () => {
   })
 
   it('does not allow a drop on itself or on something below it', async () => {
-    const { row, server } = await mountTree({ open: ['A', 'A1'] })
+    const { row, server } = await mountUnlocked({ open: ['A', 'A1'] })
 
     await row('A').trigger('dragstart')
     await row('A').trigger('dragover')
@@ -810,7 +848,7 @@ describe('SidebarTree: dragging with a mouse', () => {
   })
 
   it('forgets the drag when it ends without a drop', async () => {
-    const { row, server } = await mountTree()
+    const { row, server } = await mountUnlocked()
 
     await row('C').trigger('dragstart')
     await row('B').trigger('dragover')
@@ -821,7 +859,7 @@ describe('SidebarTree: dragging with a mouse', () => {
   })
 
   it('ignores a drop of something that is not a page of the tree', async () => {
-    const { row, server } = await mountTree()
+    const { row, server } = await mountUnlocked()
 
     await row('B').trigger('dragover')
     await row('B').trigger('drop')
@@ -949,18 +987,6 @@ describe('SidebarTree: with a finger', () => {
     expect(wrapper!.find(handle('A')).exists()).toBe(false)
     expect(wrapper!.find(handle('A2')).exists()).toBe(true)
     expect(wrapper!.find(handle('B')).exists()).toBe(false)
-  })
-
-  it('has no lock and no handles for a mouse, which drags the row', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(pointer: fine)',
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }))
-    await mountTree()
-
-    expect(lock().exists()).toBe(false)
-    expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
   })
 
   it('moves a page into the folder it is let go on', async () => {
@@ -1343,6 +1369,7 @@ describe('SidebarTree: with a share (run 2.3)', () => {
 
   it('drags what is inside the notebook, not the notebook', async () => {
     const { row } = await mountTree({ ...shared, open: ['A'] })
+    await wrapper!.get('[data-testid="reorder-toggle"]').trigger('click')
 
     expect(row('A1').attributes('draggable')).toBe('true')
     expect(row('A').attributes('draggable')).toBe('false')

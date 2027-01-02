@@ -29,9 +29,11 @@ The bar at the bottom is on every screen. In a long page it makes room as you sc
 
 ## Moving pages
 
-- **With a mouse,** drag a page in the sidebar. Drop it between two pages, or on a folder to put it inside.
-- **On a phone,** tap the lock above the list of pages first. Then drag a page by the six dots in front of it. Hold it at the top or the bottom of the list to scroll. Tap the lock again when you are done; opening a page locks the list too.
-- **When it has to go far,** open its menu and choose **Move to…**.
+The list of pages is locked, so that you do not move something by accident. Press the lock above it, and six dots appear in front of every page you can move. Press the lock again when you are done.
+
+- **With a mouse,** drag a page by its dots, or by its title. Drop it between two pages, or on a folder to put it inside.
+- **On a phone,** drag a page by its dots. Hold it at the top or the bottom of the list to scroll. Opening a page locks the list too.
+- **When it has to go far,** you do not need the lock: open its menu and choose **Move to…**.
 - **With the keyboard,** see [the shortcuts](search.md#keyboard-shortcuts).
 
 Everything in a folder moves along with it. Links to a page keep working.

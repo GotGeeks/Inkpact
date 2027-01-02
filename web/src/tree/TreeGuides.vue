@@ -40,7 +40,7 @@ const begins = computed(() => props.open && props.guides.length < MAX_INDENT - 1
     v-if="cells.length > 0 || begins"
     aria-hidden="true"
     class="pointer-events-none absolute inset-y-0 flex"
-    :class="handles ? 'start-15.5' : 'start-3.5 pointer-coarse:start-5.5'"
+    :class="handles ? 'start-9 pointer-coarse:start-15.5' : 'start-3.5 pointer-coarse:start-5.5'"
     data-testid="tree-guides"
   >
     <span v-for="(goesOn, i) in cells" :key="i" class="relative w-4 shrink-0">

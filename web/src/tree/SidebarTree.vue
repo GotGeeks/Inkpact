@@ -121,15 +121,18 @@ const guides = computed(() => guidesOf(lines.value))
 /** The pages among them. */
 const rows = computed(() => lines.value.filter((line): line is Row => !isCompletedRow(line)))
 
-// A mouse or a pen drags the row itself. A finger would scroll, so on a touch screen a row has a handle to drag it by, once
-// the person has unlocked the list: a thumb that scrolls would otherwise move a page by accident.
+// Pages are dragged only once the person has unlocked the list: a thumb that scrolls would otherwise move one by accident, and
+// with a mouse the lock shows that they can be moved at all. Each row then has a handle. A mouse or a pen may take the row
+// anywhere; a finger would scroll there, and needs the handle.
 // Not in a list that is filtered: what is between two rows there is not on the screen.
 const mouse = useMediaQuery('(pointer: fine)')
-const canDrag = computed(() => mouse.value && !filtered.value)
 const touch = useMediaQuery('(pointer: coarse)')
-/** Whether there is anything here to drag with a finger, and so a lock to open. */
+/** Whether there is anything here to drag, and so a lock to open. */
 const canUnlock = computed(
-  () => touch.value && !filtered.value && rows.value.some((row) => canMovePage(row.page.id)),
+  () =>
+    (mouse.value || touch.value) &&
+    !filtered.value &&
+    rows.value.some((row) => canMovePage(row.page.id)),
 )
 /** Not kept anywhere: on a phone the list is locked again each time that one comes back to it. */
 const unlocked = ref(false)
@@ -139,6 +142,8 @@ watch(
 )
 /** The column of the handles is there for the whole tree or not at all, so that the titles stay in line. */
 const handles = computed(() => canUnlock.value && unlocked.value)
+/** The browser drags the rows itself, for a mouse or a pen. */
+const dragsRows = computed(() => handles.value && mouse.value)
 
 // ---- focus: one row at a time can be reached with Tab; the arrow keys move between them -----------------------------
 
@@ -634,7 +639,8 @@ function onDrop(event: DragEvent, row: Row) {
   void drop()
 }
 
-// By its handle, with a finger. The row under the finger is looked up, as the events of a touch all go to the handle.
+// By its handle, with a finger, or with a mouse on a device that is mostly touched. The row under the finger is looked up, as
+// the events of a touch all go to the handle.
 const touchDrag = useTouchDrag({
   onMove(x, y) {
     const element = document.elementFromPoint(x, y)?.closest('[data-page-id]') ?? null
@@ -647,7 +653,7 @@ const touchDrag = useTouchDrag({
 })
 
 function onHandlePress(event: PointerEvent, row: Row) {
-  if (draggingId.value) return
+  if (draggingId.value || (dragsRows.value && event.pointerType !== 'touch')) return
   draggingId.value = row.page.id
   touchDrag.start(event)
 }
@@ -707,8 +713,8 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
       >
         {{ t('tree.label') }}
       </h2>
-      <!-- The name stays the same; the state is said by aria-pressed. The margins keep most of the 44 px of the button out
-           of the height of the heading, and put it above the menus of the rows. -->
+      <!-- The name stays the same; the state is said by aria-pressed. On a touch screen the margins keep most of the
+           44 px of the button out of the height of the heading, and put it above the menus of the rows. -->
       <button
         v-if="canUnlock"
         type="button"
@@ -716,7 +722,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
         :aria-pressed="unlocked"
         data-testid="reorder-toggle"
         :class="[
-          '-my-space-sm -me-space-xs flex size-11 shrink-0 items-center justify-center rounded hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:me-0',
+          '-my-space-sm -me-space-xs flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:me-0',
           unlocked ? 'text-primary' : 'text-on-surface-variant',
         ]"
         @click="unlocked = !unlocked"
@@ -798,7 +804,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             :folding="settling.isFolding(row.page.id)"
             :landed="settling.landed.value.ids.has(row.page.id)"
             :lit="row.page.id === justLeft"
-            :draggable="canDrag && canMovePage(row.page.id)"
+            :draggable="dragsRows && canMovePage(row.page.id)"
             :favorite="favorites.has(row.page.id)"
             :handles="handles"
             @handle-press="onHandlePress($event, row)"
