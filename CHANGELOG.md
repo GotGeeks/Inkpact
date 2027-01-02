@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/GotGeeks/Inkpact/compare/v0.32.0...v0.33.0) (2027-01-02)
+
+
+### Features
+
+* **web:** turn a folder's arrow as it opens, and give Completed an icon ([#457](https://github.com/GotGeeks/Inkpact/issues/457)) ([b583ad8](https://github.com/GotGeeks/Inkpact/commit/b583ad87ceee82925dd223a999cf4631614f3424))
+
 ## [0.32.0](https://github.com/GotGeeks/Inkpact/compare/v0.31.0...v0.32.0) (2027-01-02)
 
 
