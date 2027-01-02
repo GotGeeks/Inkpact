@@ -4,7 +4,6 @@ import { expect, test } from './fixtures'
 import {
   backToPage,
   createPageNamed,
-  goToSearch,
   openOwnWorkspace,
   openRowMenu,
   openSidebar,
@@ -90,9 +89,8 @@ test('a page is starred from its row menu with the keyboard', async ({ page }, t
   await expect(favoritesNav(page).getByRole('link', { name: title })).toBeVisible()
 })
 
-test('the pages opened last are on the start page or under the search, the last one first, and leave it with the trash', async ({
+test('the pages opened last are on the start page or above the list, the last one first, and leave it with the trash', async ({
   page,
-  isMobile,
 }, testInfo) => {
   const first = `First-${suffix(testInfo)}`
   const second = `Second-${suffix(testInfo)}`
@@ -108,9 +106,7 @@ test('the pages opened last are on the start page or under the search, the last 
     .toBe(true)
 
   await page.goto('/')
-  // A phone has the list of pages for a start page, and offers them under its search field.
-  if (isMobile) await goToSearch(page)
-  const recent = page.getByTestId(isMobile ? 'search-recent' : 'recent-pages')
+  const recent = page.getByTestId('recent-pages')
   await expect(recent.getByRole('link', { name: second })).toBeVisible()
   const lines = await recent.getByRole('link').allTextContents()
   const at = (title: string) => lines.findIndex((line) => line.includes(title))
@@ -144,6 +140,5 @@ test('the pages opened last are on the start page or under the search, the last 
   expect(await listed(page, workspaceId, 'favorites')).toContain(secondId)
 
   await page.goto('/')
-  if (isMobile) await goToSearch(page)
   await expect(recent.getByRole('link', { name: second })).toBeVisible()
 })

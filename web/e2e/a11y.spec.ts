@@ -300,7 +300,6 @@ test('a cached page remains accessible while offline', async ({ page }, testInfo
 
 test('the sidebar with favorites, and the start page with recently opened pages', async ({
   page,
-  isMobile,
 }, testInfo) => {
   const title = unique(testInfo, 'Starred')
   await page.goto('/')
@@ -333,8 +332,6 @@ test('the sidebar with favorites, and the start page with recently opened pages'
     })
     .toBe(true)
   await page.goto('/')
-  // A phone has the list of pages there, which was scanned above.
-  if (isMobile) return
   await expect(page.getByRole('heading', { level: 2, name: 'Recently opened' })).toBeVisible()
   await scan(page, testInfo, 'start page with recently opened pages')
 })

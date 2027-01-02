@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { nextTick, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import type { PaletteCommandId } from '../palette/commands'
 import SearchField from '../search/SearchField.vue'
+import { useRecentStore } from '../stores/recent'
 import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import type { NewPageKind } from '../tree/types'
 import PanelLists from './PanelLists.vue'
+import RecentPages from './RecentPages.vue'
 
 /**
- * The home screen of a narrow screen: the search, and below it all the pages. A wide one has them beside the page
+ * The home screen of a narrow screen: the search, and below it the pages opened last and all the pages. A wide one has them beside the page
  * (SidebarContent). Once made it stays, out of sight while a page is open (`shown` is false then): coming back shows it at once
  * and as it was left, with its place, its open folders and its search.
  */
@@ -25,6 +27,7 @@ const emit = defineEmits<{
 const { t, n } = useI18n()
 const tree = useTreeStore()
 const search = useSearchStore()
+const recent = useRecentStore()
 const pages = useTemplateRef('pages')
 const field = useTemplateRef('field')
 const list = useTemplateRef<HTMLElement>('list')
@@ -38,6 +41,22 @@ watch(
   () => tree.workspace?.id,
   () => void nextTick(toTop),
 )
+
+/** Nothing is searched for: what is not a result is there as well. */
+const browsing = computed(() => search.scope === 'pages' && !search.titles)
+
+// As the start page of a wide screen does: read each time it is shown, and when the app comes back in view.
+watch(
+  () => (props.shown ? tree.workspace?.id : undefined),
+  (workspace) => {
+    if (workspace) {
+      void recent.load()
+      recent.watchFocus()
+    } else recent.unwatchFocus()
+  },
+  { immediate: true },
+)
+onBeforeUnmount(recent.unwatchFocus)
 
 // Not every browser keeps the place of a list that is out of sight.
 let place = 0
@@ -92,6 +111,7 @@ defineExpose({
       class="relative flex min-h-0 flex-1 flex-col gap-space-md overflow-y-auto overscroll-contain py-space-md"
       data-testid="home-list-scroller"
     >
+      <RecentPages v-if="browsing" />
       <PanelLists
         ref="pages"
         :selected-id="null"
@@ -103,7 +123,7 @@ defineExpose({
       />
       <!-- Below the pages and not in the bar, which has the places that people go to all day. -->
       <nav
-        v-if="search.scope === 'pages' && !search.titles"
+        v-if="browsing"
         class="mx-space-md border-t border-border-subtle pt-space-sm"
         :aria-label="t('trash.navLabel')"
       >

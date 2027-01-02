@@ -20,6 +20,7 @@ import { indentClass } from './indent'
 import TrashPageDialog from './TrashPageDialog.vue'
 import TreeRow from './TreeRow.vue'
 import { createTypeAhead, typesLetter } from './typeAhead'
+import { useJustLeft } from '../layout/justLeft'
 import { useSettling } from './useSettling'
 import {
   ancestorIds,
@@ -86,6 +87,8 @@ function showOpenPage() {
     ?.querySelector<HTMLElement>('[aria-current="page"]')
     ?.scrollIntoView?.({ block: 'nearest' })
 }
+
+const justLeft = useJustLeft()
 
 /** The to-dos that were ticked with their box a moment ago, and are still on their way to or from Completed. */
 const settling = useSettling((id) => {
@@ -789,6 +792,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             :dragging="draggingId === row.page.id"
             :folding="settling.isFolding(row.page.id)"
             :landed="settling.landed.value.ids.has(row.page.id)"
+            :lit="row.page.id === justLeft"
             :draggable="canDrag && canMovePage(row.page.id)"
             :favorite="favorites.has(row.page.id)"
             :handles="handles"

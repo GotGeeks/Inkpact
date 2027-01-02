@@ -7,12 +7,14 @@ import PageIcon from '../components/PageIcon.vue'
 import { vRowKeys } from '../components/rowKeys'
 import { useFavoritesStore } from '../stores/favorites'
 import { useTreeStore } from '../stores/tree'
+import { useJustLeft } from './justLeft'
 
 defineProps<{ selectedId: string | null }>()
 
 const { t } = useI18n()
 const tree = useTreeStore()
 const favorites = useFavoritesStore()
+const justLeft = useJustLeft()
 
 // Titles come from the tree, so a rename shows at once. An id the tree does not have yet (a page made on another device
 // since the tree was read) is left out until the tree is read again.
@@ -36,6 +38,7 @@ const pages = computed(() =>
           :to="{ name: 'page', params: { pageId: page.id } }"
           :aria-current="page.id === selectedId ? 'page' : undefined"
           class="flex min-h-11 items-center gap-space-sm rounded px-space-md text-body-sm text-on-surface hover:bg-surface-elevated aria-[current=page]:bg-surface-container-high aria-[current=page]:font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8"
+          :class="page.id === justLeft ? 'animate-landed' : ''"
         >
           <AppIcon name="star" />
           <PageIcon :icon="page.icon" :kind="page.kind" />

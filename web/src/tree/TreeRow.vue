@@ -49,6 +49,8 @@ const props = defineProps<{
   folding?: boolean
   /** It just arrived there: the row opens, and is lit for a moment. */
   landed?: boolean
+  /** The person just came back from this page: the row is lit as well. */
+  lit?: boolean
   /** The time now, for what is overdue: the list has the clock, so that a hundred rows do not each have one. */
   now: Date
 }>()
@@ -198,6 +200,7 @@ function cancel() {
       dragging ? 'opacity-40' : '',
       folding ? 'overflow-hidden motion-safe:animate-row-out' : '',
       landed ? 'animate-landed overflow-hidden motion-safe:animate-row-in' : '',
+      lit && !landed ? 'animate-landed' : '',
       // A long press opens the menu, and on a Mac the right button, and both would select the title as well.
       renaming ? '' : 'select-none',
       dropZone === 'inside'
@@ -275,7 +278,7 @@ function cancel() {
           row.page.title ? '' : 'text-on-surface-variant italic',
           done() ? 'line-through' : '',
           // Not while it is lit: the lighter text would be hard to read on that.
-          done() && !selected && !landed ? 'text-outline' : '',
+          done() && !selected && !landed && !lit ? 'text-outline' : '',
         ]"
         ><template v-if="pieces"
           ><template v-for="(piece, i) in pieces" :key="i"
