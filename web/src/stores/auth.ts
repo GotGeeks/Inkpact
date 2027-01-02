@@ -58,8 +58,15 @@ export const useAuthStore = defineStore('auth', () => {
   const offlineIdentityFailed = ref(false)
   /** The person just deleted their account (run 2.9c): the login page says that it is gone. */
   const accountDeleted = ref(false)
+  /**
+   * The person is signing out, or did, until someone signs in again. The server ends the sync socket as it does so, which the app
+   * may hear before the answer to the request: it must not take that for a session that ended while the person was at work.
+   */
+  const signingOut = ref(false)
 
   function acceptState(state: AuthState) {
+    // Not for an answer from before the signing out, which still names the person.
+    if (state.user && !user.value) signingOut.value = false
     setupRequired.value = state.setupRequired
     user.value = state.user
     oidc.value = state.oidc ?? null
@@ -114,22 +121,37 @@ export const useAuthStore = defineStore('auth', () => {
     })
   }
 
-  async function logout() {
-    await api('POST', '/api/auth/logout')
+  /** Sends a request after which nobody is signed in. Whoever is still signed in when it failed did not sign out. */
+  async function endSession(path: string, body?: unknown) {
+    signingOut.value = true
+    try {
+      await api('POST', path, body)
+    } catch (error) {
+      if (user.value) signingOut.value = false
+      throw error
+    }
     acceptSignedOut()
+  }
+
+  async function logout() {
+    await endSession('/api/auth/logout')
     await load()
   }
 
   async function logoutEverywhere() {
-    await api('POST', '/api/auth/logout-everywhere')
-    acceptSignedOut()
+    await endSession('/api/auth/logout-everywhere')
     await load()
   }
 
   /** Deletes the person's account for good (run 2.9c). Once it is gone, a server that cannot be read is no failure. */
   async function deleteAccount(password: string) {
-    await api('POST', '/api/account/delete', { password })
-    acceptSignedOut()
+    try {
+      await endSession('/api/account/delete', { password })
+    } catch (error) {
+      // The form stays and says what went wrong. Should the account be gone after all, the app goes to the login page by itself.
+      signingOut.value = false
+      throw error
+    }
     accountDeleted.value = true
     await load().catch(() => undefined)
   }
@@ -146,6 +168,7 @@ export const useAuthStore = defineStore('auth', () => {
     offlineUserId,
     offlineIdentityFailed,
     accountDeleted,
+    signingOut,
     readState,
     acceptState,
     enterOffline,

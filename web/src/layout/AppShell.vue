@@ -198,9 +198,10 @@ watch(
 )
 
 // The server ended the session (or connecting kept failing and the sign-in state says so): back to the login page, and
-// to this page again afterwards.
+// to this page again afterwards. Not when the person signs out: whoever asked for that goes to the login page, without this
+// page, as the next one to sign in may be someone else. If signing out fails after all, this looks again.
 watch(
-  () => sync.sessionEnded,
+  () => sync.sessionEnded && !auth.signingOut,
   async (ended) => {
     if (!ended) return
     if (sync.unsent || sync.unsafeToLeave || sync.lostEdits.length > 0) {

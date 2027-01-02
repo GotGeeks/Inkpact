@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { useAccountMailStore } from '../stores/accountMail'
 import { RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '../stores/auth'
 import { useSearchStore } from '../stores/search'
 import { jsonResponse, mountAt } from '../testing/helpers'
 import { registerText } from '../editor/textFocusRegistry'
@@ -79,6 +80,22 @@ describe('AppShell on a wide screen', () => {
 
     expect(wrapper!.get('main h1').text()).toBe('Your session changed')
     expect(wrapper!.find('[data-testid="user-name"]').exists()).toBe(false)
+  })
+
+  it('leaves going to the login page to whoever signs the person out, and looks again when that failed', async () => {
+    screen(true)
+    const { router } = await shell('/trash')
+    const auth = useAuthStore()
+
+    // The socket says so before the answer to the request is there.
+    auth.signingOut = true
+    auth.user = null
+    useSyncStore().sessionEnded = true
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/trash')
+
+    auth.signingOut = false
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
   })
 
   it('keeps the sidebar and search while the sync socket reconnects, and leaves them only when the browser is offline', async () => {
