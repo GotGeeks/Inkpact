@@ -176,6 +176,19 @@ export function filteredLines(
   return { lines, found }
 }
 
+/**
+ * For each line, what the dotted lines in front of it need to know: per level, from the second to its own, whether something
+ * else in that same place comes further down.
+ */
+export function guidesOf(lines: readonly TreeLine[]): boolean[][] {
+  const goesOn: boolean[] = []
+  return lines.map(({ level, position, setSize }) => {
+    goesOn.length = level - 1
+    goesOn[level - 1] = position < setSize
+    return goesOn.slice(1)
+  })
+}
+
 /** The line a line is inside of: the nearest one above it that is a level higher; null at the top level. */
 export function parentLine(lines: readonly TreeLine[], index: number): TreeLine | null {
   const level = lines[index]?.level ?? 1

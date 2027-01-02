@@ -17,6 +17,7 @@ import { isDone } from '../todos/todo'
 import { useNow } from '../todos/useNow'
 import CompletedLine from './CompletedLine.vue'
 import { indentClass } from './indent'
+import TreeGuides from './TreeGuides.vue'
 import TrashPageDialog from './TrashPageDialog.vue'
 import TreeRow from './TreeRow.vue'
 import { createTypeAhead, typesLetter } from './typeAhead'
@@ -26,6 +27,7 @@ import {
   ancestorIds,
   descendantIds,
   dropPosition,
+  guidesOf,
   isCompletedRow,
   isFolder,
   keyboardMove,
@@ -115,6 +117,7 @@ const lines = computed<TreeLine[]>(
     filtered.value?.lines ??
     treeLines(tree.pages, tree.expanded, (page) => settling.placeOf(page.id) ?? isDone(page)),
 )
+const guides = computed(() => guidesOf(lines.value))
 /** The pages among them. */
 const rows = computed(() => lines.value.filter((line): line is Row => !isCompletedRow(line)))
 
@@ -760,6 +763,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
           <CompletedLine
             v-if="isCompletedRow(row)"
             :row="row"
+            :guides="guides[index]!"
             :tabbable="row.completed === tabbableId"
             :handles="handles"
             :landed="landedIn(row.parentId)"
@@ -775,6 +779,7 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
                 (rowRefs[row.page.id] = component as InstanceType<typeof TreeRow> | null)
             "
             :row="row"
+            :guides="guides[index]!"
             :now="now"
             :words="words"
             :around="filtered !== null && !filtered.found.has(row.page.id)"
@@ -824,9 +829,10 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             role="none"
             aria-hidden="true"
             data-testid="folder-empty"
-            class="flex min-h-8 items-center text-body-sm text-on-surface-variant italic"
+            class="relative flex min-h-8 items-center text-body-sm text-on-surface-variant italic"
             :class="indentClass(row.level + 1, handles)"
           >
+            <TreeGuides :guides="[...guides[index]!, false]" long :handles="handles" />
             <span class="ps-7 pointer-coarse:ps-12">{{ t('tree.emptyFolder') }}</span>
           </li>
         </template>

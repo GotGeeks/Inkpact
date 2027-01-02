@@ -12,11 +12,14 @@ import { markClass } from '../search/markClass'
 import { markTitle } from '../search/matchTitle'
 import { dueDay, isDone, isOverdue } from '../todos/todo'
 import { indentClass } from './indent'
+import TreeGuides from './TreeGuides.vue'
 import type { NewPageKind } from './types'
 import { isFolder, type Row, type DropZone } from './treeModel'
 
 const props = defineProps<{
   row: Row
+  /** The lines from the folders that it is in (`guidesOf`). */
+  guides: readonly boolean[]
   selected: boolean
   /** The one row that can be reached with the Tab key; the arrow keys move between the rows. */
   tabbable: boolean
@@ -212,6 +215,7 @@ function cancel() {
     @click="emit('open')"
     @dblclick.prevent="canEdit && $emit('menu-rename')"
   >
+    <TreeGuides :guides="guides" :long="!row.hasChildren && !row.page.isTodo" :handles="handles" />
     <!-- For a finger only, and so hidden for a screen reader: "Move to…" in the menu does the same. The touch is the drag's:
          Chrome takes a finger that lifts while it moves for a flick, and then drops a tap in the next half second. -->
     <span

@@ -102,6 +102,7 @@ Every colour is a token with a light and a dark value. Use the token's name as a
 | A link to somewhere else in the app, what is chosen, the focus | `primary` |
 | A link in a page's text | `secondary` |
 | A line that only divides | `border-subtle` |
+| The dotted lines from a folder to what is in it | `outline` |
 | The edge of a button | `border-strong` |
 | The edge of a field | `outline` |
 | Something went wrong | `error`; as a block `error-container`, with `on-error-container` on it |

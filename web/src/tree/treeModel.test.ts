@@ -5,6 +5,7 @@ import {
   descendantIds,
   dropPosition,
   filteredLines,
+  guidesOf,
   insertIndex,
   isNoMove,
   keyboardMove,
@@ -78,6 +79,41 @@ describe('visibleRows', () => {
 
   it('shows nothing for no pages', () => {
     expect(visibleRows([], new Set())).toEqual([])
+  })
+})
+
+describe('guidesOf', () => {
+  const guides = (pages: PageNode[], ...open: string[]) => {
+    const lines = treeLines(pages, new Set(open))
+    return Object.fromEntries(guidesOf(lines).map((each, i) => [lineId(lines[i]!), each]))
+  }
+
+  it('says for each level whether more of it comes below, and nothing for the top level', () => {
+    expect(guides(sample, 'A', 'A1', 'C')).toEqual({
+      A: [],
+      A1: [true],
+      // The line of A goes past it to A2; that of A1 ends here.
+      A1a: [true, false],
+      A2: [false],
+      B: [],
+      C: [],
+      C1: [false],
+    })
+  })
+
+  it('goes on to Completed, and has the done to-dos hang from that', () => {
+    const pages = outline(['A/', '  A1', '  A2', '  A3']).map((page) =>
+      page.id === 'A2' || page.id === 'A3'
+        ? { ...page, isTodo: true, completedAt: '2027-01-01T10:00:00Z' }
+        : page,
+    )
+    expect(guides(pages, 'A', 'completed:A')).toEqual({
+      A: [],
+      A1: [true],
+      'completed:A': [false],
+      A2: [false, true],
+      A3: [false, false],
+    })
   })
 })
 
