@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeTree, outline } from '../testing/treeFixtures'
@@ -153,5 +154,47 @@ describe('favorites store', () => {
     await reading
 
     expect(favorites.ids).toEqual(['A'])
+  })
+  it('follows a star from another device when the server says so', async () => {
+    const { favorites, server } = await started({ favorites: ['A'] })
+    await favorites.load()
+    server.setFavorites(['A', 'C'])
+
+    favorites.changed()
+
+    await vi.waitFor(() => expect(favorites.ids).toEqual(['A', 'C']))
+  })
+
+  it('does not take back a star that is on its way, and still gets the one from the other device', async () => {
+    const { favorites, server } = await started({ favorites: [] })
+    await favorites.load()
+    let answer!: () => void
+    const original = server.fetch.getMockImplementation()!
+    server.fetch.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await new Promise<void>((resolve) => (answer = resolve))
+      return original(input, init)
+    })
+    const done = favorites.toggle('B')
+    server.setFavorites(['C'])
+
+    // Read while B is on its way: the server does not have it yet.
+    favorites.changed()
+    await flushPromises()
+    expect(favorites.ids).toEqual(['B'])
+
+    answer()
+    await done
+    await vi.waitFor(() => expect(favorites.ids).toEqual(['C', 'B']))
+  })
+
+  it('tries again when the list cannot be read', async () => {
+    const { favorites, server } = await started()
+    await favorites.load()
+    server.setFavorites(['A'])
+    server.fetch.mockResolvedValueOnce(jsonResponse(503, { code: 'server_error' }))
+
+    favorites.changed()
+
+    await vi.waitFor(() => expect(favorites.ids).toEqual(['A']), { timeout: 3000 })
   })
 })

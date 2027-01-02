@@ -101,6 +101,11 @@ export interface SyncClientOptions {
    * the person can see when a socket opens, and after each change.
    */
   onTreeChanged?: (workspaceId: string, version: number) => void
+  /**
+   * These lists of a workspace changed (a sum of `ChangedList`), or may have in any workspace (`EVERY_WORKSPACE`). When a
+   * socket opens it is told of the last minute; what an outage before that hid is for the caller to read again.
+   */
+  onListsChanged?: (workspaceId: string, lists: number) => void
   /** Recheck the account and page permissions before each socket attempt. */
   beforeConnect?: () => Promise<'allow' | 'retry' | 'stop'>
   /** Recheck each page under the same account before sending its state vector or edits. */
@@ -713,6 +718,10 @@ export class SyncClient {
     }
     if (frame.type === MessageType.TreeChanged) {
       this.options.onTreeChanged?.(frame.workspaceId, frame.version)
+      return
+    }
+    if (frame.type === MessageType.ListsChanged) {
+      this.options.onListsChanged?.(frame.workspaceId, frame.lists)
       return
     }
     const page = this.pages.get(frame.pageId)

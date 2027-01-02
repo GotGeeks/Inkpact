@@ -13,7 +13,8 @@ public sealed record RecentPageDto(Guid PageId, DateTimeOffset OpenedAt);
 /// <summary>
 /// Favorites and recently opened pages (run B.3), kept per person on the server so that the phone and the laptop share
 /// them. Private: every query is filtered by the signed-in user, and nothing here touches a page's version, its update
-/// time or the tree version, nor writes an audit line.
+/// time or the tree version, nor writes an audit line. The person's other
+/// devices are told of a change of the favorites (<see cref="WorkspaceChanges"/>), and nobody else.
 /// <para>
 /// A change locks the person's own user row for its transaction, so two changes by one person (two devices, two tabs)
 /// run one after the other: the limit of favorites cannot be passed by two stars at once, and two visits never prune the
@@ -75,6 +76,7 @@ public static class FavoriteEndpoints
         }
 
         db.Favorites.Add(new Favorite { UserId = userId, PageId = pageId, CreatedAt = time.GetUtcNow() });
+        WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Favorites, userId);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
@@ -83,7 +85,16 @@ public static class FavoriteEndpoints
     private static async Task<IResult> Unstar(Guid pageId, HttpContext http, InkpactDbContext db, CancellationToken cancellationToken)
     {
         var userId = http.UserId();
-        await db.Favorites.Where(f => f.UserId == userId && f.PageId == pageId).ExecuteDeleteAsync(cancellationToken);
+        var workspaceId = await db.Pages.AsNoTracking().Where(p => p.Id == pageId).Select(p => p.WorkspaceId).SingleAsync(cancellationToken);
+
+        // In a transaction, as the person's other devices are told when it commits.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await db.Favorites.Where(f => f.UserId == userId && f.PageId == pageId).ExecuteDeleteAsync(cancellationToken) > 0)
+        {
+            WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Favorites, userId);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
     }
 

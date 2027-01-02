@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createAppI18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
+import { useSharedStore } from '../stores/shared'
 import { useTreeStore } from '../stores/tree'
 import { jsonResponse } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
@@ -480,5 +481,22 @@ describe('SharePageDialog', () => {
       false,
     )
     expect(server.calls.at(-1)).toBe('GET /api/pages/Notebook/shares')
+  })
+  it('follows a share that was made or taken away elsewhere, while it is open', async () => {
+    const server = sharesServer([share()])
+    await open()
+    const post = (url: string, init: RequestInit) => fetch(url, init)
+    await post('/api/pages/Notes/shares', {
+      method: 'POST',
+      body: '{"email":"anna@example.com","role":"editor"}',
+    })
+
+    useSharedStore().changed()
+    await vi.waitFor(() => expect(rowOf('Anna').textContent).toContain('Can edit'))
+
+    await post('/api/pages/Notes/shares/s1', { method: 'DELETE' })
+    useSharedStore().changed()
+    await vi.waitFor(() => expect(rows()).toHaveLength(0))
+    expect(server.shares()).toHaveLength(0)
   })
 })

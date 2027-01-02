@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import * as Y from 'yjs'
 import { ApiError, api } from '../api'
+import { keepFresh } from '../composables/keepFresh'
 import { holdsContent } from '../editor/firstParagraph'
 import { isOfflineIdentityEvent, readOfflineIdentity } from '../offline/identity'
 import type { OfflineDocument } from '../offline/offlineDocument'
@@ -9,11 +10,14 @@ import type { CachedRecovery } from '../offline/types'
 import { isFolder, mayEdit } from '../tree/treeModel'
 import type { PageDetail, WorkspaceSummary } from '../tree/types'
 import { useAuthStore } from './auth'
+import { useFavoritesStore } from './favorites'
 import { useNotificationsStore } from './notifications'
 import { useOfflineStore } from './offline'
 import { useSharedStore } from './shared'
+import { useTagsStore } from './tags'
 import { useTreeStore } from './tree'
 import { newPageId } from '../sync/pageCopy'
+import { ALL_LISTS, ChangedList, EVERY_WORKSPACE } from '../sync/protocol'
 import {
   SyncClient,
   syncProtocols,
@@ -353,6 +357,38 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
+  const workspaceList = keepFresh(() =>
+    tree.refreshWorkspaces().then(
+      () => true,
+      () => false,
+    ),
+  )
+
+  function treeChanged(workspaceId: string, version: number) {
+    // The person can no longer see it: the workspace may be gone, or the share they saw it through.
+    if (version === 0) return sharingChanged(workspaceId)
+    tree.treeChanged(workspaceId, version)
+    useSharedStore().treeChanged(workspaceId)
+  }
+
+  /** What the server says changed beside the page tree, here or on another device, is read again where it is shown. */
+  function listsChanged(workspaceId: string, lists: number) {
+    const every = workspaceId === EVERY_WORKSPACE
+    if (every || workspaceId === tree.workspace?.id) {
+      if (lists & ChangedList.Tags) useTagsStore().changed()
+      if (lists & ChangedList.Favorites) useFavoritesStore().changed()
+    }
+    if (lists & ChangedList.Sharing) sharingChanged(workspaceId)
+  }
+
+  /** What the person may see and do can be different now: the workspaces they are in, what is shared with them, the tree. */
+  function sharingChanged(workspaceId: string) {
+    useSharedStore().changed()
+    workspaceList.ask()
+    // The version of a tree stays the same when a role in it changes. After an outage the shell reads the tree itself.
+    tree.treeChanged(workspaceId, 0)
+  }
+
   function ensureClient(): SyncClient {
     if (client) return client
     sessionEnded.value = false
@@ -360,6 +396,7 @@ export const useSyncStore = defineStore('sync', () => {
     clientUserId = auth.user?.id ?? auth.offlineUserId
     const expected = clientUserId
     const mine = ++generation
+    let openedBefore = false
     client = new SyncClient({
       url: syncUrl(window.location),
       protocols: syncProtocols(expected ?? undefined),
@@ -367,6 +404,10 @@ export const useSyncStore = defineStore('sync', () => {
       beforeSubscribe: expected ? (pageId) => authorizePage(expected, mine, pageId) : undefined,
       onStatus: (status) => {
         connection.value = status
+        if (status !== 'open') return
+        // Back after an outage: what changed meanwhile was told to nobody here. Not at the start, when all was just read.
+        if (openedBefore) listsChanged(EVERY_WORKSPACE, ALL_LISTS)
+        openedBefore = true
       },
       onPageChange: (pageId) => {
         const handle = client?.get(pageId)
@@ -389,7 +430,8 @@ export const useSyncStore = defineStore('sync', () => {
       onConnectFailing: expected ? undefined : () => void checkSession(),
       onError: (code) => notifications.post({ type: 'error', code }),
       onEditsLost: rememberLostEdits,
-      onTreeChanged: tree.treeChanged,
+      onTreeChanged: treeChanged,
+      onListsChanged: listsChanged,
     })
     window.addEventListener('beforeunload', warnBeforeUnload)
     window.addEventListener('storage', onStorage)
@@ -535,6 +577,7 @@ export const useSyncStore = defineStore('sync', () => {
 
   /** Ends the socket, when the person leaves. */
   function destroy() {
+    workspaceList.stop()
     client?.destroy()
     client = null
     generation++

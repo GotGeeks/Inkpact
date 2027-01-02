@@ -25,6 +25,7 @@ A message is `[varuint type][varstring pageId][payload]`. The page id is a UUID 
 | 7 | Error | server | `varstring`: an error code about this page |
 | 8 | Replaced | server | none: the Sync that follows replaces the page's whole content |
 | 9 | TreeChanged | server | `varuint`: the version that a workspace's page tree has now. The id is the workspace's and not a page's (see "When a page tree changes") |
+| 10 | ListsChanged | server | `varuint`: which lists beside the page tree changed, a sum of 1 (tags), 2 (favorites) and 4 (sharing). The id is a workspace's, or `00000000-0000-0000-0000-000000000000` for one that is not said (see "When a list changes") |
 
 A client may send only Subscribe, Unsubscribe, Update, Awareness and Ping. Anything else, an unknown type or bytes after the payload closes the connection as a protocol error.
 
@@ -88,13 +89,30 @@ A client from before this message ignores a type it does not know, so a tab that
 Ticking a to-do, a due date, a new page, a title, an icon, a move, the trash: these go over the REST API and are not in any page's document. TreeChanged tells every open socket about them, so that a screen that shows the tree follows within a moment.
 
 - **What it says** is only the workspace and its `tree_version`, which every change of the tree raises. A client that shows an older version reads the tree again (`GET /api/workspaces/{id}/pages`); one that has it already, such as the one that made the change, does nothing.
-- **When:** once the change is committed, never before, and not for one that is rolled back. It hangs on the database transaction (`TreeChanges`), so nothing that changes a tree can forget it: the Joplin import and the job that empties the trash are told of as well. Changes that come close together are told once, with the last version.
+- **When:** once the change is committed, never before, and not for one that is rolled back. It hangs on the database transaction (`WorkspaceChanges`), so nothing that changes a tree can forget it: the Joplin import and the job that empties the trash are told of as well. Changes that come close together are told once, with the last version.
 - **To whom:** everyone who can see something of the tree, as a member or through a share that counts. Someone who could and cannot any more is told once, with version 0. A share link's guest is not told.
-- **When a socket opens** it gets the versions of all trees its person can see, so nothing is missed between the client's read of the tree and the opening, or while the connection was away.
+- **When a socket opens** it gets the versions of all trees its person can see, so nothing is missed between the client's read of the tree and the opening, or while the connection was away. Not of a tree that never changed: its version is 0, which would say that it is out of sight.
 
-**The client** (`web/src/stores/tree.ts`) does not give up until it has the version it was told of. It waits for a change of its own that is on its way, reads again when a newer version came while it was reading, and tries a failed read again after 1, 2, 4, up to 30 seconds. Between two reads it waits four times as long as the last one took (0.3 to 10 seconds), so that a large tree is not read without end during an import. It also reads the tree when the tab is shown and after a reconnect, because a share and a reminder do not raise the version.
+**The client** (`web/src/stores/tree.ts`) does not give up until it has the version it was told of. It waits for a change of its own that is on its way, reads again when a newer version came while it was reading, and tries a failed read again after 1, 2, 4, up to 30 seconds. Between two reads it waits four times as long as the last one took (0.3 to 10 seconds), so that a large tree is not read without end during an import. It also reads the tree when the tab is shown and after a reconnect, because a share does not raise the version. (A reminder does, though it changes the tree of one person only.)
 
 A client from before this message ignores it.
+
+## When a list changes
+
+Tags, favorites and shares go over the REST API too, and do not change the tree's version. ListsChanged tells of them in the same way: after the commit, never for a change that is rolled back, and never with what changed.
+
+| Value | Sent after | To whom |
+| --- | --- | --- |
+| 1, tags | Tags put on a page or taken off it, a tag renamed, tags from the Joplin import | Everyone who can see something of the workspace |
+| 2, favorites | A star put on or taken off | The person's own sockets, and nobody else's |
+| 4, sharing | A share or a share link made, changed or taken away, a member who joins, leaves or gets another role | Everyone who can see something of the workspace, whoever just got that, and once more whoever just lost it |
+
+- **Without a version.** These lists have none, so the client that made the change reads once more than it needs to.
+- **When a socket opens** it is told of what changed in the last minute, so a change between the client's read and the opening is not missed. Sharing that changed in a workspace the person does not see goes with the empty id: the share that was taken away may have been theirs.
+- **After an outage** the client reads all its lists again by itself.
+- **A new list** gets the next power of two. A client ignores a value it does not know.
+
+**The client** (`listsChanged` in `web/src/stores/sync.ts`) reads again what it has on the screen. Of the open workspace: the tags (the list, the open page's own, a tag's pages) and the favorites. Of any workspace, for sharing: "Shared with me", the list of workspaces, the open tree and an open share dialog. One read at a time, with the same pauses as the tree, and a failed read is tried again for about a minute (`web/src/composables/keepFresh.ts`). An answer never undoes a change that is still on its way from this device.
 
 ## Errors about one page
 

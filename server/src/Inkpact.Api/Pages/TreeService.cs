@@ -774,8 +774,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// </summary>
     internal static async Task<bool> LockWorkspaceAsync(InkpactDbContext db, Guid workspaceId, CancellationToken cancellationToken)
     {
-        // Whoever has the tree on a screen hears of it once the transaction is committed (TreeAnnouncements).
-        TreeChanges.Note(db, workspaceId);
+        // Whoever has the tree on a screen hears of it once the transaction is committed (ChangeAnnouncements).
+        WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Tree);
         return await db.Workspaces.Where(w => w.Id == workspaceId)
             .ExecuteUpdateAsync(set => set.SetProperty(w => w.TreeVersion, w => w.TreeVersion + 1), cancellationToken) == 1;
     }

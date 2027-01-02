@@ -184,8 +184,8 @@ watch(
 )
 
 // Back after an outage (a server restart, a phone waking up): others may have changed the tree meanwhile. The server says so
-// itself when the socket opens, but only of what gives the tree a new version, which a share or a reminder does not. The
-// first connection is not one of those; the tree is read as the app starts.
+// itself when the socket opens, but only of what gives the tree a new version, which a share does not. The first
+// connection is not one of those; the tree is read as the app starts.
 let connectedBefore = false
 watch(
   () => sync.connection,

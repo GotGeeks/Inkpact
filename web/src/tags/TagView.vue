@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '../api'
 import PageIcon from '../components/PageIcon.vue'
 import { vRowKeys } from '../components/rowKeys'
+import { useKeepFresh } from '../composables/keepFresh'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTagsStore } from '../stores/tags'
 import { useTreeStore } from '../stores/tree'
@@ -50,7 +51,32 @@ async function load() {
   }
 }
 
-watch(tagId, load, { immediate: true })
+let opening = Promise.resolve()
+watch(tagId, () => (opening = load()), { immediate: true })
+
+/**
+ * Reads it again when tags or pages changed, here or on another device, with the old list on the screen meanwhile. A name
+ * that is being typed stays.
+ */
+const fresh = useKeepFresh(async () => {
+  await opening
+  const id = tagId.value
+  try {
+    const result = await tagsStore.pagesOf(id)
+    if (id !== tagId.value) return true
+    if (draft.value === name.value) draft.value = result.tagName
+    name.value = result.tagName
+    items.value = result.items
+    more.value = result.more
+    notFound.value = false
+    return true
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) return false
+    if (id === tagId.value) notFound.value = true
+    return true
+  }
+})
+watch([() => tagsStore.changes, () => tree.treeVersion], fresh.ask)
 
 /** Enter saves by leaving the field, but not the Enter that confirms a word in an input method. */
 function onEnter(event: KeyboardEvent) {

@@ -70,4 +70,19 @@ describe('tags store', () => {
     expect(tags.items).toEqual([])
     expect(tags.loaded).toBe(false)
   })
+  it('follows a change on another device, once the list is in use', async () => {
+    const server = fakeTree({ pages: outline(['A']) })
+    await useTreeStore().init()
+    const tags = useTagsStore()
+    const reads = server.fetch.mock.calls.length
+    tags.changed()
+    expect(server.fetch.mock.calls).toHaveLength(reads)
+    expect(tags.changes).toBe(1)
+
+    await tags.load()
+    await server.fetch('/api/pages/A/tags', { method: 'POST', body: '{"add":["Work"]}' })
+    tags.changed()
+
+    await vi.waitFor(() => expect(tags.items.map((tag) => tag.name)).toEqual(['Work']))
+  })
 })

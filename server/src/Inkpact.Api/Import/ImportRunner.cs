@@ -1116,6 +1116,7 @@ public sealed partial class ImportRunner(
         foreach (var tag in tags)
         {
             db.PageTags.Add(new PageTag { PageId = pageId, TagId = tag });
+            WorkspaceChanges.Note(db, run.WorkspaceId, WorkspaceParts.Tags);
         }
 
         // To-dos with a due date get a reminder for the person who imports; Joplin's alarms are not in an export. One for a

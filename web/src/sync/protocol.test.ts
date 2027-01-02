@@ -1,6 +1,6 @@
 import * as encoding from 'lib0/encoding'
 import { describe, expect, it } from 'vitest'
-import { decodeFrame, encodeFrame, encodePing, MessageType } from './protocol'
+import { ChangedList, decodeFrame, encodeFrame, encodePing, MessageType } from './protocol'
 
 const pageId = '0a1b2c3d-0000-4000-8000-000000000001'
 
@@ -83,6 +83,14 @@ describe('frames', () => {
       type: MessageType.TreeChanged,
       workspaceId: pageId,
       version: 256,
+    })
+  })
+
+  it('reads that lists beside the tree changed: the workspace and which ones', () => {
+    expect(decodeFrame(new Uint8Array([10, ...idBytes(), 5]))).toEqual({
+      type: MessageType.ListsChanged,
+      workspaceId: pageId,
+      lists: ChangedList.Tags | ChangedList.Sharing,
     })
   })
 

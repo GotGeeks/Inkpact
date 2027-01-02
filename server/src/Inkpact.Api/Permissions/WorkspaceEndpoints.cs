@@ -226,6 +226,7 @@ public static class WorkspaceEndpoints
             }
 
             await db.Workspaces.Where(w => w.Id == workspaceId).ExecuteUpdateAsync(set => set.SetProperty(w => w.OwnerId, newOwner), cancellationToken);
+            WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Sharing);
             // The row names the new owner; the old one did it.
             db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.WorkspaceOwnerChanged, newOwner, email: null, workspaceId));
             await db.SaveChangesAsync(cancellationToken);
@@ -285,6 +286,7 @@ public static class WorkspaceEndpoints
                 };
             }
 
+            WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Sharing);
             // The row names the member whose role it is; the owner made the change (one owner per workspace).
             db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.MemberRoleChanged, memberId, email: null, workspaceId));
             await db.SaveChangesAsync(cancellationToken);
@@ -342,6 +344,7 @@ public static class WorkspaceEndpoints
                     : ApiResults.Error(StatusCodes.Status404NotFound, "member_not_found");
             }
 
+            WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Sharing);
             // The row names the member who left; the owner removed them unless they left themselves.
             var type = leaving ? AuditEventTypes.MemberLeft : AuditEventTypes.MemberRemoved;
             db.AuditEvents.Add(AuditLog.Create(http, time, type, memberId, email: null, workspaceId));

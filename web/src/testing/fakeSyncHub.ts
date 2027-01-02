@@ -302,6 +302,13 @@ export function errorFrame(pageId: string, code: string): Uint8Array {
   return encoding.toUint8Array(encoder)
 }
 
+/** These lists of a workspace changed (a sum of `ChangedList`). */
+export function listsFrame(workspaceId: string, lists: number): Uint8Array {
+  const encoder = frameHead(MessageType.ListsChanged, workspaceId)
+  encoding.writeVarUint(encoder, lists)
+  return encoding.toUint8Array(encoder)
+}
+
 /** What the server sends when a workspace's page tree has a new version. */
 export function treeFrame(workspaceId: string, version: number): Uint8Array {
   const encoder = frameHead(MessageType.TreeChanged, workspaceId)

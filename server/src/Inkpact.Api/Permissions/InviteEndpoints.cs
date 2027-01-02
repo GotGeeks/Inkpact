@@ -453,6 +453,7 @@ public static class InviteEndpoints
 
             await db.WorkspaceInvites.Where(i => i.Id == found.Id)
                 .ExecuteUpdateAsync(set => set.SetProperty(i => i.AcceptedById, userId), cancellationToken);
+            WorkspaceChanges.Note(db, found.WorkspaceId, WorkspaceParts.Sharing);
             db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.InviteAccepted, userId, email: null, found.WorkspaceId));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

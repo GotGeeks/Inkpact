@@ -23,7 +23,24 @@ export const MessageType = {
    * person can no longer see it.
    */
   TreeChanged: 9,
+  /** From the server, with a workspace's id or `EVERY_WORKSPACE`: these of its lists changed, a sum of `ChangedList`. */
+  ListsChanged: 10,
 } as const
+
+/** What a ListsChanged message tells of. Others may be added: one that is not known here is ignored. */
+export const ChangedList = {
+  /** The tags of a page, or the name of a tag. */
+  Tags: 1,
+  /** The pages the person starred; told to their own devices only. */
+  Favorites: 2,
+  /** Who may see what: a share, a link, a member or a role. */
+  Sharing: 4,
+} as const
+
+export const ALL_LISTS = ChangedList.Tags | ChangedList.Favorites | ChangedList.Sharing
+
+/** The id in a ListsChanged message that may be about any workspace, as one that the person no longer sees. */
+export const EVERY_WORKSPACE = '00000000-0000-0000-0000-000000000000'
 
 /** The server closes a message over this size (`Sync:MaxMessageBytes`, 2 MiB) with code 1009. */
 export const MAX_MESSAGE_BYTES = 2 * 1024 * 1024
@@ -44,6 +61,7 @@ export type IncomingFrame =
   | { type: typeof MessageType.Error; pageId: string; code: string }
   | { type: typeof MessageType.Replaced; pageId: string }
   | { type: typeof MessageType.TreeChanged; workspaceId: string; version: number }
+  | { type: typeof MessageType.ListsChanged; workspaceId: string; lists: number }
   | { type: typeof MessageType.Pong }
 
 export function encodeFrame(
@@ -77,7 +95,8 @@ export function decodeFrame(data: Uint8Array): IncomingFrame | null {
     type !== MessageType.Sync &&
     type !== MessageType.Error &&
     type !== MessageType.Replaced &&
-    type !== MessageType.TreeChanged
+    type !== MessageType.TreeChanged &&
+    type !== MessageType.ListsChanged
   ) {
     return null
   }
@@ -100,5 +119,7 @@ export function decodeFrame(data: Uint8Array): IncomingFrame | null {
       return { type, pageId }
     case MessageType.TreeChanged:
       return { type, workspaceId: pageId, version: decoding.readVarUint(decoder) }
+    case MessageType.ListsChanged:
+      return { type, workspaceId: pageId, lists: decoding.readVarUint(decoder) }
   }
 }

@@ -7,6 +7,7 @@ import {
   presenceFrame,
   syncFrame,
   textEdit,
+  listsFrame,
   treeFrame,
 } from '../testing/fakeSyncHub'
 import { encodeFrame, MessageType } from './protocol'
@@ -1132,6 +1133,22 @@ describe('SyncClient', () => {
       hub.current.deliver(treeFrame('w1', 7))
 
       expect(told).toEqual([['w1', 7]])
+      client.destroy()
+    })
+
+    it('passes on that lists of a workspace changed, without any page open', async () => {
+      const hub = new FakeSyncHub()
+      const told: [string, number][] = []
+      const client = new SyncClient({
+        url: 'ws://localhost/api/sync',
+        createSocket: hub.createSocket,
+        onListsChanged: (workspaceId, lists) => told.push([workspaceId, lists]),
+      })
+      await tick()
+
+      hub.current.deliver(listsFrame('w1', 3))
+
+      expect(told).toEqual([['w1', 3]])
       client.destroy()
     })
 

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ApiError, api } from '../api'
 import AppIcon from '../components/AppIcon.vue'
 import DetailButton from '../components/DetailButton.vue'
+import { useKeepFresh } from '../composables/keepFresh'
 import { useOnTabVisible } from '../composables/onTabVisible'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTagsStore } from '../stores/tags'
@@ -57,7 +58,7 @@ watch(
  * last answer is always the newest set. A refresh waits its turn as well, so it can never bring back an older set.
  */
 let queue: Promise<unknown> = Promise.resolve()
-function inTurn(job: () => Promise<void>): Promise<void> {
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job, job)
   queue = run.catch(() => undefined)
   return run
@@ -102,16 +103,24 @@ async function removeTag(tag: TagRef, index: number) {
 }
 
 /** Reads the page's tags again, as the backlinks panel does for its own list: the server is the source of truth. */
-async function readAgain() {
+async function readAgain(): Promise<boolean> {
   try {
     const detail = await tree.fetchPage(props.pageId)
     if (detail) current.value = detail.tags
+    return true
   } catch {
     // A convenience refresh; the list already on screen stays.
+    return false
   }
 }
 
 useOnTabVisible(() => void inTurn(readAgain))
+
+// Tags changed somewhere, perhaps of this page on another device. The page was read before this row was there, so a change
+// that came in between is caught up with.
+const fresh = useKeepFresh(() => inTurn(readAgain))
+watch(() => tagsStore.changes, fresh.ask)
+onMounted(() => tagsStore.changedJustNow() && fresh.ask())
 </script>
 
 <template>
