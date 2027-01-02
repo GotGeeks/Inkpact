@@ -2,11 +2,13 @@
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import { indentClass } from './indent'
+import TreeGuides from './TreeGuides.vue'
 import type { CompletedRow } from './treeModel'
 
 /** The line that the done to-dos of one place are folded away under. All of it is the button. */
 defineProps<{
   row: CompletedRow
+  guides: readonly boolean[]
   tabbable: boolean
   /** The column of the drag handles is there, so the text stays in line with the rows around it. */
   handles?: boolean
@@ -40,6 +42,7 @@ const { t, n } = useI18n()
       data-testid="completed-landed"
       class="absolute inset-0 -z-10 animate-landed rounded"
     />
+    <TreeGuides :guides="guides" :handles="handles" />
     <span class="flex size-6 shrink-0 items-center justify-center pointer-coarse:size-11">
       <AppIcon name="chevron" :class="row.expanded ? 'rotate-90' : ''" />
     </span>
