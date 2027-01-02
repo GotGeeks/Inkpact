@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { DropdownMenuArrow, DropdownMenuContent, DropdownMenuPortal } from 'reka-ui'
 import { menuPanel } from './menu'
+import MenuArrowShape from './MenuArrowShape.vue'
 
 /**
  * What opens from a button or a row: every menu of the app is one of these, so that they look the same. Its arrow points at
@@ -29,19 +30,13 @@ defineSlots<{ default(): unknown }>()
       <div class="min-h-0 overflow-y-auto p-space-xs">
         <slot />
       </div>
-      <!-- It lies over the border of the frame, so that the line goes around both. -->
       <DropdownMenuArrow
         :width="16"
         :height="8"
         class="-translate-y-px overflow-visible"
         data-testid="menu-arrow"
       >
-        <path d="M0 0L6 6L12 0Z" class="fill-surface-elevated" />
-        <path
-          d="M0 0L6 6L12 0"
-          vector-effect="non-scaling-stroke"
-          class="fill-none stroke-border-strong"
-        />
+        <MenuArrowShape />
       </DropdownMenuArrow>
     </DropdownMenuContent>
   </DropdownMenuPortal>

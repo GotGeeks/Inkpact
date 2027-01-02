@@ -732,6 +732,8 @@ describe('the pages opened last', () => {
     expect(offered()).toEqual([])
     await openByShortcut()
     await vi.waitFor(() => expect(offered()).toEqual(['Weekly meeting']))
+    // As every menu, it points at what it belongs to.
+    expect(find('search-recent')!.querySelector('[data-testid="menu-arrow"]')).not.toBeNull()
 
     await press('ArrowDown')
     const link = find('search-recent')!.querySelector('a')!

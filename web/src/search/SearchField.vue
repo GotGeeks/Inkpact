@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watchE
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import { menuFrame, menuLabel, menuLink } from '../components/menu'
+import MenuArrowShape from '../components/MenuArrowShape.vue'
 import PageIcon from '../components/PageIcon.vue'
 import { vRowKeys } from '../components/rowKeys'
 import { useMediaQuery } from '../composables/useMediaQuery'
@@ -275,26 +277,36 @@ const button =
     <p :id="`${id}-help`" class="sr-only">{{ t('search.help') }}</p>
     <p class="sr-only" role="status" data-testid="search-status">{{ said }}</p>
 
-    <!-- Over the lists, which stay where they are. A press in it does not take the focus from the field: this would be gone
+    <!-- Over the lists, which stay where they are. It looks like a menu (AppMenu), and is none: the focus stays in the field, to
+         type. As far from it as a menu is from its button. A press in it does not take the focus from the field: this would be gone
          before the click. -->
     <div
       v-if="showsRecent"
-      class="absolute inset-x-0 top-full z-20 mt-space-xs rounded-lg border border-border-subtle bg-surface-elevated p-space-xs shadow-lg"
+      class="absolute inset-x-0 top-full z-20 mt-2.5 p-space-xs"
+      :class="menuFrame"
       data-testid="search-recent"
       @mousedown.prevent
       @keydown.capture="onRecentKey"
     >
-      <h2
-        :id="`${id}-recent`"
-        class="px-space-sm py-space-xs text-label-xs text-on-surface-variant uppercase"
+      <svg
+        width="16"
+        height="8"
+        viewBox="0 0 12 6"
+        preserveAspectRatio="none"
+        class="absolute start-space-md bottom-full translate-y-px rotate-180 overflow-visible"
+        aria-hidden="true"
+        data-testid="menu-arrow"
       >
+        <MenuArrowShape />
+      </svg>
+      <h2 :id="`${id}-recent`" :class="menuLabel">
         {{ t('search.recent') }}
       </h2>
       <ul ref="recentList" v-row-keys :aria-labelledby="`${id}-recent`">
         <li v-for="page in recentPages" :key="page.id">
           <RouterLink
             :to="{ name: 'page', params: { pageId: page.id } }"
-            class="flex min-h-11 items-center gap-space-sm rounded px-space-sm text-body-sm text-on-surface hover:bg-surface-container-high focus-visible:bg-surface-container-high focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:min-h-8 md:pointer-coarse:min-h-11"
+            :class="menuLink"
             :data-page-id="page.id"
             @click="offers = false"
           >
