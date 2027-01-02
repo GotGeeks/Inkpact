@@ -32,10 +32,11 @@ export async function openClient(
   testInfo: TestInfo,
   baseURL: string | undefined,
   pageId: string,
-  options: { timeout?: number } = {},
+  options: { timeout?: number; storageState?: string } = {},
 ): Promise<Client> {
   const context = await browser.newContext({
     ...(testInfo.project.use as BrowserContextOptions),
+    ...(options.storageState ? { storageState: options.storageState } : {}),
     baseURL,
   })
   const page = await context.newPage()

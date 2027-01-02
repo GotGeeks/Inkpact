@@ -1,6 +1,7 @@
 import * as Y from 'yjs'
 import { applyFirstParagraph } from '../editor/firstParagraph'
 import { newPageId } from '../sync/pageCopy'
+import { deletedAsBlock } from '../sync/unseenText'
 import type { CachedPage, CachedRecovery, OfflineRepository } from './types'
 
 /** Shared with the sync client so remote changes do not pin an otherwise clean cache entry. */
@@ -85,7 +86,10 @@ export class OfflineDocument {
     const snapshots = await repository.readSnapshots(metadata)
     if (metadata.ready && snapshots.length === 0)
       throw new Error('The cached page has no persisted document')
+    const unconfirmed = snapshots.some((snapshot) => snapshot.unconfirmed === 1)
     const doc = new Y.Doc()
+    // Others may have typed in a block that was deleted on this device: it is needed until the server knows (unseenText.ts).
+    if (unconfirmed) doc.gcFilter = (item) => !deletedAsBlock(item)
     try {
       applyFirstParagraph(doc)
       for (const snapshot of snapshots) Y.applyUpdate(doc, snapshot.update)
@@ -93,7 +97,7 @@ export class OfflineDocument {
         doc,
         { ...metadata },
         repository,
-        snapshots.some((snapshot) => snapshot.unconfirmed === 1),
+        unconfirmed,
         authoritativeMetadata,
         onChange,
       )

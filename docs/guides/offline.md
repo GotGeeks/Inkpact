@@ -45,6 +45,8 @@ The icon in the browser's tab tells it too, also while you are in another tab. I
 
 Now and then a page changes so much elsewhere that your offline text no longer fits in it: someone deleted the paragraph you were typing in, for example. Inkpact then keeps your text in a copy of the page, and tells you.
 
+It works the other way round too. When you make a paragraph a heading or a list without a connection, and someone else goes on typing in it, their text comes along into the heading or the list, or stands in a paragraph right below it. When you delete it, what they typed after you lost the connection stays, as a paragraph of its own.
+
 ## A lost or shared device
 
 - **Pages saved on a device are not encrypted.** Lock your phone, and encrypt the disk of your laptop.
