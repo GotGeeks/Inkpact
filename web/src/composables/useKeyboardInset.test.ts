@@ -61,6 +61,31 @@ describe('useKeyboardInset', () => {
     expect(property()).toBe('57px')
   })
 
+  it('follows the bar as it slides away and comes back, and not under the keyboard', async () => {
+    const viewport = stubViewport()
+    const bar = ref(57)
+    const active = ref(true)
+    setup(active, 'editor', () => bar.value)
+
+    bar.value = 0
+    await nextTick()
+    expect(property()).toBe('0px')
+    bar.value = 57
+    await nextTick()
+    expect(property()).toBe('57px')
+
+    viewport.change(500)
+    bar.value = 0
+    await nextTick()
+    expect(property()).toBe('300px')
+
+    active.value = false
+    await nextTick()
+    bar.value = 57
+    await nextTick()
+    expect(property()).toBe('')
+  })
+
   it('is zero without a keyboard, and follows it up and down', async () => {
     const viewport = stubViewport()
     const active = ref(true)

@@ -679,6 +679,77 @@ test.describe('on a phone', () => {
     await atTheBottom()
   })
 
+  /** Opens a new page with more text than fits on a phone. The text has the focus. */
+  async function longPage(page: Page, title: string) {
+    await page.goto('/')
+    await (await createPageNamed(page, title)).click()
+    await expect(page.getByTestId('page-title')).toHaveValue(title)
+    const text = page.getByTestId('editor').locator('[contenteditable="true"]')
+    await text.click()
+    for (let line = 1; line <= 50; line++) await page.keyboard.type(`line ${line}\n`)
+    await expect(text).toContainText('line 50')
+  }
+
+  test('the bar slides away while a page is read, and comes back on the way up and at the end', async ({
+    page,
+  }, testInfo) => {
+    await longPage(page, `Read-${suffix(testInfo)}`)
+    const bar = page.getByTestId('bottom-bar')
+    const main = page.locator('#main')
+    const scroll = (by: number) => main.evaluate((el, top) => el.scrollBy({ top }), by)
+    const { height } = page.viewportSize()!
+    const bottomOf = async (testId: string) => {
+      const box = (await page.getByTestId(testId).boundingBox())!
+      return Math.round(box.y + box.height)
+    }
+
+    await main.evaluate((el) => el.scrollTo({ top: 0 }))
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await scroll(200)
+    await expect(bar).not.toBeInViewport()
+    // With the focus in the text, its buttons take the place of the bar.
+    await expect.poll(() => bottomOf('editor-toolbar')).toBe(height)
+    // Nothing in the page moved for it, and the window does not scroll to the bar that is below it.
+    expect(await main.evaluate((el) => el.scrollTop)).toBe(200)
+    const windowScrolls = await page.evaluate(() => {
+      window.scrollTo(0, 100)
+      return window.scrollY
+    })
+    expect(windowScrolls).toBe(0)
+
+    await scroll(-50)
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => bottomOf('bottom-bar')).toBe(height)
+    const top = (await bar.boundingBox())!.y
+    await expect.poll(() => bottomOf('editor-toolbar')).toBe(Math.round(top))
+
+    // At the end the whole page is above the bar.
+    await scroll(100)
+    await expect(bar).not.toBeInViewport()
+    await scroll(10_000)
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => bottomOf('bottom-bar')).toBe(height)
+    const end = await main.evaluate((el) => el.firstElementChild!.getBoundingClientRect().bottom)
+    expect(end).toBeLessThanOrEqual(top + 1)
+  })
+
+  test('the Tab key reaches the bar that slid away, and it comes back', async ({
+    page,
+  }, testInfo) => {
+    await longPage(page, `Tab-${suffix(testInfo)}`)
+    const bar = page.getByTestId('bottom-bar')
+    const main = page.locator('#main')
+    await main.evaluate((el) => el.scrollTo({ top: 0 }))
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await main.evaluate((el) => el.scrollTo({ top: 200 }))
+    await expect(bar).not.toBeInViewport()
+
+    await page.getByTestId('bar-pages').focus()
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Enter')
+    await expect(homeList(page)).toBeVisible()
+  })
+
   test('a page goes back to the list with its arrow and with the phone’s own way back, and so does one opened by its address', async ({
     page,
   }, testInfo) => {

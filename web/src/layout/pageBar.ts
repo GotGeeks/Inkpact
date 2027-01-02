@@ -12,10 +12,13 @@ export function usePageBar(): Readonly<ShallowRef<HTMLElement | null>> {
   return inject(pageBarKey, () => shallowRef(null), true)
 }
 
-/** How high the bar at the bottom is that a narrow screen has on every screen, in pixels: what stays in sight lies above it. */
+/**
+ * How much of the screen the bar at the bottom of a narrow screen takes now, in pixels: what stays in sight lies above it. It slides
+ * away while a page is read, so this changes, and can be watched.
+ */
 export const bottomBarKey: InjectionKey<() => number> = Symbol('bottomBar')
 
-/** Its height when it is asked for, or 0 where there is no such bar. */
+/** Its height while it is there, or else 0. */
 export function useBottomBar(): () => number {
   return inject(bottomBarKey, () => () => 0, true)
 }

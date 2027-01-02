@@ -515,6 +515,35 @@ describe('AppShell on a narrow screen', () => {
     },
   )
 
+  it('slides the bar away as a page is scrolled down, and has it on the next screen and for the Tab key', async () => {
+    const { router } = await phone('/p/Notes')
+    const main = wrapper!.get('#main')
+    Object.defineProperty(main.element, 'clientHeight', { value: 600 })
+    Object.defineProperty(main.element, 'scrollHeight', { value: 3000 })
+    const away = () => at('bottom-bar').attributes('data-away') !== undefined
+    async function scrollTo(top: number) {
+      main.element.scrollTop = top
+      await main.trigger('scroll')
+    }
+    expect(away()).toBe(false)
+
+    await scrollTo(300)
+    expect(away()).toBe(true)
+    await scrollTo(250)
+    expect(away()).toBe(false)
+
+    await scrollTo(400)
+    expect(away()).toBe(true)
+    at('bar-pages').element.focus()
+    await flushPromises()
+    expect(away()).toBe(false)
+
+    await scrollTo(600)
+    await router.push('/p/Work')
+    await flushPromises()
+    expect(away()).toBe(false)
+  })
+
   it('goes to the list with Pages from any screen, and in the list to its start', async () => {
     const { router } = await phone('/tags')
     expect(listShown()).toBe(false)

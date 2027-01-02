@@ -279,6 +279,15 @@ test.describe('on a phone', () => {
         ),
       )
       .toBe(viewportHeight - 300)
+    // The app's own bar makes room for it, and is there again after the keyboard.
+    await expect(page.getByTestId('bottom-bar')).not.toBeInViewport()
+    await page.evaluate(() =>
+      (window as unknown as { __setKeyboard: (h: number) => void }).__setKeyboard(0),
+    )
+    await expect(page.getByTestId('bottom-bar')).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(async () => Math.round((await toolbar(page).boundingBox())!.y + resting.height))
+      .toBe(Math.round(bar.y))
 
     // The toolbar goes with the focus: tapping outside the text, in the title, hides it.
     await press(page.getByTestId('page-title'), testInfo)

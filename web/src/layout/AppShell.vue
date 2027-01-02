@@ -42,6 +42,7 @@ import HomeList from './HomeList.vue'
 import SidebarContent from './SidebarContent.vue'
 import NoticeToaster from './NoticeToaster.vue'
 import { bottomBarKey, pageBarKey } from './pageBar'
+import { useBarAway } from './useBarAway'
 import { isListKey, useListKey } from './useListKey'
 import { useWayBack } from './wayBack'
 import WorkspacePicker from './WorkspacePicker.vue'
@@ -86,14 +87,6 @@ const selectedId = computed(() => (route.name === 'page' ? String(route.params.p
 const main = useTemplateRef<HTMLElement>('main')
 // The open page puts its buttons in the bar of a narrow screen.
 provide(pageBarKey, useTemplateRef<HTMLElement>('pageBar'))
-// The editor's buttons lie above the bar at the bottom, so that a person who put the keyboard away can press both. In a low
-// window (a phone on its side, a page that is zoomed in) they take its place: the text would have no room left.
-const LOW_WINDOW = 480
-const bottomBar = useTemplateRef('bottomBar')
-provide(bottomBarKey, () => {
-  const bar = bottomBar.value?.$el as HTMLElement | undefined
-  return bar && window.innerHeight > LOW_WINDOW ? bar.offsetHeight : 0
-})
 // Said once when a page opens, with the focus left where it was: a keyboard user walking the tree keeps their place. The
 // page is the one the view fetched, so a page in the trash is said too. The text is cleared first, so that opening a
 // second page with the same title ("Untitled") changes the region and is said again.
@@ -275,6 +268,17 @@ const showsList = computed(() => narrow.value && route.name === 'home')
 /** Made when it is first asked for, and then kept behind the other screens, so that it is there at once. */
 const listMade = ref(false)
 watch(showsList, (shown) => shown && (listMade.value = true), { immediate: true, flush: 'sync' })
+
+const bottomBar = useTemplateRef('bottomBar')
+const barElement = () => bottomBar.value?.$el as HTMLElement | undefined
+const { away: barAway, onScroll, show: showBar } = useBarAway(barElement, showsList)
+watch(() => route.fullPath, showBar)
+// The editor's buttons lie above the bar, so that a person who put the keyboard away can press both, and go down with it. In a
+// low window (a phone on its side, a page that is zoomed in) they take its place: the text would have no room left.
+const LOW_WINDOW = 480
+provide(bottomBarKey, () =>
+  !barAway.value && window.innerHeight > LOW_WINDOW ? (barElement()?.offsetHeight ?? 0) : 0,
+)
 
 /** The screens that the bar goes to: there is no way back from those to show. */
 const hasBack = computed(() => !['home', 'todos', 'tags'].includes(String(route.name)))
@@ -617,7 +621,8 @@ function retryOfflineStorage() {
       />
     </aside>
 
-    <div class="flex min-w-0 flex-1 flex-col">
+    <!-- Clipped for the bar at the bottom, which slides out of it. -->
+    <div class="relative flex min-w-0 flex-1 flex-col overflow-clip">
       <!-- In the list the name of the app and the workspace; on another screen the way back and the page's buttons. On the
            narrowest phones the buttons go to the edges, so that they all fit. -->
       <header
@@ -651,14 +656,16 @@ function retryOfflineStorage() {
       </header>
 
       <!-- `relative` keeps the texts for screen readers of a long page inside it: they would make the whole window scroll. The
-           padding for scrolling keeps the ring of what gets the focus at the edge on the screen. -->
+           padding for scrolling keeps the ring of what gets the focus at the edge on the screen, and above the bar, which lies over
+           the end of the page. -->
       <main
         id="main"
         ref="main"
         class="relative min-h-0 flex-1 scroll-p-space-sm overflow-y-auto outline-none"
-        :class="showsList ? 'flex flex-col' : ''"
+        :class="[showsList ? 'flex flex-col' : '', narrow ? 'scroll-pb-16.25 pb-14.25' : '']"
         tabindex="-1"
         @focusin="listKey.onMainFocus"
+        @scroll="onScroll"
       >
         <AppNotice v-if="auth.demo" data-testid="demo-notice">{{ t('demo.notice') }}</AppNotice>
         <AppNotice v-if="localOnly">{{ t('offline.limited') }}</AppNotice>
@@ -691,7 +698,17 @@ function retryOfflineStorage() {
           @command="dispatchCommand"
         />
       </main>
-      <BottomBar v-if="narrow" ref="bottomBar" :into="into" @pages="pressPages" @add="add" />
+      <!-- Out of sight it can still be reached with the Tab key, and then it comes back. -->
+      <BottomBar
+        v-if="narrow"
+        ref="bottomBar"
+        class="absolute inset-x-0 bottom-0 z-30 data-away:translate-y-full motion-safe:transition-transform motion-safe:duration-200"
+        :data-away="barAway || undefined"
+        :into="into"
+        @focusin="showBar"
+        @pages="pressPages"
+        @add="add"
+      />
     </div>
 
     <ShortcutHelpDialog v-if="!localOnly" />

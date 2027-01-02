@@ -284,11 +284,16 @@ const focusWithin = ref(false)
 const showToolbar = computed(() => toolbarWanted.value && focusWithin.value)
 const bottomBar = useBottomBar()
 const covered = useKeyboardInset(showToolbar, 'editor', bottomBar)
-/** The room below the text for the toolbar. The page ends above the app's bar, so that one only counts under a keyboard. */
+const aboveKeyboard = computed(() => covered.value > bottomBar())
+/** The room below the text for the toolbar. The page has room for the app's bar itself, so only a keyboard counts. */
 const roomBelow = computed(() => {
   if (!showToolbar.value) return ''
-  return covered.value > bottomBar() ? 'pb-[calc(3.5rem+var(--keyboard-inset,0px))]' : 'pb-14'
+  return aboveKeyboard.value ? 'pb-[calc(3.5rem+var(--keyboard-inset,0px))]' : 'pb-14'
 })
+/** The buttons slide with the app's bar. Above a keyboard they follow it at once. */
+const slides = computed(() =>
+  aboveKeyboard.value ? '' : 'motion-safe:transition-[bottom] motion-safe:duration-200',
+)
 
 /**
  * Focus moves from the editor to the toolbar through a moment where neither has it, so a loss is only believed once
@@ -647,12 +652,14 @@ defineExpose({ focus: focusAtStart, copyAll })
       v-if="editor && inTable"
       :editor="editor"
       :compact="showToolbar"
+      :class="showToolbar ? slides : ''"
       @focusin="refreshFocus"
       @focusout="focusChanged"
     />
     <EditorToolbar
       v-if="editor && showToolbar"
       :editor="editor"
+      :class="slides"
       @link="toolbarLink"
       @focusin="refreshFocus"
       @focusout="focusChanged"
