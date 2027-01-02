@@ -212,7 +212,8 @@ function cancel() {
     @click="emit('open')"
     @dblclick.prevent="canEdit && $emit('menu-rename')"
   >
-    <!-- For a finger only, and so hidden for a screen reader: "Move to…" in the menu does the same. -->
+    <!-- For a finger only, and so hidden for a screen reader: "Move to…" in the menu does the same. The touch is the drag's:
+         Chrome takes a finger that lifts while it moves for a flick, and then drops a tap in the next half second. -->
     <span
       v-if="handles && canMove && !renaming"
       aria-hidden="true"
@@ -220,6 +221,7 @@ function cancel() {
       class="absolute inset-y-0 start-0 flex w-10 touch-none items-center justify-center"
       :class="selected ? 'text-on-surface' : 'text-outline'"
       @pointerdown.stop="emit('handle-press', $event)"
+      @touchstart.prevent
       @click.stop
       @contextmenu.prevent.stop
     >

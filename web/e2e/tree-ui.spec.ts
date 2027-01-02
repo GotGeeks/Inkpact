@@ -480,6 +480,35 @@ test.describe('with a finger', () => {
     await expect(page.getByTestId('drag-handle')).toHaveCount(0)
   })
 
+  test('a tap at once after a quick drop is not lost', async ({ page }, testInfo) => {
+    const id = suffix(testInfo)
+    await openOwnWorkspace(page, `Quick-${id}`, `Start-${id}`)
+    await createPageNamed(page, `Dragged-${id}`)
+    await createPageNamed(page, `Other-${id}`)
+    await page.getByRole('button', { name: 'Reorder pages', exact: true }).tap()
+    const handle = await boxOf(rowFor(page, `Dragged-${id}`).getByTestId('drag-handle'))
+    const other = await boxOf(rowFor(page, `Other-${id}`))
+    const tags = await boxOf(linkTo(page, 'tags'))
+
+    // The finger lifts while it still moves, and goes straight to the bar: without what Playwright waits for before a tap.
+    const touch = await finger(page)
+    await touch.down(handle.x + handle.width / 2, handle.y + handle.height / 2)
+    await touch.moveTo(handle.x + handle.width / 2, other.y + other.height * 0.9)
+    await touch.up()
+    await touch.down(tags.x + tags.width / 2, tags.y + tags.height / 2)
+    await touch.up()
+    await expect(page).toHaveURL(/\/tags$/)
+
+    // The page went along. Its row moves when the server has the new place.
+    await openSidebar(page)
+    await expect
+      .poll(async () => {
+        const [moved, before] = await positionsOf(page, [`Dragged-${id}`, `Other-${id}`])
+        return moved! - before!
+      })
+      .toBe(1)
+  })
+
   test('a long press opens the menu of the page, which stays open when the finger lifts', async ({
     page,
   }, testInfo) => {
