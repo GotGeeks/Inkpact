@@ -36,7 +36,7 @@ const props = defineProps<{
   dropZone: DropZone | null
   dragging: boolean
   draggable: boolean
-  /** On a touch screen, while the list is unlocked: the rows have a column for the handle they are dragged by. */
+  /** While the list is unlocked: the rows have a column for the handle they are dragged by. */
   handles?: boolean
   /** Whether the person starred this page, for the menu item. */
   favorite?: boolean
@@ -63,7 +63,7 @@ const emit = defineEmits<{
   toggle: []
   /** The box of the to-do is pressed, and the page is about to change. */
   tick: []
-  /** A finger is on the handle: the drag begins. */
+  /** The handle is pressed: with a finger the drag begins. */
   'handle-press': [event: PointerEvent]
   'update:menuOpen': [open: boolean]
   'rename-commit': [title: string]
@@ -232,13 +232,13 @@ function cancel() {
       :open="row.hasChildren && row.expanded"
       :handles="handles"
     />
-    <!-- For a finger only, and so hidden for a screen reader: "Move to…" in the menu does the same. The touch is the drag's:
+    <!-- For a finger or a mouse, and so hidden for a screen reader: "Move to…" in the menu does the same. The touch is the drag's:
          Chrome takes a finger that lifts while it moves for a flick, and then drops a tap in the next half second. -->
     <span
       v-if="handles && canMove && !renaming"
       aria-hidden="true"
       data-testid="drag-handle"
-      class="absolute inset-y-0 start-0 flex w-10 touch-none items-center justify-center"
+      class="absolute inset-y-0 start-0 flex w-6 cursor-grab touch-none items-center justify-center pointer-coarse:w-10"
       :class="selected ? 'text-on-surface' : 'text-outline'"
       @pointerdown.stop="emit('handle-press', $event)"
       @touchstart.prevent

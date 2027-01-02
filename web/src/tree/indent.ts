@@ -14,18 +14,18 @@ const indent = [
   'ps-32.5 pointer-coarse:ps-32',
   'ps-36.5 pointer-coarse:ps-36',
 ] as const
-// The same steps past the column of the handles, which stays at the edge at every level.
+// The same steps past the column of the handles, which stays at the edge at every level. It is wider for a finger.
 const indentPastHandle = [
-  'ps-10',
-  'ps-14',
-  'ps-18',
-  'ps-22',
-  'ps-26',
-  'ps-30',
-  'ps-34',
-  'ps-38',
-  'ps-42',
-  'ps-46',
+  'ps-6 pointer-coarse:ps-10',
+  'ps-10 pointer-coarse:ps-14',
+  'ps-14 pointer-coarse:ps-18',
+  'ps-18 pointer-coarse:ps-22',
+  'ps-22 pointer-coarse:ps-26',
+  'ps-26 pointer-coarse:ps-30',
+  'ps-30 pointer-coarse:ps-34',
+  'ps-34 pointer-coarse:ps-38',
+  'ps-38 pointer-coarse:ps-42',
+  'ps-42 pointer-coarse:ps-46',
 ] as const
 /** From this level on the lines are not indented any further. */
 export const MAX_INDENT = indent.length
