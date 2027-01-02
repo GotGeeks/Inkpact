@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import * as Y from 'yjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { createAppI18n } from '../i18n'
 import { useSyncStore } from '../stores/sync'
 import { useTreeStore } from '../stores/tree'
@@ -46,12 +47,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** `bar` is how high the app's own bar is at the bottom of a narrow screen. */
-async function mountEditor(locale: 'en' | 'nl' = 'en', readOnly = false, bar = 0) {
+/** `bar` is how much of a narrow screen the app's own bar takes at the bottom. */
+async function mountEditor(locale: 'en' | 'nl' = 'en', readOnly = false, bar = ref(0)) {
   wrapper = mount(PageEditor, {
     props: { pageId, readOnly },
     attachTo: document.body,
-    global: { plugins: [createAppI18n(locale)], provide: { [bottomBarKey]: () => bar } },
+    global: { plugins: [createAppI18n(locale)], provide: { [bottomBarKey]: () => bar.value } },
   })
   await settle()
   return wrapper
@@ -411,7 +412,8 @@ describe('the mobile toolbar', () => {
   it.each([
     ['at the bottom', 0],
     ['above the bar of the app', 57],
-  ])('sits %s, and above the keyboard when that is open', async (_, bar) => {
+  ])('sits %s, and above the keyboard when that is open', async (_, height) => {
+    const bar = ref(height)
     const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 })
     vi.stubGlobal('visualViewport', viewport)
     Object.defineProperty(document.documentElement, 'clientHeight', {
@@ -422,8 +424,9 @@ describe('the mobile toolbar', () => {
     const w = await mountEditor('en', false, bar)
     await focusEditor(w)
     expect(toolbar()!.className).toContain('bottom-[var(--keyboard-inset,0px)]')
-    expect(inset()).toBe(`${bar}px`)
-    // The page ends above the bar, so below the text only the toolbar needs room. With the bar counted as well, the text
+    expect(inset()).toBe(`${height}px`)
+    expect(toolbar()!.className).toContain('transition-[bottom]')
+    // The page has room for the bar itself, so below the text only the toolbar needs room. With the bar counted as well, the text
     // jumped when a notice came in above it (page-limit.spec.ts).
     expect(w.element.className).toContain('pb-14')
 
@@ -432,11 +435,19 @@ describe('the mobile toolbar', () => {
     await settle()
     expect(inset()).toBe('300px')
     expect(w.element.className).toContain('pb-[calc(3.5rem+var(--keyboard-inset,0px))]')
+    expect(toolbar()!.className).not.toContain('transition-[bottom]')
 
     viewport.height = 800
     viewport.dispatchEvent(new Event('resize'))
     await settle()
-    expect(inset()).toBe(`${bar}px`)
+    expect(inset()).toBe(`${height}px`)
+    expect(w.element.className).toContain('pb-14')
+
+    // The bar slides away as the page is read, and the toolbar goes down with it.
+    bar.value = 0
+    await settle()
+    expect(inset()).toBe('0px')
+    expect(toolbar()!.className).toContain('transition-[bottom]')
     expect(w.element.className).toContain('pb-14')
   })
 })

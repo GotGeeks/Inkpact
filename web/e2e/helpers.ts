@@ -41,6 +41,18 @@ export async function expectLoginPage(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
 }
 
+/** The bar of a phone slides away while a page is scrolled down. A small way back up brings it, as it does for a person. */
+export async function showBar(page: Page) {
+  const bar = page.getByTestId('bottom-bar')
+  if (!(await bar.isVisible())) return
+  // More than once if need be: the browser may still be on its way down from what the test did before this.
+  await expect(async () => {
+    if ((await bar.getAttribute('data-away')) !== null)
+      await page.locator('#main').evaluate((main) => main.scrollBy({ top: -40 }))
+    await expect(bar).toBeInViewport({ ratio: 1, timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+}
+
 /** The list of pages: beside the page on a wide screen, and a screen of its own on a phone, which Pages in the bar goes to. */
 export async function openSidebar(page: Page) {
   // The app may still be starting. The account menu is always there, and the tree only once there is a page. Late in a full
@@ -50,7 +62,10 @@ export async function openSidebar(page: Page) {
   if (!(await pages.isVisible())) return
   const list = page.getByTestId('home-list')
   // In the list itself it would take the search away.
-  if (!(await list.isVisible())) await pages.click()
+  if (!(await list.isVisible())) {
+    await showBar(page)
+    await pages.click()
+  }
   await expect(list).toBeVisible({ timeout: 15_000 })
 }
 
@@ -63,6 +78,7 @@ export async function backToPage(page: Page) {
 }
 
 export async function openUserMenu(page: Page) {
+  await showBar(page)
   // By its test id and not its name, which is different in Dutch.
   await page.getByTestId('user-name').click()
 }

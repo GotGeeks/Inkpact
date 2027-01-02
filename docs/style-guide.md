@@ -147,6 +147,7 @@ What lies on top of what:
 | --- | --- |
 | `z-10` | Inside a page or a list |
 | `z-20` | The list under the search field |
+| `z-30` | The bar at the bottom of a narrow screen |
 | `z-40` | The bars of the editor |
 | `z-50` | Dialogs and menus |
 | `z-60` | A menu inside a dialog |
@@ -195,6 +196,7 @@ One thing fills the screen and is not an `AppDialog`: the history of a page.
 
 - **The list of pages is the home screen,** and not a menu over something else. A page takes its place.
 - **The bar at the bottom is on every screen,** with the places people go to all day. Anything else goes at the end of the list or in the account menu. What floats at the bottom stays above it (`bottom-17`).
+- **The bar makes room for what is read.** It slides away on the way down, and comes back on the way up, at the end, on the next screen and for the Tab key. It lies over the page, which has room for it at its end, so nothing moves with it. In the list of pages it stays: people go somewhere from there.
 - **A screen that the bar does not go to has a back arrow,** which does the same as the phone's own back gesture.
 - **Coming back changes nothing:** the list has its place, its open folders and its search.
 

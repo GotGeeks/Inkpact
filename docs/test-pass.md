@@ -129,6 +129,7 @@ An Android phone with the app installed.
 - [ ] review · On an Android phone, look at the installed app's icon: without a maskable icon Android crops the plain one into a circle. Note whether it looks cut off.
 - [ ] 2.1 · **Workspaces on a phone:** on the home screen, make a workspace from the switcher at the top, and switch back and forth. Each shows its own pages; the phone opens the last one chosen after a reload, and the laptop keeps its own choice.
 - [ ] home · **The home screen,** on Android and on an iPhone: the list scrolls smoothly, and the bar at the bottom is easy to reach with one hand, also on an iPhone with a line for the home gesture below it. (The iPhone half goes with sitting 6.)
+- [ ] home · **The bar makes room,** on Android and on an iPhone: scroll down in a long page and the bar slides away, scroll up a little and it is back. It is also there at the end, and does not come and go by itself when the page springs back there. Write something: the buttons of the editor are right above the keyboard, without the bar between them. Put the keyboard away: the bar is there, with the buttons above it. (The iPhone half goes with sitting 6.)
 - [ ] home · **Back, in the installed app,** on Android and on an iPhone: open three pages, one after the other through their links, and swipe back. You go through them and end at the list, at the place where it was. One more swipe leaves the app on Android. On an iPhone, which swipes from the left edge, nothing flashes or shows twice. (The iPhone half goes with sitting 6.)
 - [ ] home · **Back after a reminder:** open the app by tapping a reminder while it was closed. The arrow at the top left goes to the list.
 - [ ] home · **Away for a while:** with a page open, use other apps until the phone has thrown Inkpact out, and open it again. The page is there, and the arrow and Pages both go to the list.
@@ -171,7 +172,7 @@ An Android phone with the app installed.
 
 TalkBack on the phone, and one on the laptop where the check asks for it.
 
-- [ ] 1.19 · With TalkBack on the phone: open a page from the list and hear its title, go back with the arrow and go on in the list where you were; open search and hear the results.
+- [ ] 1.19 · With TalkBack on the phone: open a page from the list and hear its title, go back with the arrow and go on in the list where you were; open search and hear the results. Go through a long page with swipes to its end, and on to the bar at the bottom.
 - [ ] B.1a · Open a note with a broken link with a screen reader (TalkBack): the reason is read after the link.
 - [ ] B.1b · With TalkBack (phone) or a screen reader (laptop): the menu of pages and the picker are announced, with the number of results and the option that is chosen.
 - [ ] B.2 · With TalkBack (phone) or a screen reader (laptop): the tag row and the dialog of **Add tag** are announced, with the number of tags that match, which ones the page has, and what was added or removed.

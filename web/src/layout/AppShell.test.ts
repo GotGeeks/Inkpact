@@ -449,6 +449,27 @@ describe('AppShell on a narrow screen', () => {
     expect(row('Work').element).toBe(before)
   })
 
+  it('opens the branches above a page that was left for the list before the tree was there', async () => {
+    screen(false)
+    fakeTree({ pages })
+    const answer = globalThis.fetch
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    vi.stubGlobal('fetch', async (...request: Parameters<typeof fetch>) => {
+      if (String(request[0]).endsWith('/pages')) await held
+      return answer(...request)
+    })
+    const mounted = await mountAt(RouterView, '/p/Ideas', 'en', { attach: true })
+    wrapper = mounted.wrapper
+    await flushPromises()
+
+    await press('bar-pages')
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+    expect(rows()).toEqual([])
+    release()
+    await vi.waitFor(() => expect(rows()).toEqual(['Notes', 'Ideas', 'Work']))
+  })
+
   it('shows the list as it was left: its open branches, its search and its place', async () => {
     const { router } = await phone()
     await wrapper!.get('[data-page-id="Notes"] button').trigger('click')
@@ -493,6 +514,35 @@ describe('AppShell on a narrow screen', () => {
       expect(at('back').exists()).toBe(arrow)
     },
   )
+
+  it('slides the bar away as a page is scrolled down, and has it on the next screen and for the Tab key', async () => {
+    const { router } = await phone('/p/Notes')
+    const main = wrapper!.get('#main')
+    Object.defineProperty(main.element, 'clientHeight', { value: 600 })
+    Object.defineProperty(main.element, 'scrollHeight', { value: 3000 })
+    const away = () => at('bottom-bar').attributes('data-away') !== undefined
+    async function scrollTo(top: number) {
+      main.element.scrollTop = top
+      await main.trigger('scroll')
+    }
+    expect(away()).toBe(false)
+
+    await scrollTo(300)
+    expect(away()).toBe(true)
+    await scrollTo(250)
+    expect(away()).toBe(false)
+
+    await scrollTo(400)
+    expect(away()).toBe(true)
+    at('bar-pages').element.focus()
+    await flushPromises()
+    expect(away()).toBe(false)
+
+    await scrollTo(600)
+    await router.push('/p/Work')
+    await flushPromises()
+    expect(away()).toBe(false)
+  })
 
   it('goes to the list with Pages from any screen, and in the list to its start', async () => {
     const { router } = await phone('/tags')

@@ -23,7 +23,7 @@ Looking for something in a long list? Type a part of the title in the field abov
 
 The list of pages is the home screen. Choose a page, and it takes the place of the list. To go back, use the arrow at the top left or your phone's own back gesture. The list is as you left it: at the same place, with the same folders open and the search you typed.
 
-The bar at the bottom is on every screen. **Pages** takes you to the list from anywhere. Press it again there, and the list goes back to its start. The trash is at the end of the list.
+The bar at the bottom is on every screen. In a long page it makes room as you scroll down. Scroll up a little and it is back, and it is also there at the end of the page. **Pages** takes you to the list from anywhere. Press it again there, and the list goes back to its start. The trash is at the end of the list.
 
 ## Moving pages
 
