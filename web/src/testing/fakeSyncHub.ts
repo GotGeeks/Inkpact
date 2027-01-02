@@ -302,6 +302,13 @@ export function errorFrame(pageId: string, code: string): Uint8Array {
   return encoding.toUint8Array(encoder)
 }
 
+/** What the server sends when a workspace's page tree has a new version. */
+export function treeFrame(workspaceId: string, version: number): Uint8Array {
+  const encoder = frameHead(MessageType.TreeChanged, workspaceId)
+  encoding.writeVarUint(encoder, version)
+  return encoding.toUint8Array(encoder)
+}
+
 /** A change to a text field, the way an editor makes one, as an update and the document it came from. */
 export function textEdit(doc: Y.Doc, text: string, at?: number): Uint8Array {
   let update: Uint8Array = new Uint8Array()

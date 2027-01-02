@@ -18,6 +18,11 @@ export const MessageType = {
    * re-import, a restored version).
    */
   Replaced: 8,
+  /**
+   * From the server, with a workspace's id where the others have a page's: its page tree has this version now, or 0 when the
+   * person can no longer see it.
+   */
+  TreeChanged: 9,
 } as const
 
 /** The server closes a message over this size (`Sync:MaxMessageBytes`, 2 MiB) with code 1009. */
@@ -38,6 +43,7 @@ export type IncomingFrame =
     }
   | { type: typeof MessageType.Error; pageId: string; code: string }
   | { type: typeof MessageType.Replaced; pageId: string }
+  | { type: typeof MessageType.TreeChanged; workspaceId: string; version: number }
   | { type: typeof MessageType.Pong }
 
 export function encodeFrame(
@@ -70,7 +76,8 @@ export function decodeFrame(data: Uint8Array): IncomingFrame | null {
     type !== MessageType.Awareness &&
     type !== MessageType.Sync &&
     type !== MessageType.Error &&
-    type !== MessageType.Replaced
+    type !== MessageType.Replaced &&
+    type !== MessageType.TreeChanged
   ) {
     return null
   }
@@ -91,5 +98,7 @@ export function decodeFrame(data: Uint8Array): IncomingFrame | null {
       return { type, pageId, code: decoding.readVarString(decoder) }
     case MessageType.Replaced:
       return { type, pageId }
+    case MessageType.TreeChanged:
+      return { type, workspaceId: pageId, version: decoding.readVarUint(decoder) }
   }
 }

@@ -96,6 +96,11 @@ export interface SyncClientOptions {
    * change the server had not confirmed, text or not: the replacement was made without it.
    */
   onEditsLost?: (pageId: string, before: Uint8Array) => void
+  /**
+   * The page tree of a workspace has this version on the server now (0: the person can no longer see it). Told for every tree
+   * the person can see when a socket opens, and after each change.
+   */
+  onTreeChanged?: (workspaceId: string, version: number) => void
   /** Recheck the account and page permissions before each socket attempt. */
   beforeConnect?: () => Promise<'allow' | 'retry' | 'stop'>
   /** Recheck each page under the same account before sending its state vector or edits. */
@@ -116,6 +121,9 @@ const PING_INTERVAL_MS = 3000
 const DEAD_AFTER_MS = 8000
 // A timer that fires this much later than it should was throttled (a hidden tab), not starved by a dead connection.
 const THROTTLED_AFTER_MS = PING_INTERVAL_MS * 3
+// Someone who takes up their phone is waiting for what others did. A socket from before it slept is often dead without
+// saying so, and then it must not take the whole of DEAD_AFTER_MS to find that out.
+const ANSWER_WHEN_SHOWN_MS = 2000
 const FAILURES_BEFORE_CHECK = 3
 // An empty Yjs update: no structs, empty delete set.
 const EMPTY_UPDATE_LENGTH = 2
@@ -160,6 +168,8 @@ export class SyncClient {
   private reconnectMs = MIN_RECONNECT_MS
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private heartbeat: ReturnType<typeof setInterval> | null = null
+  private shownTimer: ReturnType<typeof setTimeout> | null = null
+  private messagesReceived = 0
   private lastReceivedAt = 0
   private lastTickAt = 0
   private failures = 0
@@ -179,9 +189,21 @@ export class SyncClient {
   private readonly onOffline = () => this.dropSocket()
   private readonly onOnline = () => this.reconnectNow()
   private readonly onVisible = () => {
-    if (document.visibilityState !== 'visible' || !this.isOpen()) return
+    if (document.visibilityState !== 'visible') return
+    if (!this.isOpen()) {
+      // Waiting for the next attempt: not any longer, someone is looking.
+      if (this.reconnectTimer) this.reconnectNow()
+      return
+    }
     this.lastReceivedAt = Date.now()
+    const socket = this.socket
+    const received = this.messagesReceived
     this.sendPing()
+    if (this.shownTimer) clearTimeout(this.shownTimer)
+    this.shownTimer = setTimeout(() => {
+      this.shownTimer = null
+      if (socket === this.socket && received === this.messagesReceived) this.reconnectNow()
+    }, ANSWER_WHEN_SHOWN_MS)
   }
 
   constructor(options: SyncClientOptions) {
@@ -450,6 +472,7 @@ export class SyncClient {
       if (socket !== this.socket) return
       // Any message proves the connection is alive, not only a pong.
       this.lastReceivedAt = Date.now()
+      this.messagesReceived++
       try {
         const frame = decodeFrame(new Uint8Array(event.data as ArrayBuffer))
         if (frame) this.handle(frame)
@@ -556,6 +579,8 @@ export class SyncClient {
   private stopHeartbeat() {
     if (this.heartbeat) clearInterval(this.heartbeat)
     this.heartbeat = null
+    if (this.shownTimer) clearTimeout(this.shownTimer)
+    this.shownTimer = null
   }
 
   private setStatus(status: ConnectionStatus) {
@@ -684,6 +709,10 @@ export class SyncClient {
     if (frame.type === MessageType.Pong) {
       this.pongsReceived++
       this.confirm()
+      return
+    }
+    if (frame.type === MessageType.TreeChanged) {
+      this.options.onTreeChanged?.(frame.workspaceId, frame.version)
       return
     }
     const page = this.pages.get(frame.pageId)

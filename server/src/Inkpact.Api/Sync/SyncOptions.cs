@@ -16,8 +16,8 @@ public sealed class SyncOptions
 
     public int MaxPagesPerConnection { get; set; } = 100;
 
-    /// <summary>Open sockets per user, over all their browsers and tabs.</summary>
-    public int MaxConnectionsPerUser { get; set; } = 20;
+    /// <summary>Open sockets per user, over all their browsers and tabs: each tab has one, whatever it shows.</summary>
+    public int MaxConnectionsPerUser { get; set; } = 50;
 
     /// <summary>Sockets open at once for one share link (run 2.4), whoever opened them.</summary>
     public int MaxConnectionsPerLink { get; set; } = 20;

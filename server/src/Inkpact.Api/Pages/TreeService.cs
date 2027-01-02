@@ -102,6 +102,8 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// </summary>
     public async Task<TreeDto> GetTreeAsync(Guid workspaceId, CancellationToken cancellationToken = default)
     {
+        var treeVersion = await ReadTreeVersionAsync(workspaceId, cancellationToken);
+
         // live_pages (migration AddSearch) reaches the pages from the top, and stops at trashed ones, so their children are
         // not reached either. Search reads the same function, so it can never find a page this hides.
         var rows = await db.Database.SqlQuery<PageRow>($"""
@@ -110,13 +112,20 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
                    p.is_todo AS "IsTodo", p.completed_at AS "CompletedAt", p.due_at AS "DueAt", FALSE AS "Reminder"
             FROM live_pages({workspaceId}) live JOIN pages p ON p.id = live.page_id
             """).ToListAsync(cancellationToken);
-        var treeVersion = await db.Workspaces.AsNoTracking()
-            .Where(w => w.Id == workspaceId)
-            .Select(w => w.TreeVersion)
-            .SingleOrDefaultAsync(cancellationToken);
 
         return new TreeDto(treeVersion, InTreeOrder(rows.Select(r => r.ToDto())), []);
     }
+
+    /// <summary>
+    /// The tree's version, read before its pages: a change committed in between is then in the pages under a version that is
+    /// too old, and the client, which is told the new one, reads once too often. The other way round it would take the old
+    /// pages for the new version, and never see that change.
+    /// </summary>
+    private Task<long> ReadTreeVersionAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        db.Workspaces.AsNoTracking()
+            .Where(w => w.Id == workspaceId)
+            .Select(w => w.TreeVersion)
+            .SingleOrDefaultAsync(cancellationToken);
 
     /// <summary>
     /// The tree as one person may see it (run 2.3): all of it for a member, and for someone with shares only, the pages the
@@ -126,6 +135,7 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     public async Task<TreeDto> GetVisibleTreeAsync(
         Guid userId, WorkspaceRole workspaceRole, Guid workspaceId, CancellationToken cancellationToken = default)
     {
+        var treeVersion = await ReadTreeVersionAsync(workspaceId, cancellationToken);
         var rows = await db.Database.SqlQuery<PageRow>($"""
             SELECT p.id AS "Id", p.parent_id AS "ParentId", p.title AS "Title", p.icon AS "Icon", NULLIF(p.kind, 'page') AS "Kind", p.sort_key AS "SortKey",
                    p.version AS "Version", p.updated_at AS "UpdatedAt", NULL::timestamptz AS "DeletedAt",
@@ -133,10 +143,6 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
                    p.is_todo AND EXISTS (SELECT 1 FROM reminders r WHERE r.page_id = p.id AND r.user_id = {userId}) AS "Reminder"
             FROM visible_live_pages({userId}, {workspaceId}) live JOIN pages p ON p.id = live.page_id
             """).ToListAsync(cancellationToken);
-        var treeVersion = await db.Workspaces.AsNoTracking()
-            .Where(w => w.Id == workspaceId)
-            .Select(w => w.TreeVersion)
-            .SingleOrDefaultAsync(cancellationToken);
 
         var shown = rows.Select(r => r.Id).ToHashSet();
         var pages = rows.Select(r => r.ToDto()).Select(p => p.ParentId is { } parent && !shown.Contains(parent) ? p with { ParentId = null } : p);
@@ -766,9 +772,13 @@ public sealed class TreeService(InkpactDbContext db, TimeProvider time, ILogger<
     /// The same lock for the Joplin import, which adds pages in its own transactions: it takes the lock the tree operations
     /// take, so its pages and a person's changes to the tree are applied one at a time.
     /// </summary>
-    internal static async Task<bool> LockWorkspaceAsync(InkpactDbContext db, Guid workspaceId, CancellationToken cancellationToken) =>
-        await db.Workspaces.Where(w => w.Id == workspaceId)
+    internal static async Task<bool> LockWorkspaceAsync(InkpactDbContext db, Guid workspaceId, CancellationToken cancellationToken)
+    {
+        // Whoever has the tree on a screen hears of it once the transaction is committed (TreeAnnouncements).
+        TreeChanges.Note(db, workspaceId);
+        return await db.Workspaces.Where(w => w.Id == workspaceId)
             .ExecuteUpdateAsync(set => set.SetProperty(w => w.TreeVersion, w => w.TreeVersion + 1), cancellationToken) == 1;
+    }
 
     /// <summary>The same lock without a new version, for what changes something else that the tree's lock keeps in order.</summary>
     internal static async Task<bool> HoldWorkspaceAsync(InkpactDbContext db, Guid workspaceId, CancellationToken cancellationToken) =>

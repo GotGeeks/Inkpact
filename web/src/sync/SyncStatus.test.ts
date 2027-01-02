@@ -38,6 +38,21 @@ function snapshotWith(text: string) {
   return { writerId: 'old', update: Y.encodeStateAsUpdate(doc), unconfirmed: 0 }
 }
 
+/** What the page's own state adds is below; this is about a socket that is there before the page. */
+it('does not say live of a page that was not asked for yet, though the socket is open', async () => {
+  const sync = useSyncStore()
+  sync.start()
+  await flushPromises()
+  expect(sync.display).toBe('live')
+  wrapper = mount(SyncStatus, { props: { pageId }, global: { plugins: [createAppI18n('en')] } })
+  const state = () => wrapper!.get('[data-testid="sync-status"]').attributes('data-state')
+  expect(state()).toBe('connecting')
+
+  sync.open(pageId)
+  await flushPromises()
+  expect(state()).toBe('live')
+})
+
 async function show(ready: boolean, text = '') {
   const metadata: CachedPage = {
     userId: 'user',

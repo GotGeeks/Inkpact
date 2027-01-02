@@ -13,6 +13,12 @@ const props = defineProps<{
    */
   dotOnly?: boolean
 }>()
+/** The socket is open before the page is: until the page is asked for, it is not in step with the server either. */
+const display = computed(() =>
+  sync.display === 'live' && props.pageId && !sync.pages[props.pageId]
+    ? 'connecting'
+    : sync.display,
+)
 const local = computed(() => (props.pageId ? sync.localStatus(props.pageId) : null))
 /** Kept on this device, as a page: a page that never came from the server has nothing here yet. */
 const saved = computed(
@@ -26,7 +32,7 @@ const pageUnsent = computed(() => (props.pageId ? !!sync.pages[props.pageId]?.un
 
 // Written out, so the lint rule that finds unused translations can see the keys.
 const label = computed(() => {
-  switch (sync.display) {
+  switch (display.value) {
     case 'live':
       return pageUnsent.value ? t('offline.sending') : t('sync.status.live')
     case 'offline':
@@ -41,20 +47,20 @@ const label = computed(() => {
 })
 /** What this device has of the page, after the words for the connection; offline, those say it already. */
 const kept = computed(() => {
-  if (sync.display === 'offline') return ''
+  if (display.value === 'offline') return ''
   if (local.value?.pending) return t('offline.saving')
   if (local.value?.error) return t('offline.notSaved')
   return saved.value ? t('offline.savedHere') : ''
 })
 const words = computed(() => [label.value, kept.value].filter(Boolean).join(' '))
 const dot = computed(() => {
-  if (sync.display !== 'live') return 'bg-sync-offline'
+  if (display.value !== 'live') return 'bg-sync-offline'
   return props.dotOnly && pageUnsent.value ? 'border-2 border-sync-active' : 'bg-sync-active'
 })
 
 /** Not at once: opening the app connects in a moment, and words that come and go say nothing. */
 const TROUBLE_MS = 1000
-const trouble = computed(() => sync.display !== 'live' || !!local.value?.error)
+const trouble = computed(() => display.value !== 'live' || !!local.value?.error)
 const troubleLasts = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(
@@ -73,7 +79,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   <span
     role="status"
     data-testid="sync-status"
-    :data-state="sync.display"
+    :data-state="display"
     :data-unsent="sync.unsent"
     :data-local="
       local?.error ? 'error' : local?.pending ? 'saving' : saved ? 'saved' : 'unavailable'

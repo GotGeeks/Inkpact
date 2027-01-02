@@ -1,7 +1,14 @@
 import { removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { errorFrame, FakeSyncHub, presenceFrame, syncFrame, textEdit } from '../testing/fakeSyncHub'
+import {
+  errorFrame,
+  FakeSyncHub,
+  presenceFrame,
+  syncFrame,
+  textEdit,
+  treeFrame,
+} from '../testing/fakeSyncHub'
 import { encodeFrame, MessageType } from './protocol'
 import {
   SyncClient,
@@ -1070,6 +1077,61 @@ describe('SyncClient', () => {
       const before = hub.pings
       document.dispatchEvent(new Event('visibilitychange'))
       expect(hub.pings).toBe(before + 1)
+      // Answered: the connection stays, and nothing is opened again.
+      await tick(2500)
+      expect(hub.attempts).toBe(1)
+      client.destroy()
+    })
+
+    it('replaces a connection that died while the tab was hidden within two seconds of being shown', async () => {
+      const { hub, client } = start()
+      const handle = client.subscribe(page)
+      await tick()
+      hub.current.dead = true
+      hub.store(page, textEdit(new Y.Doc(), 'from the laptop'))
+
+      document.dispatchEvent(new Event('visibilitychange'))
+      await tick(1999)
+      expect(hub.attempts).toBe(1)
+      await tick(1)
+
+      expect(hub.attempts).toBe(2)
+      expect(client.connection).toBe('open')
+      expect(handle.doc.getText('t').toString()).toBe('from the laptop')
+      client.destroy()
+    })
+
+    it('does not wait for the next attempt when the tab is shown without a connection', async () => {
+      const { hub, client } = start()
+      await tick()
+      hub.refusing = true
+      hub.current.serverClose(1006)
+      // Several attempts failed: the next one is seconds away.
+      await tick(4000)
+      hub.refusing = false
+      const attempts = hub.attempts
+
+      document.dispatchEvent(new Event('visibilitychange'))
+      await tick()
+
+      expect(hub.attempts).toBe(attempts + 1)
+      expect(client.connection).toBe('open')
+      client.destroy()
+    })
+
+    it('passes on that a page tree changed, without any page open', async () => {
+      const hub = new FakeSyncHub()
+      const told: [string, number][] = []
+      const client = new SyncClient({
+        url: 'ws://localhost/api/sync',
+        createSocket: hub.createSocket,
+        onTreeChanged: (workspaceId, version) => told.push([workspaceId, version]),
+      })
+      await tick()
+
+      hub.current.deliver(treeFrame('w1', 7))
+
+      expect(told).toEqual([['w1', 7]])
       client.destroy()
     })
 

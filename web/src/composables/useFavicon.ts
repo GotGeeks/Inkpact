@@ -46,7 +46,18 @@ export function useFavicon() {
     { immediate: true },
   )
 
-  const connecting = computed(() => pageOpen.value && sync.connection === 'connecting')
+  // The app opens its socket before the page: opening the app lasts until its first page is in step.
+  const opened = ref(false)
+  watch(
+    () => pageOpen.value && sync.display === 'live',
+    (live) => {
+      if (live) opened.value = true
+    },
+    { immediate: true },
+  )
+  const connecting = computed(
+    () => pageOpen.value && (sync.connection === 'connecting' || !opened.value),
+  )
   const status = computed<FaviconStatus>(() => {
     if (auth.offline || !online.value || (pageOpen.value && lost.value)) return 'offline'
     const syncing = pageOpen.value && sync.display === 'connecting'

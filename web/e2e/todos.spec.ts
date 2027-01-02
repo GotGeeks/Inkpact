@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from '@playwright/test'
+import type { BrowserContextOptions, Page, TestInfo } from '@playwright/test'
 import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
 import {
@@ -170,6 +170,50 @@ test('the overview lists a folder’s to-dos by when they are due, ticks one and
     /^Someday-/,
     new RegExp(`^${newTitle}`),
   ])
+})
+
+test('a tick, an untick and a new title show on another device by themselves, which never opened a page', async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const id = suffix(testInfo)
+  await page.goto('/')
+  const folder = await makePage(page, `Groceries-${id}`, null, 'folder')
+  const todo = await makePage(page, `Milk-${id}`, folder)
+  const made = await page.request.patch(`/api/pages/${todo}/todo`, {
+    headers: await csrf(page),
+    data: { isTodo: true },
+  })
+  expect(made.ok()).toBe(true)
+  const context = await browser.newContext({
+    ...(testInfo.project.use as BrowserContextOptions),
+    baseURL,
+  })
+  const other = await context.newPage()
+  // Neither is touched, reloaded or left and shown again after this.
+  for (const device of [page, other]) await device.goto(`/todos?notebook=${folder}`)
+  const open = (device: Page) => device.getByTestId('todos-noDate')
+  const done = (device: Page) => device.getByTestId('todos-completed')
+  await expect(open(other).getByRole('link')).toHaveText([/^Milk-/])
+
+  await open(page).getByRole('checkbox').click()
+  await expect(open(other)).toHaveCount(0)
+  await expect(done(other)).toBeVisible()
+
+  await page.getByTestId('todos-completed-toggle').click()
+  await done(page).getByRole('checkbox').click()
+  await expect(open(other).getByRole('link')).toHaveText([/^Milk-/])
+  await expect(done(other)).toHaveCount(0)
+
+  const renamed = await page.request.patch(`/api/pages/${todo}`, {
+    headers: await csrf(page),
+    data: { title: `Oat milk-${id}` },
+  })
+  expect(renamed.ok()).toBe(true)
+  for (const device of [page, other])
+    await expect(open(device).getByRole('link')).toHaveText([/^Oat milk-/])
+  await context.close()
 })
 
 /** Whether the person has a reminder of a page, as their tree says (run 2.6): the one place the server tells it. */

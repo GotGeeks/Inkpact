@@ -126,6 +126,7 @@ At the laptop, with a fresh export from Joplin. Joplin stays as it is.
 
 An Android phone with the app installed.
 
+- [ ] sync · **To-dos follow by themselves:** with the list or the to-dos on both screens, tick and untick one on the laptop: the phone shows it within a second, without touching it, and the other way round. Lock the phone for a few minutes, untick two on the laptop, and unlock: they are right within about three seconds. The same with a checklist inside a page that is open on both.
 - [ ] review · On an Android phone, look at the installed app's icon: without a maskable icon Android crops the plain one into a circle. Note whether it looks cut off.
 - [ ] 2.1 · **Workspaces on a phone:** make a workspace with **Workspace** in the account menu (your name, at the bottom right), and switch back and forth, also from the to-dos. Each shows its own pages; the phone opens the last one chosen after a reload, and the laptop keeps its own choice.
 - [ ] home · **The home screen,** on Android and on an iPhone: the list scrolls smoothly, and the bar at the bottom is easy to reach with one hand, also on an iPhone with a line for the home gesture below it. (The iPhone half goes with sitting 6.)

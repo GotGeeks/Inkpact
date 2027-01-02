@@ -95,6 +95,25 @@ describe('the icon in the tab', () => {
     expect(await pictures.get(link().href)!.text()).toContain(TILE_COLORS.tile)
   })
 
+  it('shows at once that the first page is opening, though the socket was open before it, and not for a later one', async () => {
+    const sync = useSyncStore()
+    sync.connection = 'open'
+    start()
+    await wait(0)
+    expect(status()).toBe('idle')
+
+    openPage({ state: 'syncing' })
+    await wait(0)
+    expect(status()).toBe('busy')
+    openPage()
+    await wait(MIN_VISIBLE_MS)
+    expect(status()).toBe('idle')
+
+    openPage({ state: 'syncing' })
+    await wait(BUSY_AFTER_MS - 100)
+    expect(status()).toBe('idle')
+  })
+
   it('does not blink with every letter, and shows what takes longer', async () => {
     const sync = openPage()
     sync.connection = 'open'
