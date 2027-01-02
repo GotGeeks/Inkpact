@@ -904,6 +904,16 @@ describe('SidebarTree: with a finger', () => {
     expect(wrapper!.find('[data-testid="drag-handle"]').exists()).toBe(false)
   })
 
+  it('keeps the touch on a handle for the drag, or Chrome drops the tap after a quick drop', async () => {
+    await mountTree()
+    await unlock()
+
+    const touch = new Event('touchstart', { bubbles: true, cancelable: true })
+    wrapper!.get(handle('B')).element.dispatchEvent(touch)
+
+    expect(touch.defaultPrevented).toBe(true)
+  })
+
   it('has handles only while the list is unlocked', async () => {
     await mountTree()
 
