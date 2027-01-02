@@ -25,8 +25,8 @@ test('the field offers the pages opened last until something is typed', async ({
   if (isMobile) await expect(opened).toBeVisible()
   else await expect(recent).toBeHidden()
   await page.goto('/')
-  // The start page of a wide screen; a phone has the list there.
-  await expect(page.getByTestId('recent-pages').or(page.getByTestId('home-list'))).toBeVisible()
+  // On the start page of a wide screen, and above the list on a phone.
+  await expect(page.getByTestId('recent-pages')).toBeVisible()
   await goToSearch(page)
   await expect(opened).toBeVisible()
 
