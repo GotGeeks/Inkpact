@@ -171,7 +171,7 @@ Write `start`, `end`, `ps-` and `me-`, not left and right.
 | A dialog | [`AppDialog`](../web/src/components/AppDialog.vue), see [Dialogs](#dialogs) |
 | A question before something happens | [`ConfirmDialog`](../web/src/components/ConfirmDialog.vue), as in [`TrashPageDialog`](../web/src/tree/TrashPageDialog.vue) |
 | Choosing in a dialog, by typing or from a list | [`SearchList`](../web/src/components/SearchList.vue), as in [`PageTagsDialog`](../web/src/tags/PageTagsDialog.vue) |
-| A menu, a choice from a list | Reka UI's `DropdownMenu`, as in [`UserMenu`](../web/src/layout/UserMenu.vue) |
+| A menu, a choice from a list | Reka UI's `DropdownMenu` with [`AppMenu`](../web/src/components/AppMenu.vue), as in [`UserMenu`](../web/src/layout/UserMenu.vue). A list that opens under a field is no menu, and looks like one: `menuFrame`, `menuLink` and the arrow |
 | A screen in parts | [`PartTabs`](../web/src/components/PartTabs.vue): each part has an address of its own |
 | How far something is | [`ProgressBar`](../web/src/components/ProgressBar.vue) |
 | A list to walk through with the arrow keys | The [`v-row-keys`](../web/src/components/rowKeys.ts) directive |
