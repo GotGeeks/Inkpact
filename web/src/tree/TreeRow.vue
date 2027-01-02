@@ -257,7 +257,11 @@ function cancel() {
       class="flex size-6 pointer-coarse:size-11 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high"
       @click.stop="emit('toggle')"
     >
-      <AppIcon name="chevron" :class="row.expanded ? 'rotate-90' : ''" />
+      <AppIcon
+        name="chevron"
+        class="motion-safe:transition-transform motion-safe:duration-200"
+        :class="row.expanded ? 'rotate-90' : ''"
+      />
     </button>
     <span
       v-else-if="!row.page.isTodo"
