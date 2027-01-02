@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { MAX_INDENT } from './indent'
 
 /**
- * The thin lines in front of a row of the tree, from the point of a folder's arrow down to each thing in it. They only show
+ * The thin lines in front of a row of the tree, from just below a folder's arrow down to each thing in it. They only show
  * what the indent and `aria-level` say already. Each row draws its own piece, and the rows touch.
  */
 const props = defineProps<{
@@ -11,14 +11,14 @@ const props = defineProps<{
   guides: readonly boolean[]
   /** The first thing in the row, which the line goes on to: each has a column of its own, and a row can leave some empty. */
   to: 'arrow' | 'box' | 'icon' | 'title'
-  /** Something in this row is shown below it: the line to that begins at the point of its arrow. */
+  /** Something in this row is shown below it: the line to that begins just below its arrow. */
   open?: boolean
   /** The column of the drag handles is there. */
   handles?: boolean
 }>()
 
 const reach = {
-  arrow: 'w-2.5',
+  arrow: 'w-2',
   box: 'w-1.5 pointer-coarse:w-1',
   icon: 'w-7.5 pointer-coarse:w-9.5',
   title: 'w-13 pointer-coarse:w-15.5',
@@ -57,10 +57,10 @@ const begins = computed(() => props.open && props.guides.length < MAX_INDENT - 1
         data-testid="guide-branch"
       />
     </span>
-    <!-- The point of the open arrow is 2 px below the middle of the row. -->
+    <!-- The point of the open arrow is 2 px below the middle of the row. The line leaves a little space, as a branch does. -->
     <span v-if="begins" class="relative w-4 shrink-0">
       <span
-        class="absolute start-0 top-1/2 bottom-0 mt-0.5 border-s border-outline/50"
+        class="absolute start-0 top-1/2 bottom-0 mt-1.5 border-s border-outline/50"
         data-testid="guide-begin"
       />
     </span>

@@ -204,14 +204,14 @@ test('on one level all titles start at the same place, and a line goes from the 
   expect(chore).toBe(nested)
   expect(nested).toBe(plain! + 16)
 
-  // The line begins at the point of the arrow, and has a branch to every row.
+  // The line begins under the arrow, a little below its point, and has a branch to every row.
   const folder = rowFor(page, `Columns${id}`)
   const chevron = folder.locator('svg').first()
   await chevron.evaluate((svg) => Promise.all(svg.getAnimations().map((turn) => turn.finished)))
   const arrow = (await chevron.boundingBox())!
   const line = (await folder.getByTestId('guide-begin').boundingBox())!
   expect(Math.abs(line.x + line.width / 2 - (arrow.x + arrow.width / 2))).toBeLessThan(1)
-  expect(Math.abs(line.y - (arrow.y + arrow.height * 0.625))).toBeLessThan(1)
+  expect(Math.abs(line.y - (arrow.y + arrow.height * 0.625) - 4)).toBeLessThan(1)
   for (const name of ['Plain', 'Picture', 'Task', 'Both', 'Inner', 'Deep', 'Chore'])
     await expect(rowFor(page, name + id).getByTestId('guide-branch')).toHaveCount(1)
 })
