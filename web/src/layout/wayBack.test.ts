@@ -1,5 +1,5 @@
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { createRouter, createWebHistory, type Router } from 'vue-router'
 import { useWayBack } from './wayBack'
@@ -50,10 +50,13 @@ const open = (path: string) => router.push(path)
 /** What is on the screen, and how many steps of the history are between it and where the app was opened. */
 const here = () => [router.currentRoute.value.path, window.history.state.position - first]
 
-/** A step through the history takes a moment. */
-async function after(step: () => void) {
+/**
+ * Takes a step through the history, and waits until it is there. Not for a fixed time: this browser takes a step in two turns, and
+ * on a busy machine a timer of the test can come between them.
+ */
+async function lands(step: () => void, path: string, steps: number) {
   step()
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await vi.waitFor(() => expect(here()).toEqual([path, steps]))
 }
 
 describe('to the list', () => {
@@ -64,8 +67,7 @@ describe('to the list', () => {
     await open('/todos')
     expect(here()).toEqual(['/todos', 3])
 
-    await after(way.toList)
-    expect(here()).toEqual(['/', 0])
+    await lands(way.toList, '/', 0)
   })
 
   it('still knows the way after a reload', async () => {
@@ -75,27 +77,23 @@ describe('to the list', () => {
     await start()
     expect(here()).toEqual(['/p/b', 2])
 
-    await after(way.toList)
-    expect(here()).toEqual(['/', 0])
+    await lands(way.toList, '/', 0)
   })
 
   it('puts the list in the place of a page that the app was opened at', async () => {
     await startAt('/p/a')
 
-    await after(way.toList)
-    expect(here()).toEqual(['/', 0])
+    await lands(way.toList, '/', 0)
   })
 
   it('knows the way again after going back and on to another page', async () => {
     await startAt('/')
     await open('/p/a')
     await open('/p/b')
-    await after(() => window.history.back())
-    expect(here()).toEqual(['/p/a', 1])
+    await lands(() => window.history.back(), '/p/a', 1)
     await open('/p/c')
 
-    await after(way.toList)
-    expect(here()).toEqual(['/', 0])
+    await lands(way.toList, '/', 0)
   })
 
   it('does not take a page for the list when that page took its place', async () => {
@@ -103,8 +101,7 @@ describe('to the list', () => {
     await router.replace('/p/a')
     await open('/p/b')
 
-    await after(way.toList)
-    expect(here()).toEqual(['/', 1])
+    await lands(way.toList, '/', 1)
   })
 
   it('goes to the nearest one, when a link led to the list', async () => {
@@ -113,13 +110,10 @@ describe('to the list', () => {
     await open('/')
     await open('/p/b')
 
-    await after(way.toList)
-    expect(here()).toEqual(['/', 2])
+    await lands(way.toList, '/', 2)
     // And from there, by way of the page, to the first one.
-    await after(way.back)
-    expect(here()).toEqual(['/p/a', 1])
-    await after(way.toList)
-    expect(here()).toEqual(['/', 0])
+    await lands(way.back, '/p/a', 1)
+    await lands(way.toList, '/', 0)
   })
 
   it('does nothing in the list', async () => {
@@ -127,7 +121,9 @@ describe('to the list', () => {
     await open('/p/a')
     await open('/')
 
-    await after(way.toList)
+    way.toList()
+    // Nothing to wait for: long enough for a step, if there were one.
+    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(here()).toEqual(['/', 2])
   })
 })
@@ -138,16 +134,13 @@ describe('the arrow', () => {
     await open('/p/a')
     await open('/p/b')
 
-    await after(way.back)
-    expect(here()).toEqual(['/p/a', 1])
-    await after(way.back)
-    expect(here()).toEqual(['/', 0])
+    await lands(way.back, '/p/a', 1)
+    await lands(way.back, '/', 0)
   })
 
   it('goes to the list where there is nothing to go back to, and then leaves no step to the page', async () => {
     await startAt('/p/a')
 
-    await after(way.back)
-    expect(here()).toEqual(['/', 0])
+    await lands(way.back, '/', 0)
   })
 })
