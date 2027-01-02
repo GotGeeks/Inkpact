@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createAppI18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
+import { useSharedStore } from '../stores/shared'
 import { useTreeStore } from '../stores/tree'
 import { jsonResponse } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
@@ -434,5 +435,19 @@ describe('ShareLinks', () => {
     expect(body().querySelector('#link-password-error')?.textContent).toBe(
       'Het wachtwoord moet minstens 8 tekens hebben.',
     )
+  })
+  it('follows a link that was revoked elsewhere, and keeps the list when it cannot be read', async () => {
+    const server = linksServer([link(), link({ id: 'l2' })])
+    await open()
+    expect(rows()).toHaveLength(2)
+
+    server.failNextWith(jsonResponse(503, { code: 'server_error' }))
+    useSharedStore().changed()
+    await flushPromises()
+    expect(rows()).toHaveLength(2)
+    expect(body().querySelector('[role="alert"]')).toBeNull()
+
+    await fetch('/api/pages/Notes/links/l2', { method: 'DELETE' })
+    await vi.waitFor(() => expect(rows()).toHaveLength(1), { timeout: 3000 })
   })
 })

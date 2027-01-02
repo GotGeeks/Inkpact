@@ -19,10 +19,10 @@ public static class DataServiceCollectionExtensions
         }
 
         // A factory for singletons (the session store), and a scoped context per request for everything else.
-        services.AddSingleton<TreeChanges>();
+        services.AddSingleton<WorkspaceChanges>();
         services.AddDbContextFactory<InkpactDbContext>((provider, options) => options
             .UseNpgsql(connectionString)
-            .AddInterceptors(provider.GetRequiredService<TreeChanges>()));
+            .AddInterceptors(provider.GetRequiredService<WorkspaceChanges>()));
         services.AddScoped(provider => provider.GetRequiredService<IDbContextFactory<InkpactDbContext>>().CreateDbContext());
         services.Configure<DatabaseOptions>(options =>
         {

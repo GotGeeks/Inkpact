@@ -120,8 +120,7 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
   await expect(dialog).toBeHidden()
   await backToPage(admin)
 
-  // The section lists it, with who shared it, and shows the folder in its workspace.
-  await anna.reload()
+  // The section lists it by itself, with who shared it, and shows the folder in its workspace.
   await openSidebar(anna)
   await expect(sharedSection(anna)).toContainText(home.folder)
   await expect(sharedSection(anna)).toContainText('Shared by E2E Admin · Viewer')

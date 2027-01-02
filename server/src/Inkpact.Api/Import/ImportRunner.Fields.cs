@@ -392,6 +392,11 @@ public sealed partial class ImportRunner
                 .. PageActivityLog.Tags(removedTags.Select(id => tagNames[id]), addedTags.Select(id => tagNames[id])),
             ],
             cancellationToken, byImport: true);
+        if (changedTags.Count > 0)
+        {
+            WorkspaceChanges.Note(db, page.WorkspaceId, WorkspaceParts.Tags);
+        }
+
         foreach (var tag in addedTags)
         {
             db.PageTags.Add(new PageTag { PageId = page.Id, TagId = tag });

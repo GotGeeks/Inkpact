@@ -1,14 +1,15 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError, api } from '../api'
+import { keepFresh } from '../composables/keepFresh'
 import { onTabVisible } from '../composables/onTabVisible'
 import { useNotificationsStore } from './notifications'
 import { useTreeStore } from './tree'
 
 /**
  * The pages the person starred (run B.3), in the order they were starred. Kept on the server, so the phone and the laptop
- * share them: read when the app starts and again when the tab gets back in view, since a star from the other device
- * should be here when the person returns. A star or an unstar shows at once and is put back, with a notice, when the
+ * share them: read when the app starts, when the server says that a star changed on another device, and when the tab gets
+ * back in view. A star or an unstar shows at once and is put back, with a notice, when the
  * server refuses.
  */
 export const useFavoritesStore = defineStore('favorites', () => {
@@ -19,6 +20,9 @@ export const useFavoritesStore = defineStore('favorites', () => {
   // The newest read wins, and a change made while one is under way is not undone by its older answer.
   let reads = 0
   let changes = 0
+  let pending = 0
+  /** A read was left unused for a change made here: what it had to say is read again when that change is done. */
+  let missed = false
   let stopWatching: (() => void) | null = null
 
   // The sidebar asks for every row it shows: one lookup each, not a walk through the list.
@@ -33,13 +37,17 @@ export const useFavoritesStore = defineStore('favorites', () => {
     }
     const mine = ++reads
     const startedAt = changes
+    const undisturbed = pending === 0
     loadError.value = null
     try {
       const answer = await api<string[]>('GET', `/api/workspaces/${workspace.id}/favorites`)
       if (mine === reads) {
-        if (startedAt === changes) {
+        if (undisturbed && startedAt === changes) {
           ids.value = answer
           loaded.value = true
+        } else {
+          missed = true
+          catchUp()
         }
         loadError.value = null
       }
@@ -52,10 +60,24 @@ export const useFavoritesStore = defineStore('favorites', () => {
     }
   }
 
+  const fresh = keepFresh(load)
+
+  /** The server says that the person starred or unstarred a page of the open workspace, here or on another device. */
+  function changed() {
+    if (useTreeStore().workspace) fresh.ask()
+  }
+
+  function catchUp() {
+    if (!missed || pending > 0) return
+    missed = false
+    changed()
+  }
+
   async function toggle(id: string) {
     const starring = !has(id)
     const position = ids.value.indexOf(id)
     changes++
+    pending++
     ids.value = starring ? [...ids.value, id] : ids.value.filter((other) => other !== id)
     try {
       await api(starring ? 'PUT' : 'DELETE', `/api/pages/${encodeURIComponent(id)}/favorite`)
@@ -72,6 +94,9 @@ export const useFavoritesStore = defineStore('favorites', () => {
         type: 'error',
         code: error instanceof ApiError ? error.code : 'unknown',
       })
+    } finally {
+      pending--
+      catchUp()
     }
   }
 
@@ -87,6 +112,8 @@ export const useFavoritesStore = defineStore('favorites', () => {
 
   function reset() {
     unwatchFocus()
+    fresh.stop()
+    missed = false
     reads++
     changes++
     ids.value = []
@@ -94,5 +121,16 @@ export const useFavoritesStore = defineStore('favorites', () => {
     loadError.value = null
   }
 
-  return { ids, loaded, has, load, loadError, toggle, watchFocus, unwatchFocus, reset }
+  return {
+    ids,
+    loaded,
+    has,
+    load,
+    loadError,
+    changed,
+    toggle,
+    watchFocus,
+    unwatchFocus,
+    reset,
+  }
 })

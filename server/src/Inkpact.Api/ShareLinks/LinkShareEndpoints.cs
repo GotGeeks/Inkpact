@@ -130,6 +130,7 @@ public static class LinkShareEndpoints
             }
 
             db.LinkShares.Add(link);
+            WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Sharing);
             db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.LinkCreated, userId, email: null, workspaceId, pageId));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -170,6 +171,7 @@ public static class LinkShareEndpoints
 
         // Nobody who opened it keeps a session: what they have open is closed the next time they ask.
         await db.LinkSessions.Where(s => s.LinkId == id).ExecuteDeleteAsync(cancellationToken);
+        WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Sharing);
         db.AuditEvents.Add(AuditLog.Create(http, time, AuditEventTypes.LinkRevoked, userId, email: null, workspaceId, pageId));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

@@ -149,6 +149,11 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
                 }
             }
 
+            if (!before.Keys.ToHashSet().SetEquals(after.Keys))
+            {
+                WorkspaceChanges.Note(db, page.WorkspaceId, WorkspaceParts.Tags);
+            }
+
             await PageActivityLog.AddAsync(
                 db, page.WorkspaceId, pageId, changedBy, time.GetUtcNow(),
                 PageActivityLog.Tags(before.Where(t => !after.ContainsKey(t.Key)).Select(t => t.Value), after.Where(t => !before.ContainsKey(t.Key)).Select(t => t.Value)),
@@ -276,6 +281,7 @@ public sealed class TagService(InkpactDbContext db, TimeProvider time)
             }
         }
 
+        WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Tags);
         tag.Name = clean;
         tag.NormalizedName = normalized;
         try

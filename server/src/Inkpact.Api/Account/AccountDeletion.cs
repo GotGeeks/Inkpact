@@ -179,6 +179,11 @@ public sealed class AccountDeletion(
             .Union(db.PageShares.Where(s => s.CreatedById == userId).Select(s => s.Page!.WorkspaceId))
             .ToListAsync(cancellationToken);
 
+        foreach (var workspaceId in recheck)
+        {
+            WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Sharing);
+        }
+
         await MarkNamelessAsync(db, userId, cancellationToken);
         await db.Workspaces.Where(w => going.Contains(w.Id)).ExecuteDeleteAsync(cancellationToken);
         foreach (var (workspaceId, heir) in plan.Where(w => w.Heir is not null).Select(w => (w.Id, w.Heir!.Value)))

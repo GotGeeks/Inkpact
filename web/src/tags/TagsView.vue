@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '../api'
@@ -7,9 +7,11 @@ import { vRowKeys } from '../components/rowKeys'
 import { fold } from '../editor/pageSearch'
 import { useNotificationsStore } from '../stores/notifications'
 import { useTagsStore } from '../stores/tags'
+import { useTreeStore } from '../stores/tree'
 
 const { t, n } = useI18n()
 const tagsStore = useTagsStore()
+const tree = useTreeStore()
 const notifications = useNotificationsStore()
 const query = ref('')
 
@@ -26,6 +28,9 @@ onMounted(async () => {
     if (!tagsStore.loaded) state.value = 'failed'
   }
 })
+
+// The store follows changes of tags itself. The counts are of pages, and those go to the trash and come back.
+watch(() => tree.treeVersion, tagsStore.changed)
 
 const filtered = computed(() => {
   const wanted = fold(query.value.trim())

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, ApiError } from '../api'
 import AppButton from '../components/AppButton.vue'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
+import { useKeepFresh } from '../composables/keepFresh'
 import { useErrorMessage } from '../errors'
+import { useSharedStore } from '../stores/shared'
 import { useTreeStore } from '../stores/tree'
 import {
   dateValue,
@@ -32,6 +34,7 @@ const emit = defineEmits<{ close: [] }>()
 const { t, locale } = useI18n()
 const message = useErrorMessage()
 const tree = useTreeStore()
+const sharedStore = useSharedStore()
 const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : 'unknown')
 const base = () => `/api/pages/${encodeURIComponent(props.pageId)}/links`
 
@@ -148,18 +151,28 @@ const listHeading = useTemplateRef<HTMLElement>('listHeading')
 /** Counts the reads, so that only the newest answer is shown. */
 let reads = 0
 
-async function load() {
+async function load(quiet = false): Promise<boolean> {
   const mine = ++reads
-  loadError.value = false
+  if (!quiet) loadError.value = false
   try {
     const list = await api<PageLink[]>('GET', base())
-    if (mine === reads) links.value = list
+    if (mine !== reads) return true
+    links.value = list
+    loadError.value = false
+    if (!list.some((link) => link.id === confirming.value)) confirming.value = null
+    return true
   } catch {
-    if (mine === reads) loadError.value = true
+    if (mine !== reads) return true
+    if (!quiet) loadError.value = true
+    return false
   }
 }
 
-onMounted(load)
+onMounted(() => void load())
+
+// Made or revoked by someone else, or on another device. A read for that leaves the list as it is when it fails.
+const fresh = useKeepFresh(() => load(true))
+watch(() => sharedStore.changes, fresh.ask)
 
 async function ask(linkId: string) {
   done.value = null
@@ -312,7 +325,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
         class="flex flex-col items-start gap-space-sm text-body-sm"
       >
         <p>{{ t('sharing.links.loadFailed') }}</p>
-        <AppButton @click="load">{{ t('sharing.retry') }}</AppButton>
+        <AppButton @click="load()">{{ t('sharing.retry') }}</AppButton>
       </div>
       <p v-else-if="!links" role="status" class="text-body-sm">{{ t('sharing.loading') }}</p>
       <template v-else>

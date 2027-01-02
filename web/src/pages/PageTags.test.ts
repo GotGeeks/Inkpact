@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref, unref, type MaybeRef } from 'vue'
 import { useNotificationsStore } from '../stores/notifications'
+import { useTagsStore } from '../stores/tags'
 import { mountAt } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import PageTags from './PageTags.vue'
@@ -398,5 +399,26 @@ describe('a page’s tags', () => {
     await press('Enter', { isComposing: true })
 
     expect(server.writes()).toEqual([])
+  })
+  it('shows a tag from another device when the server says that tags changed', async () => {
+    const { server } = await open({}, [])
+    await server.fetch('/api/pages/Target/tags', { method: 'POST', body: '{"add":["Work"]}' })
+
+    useTagsStore().changed()
+
+    await vi.waitFor(() => expect(pillNames()).toEqual(['Work']))
+  })
+
+  it('catches up with a change that came in while the page was read', async () => {
+    const Later = defineComponent({
+      setup: () => {
+        useTagsStore().changed()
+        return () => h(PageTags, { pageId: 'Target', tags: [], readOnly: false })
+      },
+    })
+    fakeTree({ pages: outline(['Target']), tags: { Target: [{ id: 't1', name: 'Work' }] } })
+    wrapper = (await mountAt(Later, '/', 'en', { attach: true })).wrapper
+
+    await vi.waitFor(() => expect(pillNames()).toEqual(['Work']))
   })
 })

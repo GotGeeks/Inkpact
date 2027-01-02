@@ -75,7 +75,7 @@ public sealed class SyncHub(
     PostgresTicketStore tickets,
     SessionEvents sessionEvents,
     SyncOptions options,
-    TreeAnnouncements trees,
+    ChangeAnnouncements announcements,
     IYjsCodec codec,
     CompactionRequests compactionRequests,
     SidecarOptions sidecarOptions,
@@ -212,7 +212,7 @@ public sealed class SyncHub(
     {
         using var connection = new SyncConnection(socket, principal, options, requestAborted);
         _connections.TryAdd(connection, 0);
-        trees.Add(connection);
+        announcements.Add(connection);
         using var sessionListener = sessionEvents.Listen(
             principal, () => connection.RequestClose(SyncClose.SessionEnded, SyncClose.SessionEndedReason));
         using var stopping = lifetime.ApplicationStopping.Register(
@@ -268,7 +268,7 @@ public sealed class SyncHub(
                 await LeaveAsync(connection, pageId);
             }
 
-            trees.Remove(connection);
+            announcements.Remove(connection);
             _connections.TryRemove(connection, out _);
             connection.RequestClose(closeStatus, closeReason);
             await sendLoop;

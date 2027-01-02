@@ -9,6 +9,7 @@ const SYNC = 3
 const AWARENESS = 4
 const PING = 5
 const TREE_CHANGED = 9
+const LISTS_CHANGED = 10
 const EMPTY_UPDATE = [0, 0]
 
 /**
@@ -17,7 +18,7 @@ const EMPTY_UPDATE = [0, 0]
  */
 const framesOf = async (tab: Page, name: string) =>
   (await socketLog(tab, name)).frames.filter(
-    ({ type }) => type !== AWARENESS && type !== TREE_CHANGED,
+    ({ type }) => type !== AWARENESS && type !== TREE_CHANGED && type !== LISTS_CHANGED,
   )
 
 // The app's own client is tested in sync-client.spec.ts. This one writes the frames by hand and checks what only a real

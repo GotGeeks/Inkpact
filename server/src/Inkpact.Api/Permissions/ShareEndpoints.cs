@@ -203,6 +203,7 @@ public static class ShareEndpoints
                     status = StatusCodes.Status201Created;
                 }
 
+                WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Sharing);
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 changed = true;
@@ -270,6 +271,7 @@ public static class ShareEndpoints
                 return notFound;
             }
 
+            WorkspaceChanges.Note(db, workspaceId, WorkspaceParts.Sharing);
             db.AuditEvents.Add(leaving
                 ? AuditLog.Create(http, time, AuditEventTypes.ShareLeft, userId, email: null, workspaceId, pageId)
                 : AuditLog.Create(http, time, AuditEventTypes.ShareRevoked, userId, share.NormalizedEmail, workspaceId, pageId));

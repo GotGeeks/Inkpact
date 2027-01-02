@@ -95,4 +95,33 @@ describe('shared store', () => {
     expect(shared.items).toEqual([])
     expect(shared.loaded).toBe(false)
   })
+  it('follows what is shared or taken away when the server says so', async () => {
+    const server = fakeTree({ pages: outline(['A']), shared: [] })
+    const shared = useSharedStore()
+    await shared.load()
+
+    server.setShared([item()])
+    shared.changed()
+    await vi.waitFor(() => expect(shared.items.map((i) => i.pageId)).toEqual(['Agenda']))
+
+    server.setShared([])
+    shared.changed()
+    await vi.waitFor(() => expect(shared.items).toEqual([]))
+    expect(shared.changes).toBe(2)
+  })
+
+  it('reads again when the tree of a shared page changed, for its title, and not for another tree', async () => {
+    const server = fakeTree({ pages: outline(['A']), shared: [item()] })
+    const shared = useSharedStore()
+    await shared.load()
+    const reads = server.fetch.mock.calls.length
+    server.setShared([item({ title: 'Plans' })])
+
+    shared.treeChanged('w1')
+    await flushPromises()
+    expect(server.fetch.mock.calls).toHaveLength(reads)
+
+    shared.treeChanged('w2')
+    await vi.waitFor(() => expect(shared.items[0]!.title).toBe('Plans'))
+  })
 })

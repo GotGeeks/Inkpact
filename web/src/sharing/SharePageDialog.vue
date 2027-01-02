@@ -15,7 +15,9 @@ import AppMenu from '../components/AppMenu.vue'
 import { menuItem } from '../components/menu'
 import SubmitButton from '../components/SubmitButton.vue'
 import TextField from '../components/TextField.vue'
+import { useKeepFresh } from '../composables/keepFresh'
 import { useErrorMessage } from '../errors'
+import { useSharedStore } from '../stores/shared'
 import { useTreeStore } from '../stores/tree'
 import ShareLinks from './ShareLinks.vue'
 import type { PageShare, ShareRole } from './shares'
@@ -34,6 +36,7 @@ const emit = defineEmits<{ close: []; closed: [event: Event] }>()
 const { t } = useI18n()
 const message = useErrorMessage()
 const tree = useTreeStore()
+const sharedStore = useSharedStore()
 const codeOf = (error: unknown) => (error instanceof ApiError ? error.code : 'unknown')
 const base = (pageId: string) => `/api/pages/${encodeURIComponent(pageId)}/shares`
 
@@ -62,18 +65,28 @@ let reads = 0
 let opened = 0
 
 /** The newest answer wins: a read that was slow and is overtaken by a later one is dropped, as is one for another page. */
-async function load() {
+async function load(quiet = false): Promise<boolean> {
   const id = props.pageId
-  if (!id) return
+  if (!id) return true
   const mine = ++reads
-  loadError.value = false
+  if (!quiet) loadError.value = false
   try {
     const list = await api<PageShare[]>('GET', base(id))
-    if (mine === reads) shares.value = list
+    if (mine !== reads) return true
+    shares.value = list
+    loadError.value = false
+    if (!list.some((share) => share.id === confirming.value)) confirming.value = null
+    return true
   } catch {
-    if (mine === reads) loadError.value = true
+    if (mine !== reads) return true
+    if (!quiet) loadError.value = true
+    return false
   }
 }
+
+// Shared or taken away by someone else, or on another device. A read for that leaves the list as it is when it fails.
+const fresh = useKeepFresh(() => load(true))
+watch(() => sharedStore.changes, fresh.ask)
 
 function reset() {
   opened++
@@ -293,7 +306,7 @@ const row = 'flex flex-col gap-space-xs border-b border-border-subtle py-space-m
         class="flex flex-col items-start gap-space-sm text-body-sm"
       >
         <p>{{ t('sharing.loadFailed') }}</p>
-        <AppButton @click="load">{{ t('sharing.retry') }}</AppButton>
+        <AppButton @click="load()">{{ t('sharing.retry') }}</AppButton>
       </div>
       <p v-else-if="!shares" role="status" class="text-body-sm">{{ t('sharing.loading') }}</p>
       <p v-else-if="shares.length === 0" class="text-body-sm text-on-surface-variant">

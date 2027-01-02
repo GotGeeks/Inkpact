@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 import { createAppI18n } from '../i18n'
 import SyncStatus from '../sync/SyncStatus.vue'
-import { errorFrame, FakeSyncHub } from '../testing/fakeSyncHub'
+import { ChangedList, EVERY_WORKSPACE } from '../sync/protocol'
+import { errorFrame, FakeSyncHub, listsFrame, treeFrame } from '../testing/fakeSyncHub'
 import { jsonResponse, mountAt, signedOut, state, stubApi, type Route } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
 import { useAuthStore } from './auth'
+import { useFavoritesStore } from './favorites'
 import { useNotificationsStore } from './notifications'
+import { useSharedStore } from './shared'
 import { useSyncStore } from './sync'
+import { useTagsStore } from './tags'
 import { useTreeStore } from './tree'
 
 const page = '0a1b2c3d-0000-4000-8000-000000000001'
@@ -534,5 +538,101 @@ describe('the page and the shell', () => {
     wrapper = mounted.wrapper
 
     await vi.waitFor(() => expect(wrapper!.get('main').text()).toContain('could not be found'))
+  })
+})
+
+describe('what the server says changed beside the page tree', () => {
+  /** A device with everything read and the socket open; what the server has changes behind its back. */
+  async function device() {
+    const server = fakeTree({ pages: outline(['A', 'B']) })
+    const [tree, favorites, tags, shared] = [
+      useTreeStore(),
+      useFavoritesStore(),
+      useTagsStore(),
+      useSharedStore(),
+    ]
+    await tree.init()
+    await Promise.all([favorites.load(), tags.load(), shared.load()])
+    useSyncStore().start()
+    await flushPromises()
+    await server.fetch('/api/pages/A/tags', { method: 'POST', body: '{"add":["Work"]}' })
+    server.setFavorites(['B'])
+    const told = (workspaceId: string, lists: number) =>
+      hub.current.deliver(listsFrame(workspaceId, lists))
+    return { server, tree, favorites, tags, shared, told, workspaceId: tree.workspace!.id }
+  }
+  const reads = (server: ReturnType<typeof fakeTree>, path: string) =>
+    server.fetch.mock.calls.filter(([url]) => String(url) === path).length
+
+  afterEach(() => useSyncStore().destroy())
+
+  it('reads the tags or the favorites again, and only what changed', async () => {
+    const { told, tags, favorites, workspaceId } = await device()
+
+    told(workspaceId, ChangedList.Tags)
+    await vi.waitFor(() => expect(tags.items.map((tag) => tag.name)).toEqual(['Work']))
+    expect(favorites.ids).toEqual([])
+
+    told(workspaceId, ChangedList.Favorites)
+    await vi.waitFor(() => expect(favorites.ids).toEqual(['B']))
+  })
+
+  it('leaves another workspace’s tags and favorites, which are read when it opens', async () => {
+    const { told, server } = await device()
+    const before = server.fetch.mock.calls.length
+
+    told('another', ChangedList.Tags | ChangedList.Favorites)
+    await flushPromises()
+
+    expect(server.fetch.mock.calls).toHaveLength(before)
+  })
+
+  it('reads the workspaces, what is shared and the tree again when sharing changed', async () => {
+    const { told, server, shared, workspaceId } = await device()
+    const paths = ['/api/workspaces', '/api/shared', `/api/workspaces/${workspaceId}/pages`]
+    const before = paths.map((path) => reads(server, path))
+
+    told(workspaceId, ChangedList.Sharing)
+
+    await vi.waitFor(() =>
+      expect(paths.map((path) => reads(server, path))).toEqual(before.map((count) => count + 1)),
+    )
+    expect(shared.changes).toBe(1)
+  })
+
+  it('reads all lists again when the connection is back, and none when it opens first', async () => {
+    const { tags, favorites, shared } = await device()
+    expect(tags.changes).toBe(0)
+    expect(shared.changes).toBe(0)
+
+    hub.current.serverClose(1006)
+
+    await vi.waitFor(
+      () => {
+        expect(tags.items.map((tag) => tag.name)).toEqual(['Work'])
+        expect(favorites.ids).toEqual(['B'])
+        expect(shared.changes).toBe(1)
+      },
+      { timeout: 3000 },
+    )
+  })
+
+  it('reads what is shared when that changed in a workspace the person no longer sees', async () => {
+    const { told, shared, tags } = await device()
+
+    told(EVERY_WORKSPACE, ChangedList.Sharing)
+
+    await vi.waitFor(() => expect(shared.changes).toBe(1))
+    expect(tags.changes).toBe(0)
+  })
+
+  it('takes a tree that is out of sight for a change of sharing', async () => {
+    const { server, shared } = await device()
+    const before = reads(server, '/api/workspaces')
+
+    hub.current.deliver(treeFrame('another', 0))
+
+    await vi.waitFor(() => expect(reads(server, '/api/workspaces')).toBe(before + 1))
+    expect(shared.changes).toBe(1)
   })
 })

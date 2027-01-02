@@ -1,4 +1,5 @@
 using Inkpact.Api.Pages;
+using Inkpact.Data;
 
 namespace Inkpact.Api.Sync;
 
@@ -46,10 +47,18 @@ public enum MessageType : byte
     /// <summary>
     /// Server, with a workspace's id where the others have a page's: its page tree has this version now (a number; 0 when the
     /// person can no longer see it). A client that shows an older one reads the tree again over the REST API. Sent for every
-    /// tree the person can see when the socket opens, and after each change (<see cref="TreeAnnouncements"/>). A client that
+    /// tree the person can see when the socket opens, and after each change (<see cref="ChangeAnnouncements"/>). A client that
     /// does not know this type ignores it.
     /// </summary>
     TreeChanged = 9,
+
+    /// <summary>
+    /// Server to client, with a workspace's id where the others have a page's, or the empty id for every workspace: some of its
+    /// lists changed, as the sum of <see cref="WorkspaceParts"/> (tags 1, favorites 2, sharing 4). A client that shows one of
+    /// them reads it again over the REST API. Sent after each change, and when a socket opens for what changed in the last minute
+    /// (<see cref="ChangeAnnouncements"/>). A client that does not know this type ignores it.
+    /// </summary>
+    ListsChanged = 10,
 }
 
 /// <summary>Error codes in <see cref="MessageType.Error"/> frames.</summary>
@@ -148,6 +157,14 @@ public sealed record Frame(MessageType Type, Guid PageId, ReadOnlyMemory<byte> P
     {
         var writer = Start(MessageType.TreeChanged, workspaceId);
         writer.WriteVarUint((ulong)version);
+        return writer.ToArray();
+    }
+
+    /// <summary><c>[type][workspaceId][varuint lists]</c>.</summary>
+    public static byte[] EncodeListsChanged(Guid workspaceId, WorkspaceParts lists)
+    {
+        var writer = Start(MessageType.ListsChanged, workspaceId);
+        writer.WriteVarUint((ulong)lists);
         return writer.ToArray();
     }
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using Inkpact.Api.Sync;
+using Inkpact.Data;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 
 namespace Inkpact.Api.Tests.Testing;
@@ -19,7 +20,8 @@ public sealed record Received(
     WebSocketCloseStatus? CloseStatus,
     string? CloseReason,
     byte[]? StateVector = null,
-    long TreeVersion = 0)
+    long TreeVersion = 0,
+    WorkspaceParts Lists = 0)
 {
     public bool IsClose => Type is null;
 
@@ -128,7 +130,7 @@ public sealed class SyncTestClient(WebSocket socket) : IAsyncDisposable
         while (true)
         {
             var received = await ReceiveAnyAsync(timeout);
-            if (received.Type != MessageType.TreeChanged)
+            if (received.Type is not (MessageType.TreeChanged or MessageType.ListsChanged))
             {
                 return received;
             }
@@ -146,6 +148,20 @@ public sealed class SyncTestClient(WebSocket socket) : IAsyncDisposable
                 && (atLeast == 0 ? received.TreeVersion == 0 : received.TreeVersion >= atLeast))
             {
                 return received;
+            }
+        }
+    }
+
+    /// <summary>Receives until the server says that this list of the workspace changed (an empty id: of every workspace).</summary>
+    public async Task ReceiveListAsync(Guid workspaceId, WorkspaceParts list)
+    {
+        while (true)
+        {
+            var received = await ReceiveAnyAsync(null);
+            received.IsClose.ShouldBeFalse(received.ToString());
+            if (received.Type == MessageType.ListsChanged && received.PageId == workspaceId && received.Lists.HasFlag(list))
+            {
+                return;
             }
         }
     }
@@ -250,6 +266,8 @@ public sealed class SyncTestClient(WebSocket socket) : IAsyncDisposable
                 return new Received(type, pageId, [], [], null, null, null);
             case MessageType.TreeChanged:
                 return new Received(type, pageId, [], [], null, null, null, TreeVersion: (long)reader.ReadVarUint());
+            case MessageType.ListsChanged:
+                return new Received(type, pageId, [], [], null, null, null, Lists: (WorkspaceParts)reader.ReadVarUint());
             default:
                 return new Received(type, pageId, reader.ReadVarUint8Array().ToArray(), [], null, null, null);
         }

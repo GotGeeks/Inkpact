@@ -22,8 +22,8 @@ public static class SyncEndpoints
         services.AddSingleton<SessionEvents>();
         services.AddSingleton<PageUpdateStore>();
         services.AddSingleton<SyncHub>();
-        services.AddSingleton<TreeAnnouncements>();
-        services.AddHostedService(provider => provider.GetRequiredService<TreeAnnouncements>());
+        services.AddSingleton<ChangeAnnouncements>();
+        services.AddHostedService(provider => provider.GetRequiredService<ChangeAnnouncements>());
         services.Configure<WebSocketOptions>(webSockets =>
         {
             webSockets.KeepAliveInterval = options.KeepAliveInterval;

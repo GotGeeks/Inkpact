@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mountAt } from '../testing/helpers'
 import { fakeTree, outline } from '../testing/treeFixtures'
+import { useTagsStore } from '../stores/tags'
 import { useTreeStore } from '../stores/tree'
 import TagView from './TagView.vue'
 
@@ -115,5 +116,29 @@ describe('a tag’s page', () => {
     await flushPromises()
 
     expect(server.writes()).toEqual([])
+  })
+  it('follows a page that gets the tag and a new name from another device', async () => {
+    const { server } = await open({ Apple: [{ id: 't1', name: 'Fruit' }], Pear: [] })
+    const listed = () =>
+      wrapper!.findAll('[data-testid="tag-pages-list"] li').map((li) => li.text())
+
+    await server.fetch('/api/pages/Pear/tags', { method: 'POST', body: '{"add":["Fruit"]}' })
+    useTagsStore().changed()
+    await vi.waitFor(() => expect(listed()).toEqual(['Apple', 'Pear']))
+
+    await server.fetch('/api/workspaces/w1/tags/t1', { method: 'PATCH', body: '{"name":"Food"}' })
+    useTagsStore().changed()
+    await vi.waitFor(() => expect(wrapper!.get('input').element.value).toBe('Food'))
+  })
+
+  it('leaves a name that is being typed alone', async () => {
+    const { server } = await open({ Apple: [{ id: 't1', name: 'Fruit' }], Pear: [] })
+    await wrapper!.get('input').setValue('Snacks')
+
+    await server.fetch('/api/pages/Pear/tags', { method: 'POST', body: '{"add":["Fruit"]}' })
+    useTagsStore().changed()
+
+    await vi.waitFor(() => expect(wrapper!.text()).toContain('Pear'))
+    expect(wrapper!.get('input').element.value).toBe('Snacks')
   })
 })
