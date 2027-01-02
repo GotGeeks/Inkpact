@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.32.0](https://github.com/GotGeeks/Inkpact/compare/v0.31.0...v0.32.0) (2027-01-02)
+
+
+### Features
+
+* **web:** put the workspace beside the logo in the sidebar ([#452](https://github.com/GotGeeks/Inkpact/issues/452)) ([e210549](https://github.com/GotGeeks/Inkpact/commit/e210549493627e3d8388e7306d3fc2f46b5d9d0c))
+
+
+### Fixes
+
+* **sync:** show ticks and other changes of the page list on every device at once ([#455](https://github.com/GotGeeks/Inkpact/issues/455)) ([c8d2b5d](https://github.com/GotGeeks/Inkpact/commit/c8d2b5d749f49faa88031136b8c2b337365c1a68))
+
 ## [0.31.0](https://github.com/GotGeeks/Inkpact/compare/v0.30.0...v0.31.0) (2027-01-02)
 
 
