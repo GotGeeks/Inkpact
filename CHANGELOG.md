@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.31.0](https://github.com/GotGeeks/Inkpact/compare/v0.30.0...v0.31.0) (2027-01-02)
+
+
+### Features
+
+* **web:** connect a folder in the page list with what is in it ([#451](https://github.com/GotGeeks/Inkpact/issues/451)) ([27360dd](https://github.com/GotGeeks/Inkpact/commit/27360ddac13060eba7089d75956d86fdc626a272))
+* **web:** put the search of a phone in the top bar and the workspaces in the account menu ([#449](https://github.com/GotGeeks/Inkpact/issues/449)) ([35786e9](https://github.com/GotGeeks/Inkpact/commit/35786e9890bef82a531f53524fd6e1b0a1e29baa))
+
+
+### Fixes
+
+* **web:** keep the tap that comes right after a page is dropped ([#447](https://github.com/GotGeeks/Inkpact/issues/447)) ([1132ed2](https://github.com/GotGeeks/Inkpact/commit/1132ed2a272d37c37d6278e9a48a0c38f5dee102))
+* **web:** make the list of recently opened pages look like the other menus ([#450](https://github.com/GotGeeks/Inkpact/issues/450)) ([79bcf86](https://github.com/GotGeeks/Inkpact/commit/79bcf86aa0a8ede90eb70ace78300d64df78be4a))
+
 ## [0.30.0](https://github.com/GotGeeks/Inkpact/compare/v0.29.0...v0.30.0) (2027-01-02)
 
 
