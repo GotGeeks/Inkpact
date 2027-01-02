@@ -8,6 +8,7 @@ import type { CompletedRow } from './treeModel'
 /** The line that the done to-dos of one place are folded away under. All of it is the button. */
 defineProps<{
   row: CompletedRow
+  /** The lines from the folders that it is in (`guidesOf`). */
   guides: readonly boolean[]
   tabbable: boolean
   /** The column of the drag handles is there, so the text stays in line with the rows around it. */
@@ -42,11 +43,15 @@ const { t, n } = useI18n()
       data-testid="completed-landed"
       class="absolute inset-0 -z-10 animate-landed rounded"
     />
-    <TreeGuides :guides="guides" :handles="handles" />
+    <TreeGuides :guides="guides" to="arrow" :open="row.expanded" :handles="handles" />
     <span class="flex size-6 shrink-0 items-center justify-center pointer-coarse:size-11">
       <AppIcon name="chevron" :class="row.expanded ? 'rotate-90' : ''" />
     </span>
-    <span class="min-w-0 truncate">{{ t('todos.sections.completed') }}</span>
+    <!-- The column of the icons, so that the text is in line with the titles. -->
+    <span class="w-5 shrink-0" />
+    <span class="min-w-0 truncate" data-testid="tree-title">{{
+      t('todos.sections.completed')
+    }}</span>
     <span class="rounded-full bg-surface-container-high px-space-sm text-label-xs">{{
       n(row.count)
     }}</span>

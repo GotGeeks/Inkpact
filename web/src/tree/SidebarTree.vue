@@ -832,8 +832,10 @@ defineExpose({ add, hasFocus, focusOpenPage, focusEdge, openFirst })
             class="relative flex min-h-8 items-center text-body-sm text-on-surface-variant italic"
             :class="indentClass(row.level + 1, handles)"
           >
-            <TreeGuides :guides="[...guides[index]!, false]" long :handles="handles" />
-            <span class="ps-7 pointer-coarse:ps-12">{{ t('tree.emptyFolder') }}</span>
+            <TreeGuides :guides="[...guides[index]!, false]" to="title" :handles="handles" />
+            <span class="ms-13 pointer-coarse:ms-18" data-testid="tree-title">{{
+              t('tree.emptyFolder')
+            }}</span>
           </li>
         </template>
       </ul>
