@@ -18,8 +18,9 @@ import NewWorkspaceDialog from './NewWorkspaceDialog.vue'
 import { useWorkspaceChoice } from './useWorkspaceChoice'
 
 /**
- * The workspace that is open, at the top of the sidebar, and a menu to open another one or make a new one (run 2.1). On
- * a phone it is in the account menu, and opens WorkspacePicker, a dialog.
+ * The workspace that is open, beside the logo at the top of the sidebar, and a menu to open another one or make a new one
+ * (run 2.1). It is as wide as the name, which is cut off where the logo leaves no room. On a phone it is in the account menu,
+ * and opens WorkspacePicker, a dialog.
  */
 const { t } = useI18n()
 const tree = useTreeStore()
@@ -45,23 +46,23 @@ async function choose(id: unknown) {
       <button
         ref="button"
         type="button"
-        class="flex min-h-11 w-full items-center gap-space-sm rounded px-space-md text-start hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        class="flex min-h-9 min-w-0 items-center gap-space-sm rounded px-space-sm text-end hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary pointer-coarse:min-h-11"
         data-testid="workspace-switcher"
       >
         <!-- The name is what the button shows, after this: "Workspace Household Owner". -->
         <span class="sr-only">{{ t('workspaces.label') }}</span>
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate text-headline-sm" data-testid="workspace-name">{{
+          <span class="truncate text-label-md" data-testid="workspace-name">{{
             tree.workspace?.name
           }}</span>
-          <span v-if="tree.workspace" class="text-label-xs text-on-surface-variant">{{
+          <span v-if="tree.workspace" class="truncate text-label-xs text-on-surface-variant">{{
             roleName(tree.workspace.role)
           }}</span>
         </span>
         <AppIcon name="chevron" class="shrink-0 rotate-90 text-on-surface-variant" />
       </button>
     </DropdownMenuTrigger>
-    <AppMenu class="min-w-64">
+    <AppMenu align="end" class="min-w-64">
       <DropdownMenuLabel :class="menuLabel">{{ t('workspaces.heading') }}</DropdownMenuLabel>
       <DropdownMenuRadioGroup :model-value="tree.workspace?.id" @update:model-value="choose">
         <!-- The workspaces the person is in, then, under a heading, those where they only have shares (run 2.3). -->

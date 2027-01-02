@@ -37,8 +37,8 @@ defineExpose({ pages, startSearch: () => field.value?.start() })
     class="relative flex h-full min-h-0 flex-col gap-space-md overflow-y-auto bg-surface-panel py-space-md"
     data-testid="sidebar-content"
   >
-    <div class="px-space-xs">
-      <p class="flex px-space-md pb-space-xs"><BrandLogo /></p>
+    <div class="flex items-center justify-between gap-space-sm px-space-xs">
+      <p class="flex shrink-0 ps-space-md"><BrandLogo /></p>
       <WorkspaceSwitcher />
     </div>
 

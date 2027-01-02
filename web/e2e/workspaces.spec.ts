@@ -1,7 +1,14 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { ADMIN } from './credentials'
 import { expect, test } from './fixtures'
-import { expectWorkspace, openSettings, openWorkspaces, rowFor, sharedWorkspaceId } from './helpers'
+import {
+  expectWorkspace,
+  openSettings,
+  openSidebar,
+  openWorkspaces,
+  rowFor,
+  sharedWorkspaceId,
+} from './helpers'
 
 /**
  * Several workspaces for one person (run 2.1, PR 1): made from the switcher (at the top of the sidebar, and on a phone
@@ -76,6 +83,40 @@ test('a new workspace opens empty, and each workspace keeps its own pages', asyn
   await expectWorkspace(page, ADMIN.workspaceName)
   await expect(rowFor(page, sharedTitle)).toBeVisible()
   await expect(rowFor(page, clubTitle)).toHaveCount(0)
+})
+
+test('the workspace is beside the logo in the sidebar, also with a long name', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/')
+  const sidebar = page.getByTestId('sidebar-content')
+  const switcher = page.getByTestId('workspace-switcher')
+  await openSidebar(page)
+  test.skip(!(await sidebar.isVisible()), 'a phone has it in the account menu')
+
+  const besideTheLogo = async () => {
+    const logo = (await sidebar.getByRole('img', { name: 'Inkpact' }).boundingBox())!
+    const button = (await switcher.boundingBox())!
+    const field = (await sidebar.getByTestId('search-input').boundingBox())!
+    const bar = (await sidebar.boundingBox())!
+    const middle = logo.y + logo.height / 2
+    expect(button.x).toBeGreaterThanOrEqual(logo.x + logo.width)
+    expect(button.y).toBeLessThan(middle)
+    expect(button.y + button.height).toBeGreaterThan(middle)
+    expect(button.y + button.height).toBeLessThanOrEqual(field.y)
+    // At the end of the line, whatever the length of the name.
+    const room = bar.x + bar.width - (button.x + button.width)
+    expect(room).toBeGreaterThanOrEqual(0)
+    expect(room).toBeLessThan(12)
+  }
+  await expectWorkspace(page, ADMIN.workspaceName)
+  await besideTheLogo()
+
+  const long = unique(testInfo, 'The household at the end of the long and winding road')
+  await makeWorkspace(page, long)
+
+  await expectWorkspace(page, long)
+  await besideTheLogo()
 })
 
 test('the owner renames a workspace in the settings', async ({ page }, testInfo) => {
