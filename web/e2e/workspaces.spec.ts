@@ -127,12 +127,16 @@ test('the owner renames a workspace in the settings', async ({ page }, testInfo)
   await expectWorkspace(page, before)
 
   await openSettings(page, 'Workspace')
-  const section = page.getByTestId('workspace-settings')
-  await expect(section.getByLabel('Name')).toHaveValue(before)
-  await section.getByLabel('Name').fill(after)
-  await section.getByRole('button', { name: 'Save' }).click()
+  // Only its own form: the members and invites below it say they are loading in a status of their own.
+  const form = page
+    .getByTestId('workspace-settings')
+    .locator('form')
+    .filter({ has: page.getByLabel('Name') })
+  await expect(form.getByLabel('Name')).toHaveValue(before)
+  await form.getByLabel('Name').fill(after)
+  await form.getByRole('button', { name: 'Save' }).click()
 
-  await expect(section.getByRole('status')).toHaveText('Saved.')
+  await expect(form.getByRole('status')).toHaveText('Saved.')
   await expectWorkspace(page, after)
 })
 
