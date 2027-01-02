@@ -206,10 +206,41 @@ test('on one level all titles start at the same place, and a line goes from the 
 
   // The line begins at the point of the arrow, and has a branch to every row.
   const folder = rowFor(page, `Columns${id}`)
-  const arrow = (await folder.locator('svg').first().boundingBox())!
+  const chevron = folder.locator('svg').first()
+  await chevron.evaluate((svg) => Promise.all(svg.getAnimations().map((turn) => turn.finished)))
+  const arrow = (await chevron.boundingBox())!
   const line = (await folder.getByTestId('guide-begin').boundingBox())!
   expect(Math.abs(line.x + line.width / 2 - (arrow.x + arrow.width / 2))).toBeLessThan(1)
   expect(Math.abs(line.y - (arrow.y + arrow.height * 0.625))).toBeLessThan(1)
   for (const name of ['Plain', 'Picture', 'Task', 'Both', 'Inner', 'Deep', 'Chore'])
     await expect(rowFor(page, name + id).getByTestId('guide-branch')).toHaveCount(1)
+})
+
+test('the arrow of a folder turns when it opens and closes, and not for who wants less motion', async ({
+  page,
+}, testInfo) => {
+  const name = unique(testInfo, 'Turning')
+  await folderWithPage(page, name, unique(testInfo, 'Within'))
+  await page.goto('/')
+  await openSidebar(page)
+  const folder = rowFor(page, name)
+  const arrow = folder.locator('svg').first()
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await arrow.evaluate((svg) =>
+    svg.addEventListener('transitionend', () => {
+      svg.dataset.turns = String(Number(svg.dataset.turns ?? 0) + 1)
+    }),
+  )
+
+  await folder.getByRole('button').first().click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'true')
+  await expect(arrow).toHaveAttribute('data-turns', '1')
+  await folder.getByRole('button').first().click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await expect(arrow).toHaveAttribute('data-turns', '2')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await folder.getByRole('button').first().click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'true')
+  expect(await arrow.evaluate((svg) => svg.getAnimations().length)).toBe(0)
 })

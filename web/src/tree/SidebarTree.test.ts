@@ -1407,6 +1407,7 @@ describe('SidebarTree: to-dos (run 2.5)', () => {
     const { titles } = await mountTree({ pages: withTodos })
     expect(lineIds()).toEqual(['A', 'B', DONE])
     expect(line(DONE).text()).toBe('Completed1')
+    expect(line(DONE).find('[data-testid="completed-sign"]').exists()).toBe(true)
     expect(line(DONE).attributes()).toMatchObject({
       'aria-expanded': 'false',
       'aria-level': '1',

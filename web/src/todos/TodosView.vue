@@ -234,7 +234,11 @@ const heading = ref<HTMLElement | null>(null)
             data-testid="todos-completed-toggle"
             @click="showCompleted = !showCompleted"
           >
-            <AppIcon name="chevron" :class="showCompleted ? 'rotate-90' : ''" />
+            <AppIcon
+              name="chevron"
+              class="motion-safe:transition-transform motion-safe:duration-200"
+              :class="showCompleted ? 'rotate-90' : ''"
+            />
             {{ t('todos.sections.completed') }}
             <span class="rounded-full bg-surface-container-high px-space-sm text-label-xs">{{
               n(sections.completed.length)

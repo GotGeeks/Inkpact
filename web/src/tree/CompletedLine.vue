@@ -45,10 +45,16 @@ const { t, n } = useI18n()
     />
     <TreeGuides :guides="guides" to="arrow" :open="row.expanded" :handles="handles" />
     <span class="flex size-6 shrink-0 items-center justify-center pointer-coarse:size-11">
-      <AppIcon name="chevron" :class="row.expanded ? 'rotate-90' : ''" />
+      <AppIcon
+        name="chevron"
+        class="motion-safe:transition-transform motion-safe:duration-200"
+        :class="row.expanded ? 'rotate-90' : ''"
+      />
     </span>
-    <!-- The column of the icons, so that the text is in line with the titles. -->
-    <span class="w-5 shrink-0" />
+    <!-- In the column of the icons, and round: a square would look like a box to tick. -->
+    <span class="flex w-5 shrink-0 justify-center">
+      <AppIcon name="completed" data-testid="completed-sign" />
+    </span>
     <span class="min-w-0 truncate" data-testid="tree-title">{{
       t('todos.sections.completed')
     }}</span>
