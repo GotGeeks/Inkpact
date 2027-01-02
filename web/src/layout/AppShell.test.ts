@@ -449,6 +449,27 @@ describe('AppShell on a narrow screen', () => {
     expect(row('Work').element).toBe(before)
   })
 
+  it('opens the branches above a page that was left for the list before the tree was there', async () => {
+    screen(false)
+    fakeTree({ pages })
+    const answer = globalThis.fetch
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    vi.stubGlobal('fetch', async (...request: Parameters<typeof fetch>) => {
+      if (String(request[0]).endsWith('/pages')) await held
+      return answer(...request)
+    })
+    const mounted = await mountAt(RouterView, '/p/Ideas', 'en', { attach: true })
+    wrapper = mounted.wrapper
+    await flushPromises()
+
+    await press('bar-pages')
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+    expect(rows()).toEqual([])
+    release()
+    await vi.waitFor(() => expect(rows()).toEqual(['Notes', 'Ideas', 'Work']))
+  })
+
   it('shows the list as it was left: its open branches, its search and its place', async () => {
     const { router } = await phone()
     await wrapper!.get('[data-page-id="Notes"] button').trigger('click')

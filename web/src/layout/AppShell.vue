@@ -257,9 +257,11 @@ function viewKey(name: unknown): string {
   return name === 'page' ? 'page' : `workspace:${tree.workspace?.id ?? ''}`
 }
 
-// A page is only found in the tree when the branches above it are open.
-watch([selectedId, () => tree.loaded], ([id, loaded]) => {
-  if (id && loaded) tree.reveal(id)
+// A page is only found in the tree when the branches above it are open. Also one that was left for the list of a narrow screen
+// before the tree was there.
+watch([selectedId, () => tree.loaded], ([id, loaded], [, before]) => {
+  const page = id ?? (before ? null : leftPage)
+  if (page && loaded) tree.reveal(page)
 })
 
 const sidebar = useTemplateRef('sidebar')
