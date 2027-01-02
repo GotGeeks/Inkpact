@@ -1,4 +1,5 @@
 import type { BrowserContextOptions } from '@playwright/test'
+import { SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
 import { newPage, openClient, typeText, type Client } from './syncClients'
 
@@ -182,4 +183,60 @@ test('a page is not shown empty where WebSockets are blocked, and comes once the
   await expect(other.getByTestId('page-not-loaded')).toBeHidden()
   await expect(status).toHaveAttribute('data-local', 'saved')
   await context.close()
+})
+
+test.describe('with an account of its own', () => {
+  // The tests above, side by side, come close to the connections that one person may have open (Sync:MaxConnectionsPerUser).
+  const account = { storageState: SOLO_STATE_FILE }
+  test.use(account)
+
+  test('text typed into a block that somebody without a connection made a heading ends up in the heading', async ({
+    page,
+    browser,
+    baseURL,
+  }, testInfo) => {
+    const id = await newPage(page, unique(testInfo.project.name, 'Unseen'))
+    const typist = await openClient(browser, testInfo, baseURL, id, account)
+    const changer = await openClient(browser, testInfo, baseURL, id, account)
+    // Two lines: what the last block of a page is made into leaves its old paragraph behind, with what was typed in it.
+    await typeText(typist, 'Shopping')
+    await typist.page.keyboard.press('Enter')
+    await typist.page.keyboard.type('Milk', { delay: 15 })
+    await expect(changer.editor.locator('p')).toHaveText(['Shopping', 'Milk'])
+
+    /** Types at one end of the first line. Again when it came elsewhere: ProseMirror hears of a new caret after the browser. */
+    const typeInFirstLine = async (client: Client, key: 'Home' | 'End', text: string) => {
+      const [first, rest] = [text.slice(0, 1), text.slice(1)]
+      const line = client.editor.locator('p').first()
+      await expect(async () => {
+        await line.click()
+        await client.page.keyboard.press(key)
+        await client.page.waitForTimeout(100)
+        await client.page.keyboard.type(first)
+        const found = (await line.textContent())?.replaceAll('\u00a0', ' ')
+        if (found === (key === 'Home' ? `${first}Shopping` : `Shopping${first}`)) return
+        await client.page.keyboard.press('Backspace')
+        throw new Error(`The caret was not at the ${key} of the line: ${found}`)
+      }).toPass({ timeout: 10_000 })
+      await client.page.keyboard.type(rest, { delay: 15 })
+    }
+
+    changer.setOffline(true)
+    await expect(changer.status).toHaveAttribute('data-state', 'offline')
+    await typeInFirstLine(changer, 'Home', '# ')
+    await expect(changer.editor.locator('h1')).toHaveText('Shopping')
+
+    await typeInFirstLine(typist, 'End', ' for the whole weekend')
+    await expect(typist.editor).toContainText('weekend')
+    await expect(typist.status).toHaveAttribute('data-unsent', 'false')
+
+    changer.setOffline(false)
+    for (const { editor } of [changer, typist]) {
+      await expect(editor.locator('h1')).toHaveText('Shopping for the whole weekend', {
+        timeout: 30_000,
+      })
+      await expect(editor.locator('p')).toHaveText(['Milk'])
+    }
+    for (const client of [typist, changer]) await client.context.close()
+  })
 })

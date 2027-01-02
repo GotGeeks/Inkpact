@@ -14,6 +14,7 @@ import {
   type IncomingFrame,
 } from './protocol'
 import { remoteOrigin } from '../offline/offlineDocument'
+import { applyAndPutBack, DeletedBlocks, putBackAfterSync } from './unseenText'
 
 /** The socket, as far as the client uses it: the browser's WebSocket, or a fake in a test. */
 export interface SocketLike {
@@ -138,6 +139,8 @@ interface Page extends PageHandle {
    * and by a new subscribe, whose Sync is an ordinary one.
    */
   replacing: boolean
+  /** The blocks this device deleted and the server does not know of yet: others may be typing in them. */
+  readonly blocks: DeletedBlocks
   detach(): void
 }
 
@@ -300,6 +303,7 @@ export class SyncClient {
       if (![...added, ...updated, ...removed].includes(own)) return
       this.send(MessageType.Awareness, pageId, encodeAwarenessUpdate(awareness, [own]))
     }
+    const blocks = new DeletedBlocks(doc, options.unconfirmed ?? false)
     doc.on('update', onUpdate)
     awareness.on('update', onAwareness)
 
@@ -317,7 +321,9 @@ export class SyncClient {
       leaving: false,
       confirmAt: null,
       replacing: false,
+      blocks,
       detach() {
+        blocks.detach()
         doc.off('update', onUpdate)
         awareness.off('update', onAwareness)
         awareness.destroy()
@@ -688,7 +694,7 @@ export class SyncClient {
         this.handleSync(page, frame.stateVector, frame.updates)
         break
       case MessageType.Update:
-        if (page.state !== 'blocked') applyStored(page.doc, frame.payload, remoteOrigin)
+        if (page.state !== 'blocked') this.applyUpdate(page, frame.payload)
         break
       case MessageType.Replaced:
         page.replacing = true
@@ -706,15 +712,31 @@ export class SyncClient {
     for (const page of [...this.pages.values()]) {
       if (page.confirmAt === null || this.pongsReceived < page.confirmAt) continue
       page.confirmAt = null
+      if (page.state === 'synced' && !page.unsent) page.blocks.release()
       this.options.onPageChange?.(page.pageId)
       if (page.leaving) this.release(page)
     }
+  }
+
+  /** An update that somebody else just made. */
+  private applyUpdate(page: Page, update: Uint8Array) {
+    const apply = () => applyStored(page.doc, update, remoteOrigin)
+    page.blocks.whileRemote(() => {
+      // What this person typed and the other had not seen goes back into the page, and to the server.
+      if (page.state === 'synced' && !page.readOnly)
+        applyAndPutBack(page.doc, update, apply, remoteOrigin)
+      else apply()
+    })
   }
 
   private handleSync(page: Page, serverStateVector: Uint8Array, updates: Uint8Array[]) {
     if (page.state === 'blocked') return
     if (page.firstSyncBytes === 0)
       page.firstSyncBytes = updates.reduce((sum, update) => sum + update.byteLength, 0)
+    // Whether this device may have deleted blocks that others, with the server, went on typing in.
+    const mayPutBack =
+      page.unconfirmed && !page.readOnly && !page.replacing && page.state === 'syncing'
+    let deletedOnServer = () => Y.decodeUpdate(updates[0]!).ds
     let serverVector = serverStateVector
     if (serverStateVector.length === 0) {
       // Log mode: the server's state vector is what a scratch document holding the stored updates has. The first one may
@@ -722,6 +744,7 @@ export class SyncClient {
       const scratch = new Y.Doc()
       for (const update of updates) applyStored(scratch, update)
       serverVector = Y.encodeStateVector(scratch)
+      deletedOnServer = () => Y.createDeleteSetFromStructStore(scratch.store)
       scratch.destroy()
     }
 
@@ -737,7 +760,22 @@ export class SyncClient {
       unsynced.length > 0 || replacedUnderChanges ? Y.encodeStateAsUpdate(page.doc) : null
     // In diff mode one update, in log mode the stored ones, each in its own apply (one transaction can lose a deletion,
     // run 0.5).
-    for (const update of updates) applyStored(page.doc, update, remoteOrigin)
+    const apply = () => {
+      for (const update of updates) applyStored(page.doc, update, remoteOrigin)
+    }
+    if (mayPutBack) {
+      const arrivedFrom = Y.decodeStateVector(Y.encodeStateVector(page.doc))
+      apply()
+      putBackAfterSync(
+        page.doc,
+        page.blocks,
+        arrivedFrom,
+        Y.decodeStateVector(serverVector),
+        deletedOnServer,
+      )
+    } else {
+      page.blocks.whileRemote(apply)
+    }
     if (before && (replacedUnderChanges || unsynced.some((item) => item.deleted)))
       this.options.onEditsLost?.(page.pageId, before)
 
