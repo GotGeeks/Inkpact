@@ -39,11 +39,12 @@ watch(
     <h2 :id="id" class="px-space-md pb-space-xs text-label-xs text-on-surface-variant uppercase">
       {{ t('start.recent') }}
     </h2>
-    <!-- `overscroll`: at its start, a swipe to the right would be the browser's way back. -->
+    <!-- `overscroll`: at its start, a swipe to the right would be the browser's way back. The padding at the bottom keeps the
+         scrollbar off the pages. -->
     <ul
       ref="row"
       v-row-keys.across
-      class="flex gap-space-sm overflow-x-auto overscroll-x-contain px-space-md"
+      class="flex gap-space-sm overflow-x-auto overscroll-x-contain px-space-md pb-space-md"
     >
       <li v-for="page in pages" :key="page.id" class="shrink-0">
         <RouterLink

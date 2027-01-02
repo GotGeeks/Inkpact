@@ -294,6 +294,7 @@
   },
   "search": {
     "open": "Zoeken",
+    "close": "Zoeken sluiten",
     "shortcutMac": "⌘ K",
     "shortcutOther": "Ctrl K",
     "clear": "Zoekopdracht wissen",

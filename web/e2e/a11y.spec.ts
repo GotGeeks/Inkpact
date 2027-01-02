@@ -3,11 +3,11 @@ import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { SIGNED_OUT } from './credentials'
 import {
-  expectHome,
-  chooseLanguage,
   backToPage,
+  chooseLanguage,
   createPageNamed,
   csrf,
+  expectHome,
   goToSearch,
   inviteThroughApi,
   openAdvancedSearch,
@@ -15,6 +15,7 @@ import {
   openSettings,
   openSidebar,
   openUserMenu,
+  openWorkspaces,
   pageIdOf,
   rowFor,
   searchField,
@@ -367,6 +368,7 @@ test('a selected folder in the sidebar, what the + offers for it, and the filter
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('add-menu')).toBeHidden()
 
+  await goToSearch(page)
   await searchField(page).fill(title)
   await expect(folder).toBeHidden()
   await scan(page, testInfo, 'sidebar with a search')
@@ -1388,10 +1390,7 @@ test('the workspace switcher, its menu and the dialog for a new workspace', asyn
   page,
 }, testInfo) => {
   await page.goto('/')
-  await openSidebar(page)
-  await page.getByTestId('workspace-switcher').click()
-  // A menu beside the page, a dialog on a phone.
-  await expect(page.getByTestId('workspace-new')).toBeVisible()
+  await openWorkspaces(page)
   await scan(page, testInfo, 'workspace menu')
 
   await page.getByTestId('workspace-new').click()

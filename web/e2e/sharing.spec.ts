@@ -5,6 +5,7 @@ import {
   backToPage,
   csrf,
   expectHome,
+  expectWorkspace,
   inviteThroughApi,
   nameNew,
   openRowMenu,
@@ -139,8 +140,7 @@ test('the owner shares a folder in the dialog; the other person finds it, reads 
     'readonly',
     '',
   )
-  await openSidebar(anna)
-  await expect(anna.getByTestId('workspace-name')).toHaveText(home.name)
+  await expectWorkspace(anna, home.name)
   await expect(rowFor(anna, home.folder)).toBeVisible()
   await expect(anna.locator('[role="treeitem"]').filter({ hasText: home.unshared })).toHaveCount(0)
   await expect(anna.getByRole('button', { name: 'New page' })).toHaveCount(0)

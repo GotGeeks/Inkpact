@@ -197,6 +197,7 @@ One thing fills the screen and is not an `AppDialog`: the history of a page.
 - **The list of pages is the home screen,** and not a menu over something else. A page takes its place.
 - **The bar at the bottom is on every screen,** with the places people go to all day. Anything else goes at the end of the list or in the account menu. What floats at the bottom stays above it (`bottom-17`).
 - **The bar makes room for what is read.** It slides away on the way down, and comes back on the way up, at the end, on the next screen and for the Tab key. It lies over the page, which has room for it at its end, so nothing moves with it. In the list of pages it stays: people go somewhere from there.
+- **The search is at the same place on every screen:** a magnifying glass at the end of the top bar. In the list its field takes that whole bar, and the arrow before it gives the bar back.
 - **A screen that the bar does not go to has a back arrow,** which does the same as the phone's own back gesture.
 - **Coming back changes nothing:** the list has its place, its open folders and its search. The page that was left lights up where it stands (`animate-landed`), and the list does not scroll to it.
 - **What is beside each other is a shortcut:** the pages opened last are one row that can be swiped, so that the list itself starts high on the screen.

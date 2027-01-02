@@ -38,6 +38,8 @@ export const useSearchStore = defineStore('search', () => {
   /** Whether there is a workspace to search. Not yet while the app loads: the field is disabled until then. */
   const available = computed(() => tree.workspace !== null)
   const query = ref('')
+  /** The field is in the top bar of a phone. It goes when the search ends, not when someone only empties it to type again. */
+  const open = ref(false)
   const text = computed(() => query.value.trim())
   const scope = ref<SearchScope>('pages')
   const keepsAdvanced = ref(readAdvanced())
@@ -79,6 +81,7 @@ export const useSearchStore = defineStore('search', () => {
 
   function setQuery(value: string) {
     query.value = value
+    if (value) open.value = true
     plan(SEARCH_DEBOUNCE_MS)
   }
 
@@ -106,13 +109,20 @@ export const useSearchStore = defineStore('search', () => {
    */
   function begin(next: SearchScope = 'pages') {
     if (next !== scope.value) query.value = ''
+    open.value = true
     setScope(next)
   }
 
   /** The list of pages is whole again. */
   function clear() {
     query.value = ''
+    open.value = false
     setScope('pages')
+  }
+
+  /** The person went to another screen: a search that has something in it is there when they come back. */
+  function leave() {
+    if (!text.value && scope.value === 'pages') clear()
   }
 
   function forget() {
@@ -197,6 +207,7 @@ export const useSearchStore = defineStore('search', () => {
   return {
     available,
     query,
+    open,
     text,
     scope,
     advanced,
@@ -214,6 +225,7 @@ export const useSearchStore = defineStore('search', () => {
     setAdvanced,
     begin,
     clear,
+    leave,
     /** Searches the texts now, without waiting for the pause after the last key. */
     flush: () => plan(),
     showHelp,

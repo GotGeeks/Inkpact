@@ -5,7 +5,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from 'reka-ui'
-import { computed, onMounted, useTemplateRef } from 'vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
@@ -15,10 +15,15 @@ import { menuLabel, menuSeparator } from '../components/menu'
 import { useAdminStatusStore } from '../stores/adminStatus'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
+import { useTreeStore } from '../stores/tree'
 import { useVersionStore } from '../stores/version'
 import { useSignOut } from './signOut'
+import WorkspacePicker from './WorkspacePicker.vue'
 
-/** `barItem`: the classes of an entry in the bar of a phone, where the button is one: an icon over the name. */
+/**
+ * `barItem`: the classes of an entry in the bar of a phone, where the button is one: an icon over the name. Its menu has the
+ * workspaces too, which are at the top of the sidebar on a wide screen.
+ */
 defineProps<{ barItem?: string }>()
 
 const { t } = useI18n()
@@ -28,9 +33,12 @@ const signOut = useSignOut()
 const versions = useVersionStore()
 const adminStatus = useAdminStatusStore()
 const router = useRouter()
+const tree = useTreeStore()
 
 /** In the sidebar the button is as wide as that, and the arrow of the menu points at the name in it. */
 const name = useTemplateRef<HTMLElement>('name')
+const button = useTemplateRef<HTMLButtonElement>('button')
+const choosing = ref(false)
 
 // Only the administrator is told of a newer release (run B.8) and of what needs them on the server (run 2.9): they are the one
 // who can do something about it. Nobody else asks.
@@ -56,6 +64,7 @@ async function leave(everywhere: boolean) {
   <DropdownMenuRoot>
     <DropdownMenuTrigger as-child>
       <button
+        ref="button"
         type="button"
         :aria-label="t('user.menu', { name: auth.user?.displayName })"
         :class="
@@ -84,6 +93,19 @@ async function leave(everywhere: boolean) {
         {{ t('user.signedInAs', { email: auth.user?.email }) }}
       </DropdownMenuLabel>
       <DropdownMenuSeparator :class="menuSeparator" />
+      <template v-if="barItem">
+        <!-- Its name is what it shows: "Workspace Household". -->
+        <AppMenuItem icon="folder" data-testid="workspace-switcher" @select="choosing = true">
+          <span class="block">{{ t('workspaces.label') }}</span>
+          <span
+            v-if="tree.workspace"
+            class="block truncate text-label-xs text-on-surface-variant"
+            data-testid="workspace-name"
+            >{{ tree.workspace.name }}</span
+          >
+        </AppMenuItem>
+        <DropdownMenuSeparator :class="menuSeparator" />
+      </template>
       <!-- For everyone, with or without a workspace: the account section needs none (run B.9). -->
       <template v-if="auth.user">
         <AppMenuItem
@@ -125,4 +147,6 @@ async function leave(everywhere: boolean) {
       }}</AppMenuItem>
     </AppMenu>
   </DropdownMenuRoot>
+
+  <WorkspacePicker v-if="barItem" v-model:open="choosing" @closed="button?.focus()" />
 </template>

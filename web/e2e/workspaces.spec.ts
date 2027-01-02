@@ -1,11 +1,11 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { ADMIN } from './credentials'
 import { expect, test } from './fixtures'
-import { openSidebar, openSettings, rowFor, sharedWorkspaceId } from './helpers'
+import { expectWorkspace, openSettings, openWorkspaces, rowFor, sharedWorkspaceId } from './helpers'
 
 /**
- * Several workspaces for one person (run 2.1, PR 1): made from the switcher at the top of the sidebar, switched between,
- * renamed in the settings, and opened by a link to one of their pages. Every workspace here is made by its test, with a
+ * Several workspaces for one person (run 2.1, PR 1): made from the switcher (at the top of the sidebar, and on a phone
+ * in the account menu), switched between, renamed in the settings, and opened by a link to one of their pages. Every workspace here is made by its test, with a
  * unique name, in the account the specs share; the one setup made is only switched to and back, never renamed.
  */
 
@@ -29,20 +29,8 @@ async function pageIn(page: Page, workspaceId: string, title: string): Promise<s
   return ((await response.json()) as { page: { id: string } }).page.id
 }
 
-async function openSwitcher(page: Page) {
-  await openSidebar(page)
-  await page.getByTestId('workspace-switcher').click()
-  // A menu beside the page, a dialog on a phone.
-  await expect(page.getByTestId('workspace-new')).toBeVisible()
-}
-
-async function expectOpen(page: Page, name: string) {
-  await openSidebar(page)
-  await expect(page.getByTestId('workspace-name')).toHaveText(name)
-}
-
 async function makeWorkspace(page: Page, name: string) {
-  await openSwitcher(page)
+  await openWorkspaces(page)
   await page.getByTestId('workspace-new').click()
   const dialog = page.getByRole('dialog', { name: 'New workspace' })
   await dialog.getByLabel('Name').fill(name)
@@ -58,15 +46,16 @@ test('a new workspace opens empty, and each workspace keeps its own pages', asyn
   const club = unique(testInfo, 'Club')
   const clubTitle = unique(testInfo, 'In the club')
   await page.goto('/')
-  await expectOpen(page, ADMIN.workspaceName)
+  await expectWorkspace(page, ADMIN.workspaceName)
   await expect(rowFor(page, sharedTitle)).toBeVisible()
 
   await makeWorkspace(page, club)
 
-  await expectOpen(page, club)
-  await expect(page.getByTestId('workspace-switcher')).toHaveAccessibleName(
-    `Workspace ${club} Owner`,
-  )
+  await expectWorkspace(page, club)
+  if (await page.getByTestId('workspace-switcher').isVisible())
+    await expect(page.getByTestId('workspace-switcher')).toHaveAccessibleName(
+      `Workspace ${club} Owner`,
+    )
   await expect(page.locator('[role="treeitem"]')).toHaveCount(0)
   const workspaces = (await (await page.request.get('/api/workspaces')).json()) as {
     id: string
@@ -77,14 +66,14 @@ test('a new workspace opens empty, and each workspace keeps its own pages', asyn
   // The tree of the open workspace is read again when the tab comes back; a reload is quicker here.
   await page.reload()
   // The choice is remembered on this device.
-  await expectOpen(page, club)
+  await expectWorkspace(page, club)
   await expect(rowFor(page, clubTitle)).toBeVisible()
   await expect(rowFor(page, sharedTitle)).toHaveCount(0)
 
-  await openSwitcher(page)
+  await openWorkspaces(page)
   await page.getByTestId('workspace-choice').filter({ hasText: ADMIN.workspaceName }).click()
 
-  await expectOpen(page, ADMIN.workspaceName)
+  await expectWorkspace(page, ADMIN.workspaceName)
   await expect(rowFor(page, sharedTitle)).toBeVisible()
   await expect(rowFor(page, clubTitle)).toHaveCount(0)
 })
@@ -94,7 +83,7 @@ test('the owner renames a workspace in the settings', async ({ page }, testInfo)
   const after = unique(testInfo, 'After')
   await page.goto('/')
   await makeWorkspace(page, before)
-  await expectOpen(page, before)
+  await expectWorkspace(page, before)
 
   await openSettings(page, 'Workspace')
   const section = page.getByTestId('workspace-settings')
@@ -103,7 +92,7 @@ test('the owner renames a workspace in the settings', async ({ page }, testInfo)
   await section.getByRole('button', { name: 'Save' }).click()
 
   await expect(section.getByRole('status')).toHaveText('Saved.')
-  await expectOpen(page, after)
+  await expectWorkspace(page, after)
 })
 
 test('a link to a page of another workspace opens that workspace', async ({ page }, testInfo) => {
@@ -116,11 +105,11 @@ test('a link to a page of another workspace opens that workspace', async ({ page
   expect(created.status()).toBe(201)
   const pageId = await pageIn(page, ((await created.json()) as { id: string }).id, title)
   await page.goto('/')
-  await expectOpen(page, ADMIN.workspaceName)
+  await expectWorkspace(page, ADMIN.workspaceName)
 
   await page.goto(`/p/${pageId}`)
 
   await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
-  await expectOpen(page, name)
+  await expectWorkspace(page, name)
   await expect(rowFor(page, title)).toBeVisible()
 })

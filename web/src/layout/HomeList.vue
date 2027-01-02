@@ -9,25 +9,29 @@ import { useRecentStore } from '../stores/recent'
 import { useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import type { NewPageKind } from '../tree/types'
+import { usePageBar } from './pageBar'
 import PanelLists from './PanelLists.vue'
 import RecentPages from './RecentPages.vue'
 
 /**
- * The home screen of a narrow screen: the search, and below it the pages opened last and all the pages. A wide one has them beside the page
- * (SidebarContent). Once made it stays, out of sight while a page is open (`shown` is false then): coming back shows it at once
- * and as it was left, with its place, its open folders and its search.
+ * The home screen of a narrow screen: the pages opened last and all the pages, and the search of them in the top bar once it is
+ * asked for. A wide one has them beside the page (SidebarContent). Once made it stays, out of sight while a page is open
+ * (`shown` is false then): coming back shows it at once and as it was left, with its place, its open folders and its search.
  */
 const props = defineProps<{ shown: boolean }>()
 const emit = defineEmits<{
   open: [id: string]
   created: [id: string]
   command: [id: PaletteCommandId]
+  /** Escape in the search, with nothing left to undo there. */
+  leaveSearch: []
 }>()
 
 const { t, n } = useI18n()
 const tree = useTreeStore()
 const search = useSearchStore()
 const recent = useRecentStore()
+const bar = usePageBar()
 const pages = useTemplateRef('pages')
 const field = useTemplateRef('field')
 const list = useTemplateRef<HTMLElement>('list')
@@ -94,15 +98,17 @@ defineExpose({
     data-testid="home-list"
   >
     <h1 class="sr-only">{{ t('tree.label') }}</h1>
-    <div class="shrink-0 px-space-md pt-space-md">
+    <!-- In the top bar, in the place of the app's name, which leaves all of the screen to the list. -->
+    <Teleport v-if="shown && search.open && bar" :to="bar">
       <SearchField
         ref="field"
         :selected-id="null"
         :said="pages?.said"
         @down="pages?.focusFirst()"
         @enter="pages?.openFirst()"
+        @leave="emit('leaveSearch')"
       />
-    </div>
+    </Teleport>
 
     <!-- One list that scrolls, not a list in a list: the favorites, the pages and what others shared. `relative` keeps the
          texts for screen readers inside it: they would make the whole window scroll. -->

@@ -1,13 +1,14 @@
-import type { Browser, Page, TestInfo } from '@playwright/test'
+import type { Browser, TestInfo } from '@playwright/test'
 import { SIGNED_OUT } from './credentials'
 import { expect, test } from './fixtures'
 import {
   expectHome,
   expectLoginPage,
+  expectWorkspace,
   inviteThroughApi,
   keyOf,
-  openSidebar,
   openSettings,
+  openWorkspaces,
   recordAddresses,
   removeFromShared,
   rowFor,
@@ -27,11 +28,6 @@ const stamp = (testInfo: TestInfo) =>
 const unique = (testInfo: TestInfo, name: string) => `${name} ${stamp(testInfo)}`
 const address = (testInfo: TestInfo, who: string) => `${who}-${stamp(testInfo)}@example.com`
 const PASSWORD = 'a long passphrase for the invitee'
-
-async function expectOpen(page: Page, name: string) {
-  await openSidebar(page)
-  await expect(page.getByTestId('workspace-name')).toHaveText(name)
-}
 
 /** Someone without an account opens the link in a browser of their own and makes one; the page is left in the app. */
 async function signUpThrough(browser: Browser, link: string, name: string) {
@@ -70,7 +66,7 @@ test('the administrator invites someone new, who makes an account through the li
   const link = await linkField.inputValue()
 
   const invitee = await signUpThrough(browser, link, 'Anna')
-  await expectOpen(invitee.page, workspace)
+  await expectWorkspace(invitee.page, workspace)
   await rowFor(invitee.page, title).click()
   const body = invitee.page.getByTestId('editor').locator('.ProseMirror')
   await expect(body).toHaveAttribute('contenteditable', 'true')
@@ -98,7 +94,7 @@ test('a viewer reads the pages and cannot change anything', async ({ page, brows
   const link = await inviteThroughApi(page, workspaceId, address(testInfo, 'viewer'), 'viewer')
 
   const invitee = await signUpThrough(browser, link, 'Vera')
-  await expectOpen(invitee.page, workspace)
+  await expectWorkspace(invitee.page, workspace)
   // No buttons to make or move pages in a workspace the person only reads.
   await expect(invitee.page.getByRole('button', { name: 'New page' })).toHaveCount(0)
   await expect(invitee.page.getByTestId('add-menu-button')).toHaveCount(0)
@@ -142,8 +138,8 @@ test('the owner removes an editor, whose open page stops syncing and whose switc
   await expect(
     invitee.page.getByRole('heading', { level: 1, name: 'This page could not be found' }),
   ).toBeVisible()
-  await expectOpen(invitee.page, 'Private')
-  await invitee.page.getByTestId('workspace-switcher').click()
+  await expectWorkspace(invitee.page, 'Private')
+  await openWorkspaces(invitee.page)
   await expect(
     invitee.page.getByTestId('workspace-choice').filter({ hasText: workspace }),
   ).toHaveCount(0)
@@ -178,7 +174,7 @@ test('someone with an account signs in from the link and joins', async ({
   await other.getByRole('button', { name: `Join ${second}` }).click()
 
   await expectHome(other)
-  await expectOpen(other, second)
+  await expectWorkspace(other, second)
   await context.close()
 })
 
@@ -198,11 +194,9 @@ test('an owner who is not the administrator cannot invite someone without an acc
   )
   // Their own workspace, which they own.
   await invitee.page.goto('/')
-  const switcher = invitee.page.getByTestId('workspace-switcher')
-  await openSidebar(invitee.page)
-  await switcher.click()
+  await openWorkspaces(invitee.page)
   await invitee.page.getByTestId('workspace-choice').filter({ hasText: 'Private' }).click()
-  await expectOpen(invitee.page, 'Private')
+  await expectWorkspace(invitee.page, 'Private')
   await openSettings(invitee.page, 'Workspace')
 
   const invites = invitee.page.getByTestId('workspace-invites')

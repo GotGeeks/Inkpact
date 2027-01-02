@@ -416,7 +416,7 @@ describe('AppShell on a narrow screen', () => {
     await flushPromises()
   }
 
-  it('has the list of pages as its home screen, with the workspace and the app’s name above it', async () => {
+  it('has the list of pages as its home screen, with the app’s name and the search above it', async () => {
     await phone()
 
     expect(listShown()).toBe(true)
@@ -424,10 +424,60 @@ describe('AppShell on a narrow screen', () => {
     expect(wrapper!.get('main h1').text()).toBe('Pages')
     expect(wrapper!.find('aside').exists()).toBe(false)
     expect(wrapper!.get('header').text()).toContain('Inkpact')
-    expect(wrapper!.find('header [data-testid="workspace-switcher"]').exists()).toBe(true)
-    // There is nothing to go back to, and the search field is in sight.
+    expect(wrapper!.find('header [data-testid="search-open"]').exists()).toBe(true)
+    // There is nothing to go back to. The workspaces are in the account menu, and the field comes when it is asked for.
     expect(at('back').exists()).toBe(false)
-    expect(at('search-open').exists()).toBe(false)
+    expect(at('workspace-name').exists()).toBe(false)
+    expect(at('search-input').exists()).toBe(false)
+  })
+
+  describe('the search in the top bar', () => {
+    const field = () => wrapper!.find<HTMLInputElement>('header [data-testid="search-input"]')
+
+    it('takes the place of the app’s name, and gives it back with the arrow', async () => {
+      await phone()
+      await press('search-open')
+
+      expect(document.activeElement).toBe(field().element)
+      expect(wrapper!.get('header').text()).not.toContain('Inkpact')
+      expect(at('search-open').exists()).toBe(false)
+
+      await field().setValue('work')
+      await flushPromises()
+      expect(rows()).toEqual(['Work'])
+      await press('search-close')
+      expect(field().exists()).toBe(false)
+      expect(rows()).toEqual(['Notes', 'Work'])
+      expect(document.activeElement).toBe(at('search-open').element)
+    })
+
+    it('stays when it is emptied to type something else, and goes with Escape', async () => {
+      await phone()
+      await press('search-open')
+      await field().setValue('work')
+      await press('search-clear')
+      expect(field().element.value).toBe('')
+      expect(document.activeElement).toBe(field().element)
+
+      await field().trigger('keydown', { key: 'Escape' })
+      await flushPromises()
+      expect(field().exists()).toBe(false)
+      expect(document.activeElement).toBe(at('search-open').element)
+    })
+
+    it('comes at once from a page, and is gone on the next visit when nothing was typed', async () => {
+      const { router } = await phone('/p/Work')
+      await press('search-open')
+      await vi.waitFor(() => expect(document.activeElement).toBe(field().element))
+
+      await router.push('/todos')
+      await flushPromises()
+      expect(field().exists()).toBe(false)
+      await press('bar-pages')
+      await vi.waitFor(() => expect(listShown()).toBe(true))
+      expect(field().exists()).toBe(false)
+      expect(wrapper!.get('header').text()).toContain('Inkpact')
+    })
   })
 
   it('opens a page in the place of the list, and goes back to the list with the arrow', async () => {
@@ -461,6 +511,7 @@ describe('AppShell on a narrow screen', () => {
     await vi.waitFor(() => expect(listShown()).toBe(true))
     await vi.waitFor(() => expect(opened().map((link) => link.text())).toEqual(['Work', 'Ideas']))
 
+    await press('search-open')
     await at('search-input').setValue('wo')
     await flushPromises()
     expect(at('recent-pages').exists()).toBe(false)
@@ -528,6 +579,7 @@ describe('AppShell on a narrow screen', () => {
     expect(rows()).toEqual(['Notes', 'Ideas', 'Work'])
     expect(at('home-list-scroller').element.scrollTop).toBe(120)
 
+    await press('search-open')
     await at('search-input').setValue('ide')
     await flushPromises()
     await row('Ideas').trigger('click')
@@ -594,11 +646,13 @@ describe('AppShell on a narrow screen', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
     expect(listShown()).toBe(true)
 
+    await press('search-open')
     await at('search-input').setValue('work')
     await flushPromises()
     expect(rows()).toEqual(['Work'])
     await press('bar-pages')
     expect(rows()).toEqual(['Notes', 'Work'])
+    expect(at('search-input').exists()).toBe(false)
   })
 
   it('has the lists and the person in the bar, with how many to-dos are overdue', async () => {
@@ -803,21 +857,28 @@ describe('AppShell on a narrow screen', () => {
     const choices = () => [
       ...dialog()!.querySelectorAll<HTMLElement>('[data-testid="workspace-choice"]'),
     ]
-    async function openPicker() {
-      const mounted = await phone('/', { pages, otherWorkspaces: [club] })
-      await press('workspace-switcher')
+    async function openPicker(path = '/') {
+      const mounted = await phone(path, { pages, otherWorkspaces: [club] })
+      await press('user-name')
+      const item = document.body.querySelector<HTMLElement>('[data-testid="workspace-switcher"]')!
+      expect(item.textContent?.replace(/\s+/g, '')).toBe('WorkspacePrivate')
+      item.click()
+      await flushPromises()
       return mounted
     }
 
-    it('is a button above the list, which opens a dialog with all of them', async () => {
-      await openPicker()
+    it.each(['/', '/todos'])(
+      'is in the account menu on %s, and opens a dialog with all of them',
+      async (path) => {
+        await openPicker(path)
 
-      expect(choices().map((el) => el.textContent?.replace(/\s+/g, ''))).toEqual([
-        'ClubViewer',
-        'PrivateOwner',
-      ])
-      expect(choices().map((el) => el.getAttribute('aria-current'))).toEqual([null, 'true'])
-    })
+        expect(choices().map((el) => el.textContent?.replace(/\s+/g, ''))).toEqual([
+          'ClubViewer',
+          'PrivateOwner',
+        ])
+        expect(choices().map((el) => el.getAttribute('aria-current'))).toEqual([null, 'true'])
+      },
+    )
 
     it('opens another one, and shows its pages', async () => {
       const { server } = await openPicker()

@@ -140,9 +140,28 @@ export async function openSettings(page: Page, tab?: SettingsTab) {
   if (tab) await settingsTab(page, tab)
 }
 
+/** Opens the list of workspaces: a menu at the top of the sidebar, and on a phone a dialog from the account menu. */
+export async function openWorkspaces(page: Page) {
+  await openSidebar(page)
+  if (await page.getByTestId('bar-pages').isVisible()) await openUserMenu(page)
+  await page.getByTestId('workspace-switcher').click()
+  await expect(page.getByTestId('workspace-new')).toBeVisible()
+}
+
+/** Which workspace is open. Goes to the list of pages, as what comes next is mostly about what is in it. */
+export async function expectWorkspace(page: Page, name: string) {
+  await openSidebar(page)
+  const phone = await page.getByTestId('bar-pages').isVisible()
+  if (phone) await openUserMenu(page)
+  await expect(page.getByTestId('workspace-name')).toHaveText(name)
+  if (!phone) return
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('workspace-name')).toBeHidden()
+}
+
 export const searchField = (page: Page) => page.getByTestId('search-input')
 
-/** To the one search field, above the list. From a page on a phone the magnifying glass goes there. */
+/** To the one search field, above the list. On a phone the magnifying glass in the top bar goes there. */
 export async function goToSearch(page: Page) {
   const button = page.getByTestId('search-open')
   await expect(button.or(searchField(page)).first()).toBeVisible()

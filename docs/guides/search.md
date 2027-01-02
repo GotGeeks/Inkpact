@@ -4,7 +4,7 @@ The search is one field, above the list of pages. It filters that list while you
 
 ## Find a page
 
-Click in the field and type a part of the title. Or press **Ctrl+K** (**⌘K** on a Mac) from anywhere. On a phone the field is at the top of the home screen, and the magnifying glass above a page takes you straight to it.
+Click in the field and type a part of the title. Or press **Ctrl+K** (**⌘K** on a Mac) from anywhere. On a phone, tap the magnifying glass at the top right of any screen. The arrow beside the field closes the search again.
 
 The list changes with every letter. You see only the pages that match, with the folders they are in. To-dos that are done are found as well.
 
