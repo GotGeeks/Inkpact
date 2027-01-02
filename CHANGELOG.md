@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.34.0](https://github.com/GotGeeks/Inkpact/compare/v0.33.0...v0.34.0) (2027-01-02)
+
+
+### Features
+
+* **sync:** show tags, favorites and shares on every device at once ([#461](https://github.com/GotGeeks/Inkpact/issues/461)) ([351b699](https://github.com/GotGeeks/Inkpact/commit/351b6997438cab36a0c0e0e5f64172a35787f8b0))
+* **web:** put the lock for moving pages in the sidebar on a computer too ([#459](https://github.com/GotGeeks/Inkpact/issues/459)) ([bc25dcb](https://github.com/GotGeeks/Inkpact/commit/bc25dcb3037dfe19cab265daa3a81ae1f021de0a))
+
 ## [0.33.0](https://github.com/GotGeeks/Inkpact/compare/v0.32.0...v0.33.0) (2027-01-02)
 
 
