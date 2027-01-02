@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { ADMIN, SOLO_STATE_FILE } from './credentials'
 import { expect, test } from './fixtures'
-import { csrf, expectHome, openOwnWorkspace, rowFor } from './helpers'
+import { csrf, expectHome, linkTo, openOwnWorkspace, rowFor } from './helpers'
 
 /**
  * A session without the mouse, on the desktop: every step is reached with Tab, the arrow keys, Enter, Escape and the
@@ -189,7 +189,7 @@ test('skip link, a new page, rename, move, search, typing, export, trash and res
   await expectFocusShown(confirm)
   await page.keyboard.press('Enter')
   await expect(page.locator('[role="treeitem"]').filter({ hasText: renamed })).toHaveCount(0)
-  const trash = page.getByRole('link', { name: /Trash/ })
+  const trash = linkTo(page, 'trash')
   await tabTo(page, trash)
   await expectFocusShown(trash)
   await page.keyboard.press('Enter')
