@@ -294,6 +294,7 @@
   },
   "search": {
     "open": "Search",
+    "close": "Close the search",
     "shortcutMac": "⌘ K",
     "shortcutOther": "Ctrl K",
     "clear": "Clear the search",

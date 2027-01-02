@@ -18,8 +18,8 @@ import NewWorkspaceDialog from './NewWorkspaceDialog.vue'
 import { useWorkspaceChoice } from './useWorkspaceChoice'
 
 /**
- * The workspace that is open, at the top of the sidebar, and a menu to open another one or make a new one (run 2.1). The
- * home screen of a phone has WorkspacePicker, a dialog.
+ * The workspace that is open, at the top of the sidebar, and a menu to open another one or make a new one (run 2.1). On
+ * a phone it is in the account menu, and opens WorkspacePicker, a dialog.
  */
 const { t } = useI18n()
 const tree = useTreeStore()

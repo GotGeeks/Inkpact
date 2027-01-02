@@ -1012,7 +1012,7 @@ describe('on a phone', () => {
 
   it('goes into the list with Enter, which puts the keyboard away, and opens nothing by that', async () => {
     const { router } = await shell({ phone: true })
-    input().focus()
+    await openSearch()
     await type('meet')
     expect(find('enter-hint')).toBeNull()
     await press('Enter')
@@ -1023,6 +1023,7 @@ describe('on a phone', () => {
   it('keeps the search when a page that was found is opened, and not when Pages is pressed in the list', async () => {
     localStorage.setItem('inkpact.search-advanced', '1')
     const { router } = await shell({ phone: true, search: () => answer(ideas) })
+    await openSearch()
     await type('meet')
     await click(row('Weekly meeting'))
     await vi.waitFor(() => expect(router.currentRoute.value.params.pageId).toBe('Weekly meeting'))
@@ -1037,18 +1038,19 @@ describe('on a phone', () => {
     await toList()
     expect(input().value).toBe('budget')
     await toList()
-    expect(input().value).toBe('')
+    expect(find('search-input')).toBeNull()
     expect(listed()).toContain('Notebook')
   })
 
-  it('empties the field with Escape, and stays in the list', async () => {
+  it('empties the field with Escape, then closes it, and stays in the list', async () => {
     await shell({ phone: true })
-    input().focus()
+    await openSearch()
     await type('meet')
     await press('Escape')
     expect(input().value).toBe('')
     await press('Escape')
     await vi.runOnlyPendingTimersAsync()
+    expect(find('search-input')).toBeNull()
     expect(listShown()).toBe(true)
   })
 
@@ -1058,6 +1060,7 @@ describe('on a phone', () => {
       phone: true,
       tags: { Ideas: [{ id: 't1', name: 'Work' }] },
     })
+    await openSearch()
     await click(find('search-scope-tags'))
     await vi.waitFor(() => expect(find('search-tags')!.querySelector('a')).not.toBeNull())
     await click(find('search-tags')!.querySelector('a'))

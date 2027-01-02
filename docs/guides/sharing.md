@@ -16,7 +16,7 @@ Whatever you choose, you see each other's changes as they are typed. Who else is
 
 ## A workspace together
 
-A workspace is a set of pages with its own members. You start with one of your own. Make another with **New workspace** in the menu at the top of the sidebar, for a household, a club or a project. You go from one to the other in that menu too. On a phone, choose the name of the workspace at the top of the home screen.
+A workspace is a set of pages with its own members. You start with one of your own. Make another with **New workspace** in the menu at the top of the sidebar, for a household, a club or a project. You go from one to the other in that menu too. On a phone, it is **Workspace** in the account menu: your name, at the bottom right.
 
 ### Invite someone
 

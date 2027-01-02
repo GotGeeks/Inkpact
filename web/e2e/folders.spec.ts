@@ -119,6 +119,7 @@ test('the filter finds a done to-do in a closed folder, and unticks it there', a
   await openSidebar(page)
   await expect(rowFor(page, names.folder)).toBeVisible()
 
+  await goToSearch(page)
   await searchField(page).fill(names.inside.replace('è', 'e').toUpperCase())
   const row = rowFor(page, names.inside)
   await expect(row).toBeVisible()

@@ -238,8 +238,15 @@ test('on a phone it is on the home screen: nothing runs off the side, and Pages 
   await expect(rowFor(page, title)).toBeVisible()
 
   await page.getByTestId('bar-pages').click()
-  await expect(searchField(page)).toHaveValue('')
-  await expect(searchField(page)).not.toBeFocused()
+  await expect(searchField(page)).toHaveCount(0)
+  await expect(page.getByTestId('search-open')).toBeVisible()
+
+  // The arrow beside the field does the same.
+  await goToSearch(page)
+  await searchField(page).fill(token)
+  await page.getByTestId('search-close').click()
+  await expect(searchField(page)).toHaveCount(0)
+  await expect(page.getByTestId('search-open')).toBeFocused()
 })
 
 test('the search is in Dutch for someone who chose Dutch', async ({ page }, testInfo) => {

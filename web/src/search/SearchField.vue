@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
@@ -11,7 +11,7 @@ import { useSearchStore, type SearchScope } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 
 /**
- * The one search, above the lists of the sidebar and of a phone's home screen. What is typed filters the list of pages at once. Its
+ * The one search, above the lists of the sidebar, and in the top bar of a phone once it is asked for. What is typed filters the list of pages at once. Its
  * advanced part opens in the same box: it also looks in texts and tags, and finds tags and commands. What was found shows in
  * the place of the lists (PanelLists).
  */
@@ -64,6 +64,7 @@ const inField = ref(false)
 /** With a finger Enter does not open anything: it puts the phone's keyboard away, so that the list has the room. */
 const mouse = useMediaQuery('(pointer: fine)')
 watchEffect(() => (search.enterOpens = inField.value && mouse.value))
+onBeforeUnmount(() => (search.enterOpens = false))
 
 /** Back to the field, to go on with what was typed. */
 function focus() {

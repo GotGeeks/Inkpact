@@ -46,7 +46,6 @@ import { bottomBarKey, pageBarKey } from './pageBar'
 import { useBarAway } from './useBarAway'
 import { isListKey, useListKey } from './useListKey'
 import { useWayBack } from './wayBack'
-import WorkspacePicker from './WorkspacePicker.vue'
 import { useKeepLostEdits } from '../sync/useKeepLostEdits'
 import { isFolder } from '../tree/treeModel'
 import type { NewPageKind } from '../tree/types'
@@ -86,7 +85,7 @@ let starting: Promise<void> | null = null
 const selectedId = computed(() => (route.name === 'page' ? String(route.params.pageId) : null))
 
 const main = useTemplateRef<HTMLElement>('main')
-// The open page puts its buttons in the bar of a narrow screen.
+// The open page puts its buttons in the bar of a narrow screen, and the list its search field.
 provide(pageBarKey, useTemplateRef<HTMLElement>('pageBar'))
 // Said once when a page opens, with the focus left where it was: a keyboard user walking the tree keeps their place. The
 // page is the one the view fetched, so a page in the trash is said too. The text is cleared first, so that opening a
@@ -270,6 +269,18 @@ const showsList = computed(() => narrow.value && route.name === 'home')
 const listMade = ref(false)
 watch(showsList, (shown) => shown && (listMade.value = true), { immediate: true, flush: 'sync' })
 
+/** The search has the top bar, in the list only: on another screen the button goes to it. */
+const searching = computed(() => showsList.value && search.open)
+const searchButton = useTemplateRef<HTMLButtonElement>('searchButton')
+watch(showsList, (shown) => !shown && search.leave())
+
+/** The whole list again, with the focus on the button that the search came from. */
+async function endSearch() {
+  search.clear()
+  await nextTick()
+  searchButton.value?.focus()
+}
+
 const bottomBar = useTemplateRef('bottomBar')
 const barElement = () => bottomBar.value?.$el as HTMLElement | undefined
 const { away: barAway, onScroll, show: showBar } = useBarAway(barElement, showsList)
@@ -397,13 +408,16 @@ watch(selectedId, (id) => id && tree.pageOpened(id))
 
 // ---- the search --------------------------------------------------------------------------------------------------------
 
-/** From a shortcut or the button of a narrow screen: to the one search field, which is above the lists. */
-function goToSearch(scope: SearchScope = 'pages') {
+/** From a shortcut or the button of a narrow screen: to the one search field, which comes in the top bar there. */
+async function goToSearch(scope: SearchScope = 'pages') {
   if (!search.available) return
   search.begin(scope)
   if (wide.value) sidebar.value?.startSearch()
-  else if (showsList.value) homeList.value?.startSearch()
-  else {
+  else if (showsList.value) {
+    // Right after the press, or Safari does not open the phone's keyboard.
+    await nextTick()
+    homeList.value?.startSearch()
+  } else {
     listFor = 'search'
     wayBack.toList()
   }
@@ -419,7 +433,7 @@ function onShortcut(event: KeyboardEvent) {
     if (hasOpenDialogOrMenu()) return
     event.preventDefault()
     event.stopPropagation()
-    goToSearch()
+    void goToSearch()
     return
   }
 
@@ -438,7 +452,7 @@ function onShortcut(event: KeyboardEvent) {
     if (hasOpenDialogOrMenu()) return
     event.preventDefault()
     event.stopPropagation()
-    goToSearch('commands')
+    void goToSearch('commands')
     return
   }
 
@@ -631,14 +645,26 @@ function retryOfflineStorage() {
 
     <!-- Clipped for the bar at the bottom, which slides out of it. -->
     <div class="relative flex min-w-0 flex-1 flex-col overflow-clip">
-      <!-- In the list the name of the app and the workspace; on another screen the way back and the page's buttons. On the
-           narrowest phones the buttons go to the edges, so that they all fit. -->
+      <!-- In the list the name of the app; on another screen the way back and the page's buttons. The search is at the end of
+           it everywhere, and in the list its field takes the whole bar. On the narrowest phones the buttons go to the edges, so
+           that they all fit. -->
       <header
         v-if="narrow"
-        class="relative flex min-h-14 shrink-0 items-center border-b border-border-subtle bg-surface-panel min-[360px]:px-space-sm"
+        class="relative flex min-h-14 shrink-0 border-b border-border-subtle bg-surface-panel min-[360px]:px-space-sm"
+        :class="searching ? 'items-start py-space-xs pe-space-xs' : 'items-center'"
       >
         <button
-          v-if="hasBack"
+          v-if="searching"
+          type="button"
+          :aria-label="t('search.close')"
+          class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary"
+          data-testid="search-close"
+          @click="endSearch"
+        >
+          <AppIcon name="chevron" class="size-6 rotate-180" />
+        </button>
+        <button
+          v-else-if="hasBack"
           type="button"
           :aria-label="t('shell.back')"
           class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary"
@@ -649,9 +675,9 @@ function retryOfflineStorage() {
         </button>
         <p v-else class="flex shrink-0 px-space-sm"><BrandLogo /></p>
         <div ref="pageBar" class="min-w-0 flex-1" data-testid="page-bar" />
-        <WorkspacePicker v-if="showsList" />
         <button
-          v-else
+          v-if="!searching"
+          ref="searchButton"
           type="button"
           :aria-label="t('search.open')"
           class="flex size-11 shrink-0 items-center justify-center rounded text-on-surface hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
@@ -704,6 +730,7 @@ function retryOfflineStorage() {
           @open="show"
           @created="openNew"
           @command="dispatchCommand"
+          @leave-search="endSearch"
         />
       </main>
       <!-- Out of sight it can still be reached with the Tab key, and then it comes back. -->

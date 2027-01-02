@@ -4,10 +4,10 @@ import { expect, test, watchPage } from './fixtures'
 import {
   expectHome,
   expectLoginPage,
+  expectWorkspace,
   inviteThroughApi,
   keyOf,
   openSettings,
-  openUserMenu,
   recordAddresses,
   removeFromShared,
   secondPerson,
@@ -101,9 +101,7 @@ test('someone new takes an invite with the button and is in the shared workspace
   await continueAs(cas, who)
 
   await expectHome(cas)
-  await openUserMenu(cas)
-  await cas.keyboard.press('Escape')
-  await expect(cas.getByTestId('workspace-name')).toHaveText('E2E workspace')
+  await expectWorkspace(cas, 'E2E workspace')
   // No password, so the link cannot go and there is none to change.
   await openSettings(cas)
   await expect(cas.getByTestId('sign-in-methods')).toContainText(

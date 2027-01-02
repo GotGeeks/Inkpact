@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
@@ -11,15 +11,17 @@ import NewWorkspaceDialog from './NewWorkspaceDialog.vue'
 import { useWorkspaceChoice } from './useWorkspaceChoice'
 
 /**
- * The workspace that is open, as a small button above the home screen of a phone, and a dialog to open another one or make a
- * new one. The sidebar of a wide screen has WorkspaceSwitcher, a menu.
+ * The dialog of a phone to open another workspace or make a new one, from the account menu. The sidebar of a wide screen has
+ * WorkspaceSwitcher, a menu.
  */
+const choosing = defineModel<boolean>('open', { required: true })
+/** It is gone from the screen: the focus needs a place, as the menu it came from is gone too. */
+const emit = defineEmits<{ closed: [] }>()
+
 const { t } = useI18n()
 const tree = useTreeStore()
 const { groups, roleName, open: openWorkspace } = useWorkspaceChoice()
 
-const switcher = useTemplateRef<HTMLButtonElement>('switcher')
-const choosing = ref(false)
 const creating = ref(false)
 
 async function choose(id: string) {
@@ -39,21 +41,6 @@ const item =
 </script>
 
 <template>
-  <button
-    ref="switcher"
-    type="button"
-    aria-haspopup="dialog"
-    :aria-expanded="choosing"
-    class="flex min-h-11 max-w-full min-w-0 items-center gap-space-xs rounded border border-border-subtle px-space-md text-label-md text-on-surface-variant hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-    data-testid="workspace-switcher"
-    @click="choosing = true"
-  >
-    <!-- Its name is what it shows, between a word that says what it is and the role: "Workspace Household Owner". -->
-    <span class="sr-only">{{ t('workspaces.label') }}</span>
-    <span class="truncate" data-testid="workspace-name">{{ tree.workspace?.name }}</span>
-    <span v-if="tree.workspace" class="sr-only">{{ roleName(tree.workspace.role) }}</span>
-    <AppIcon name="chevron" class="rotate-90" />
-  </button>
   <AppDialog
     :open="choosing"
     :title="t('workspaces.heading')"
@@ -62,7 +49,7 @@ const item =
     dismiss="close"
     data-testid="workspace-dialog"
     @close="choosing = false"
-    @closed.prevent="switcher?.focus()"
+    @closed.prevent="emit('closed')"
   >
     <div v-row-keys class="flex flex-col gap-space-sm">
       <template v-for="group in groups" :key="String(group.shared)">
