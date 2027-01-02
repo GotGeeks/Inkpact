@@ -6,6 +6,7 @@ import AppIcon from '../components/AppIcon.vue'
 import PageIcon from '../components/PageIcon.vue'
 import { vRowKeys } from '../components/rowKeys'
 import { useErrorMessage } from '../errors'
+import { useJustLeft } from '../layout/justLeft'
 import { MIN_SEARCH_LENGTH, useSearchStore } from '../stores/search'
 import { useTreeStore } from '../stores/tree'
 import { ancestorIds } from '../tree/treeModel'
@@ -23,6 +24,7 @@ const { t, n } = useI18n()
 const errorMessage = useErrorMessage()
 const search = useSearchStore()
 const tree = useTreeStore()
+const justLeft = useJustLeft()
 
 /** The folders a page is in, outermost first, as the list has them. */
 const pathOf = (id: string) =>
@@ -78,7 +80,10 @@ const note = computed(() => {
           :to="{ name: 'page', params: { pageId: hit.id } }"
           :aria-current="hit.id === selectedId ? 'page' : undefined"
           class="flex min-h-11 items-start gap-space-sm rounded px-space-md py-space-sm text-on-surface hover:bg-surface-elevated aria-[current=page]:bg-surface-container-high focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:px-space-sm"
-          :class="enters && index === 0 ? 'bg-surface-elevated' : ''"
+          :class="[
+            enters && index === 0 ? 'bg-surface-elevated' : '',
+            hit.id === justLeft ? 'animate-landed' : '',
+          ]"
           :data-page-id="hit.id"
         >
           <PageIcon :icon="hit.page?.icon" :kind="hit.page?.kind" fallback />

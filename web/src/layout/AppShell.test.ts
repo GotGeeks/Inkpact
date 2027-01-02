@@ -8,6 +8,7 @@ import { registerText } from '../editor/textFocusRegistry'
 import { useNotificationsStore } from '../stores/notifications'
 import { useOfflineStore } from '../stores/offline'
 import { useSyncStore } from '../stores/sync'
+import { useRecentStore } from '../stores/recent'
 import { useTreeStore } from '../stores/tree'
 import { fakeTree, outline } from '../testing/treeFixtures'
 
@@ -449,6 +450,47 @@ describe('AppShell on a narrow screen', () => {
     expect(row('Work').element).toBe(before)
   })
 
+  it('has the pages opened last on top of the list, and not in a search', async () => {
+    await phone('/', { pages, recent: [{ pageId: 'Ideas', openedAt: '2027-01-01T10:00:00Z' }] })
+    const opened = () => at('recent-pages').findAll('a')
+    await vi.waitFor(() => expect(opened().map((link) => link.text())).toEqual(['Ideas']))
+
+    await row('Work').trigger('click')
+    await vi.waitFor(() => expect(at('page-title').exists()).toBe(true))
+    await press('back')
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+    await vi.waitFor(() => expect(opened().map((link) => link.text())).toEqual(['Work', 'Ideas']))
+
+    await at('search-input').setValue('wo')
+    await flushPromises()
+    expect(at('recent-pages').exists()).toBe(false)
+  })
+
+  it('lights the page that someone comes back from, wherever it is in the lists, and for a moment', async () => {
+    const { router } = await phone('/', { pages, favorites: ['Work'] })
+    const lit = () =>
+      wrapper!.findAll('.animate-landed').map((el) => el.element.closest('nav, [role="tree"]'))
+    const favorites = at('favorites').element
+    expect(lit()).toEqual([])
+
+    await row('Work').trigger('click')
+    await vi.waitFor(() => expect(at('page-title').exists()).toBe(true))
+    await press('back')
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+    expect(lit()).toEqual([favorites, row('Work').element.closest('[role="tree"]')])
+    await vi.waitFor(() => expect(lit()).toEqual([]), { timeout: 3_000 })
+
+    // Back from a screen that is no page, and on the way to the search, nothing is lit.
+    await router.push('/tags')
+    await press('bar-pages')
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+    expect(lit()).toEqual([])
+    await router.push('/p/Work')
+    await press('search-open')
+    await vi.waitFor(() => expect(listShown()).toBe(true))
+    expect(lit()).toEqual([])
+  })
+
   it('opens the branches above a page that was left for the list before the tree was there', async () => {
     screen(false)
     fakeTree({ pages })
@@ -778,7 +820,7 @@ describe('AppShell on a narrow screen', () => {
     })
 
     it('opens another one, and shows its pages', async () => {
-      await openPicker()
+      const { server } = await openPicker()
 
       choices()[0]!.click()
 
@@ -786,6 +828,11 @@ describe('AppShell on a narrow screen', () => {
       await flushPromises()
       expect(dialog()).toBeNull()
       expect(rows()).toEqual(['Agenda'])
+      // The pages opened last are this workspace's: read after those of the other one were cleared.
+      expect(server.fetch.mock.calls.map(([path]) => String(path))).toContain(
+        '/api/workspaces/w2/recent',
+      )
+      await vi.waitFor(() => expect(useRecentStore().loaded).toBe(true))
     })
 
     it('changes nothing when the open one is chosen again', async () => {

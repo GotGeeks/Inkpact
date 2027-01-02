@@ -155,6 +155,13 @@ export function rowFor(page: Page, title: string): Locator {
   return page.locator('[role="treeitem"]').filter({ hasText: title }).first()
 }
 
+/**
+ * The link to a screen of the app. By its address: the lists also have links to pages (the favorites, the pages opened last), and
+ * any of those can have the name of the screen in its title.
+ */
+export const linkTo = (page: Page, screen: 'tags' | 'todos' | 'trash') =>
+  page.locator(`a[href="/${screen}"]`)
+
 /** The + of the sidebar, or on a phone the one in the bar: it asks what to add. */
 export function addButton(page: Page): Locator {
   return page.getByTestId('add-menu-button')

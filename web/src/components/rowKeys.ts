@@ -7,7 +7,8 @@ import { nextTick, type Directive } from 'vue'
  *
  * A directive on the list, or on what holds a few lists that are one to the person: `v-row-keys`. A row is an `li`. When the row
  * with the focus goes away (ticked, restored, by someone else), the focus goes to the row that took its place. The value, if there
- * is one, says where it goes when no row is left: `v-row-keys="() => heading"`.
+ * is one, says where it goes when no row is left: `v-row-keys="() => heading"`. In a list whose rows are beside each other, Right and
+ * Left go from row to row as well: `v-row-keys.across`.
  */
 type Fallback = () => HTMLElement | null | undefined
 
@@ -22,6 +23,8 @@ interface State {
   current: Element | null
   /** Where the focus was just before the list changed. */
   before: Place | null
+  /** The rows are beside each other. */
+  across: boolean
 }
 
 const states = new WeakMap<HTMLElement, State>()
@@ -84,6 +87,7 @@ function onKeydown(event: KeyboardEvent) {
   const controls = rows[row]
   if (!controls) return
   const column = controls.indexOf(target)
+  const across = states.get(list)?.across
 
   const go = (to: Place) => {
     // Also at the end of the list: the page does not start to scroll there.
@@ -104,10 +108,10 @@ function onKeydown(event: KeyboardEvent) {
       go({ row: rows.length - 1, column })
       break
     case 'ArrowRight':
-      go({ row, column: column + 1 })
+      go(across ? { row: row + 1, column } : { row, column: column + 1 })
       break
     case 'ArrowLeft':
-      go({ row, column: Math.max(column - 1, 0) })
+      go(across ? { row: Math.max(row - 1, 0), column } : { row, column: Math.max(column - 1, 0) })
       break
     case 'Enter':
       // As in the tree: Space ticks and Enter opens. A box does nothing with Enter by itself.
@@ -119,9 +123,9 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-export const vRowKeys: Directive<HTMLElement, Fallback | undefined> = {
-  mounted(list) {
-    const state: State = { current: null, before: null }
+export const vRowKeys: Directive<HTMLElement, Fallback | undefined, 'across'> = {
+  mounted(list, { modifiers }) {
+    const state: State = { current: null, before: null, across: modifiers.across === true }
     states.set(list, state)
     list.addEventListener('keydown', onKeydown)
     list.addEventListener('focusin', (event) => {

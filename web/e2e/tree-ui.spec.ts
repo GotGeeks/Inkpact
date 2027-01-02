@@ -5,6 +5,7 @@ import {
   addButton,
   createPageNamed,
   csrf,
+  linkTo,
   nameNew,
   openOwnWorkspace,
   openRowMenu,
@@ -37,7 +38,7 @@ async function positionsOf(page: Page, titles: string[]) {
 /** Opens the trash page from the sidebar (on a phone it may still be open). */
 async function openTrash(page: Page) {
   await openSidebar(page)
-  await page.getByRole('link', { name: /Trash/ }).click()
+  await linkTo(page, 'trash').click()
 }
 
 /** A notice in the toast area. The screen-reader copy of it is left out. */
@@ -962,7 +963,7 @@ test.describe('on a low screen', () => {
       const press = (control: Locator) => control.click({ trial: true, timeout: 5_000 })
       await press(addButton(page))
       await press(rowFor(page, 'Page 15'))
-      for (const name of ['Tags', 'To-dos', 'Trash']) await press(page.getByRole('link', { name }))
+      for (const screen of ['tags', 'todos', 'trash'] as const) await press(linkTo(page, screen))
       // The first and the last line of both menus.
       const pressEnds = async () => {
         const lines = page.getByRole('menu').locator('[role^="menuitem"]')

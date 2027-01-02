@@ -41,6 +41,7 @@ import BottomBar from './BottomBar.vue'
 import HomeList from './HomeList.vue'
 import SidebarContent from './SidebarContent.vue'
 import NoticeToaster from './NoticeToaster.vue'
+import { justLeftKey, useLight } from './justLeft'
 import { bottomBarKey, pageBarKey } from './pageBar'
 import { useBarAway } from './useBarAway'
 import { isListKey, useListKey } from './useListKey'
@@ -298,6 +299,13 @@ watch(
 
 /** What the person goes to the list for, which gets the focus there. */
 let listFor: 'search' | 'page' | null = null
+
+// The eye finds the page again that it came from. Not on the way to the search: the person goes on to something else.
+const { page: justLeft, light } = useLight()
+provide(justLeftKey, justLeft)
+watch(showsList, (shown) => {
+  if (shown && leftPage && listFor !== 'search') light(leftPage)
+})
 
 /** F6: to the list, on the page that was open, and back to that page. */
 function switchScreen() {
