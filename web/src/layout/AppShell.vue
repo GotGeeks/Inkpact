@@ -123,6 +123,9 @@ function onStorage(event: StorageEvent) {
   if (expected && readOfflineIdentity() !== expected) sync.identityChanged()
 }
 
+/** The person left, perhaps while the tree was read: no socket is opened then, as nobody would close it. */
+let unmounted = false
+
 function start(): Promise<void> {
   if (starting) return starting
   starting = startOnce().finally(() => (starting = null))
@@ -134,6 +137,7 @@ async function startOnce() {
   try {
     await tree.init()
     routeReady.value = tree.loaded
+    if (!unmounted) sync.start()
     void favorites.load()
     void shared.load()
   } catch (error) {
@@ -159,6 +163,7 @@ onMounted(() => {
   window.addEventListener('keydown', onShortcut, true)
 })
 onBeforeUnmount(() => {
+  unmounted = true
   window.removeEventListener('keydown', onShortcut, true)
   window.removeEventListener('storage', onStorage)
   search.reset()
@@ -178,14 +183,15 @@ watch(
   },
 )
 
-// Back after an outage (a server restart, a phone waking up): others may have changed the tree meanwhile. The first
-// connection is not one of those; the tree is read as the app starts.
+// Back after an outage (a server restart, a phone waking up): others may have changed the tree meanwhile. The server says so
+// itself when the socket opens, but only of what gives the tree a new version, which a share or a reminder does not. The
+// first connection is not one of those; the tree is read as the app starts.
 let connectedBefore = false
 watch(
   () => sync.connection,
   (status) => {
     if (status !== 'open') return
-    if (connectedBefore) void tree.refresh()
+    if (connectedBefore) tree.readAgain()
     connectedBefore = true
   },
   { immediate: true },

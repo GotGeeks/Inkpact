@@ -55,8 +55,9 @@ export interface LostEdits {
 export type SyncDisplay = 'connecting' | 'live' | 'offline'
 
 /**
- * The tab's one sync socket, made when the first page opens and ended when the person leaves. The client itself knows
- * nothing of Vue: this store turns its callbacks into refs.
+ * The tab's one sync socket, made when the app starts and ended when the person leaves. It carries the pages that are open,
+ * and says when a page tree changed, so it is there without a page too. The client itself knows nothing of Vue: this store
+ * turns its callbacks into refs.
  */
 /** Where a tab says it discarded a refused change, for the other tabs of this browser (run B.10). */
 const DISCARDED_KEY = 'inkpact.discardedChange'
@@ -128,10 +129,18 @@ export const useSyncStore = defineStore('sync', () => {
     if (!auth.user) sessionEnded.value = true
   }
 
-  function identityChanged() {
+  /** Another tab changed the account, or (`signedOut`) nobody is signed in any more. */
+  function identityChanged(signedOut = false) {
     if (accountChanged.value) return
     client?.stopForIdentityChange()
-    if (client && !unsent.value && !unsafeToLeave.value && lostEdits.value.length === 0) {
+    const startsOver = signedOut || Object.keys(pages.value).length > 0
+    if (
+      client &&
+      startsOver &&
+      !unsent.value &&
+      !unsafeToLeave.value &&
+      lostEdits.value.length === 0
+    ) {
       sessionEnded.value = true
       return
     }
@@ -157,7 +166,7 @@ export const useSyncStore = defineStore('sync', () => {
         state.user.id !== expected ||
         (remembered !== null && remembered !== expected)
       ) {
-        identityChanged()
+        identityChanged(!state.user)
         return 'stop'
       }
       auth.acceptState(state)
@@ -380,10 +389,16 @@ export const useSyncStore = defineStore('sync', () => {
       onConnectFailing: expected ? undefined : () => void checkSession(),
       onError: (code) => notifications.post({ type: 'error', code }),
       onEditsLost: rememberLostEdits,
+      onTreeChanged: tree.treeChanged,
     })
     window.addEventListener('beforeunload', warnBeforeUnload)
     window.addEventListener('storage', onStorage)
     return client
+  }
+
+  /** Opens the socket, if there is none yet: what others change in the page tree shows at once on every screen. */
+  function start() {
+    ensureClient()
   }
 
   /** Starts receiving a page. The same page opened twice gives the same handle. */
@@ -553,6 +568,7 @@ export const useSyncStore = defineStore('sync', () => {
     localStatus,
     hasContent,
     ownsDocument,
+    start,
     open,
     close,
     discardUnsaved,

@@ -42,6 +42,14 @@ public enum MessageType : byte
     /// would lose (run B.5b).
     /// </summary>
     Replaced = 8,
+
+    /// <summary>
+    /// Server, with a workspace's id where the others have a page's: its page tree has this version now (a number; 0 when the
+    /// person can no longer see it). A client that shows an older one reads the tree again over the REST API. Sent for every
+    /// tree the person can see when the socket opens, and after each change (<see cref="TreeAnnouncements"/>). A client that
+    /// does not know this type ignores it.
+    /// </summary>
+    TreeChanged = 9,
 }
 
 /// <summary>Error codes in <see cref="MessageType.Error"/> frames.</summary>
@@ -135,6 +143,14 @@ public sealed record Frame(MessageType Type, Guid PageId, ReadOnlyMemory<byte> P
     /// <summary><c>[type][pageId]</c>, no payload.</summary>
     public static byte[] EncodeReplaced(Guid pageId) => Start(MessageType.Replaced, pageId).ToArray();
 
+    /// <summary><c>[type][workspaceId][varuint version]</c>.</summary>
+    public static byte[] EncodeTreeChanged(Guid workspaceId, long version)
+    {
+        var writer = Start(MessageType.TreeChanged, workspaceId);
+        writer.WriteVarUint((ulong)version);
+        return writer.ToArray();
+    }
+
     public static byte[] EncodeError(Guid pageId, string code)
     {
         var writer = Start(MessageType.Error, pageId);
@@ -142,11 +158,11 @@ public sealed record Frame(MessageType Type, Guid PageId, ReadOnlyMemory<byte> P
         return writer.ToArray();
     }
 
-    private static Lib0Writer Start(MessageType type, Guid pageId)
+    private static Lib0Writer Start(MessageType type, Guid id)
     {
         var writer = new Lib0Writer();
         writer.WriteVarUint((ulong)type);
-        writer.WriteVarString(pageId.ToString("D"));
+        writer.WriteVarString(id.ToString("D"));
         return writer;
     }
 }

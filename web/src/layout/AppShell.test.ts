@@ -129,6 +129,46 @@ describe('AppShell on a wide screen', () => {
     await vi.waitFor(() => expect(rows()).toHaveLength(3))
   })
 
+  it('opens the sync socket without a page, and not for someone who left while the tree was read', async () => {
+    screen(true)
+    const sockets = vi.fn()
+    const Idle = globalThis.WebSocket
+    vi.stubGlobal(
+      'WebSocket',
+      class extends Idle {
+        constructor(url: string) {
+          super(url)
+          sockets(url)
+        }
+      },
+    )
+    await shell()
+    await vi.waitFor(() => expect(sockets).toHaveBeenCalledOnce())
+    wrapper!.unmount()
+    wrapper = null
+    sockets.mockClear()
+
+    const server = fakeTree({ pages })
+    const original = server.fetch.getMockImplementation()!
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let asked = false
+    server.fetch.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/w1/pages')) {
+        asked = true
+        await held
+      }
+      return original(input, init)
+    })
+    const mounted = await mountAt(RouterView, '/')
+    await vi.waitFor(() => expect(asked).toBe(true))
+    mounted.wrapper.unmount()
+    release()
+    await flushPromises()
+    await flushPromises()
+    expect(sockets).not.toHaveBeenCalled()
+  })
+
   it('removes the device’s copy of a workspace the person is no longer in (run 2.1)', async () => {
     screen(true)
     await shell('/', {

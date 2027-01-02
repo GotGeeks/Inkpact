@@ -176,6 +176,168 @@ describe('tree store: reading', () => {
   })
 })
 
+describe('tree store: keeping up with what the server says', () => {
+  /** A server whose tree has a version, and a count of how often it is read. */
+  async function versioned() {
+    const { server, tree } = await started()
+    const original = server.fetch.getMockImplementation()!
+    const state = { version: 1, titles: ['A'], reads: 0, fail: null as Response | null }
+    let held: Promise<void> | null = null
+    server.fetch.mockImplementation(async (input, init) => {
+      if (String(input) !== `/api/workspaces/${workspace.id}/pages` || init?.method !== 'GET')
+        return original(input, init)
+      state.reads++
+      if (state.fail) return state.fail.clone()
+      const answer = jsonResponse(200, {
+        treeVersion: state.version,
+        pages: outline(state.titles),
+      })
+      await held
+      return answer
+    })
+    const ids = () => tree.pages.map((page) => page.id)
+    const change = (...titles: string[]) => {
+      state.titles = titles
+      state.version++
+    }
+    /** Keeps the answers of the reads that start from now on, until the returned function is called. */
+    const hold = () => {
+      let release!: () => void
+      held = new Promise<void>((resolve) => (release = resolve))
+      return () => {
+        held = null
+        release()
+      }
+    }
+    return { tree, state, ids, change, hold }
+  }
+
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => {
+    useTreeStore().reset()
+    vi.useRealTimers()
+  })
+  const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+
+  it('reads the tree when the server has a newer one, and not for one it has or for another workspace', async () => {
+    const { tree, state, ids, change } = await versioned()
+    await wait(300)
+
+    tree.treeChanged(workspace.id, 1)
+    tree.treeChanged('another', 99)
+    await wait(5000)
+    expect(state.reads).toBe(0)
+
+    change('A', 'B')
+    tree.treeChanged(workspace.id, 2)
+    await wait()
+    expect(ids()).toEqual(['A', 'B'])
+    expect(state.reads).toBe(1)
+  })
+
+  it('reads once more for a change that came while it was reading', async () => {
+    const { tree, state, ids, change, hold } = await versioned()
+    await wait(300)
+    change('A', 'B')
+    const release = hold()
+    tree.treeChanged(workspace.id, 2)
+    await wait()
+    change('A', 'B', 'C')
+    tree.treeChanged(workspace.id, 3)
+    await wait()
+    expect(state.reads).toBe(1)
+    release()
+    await wait()
+    expect(ids()).toEqual(['A', 'B'])
+
+    await wait(300)
+    expect(ids()).toEqual(['A', 'B', 'C'])
+    await wait(60_000)
+    expect(state.reads).toBe(2)
+  })
+
+  it('takes a run of changes together, and ends with the last', async () => {
+    const { tree, state, ids, change } = await versioned()
+    await wait(300)
+    for (let i = 0; i < 100; i++) {
+      change('A', `Import ${i}`)
+      tree.treeChanged(workspace.id, state.version)
+      await wait(10)
+    }
+    await wait(300)
+
+    expect(ids()).toEqual(['A', 'Import 99'])
+    expect(state.reads).toBeLessThanOrEqual(5)
+  })
+
+  it('leaves a change made here alone, and catches up when that is done', async () => {
+    const { tree, state, change, hold } = await versioned()
+    await wait(300)
+    const release = hold()
+    const ticking = tree.setTodo('A', { isTodo: true })
+    await wait()
+    // The change is made, and its own read of the tree started before this one.
+    expect(state.reads).toBe(1)
+    change('A', 'B')
+    tree.treeChanged(workspace.id, 2)
+    release()
+    await ticking
+    await wait(300)
+
+    expect(state.reads).toBe(2)
+    expect(tree.pages.map((page) => page.id)).toEqual(['A', 'B'])
+  })
+
+  it('keeps trying while the server cannot be reached', async () => {
+    const { tree, state, ids, change } = await versioned()
+    await wait(300)
+    change('A', 'B')
+    state.fail = jsonResponse(503, { code: 'unavailable' })
+    tree.treeChanged(workspace.id, 2)
+    await wait(10_000)
+    expect(ids()).not.toEqual(['A', 'B'])
+    // Less and less often: after 1, 2 and 4 seconds.
+    expect(state.reads).toBe(4)
+
+    state.fail = null
+    tree.readAgain()
+    await wait()
+    expect(ids()).toEqual(['A', 'B'])
+  })
+
+  it('gives up on a tree that is no longer the person’s to see', async () => {
+    const { tree, state } = await versioned()
+    await wait(300)
+    state.fail = jsonResponse(404, { code: 'not_found' })
+
+    tree.treeChanged(workspace.id, 0)
+    await wait(60_000)
+
+    expect(state.reads).toBe(1)
+  })
+
+  it('does not wait for a version that the server no longer has', async () => {
+    const { tree, state } = await versioned()
+    await wait(300)
+
+    tree.treeChanged(workspace.id, 50)
+    await wait(60_000)
+
+    expect(state.reads).toBe(1)
+  })
+
+  it('reads nothing any more once it is reset', async () => {
+    const { tree, state, change } = await versioned()
+    change('A', 'B')
+    // Too soon after the last read: it waits.
+    tree.treeChanged(workspace.id, 2)
+    tree.reset()
+    await wait(60_000)
+
+    expect(state.reads).toBe(0)
+  })
+})
+
 describe('tree store: which branches are open', () => {
   it('remembers them for the workspace, and starts from what was remembered', async () => {
     const first = await started()

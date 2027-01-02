@@ -8,11 +8,17 @@ const UPDATE = 2
 const SYNC = 3
 const AWARENESS = 4
 const PING = 5
+const TREE_CHANGED = 9
 const EMPTY_UPDATE = [0, 0]
 
-/** What a tab's own socket got, without who is on the page: the app has the page open too, and says so (run 2.7). */
+/**
+ * What a tab's own socket got about its pages: without who is on the page, as the app has the page open too and says so (run
+ * 2.7), and without the changes of the page tree, which the other tests make all the time.
+ */
 const framesOf = async (tab: Page, name: string) =>
-  (await socketLog(tab, name)).frames.filter((frame) => frame.type !== AWARENESS)
+  (await socketLog(tab, name)).frames.filter(
+    ({ type }) => type !== AWARENESS && type !== TREE_CHANGED,
+  )
 
 // The app's own client is tested in sync-client.spec.ts. This one writes the frames by hand and checks what only a real
 // browser can: that the strict policy lets the app open its own socket (connect-src 'self' must cover ws: and wss:, which
@@ -63,8 +69,6 @@ test('a page that is not there is refused on the socket, not by closing it', asy
 
   await sendFrame(page, 'a', SUBSCRIBE, '00000000-0000-0000-0000-000000000000')
 
-  await expect
-    .poll(async () => (await socketLog(page, 'a')).frames.map((frame) => frame.type))
-    .toEqual([7])
+  await expect.poll(async () => (await framesOf(page, 'a')).map((frame) => frame.type)).toEqual([7])
   expect((await socketLog(page, 'a')).closed).toBeNull()
 })

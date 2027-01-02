@@ -4,7 +4,7 @@ How a client and the server talk over the sync WebSocket. The code is the source
 
 ## The connection
 
-- One WebSocket per client session, at `/api/sync`. Every message names its page, so one socket carries every page the tab has open.
+- One WebSocket per client session, at `/api/sync`. Every message names its page, so one socket carries every page the tab has open. The web client opens it as the app starts, also when no page is open, because it also says when a page tree changed.
 - The request must be signed in (the session cookie) and must come from the app's own pages: the `Origin` header has to equal the scheme and `Host` the server sees. A request without an `Origin` is refused (`403 origin_invalid`).
 - The client names its account in a WebSocket subprotocol, `inkpact.user.<user id>`. When that is not the account of the cookie (another tab signed in as someone else), the upgrade is refused with `409 session_changed`.
 - Messages are binary. Numbers, strings and byte arrays use the lib0 encoding that Yjs uses: `varuint`, `varstring` (a `varuint` length and UTF-8 bytes) and `varUint8Array` (a `varuint` length and the bytes).
@@ -24,6 +24,7 @@ A message is `[varuint type][varstring pageId][payload]`. The page id is a UUID 
 | 6 | Pong | server | none, and no page id: the one byte |
 | 7 | Error | server | `varstring`: an error code about this page |
 | 8 | Replaced | server | none: the Sync that follows replaces the page's whole content |
+| 9 | TreeChanged | server | `varuint`: the version that a workspace's page tree has now. The id is the workspace's and not a page's (see "When a page tree changes") |
 
 A client may send only Subscribe, Unsubscribe, Update, Awareness and Ping. Anything else, an unknown type or bytes after the payload closes the connection as a protocol error.
 
@@ -82,6 +83,19 @@ Replaced widens that check. A client that knows it keeps the copy when it has **
 
 A client from before this message ignores a type it does not know, so a tab that was not reloaded still keeps text, but not a change that is only formatting or only a deletion. The same goes for a document that comes back from the browser's storage after the replacement: its Sync is an ordinary one. No text is lost in either case.
 
+## When a page tree changes
+
+Ticking a to-do, a due date, a new page, a title, an icon, a move, the trash: these go over the REST API and are not in any page's document. TreeChanged tells every open socket about them, so that a screen that shows the tree follows within a moment.
+
+- **What it says** is only the workspace and its `tree_version`, which every change of the tree raises. A client that shows an older version reads the tree again (`GET /api/workspaces/{id}/pages`); one that has it already, such as the one that made the change, does nothing.
+- **When:** once the change is committed, never before, and not for one that is rolled back. It hangs on the database transaction (`TreeChanges`), so nothing that changes a tree can forget it: the Joplin import and the job that empties the trash are told of as well. Changes that come close together are told once, with the last version.
+- **To whom:** everyone who can see something of the tree, as a member or through a share that counts. Someone who could and cannot any more is told once, with version 0. A share link's guest is not told.
+- **When a socket opens** it gets the versions of all trees its person can see, so nothing is missed between the client's read of the tree and the opening, or while the connection was away.
+
+**The client** (`web/src/stores/tree.ts`) does not give up until it has the version it was told of. It waits for a change of its own that is on its way, reads again when a newer version came while it was reading, and tries a failed read again after 1, 2, 4, up to 30 seconds. Between two reads it waits four times as long as the last one took (0.3 to 10 seconds), so that a large tree is not read without end during an import. It also reads the tree when the tab is shown and after a reconnect, because a share and a reminder do not raise the version.
+
+A client from before this message ignores it.
+
 ## Errors about one page
 
 An Error message leaves the connection open.
@@ -111,6 +125,7 @@ A client that falls too far behind (its outgoing queue passes `Sync:MaxQueuedMes
 ## Keeping the connection alive
 
 - The client sends Ping and gives up on a connection that stays silent, because a phone that loses its network never closes its socket.
+- When the tab is shown, the client sends a Ping at once and replaces a connection that does not answer within 2 seconds: a phone that slept often comes back with a dead one. Without a connection it tries at once, and does not wait for its next attempt.
 - The server sends WebSocket pings on an idle socket (`Sync:KeepAliveInterval`) and closes one that does not answer in time (`Sync:KeepAliveTimeout`).
 - Every `Sync:SessionCheckInterval` the server checks that the socket's session still exists. A logout closes the person's sockets at once.
 
@@ -123,7 +138,7 @@ All in the `Sync` configuration section (`SyncOptions.cs`), with these defaults:
 | `MaxMessageBytes` | 2 MiB | One message from a client |
 | `MessagesPerSecond`, `MessageBurst` | 100, 500 | Messages a connection may send |
 | `MaxPagesPerConnection` | 100 | Pages one socket receives |
-| `MaxConnectionsPerUser` | 20 | Open sockets per person |
+| `MaxConnectionsPerUser` | 50 | Open sockets per person: one for each tab |
 | `MaxQueuedMessages`, `MaxQueuedBytes` | 1000, 16 MiB | What may wait to go out to one client |
 | `MaxDiffBytes` | 2 MiB | Above this a page is sent as stored, without a diff |
 

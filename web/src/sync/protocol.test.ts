@@ -78,6 +78,14 @@ describe('frames', () => {
     })
   })
 
+  it('reads that a page tree changed: the workspace and the version', () => {
+    expect(decodeFrame(new Uint8Array([9, ...idBytes(), 0x80, 0x02]))).toEqual({
+      type: MessageType.TreeChanged,
+      workspaceId: pageId,
+      version: 256,
+    })
+  })
+
   it('reads a pong, and ignores a type it does not know', () => {
     expect(decodeFrame(new Uint8Array([6]))).toEqual({ type: MessageType.Pong })
     expect(decodeFrame(new Uint8Array([42, 0]))).toBeNull()

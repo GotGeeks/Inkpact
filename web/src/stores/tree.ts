@@ -110,6 +110,15 @@ export const useTreeStore = defineStore('tree', () => {
   let changesPending = 0
   let readsPending = 0
   let stopWatching: (() => void) | null = null
+  /** The newest version of the open tree that the server told of (`treeChanged`); 0 for none. */
+  let announced = 0
+  /** How often a fresh read was asked for, and up to which of them the tree was read. */
+  let asked = 0
+  let answered = 0
+  /** When the tree may be read for that again, and how many reads failed in a row. */
+  let nextReadAt = 0
+  let failures = 0
+  let readTimer: ReturnType<typeof setTimeout> | null = null
   /** The workspaces that the person is leaving or deleting here, so that nothing tells them that it is gone. */
   const givenUp = new Set<string>()
   /** Raised by every workspace made or renamed here, so a list read before it cannot undo it. */
@@ -171,6 +180,7 @@ export const useTreeStore = defineStore('tree', () => {
     show(first)
     await load()
     loaded.value = true
+    catchUp()
   }
 
   /** Puts a workspace on screen with an empty tree; its own is read next. */
@@ -182,6 +192,7 @@ export const useTreeStore = defineStore('tree', () => {
     shares.value = []
     treeRead.value = false
     treeVersion.value = 0
+    forgetAnnounced()
     expanded.value = readExpanded(next.id)
   }
 
@@ -296,22 +307,38 @@ export const useTreeStore = defineStore('tree', () => {
 
   /** Reads the open workspace's tree and trash. `wanted` is asked once they are read: false leaves the screen as it is. */
   async function load(wanted: () => boolean = () => true): Promise<boolean> {
+    const startedAt = Date.now()
+    try {
+      const shown = await read(wanted)
+      failures = 0
+      // A large tree takes long to read, and is not read over and over while an import fills it.
+      nextReadAt = Date.now() + Math.min(Math.max((Date.now() - startedAt) * 4, 300), 10_000)
+      return shown
+    } catch (error) {
+      nextReadAt = Date.now() + Math.min(1000 * 2 ** failures++, 30_000)
+      throw error
+    } finally {
+      catchUp()
+    }
+  }
+
+  async function read(wanted: () => boolean): Promise<boolean> {
     if (!workspace.value) return false
     const id = workspace.value.id
     const mine = ++loadGeneration
+    const askedBefore = asked
+    const announcedBefore = announced
     readsPending++
     const [tree, trashed] = await Promise.all([
       api<TreeResponse>('GET', `/api/workspaces/${id}/pages`),
       api<PageNode[]>('GET', `/api/workspaces/${id}/trash`),
     ]).finally(() => readsPending--)
-    if (
-      mine !== loadGeneration ||
-      workspace.value?.id !== id ||
-      tree.treeVersion < treeVersion.value ||
-      !wanted()
-    ) {
-      return false
-    }
+    if (mine !== loadGeneration || workspace.value?.id !== id || !wanted()) return false
+    // This is what was asked for before it started. Of a version told of before that it cannot be short, unless the server
+    // has an older database now (a restored backup), and then that version is no longer one to wait for.
+    answered = askedBefore
+    if (announced === announcedBefore) announced = 0
+    if (tree.treeVersion < treeVersion.value) return false
     pages.value = tree.pages
     shares.value = tree.shares ?? []
     treeVersion.value = tree.treeVersion
@@ -331,9 +358,67 @@ export const useTreeStore = defineStore('tree', () => {
     return load(() => startedAt === changesStarted).catch(() => false)
   }
 
-  /** Refreshes the tree whenever the tab comes back into view, as the favorites do. */
+  /** Whether the server has a newer tree than the one on the screen, or a fresh read was asked for and not done yet. */
+  const isBehind = () => announced > treeVersion.value || answered < asked
+
+  /**
+   * The server says that a tree has this version now (0: the person can no longer see it). Another workspace's is read when
+   * it is opened. A change made here is told of as well, and has read the tree itself by then.
+   */
+  function treeChanged(workspaceId: string, version: number) {
+    if (workspace.value?.id !== workspaceId) return
+    if (version === 0) asked++
+    else announced = Math.max(announced, version)
+    catchUp()
+  }
+
+  /** Reads the tree again as soon as that can be done, and keeps trying: someone came back, or the connection did. */
+  function readAgain() {
+    asked++
+    nextReadAt = 0
+    failures = 0
+    stopReadTimer()
+    catchUp()
+  }
+
+  /**
+   * Brings a tree that is behind up to date. Unlike `refresh` it does not give up: what is in the way (a change made here, a
+   * read that started too early, a server that cannot be reached) calls this again when it is done, or the timer does.
+   */
+  function catchUp() {
+    if (readTimer || !isBehind()) return
+    if (!loaded.value || !workspace.value || changesPending > 0 || readsPending > 0) return
+    const wait = nextReadAt - Date.now()
+    if (wait > 0) {
+      readTimer = setTimeout(() => {
+        readTimer = null
+        catchUp()
+      }, wait)
+      return
+    }
+    const startedAt = changesStarted
+    load(() => startedAt === changesStarted).catch((error: unknown) => {
+      // The workspace is gone, or the session: asking again changes nothing.
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) forgetAnnounced()
+    })
+  }
+
+  function stopReadTimer() {
+    if (readTimer) clearTimeout(readTimer)
+    readTimer = null
+  }
+
+  function forgetAnnounced() {
+    stopReadTimer()
+    announced = 0
+    answered = asked
+    nextReadAt = 0
+    failures = 0
+  }
+
+  /** Reads the tree again whenever the tab comes back into view, as the favorites do. */
   function watchFocus() {
-    stopWatching ??= onTabVisible(() => void refresh())
+    stopWatching ??= onTabVisible(readAgain)
   }
 
   /** Runs a change to pages, which a refresh in the background leaves alone. */
@@ -344,6 +429,7 @@ export const useTreeStore = defineStore('tree', () => {
       return await run()
     } finally {
       changesPending--
+      catchUp()
     }
   }
 
@@ -689,6 +775,7 @@ export const useTreeStore = defineStore('tree', () => {
     stopWatching?.()
     stopWatching = null
     loadGeneration++
+    forgetAnnounced()
     workspace.value = null
     workspaces.value = []
     pages.value = []
@@ -726,6 +813,8 @@ export const useTreeStore = defineStore('tree', () => {
     init,
     load,
     refresh,
+    readAgain,
+    treeChanged,
     watchFocus,
     reset,
     select,

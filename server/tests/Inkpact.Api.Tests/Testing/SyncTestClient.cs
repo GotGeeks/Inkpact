@@ -18,7 +18,8 @@ public sealed record Received(
     string? Code,
     WebSocketCloseStatus? CloseStatus,
     string? CloseReason,
-    byte[]? StateVector = null)
+    byte[]? StateVector = null,
+    long TreeVersion = 0)
 {
     public bool IsClose => Type is null;
 
@@ -118,7 +119,39 @@ public sealed class SyncTestClient(WebSocket socket) : IAsyncDisposable
         return sync;
     }
 
+    /// <summary>
+    /// The next message about a page, or the end of the connection. What the server says about page trees comes at its own
+    /// moment, between anything else, and is skipped; <see cref="ReceiveTreeAsync"/> waits for it.
+    /// </summary>
     public async Task<Received> ReceiveAsync(TimeSpan? timeout = null)
+    {
+        while (true)
+        {
+            var received = await ReceiveAnyAsync(timeout);
+            if (received.Type != MessageType.TreeChanged)
+            {
+                return received;
+            }
+        }
+    }
+
+    /// <summary>Receives until the server says that this workspace's tree has at least this version (0: is out of sight).</summary>
+    public async Task<Received> ReceiveTreeAsync(Guid workspaceId, long atLeast)
+    {
+        while (true)
+        {
+            var received = await ReceiveAnyAsync(null);
+            received.IsClose.ShouldBeFalse(received.ToString());
+            if (received.Type == MessageType.TreeChanged && received.PageId == workspaceId
+                && (atLeast == 0 ? received.TreeVersion == 0 : received.TreeVersion >= atLeast))
+            {
+                return received;
+            }
+        }
+    }
+
+    /// <summary>The next message, whatever it is.</summary>
+    public async Task<Received> ReceiveAnyAsync(TimeSpan? timeout = null)
     {
         using var cancel = new CancellationTokenSource(timeout ?? Timeout);
         var buffer = new byte[64 * 1024];
@@ -215,6 +248,8 @@ public sealed class SyncTestClient(WebSocket socket) : IAsyncDisposable
                 return new Received(type, pageId, [], [], reader.ReadVarString(), null, null);
             case MessageType.Replaced:
                 return new Received(type, pageId, [], [], null, null, null);
+            case MessageType.TreeChanged:
+                return new Received(type, pageId, [], [], null, null, null, TreeVersion: (long)reader.ReadVarUint());
             default:
                 return new Received(type, pageId, reader.ReadVarUint8Array().ToArray(), [], null, null, null);
         }
