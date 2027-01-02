@@ -325,3 +325,30 @@ export async function secondPerson(browser: Browser, admin: Page, name: string, 
     },
   }
 }
+
+/**
+ * Moves the caret from where the editor was clicked to the start of the page. Not with one Control+Home: when a caret comes
+ * there within 200 ms of the focus, ProseMirror takes it for a browser that reset its selection, and puts it back where the
+ * click was (`DOMObserver.flush`). No person is that quick, but a test is, and types in the middle of the page then.
+ */
+export async function caretToStart(page: Page, editor: Locator) {
+  await expect(async () => {
+    await page.keyboard.press('Control+Home')
+    const before = await editor.evaluate(
+      (element) =>
+        new Promise<number>((resolve) =>
+          // After the `selectionchange` event, with which it is put back.
+          requestAnimationFrame(() =>
+            setTimeout(() => {
+              const { anchorNode, anchorOffset } = getSelection()!
+              const range = document.createRange()
+              range.setStart(element, 0)
+              if (anchorNode) range.setEnd(anchorNode, anchorOffset)
+              resolve(anchorNode && element.contains(anchorNode) ? range.toString().length : -1)
+            }, 0),
+          ),
+        ),
+    )
+    expect(before, 'characters before the caret').toBe(0)
+  }).toPass({ timeout: 10_000 })
+}
