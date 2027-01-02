@@ -204,7 +204,10 @@ test.describe('with an account of its own', () => {
     await typist.page.keyboard.type('Milk', { delay: 15 })
     await expect(changer.editor.locator('p')).toHaveText(['Shopping', 'Milk'])
 
-    /** Types at one end of the first line. Again when it came elsewhere: ProseMirror hears of a new caret after the browser. */
+    /**
+     * Types at one end of the first line. Again when it came elsewhere: a caret that is at the start of the page within 200 ms
+     * of the focus, ProseMirror takes for the browser's and puts back where the click was. A person is never that quick.
+     */
     const typeInFirstLine = async (client: Client, key: 'Home' | 'End', text: string) => {
       const [first, rest] = [text.slice(0, 1), text.slice(1)]
       const line = client.editor.locator('p').first()
@@ -236,6 +239,39 @@ test.describe('with an account of its own', () => {
         timeout: 30_000,
       })
       await expect(editor.locator('p')).toHaveText(['Milk'])
+    }
+    for (const client of [typist, changer]) await client.context.close()
+  })
+  test('the caret stays in a line that somebody else makes a heading', async ({
+    page,
+    browser,
+    baseURL,
+  }, testInfo) => {
+    const id = await newPage(page, unique(testInfo.project.name, 'Caret'))
+    const typist = await openClient(browser, testInfo, baseURL, id, account)
+    const changer = await openClient(browser, testInfo, baseURL, id, account)
+    await typeText(typist, 'Milk')
+    await typist.page.keyboard.press('Enter')
+    await typist.page.keyboard.type('Shopping', { delay: 15 })
+    await typist.page.keyboard.press('Enter')
+    await typist.page.keyboard.type('Eggs', { delay: 15 })
+    await expect(changer.editor.locator('p')).toHaveText(['Milk', 'Shopping', 'Eggs'])
+
+    // The caret in the second line, where a click puts it: at the end of a short line.
+    await typist.editor.locator('p').nth(1).click()
+    await typist.page.keyboard.type(' for', { delay: 15 })
+    await expect(changer.editor.locator('p').nth(1)).toHaveText('Shopping for')
+
+    await changer.editor.locator('p').nth(1).click()
+    await changer.page.keyboard.press('Home')
+    await changer.page.keyboard.type('# ', { delay: 50 })
+    await expect(typist.editor.locator('h1')).toHaveText('Shopping for')
+
+    // Typing goes on without another click.
+    await typist.page.keyboard.type(' Sunday', { delay: 15 })
+    for (const { editor } of [typist, changer]) {
+      await expect(editor.locator('h1')).toHaveText('Shopping for Sunday')
+      await expect(editor.locator('p')).toHaveText(['Milk', 'Eggs'])
     }
     for (const client of [typist, changer]) await client.context.close()
   })

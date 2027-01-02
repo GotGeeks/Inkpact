@@ -15,6 +15,7 @@ import { createMoveBlockExtension } from './blockActions'
 import type { Translate } from './blockCommands'
 import { isAllowedLink } from './links'
 import { BrokenLinks, type BrokenLinksOptions } from './brokenLinks'
+import { CaretFollowsText } from './caretFollowsText'
 import { LinkOpening } from './linkOpening'
 import { LinkShortcut, type LinkShortcutOptions } from './linkShortcut'
 import { PageLinkNormalizer } from './pageLinkNormalizer'
@@ -118,6 +119,7 @@ export function createExtensions({
             field: FIELD,
             ySyncOptions: { onInvalidContent },
           }),
+          CaretFollowsText,
           ...(presence ? [PresenceCarets.configure(presence)] : []),
         ]
       : []),
